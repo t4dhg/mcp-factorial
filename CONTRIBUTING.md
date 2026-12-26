@@ -145,7 +145,6 @@ This project is security-focused:
 
 - **No sensitive data in tests**: Use mock data only
 - **API keys**: Never commit .env files
-- **Privacy**: Do not add payroll/compensation endpoints
 - **Destructive operations are gated**: every action that deletes a record, or terminates an employee, requires `confirm: true`. Adding one means adding both a `checkConfirmation` call and an `OPERATION_POLICIES` entry; a structural test fails the build if either is missing.
 
 ## Releasing
