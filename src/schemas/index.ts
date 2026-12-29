@@ -98,7 +98,14 @@ export {
 export { FolderSchema, type Folder, DocumentSchema, type Document } from './documents.js';
 
 // Job Catalog: JobRole, JobLevel
-export { JobRoleSchema, type JobRole, JobLevelSchema, type JobLevel } from './job-catalog.js';
+export {
+  JobRoleSchema,
+  type JobRole,
+  JobLevelSchema,
+  type JobLevel,
+  JobTreeNodeSchema,
+  type JobTreeNode,
+} from './job-catalog.js';
 
 // Projects: Project, ProjectTask, ProjectWorker, TimeRecord
 export {

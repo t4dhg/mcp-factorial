@@ -4,7 +4,7 @@
 
 import { fetchList, fetchOne } from '../http-client.js';
 import { cached, CACHE_TTL } from '../cache.js';
-import type { JobRole, JobLevel } from '../schemas.js';
+import type { JobRole, JobLevel, JobTreeNode } from '../schemas.js';
 import { validateId } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 
@@ -42,4 +42,20 @@ export async function getJobLevel(id: number): Promise<JobLevel> {
   validateId(id, 'job level');
 
   return fetchOne<JobLevel>(endpointWithId(ENDPOINTS.jobLevels, id));
+}
+
+/**
+ * List the role or level nodes of the job catalog tree
+ *
+ * The endpoint requires a node type and answers with nodes of that type only.
+ */
+export async function listJobTreeNodes(type: 'role' | 'level'): Promise<JobTreeNode[]> {
+  return cached(
+    `job-tree-nodes:${type}`,
+    () =>
+      fetchList<JobTreeNode>(ENDPOINTS.jobTreeNodes, {
+        params: { node_type: `jobcatalog_tree${type}` },
+      }),
+    CACHE_TTL.default
+  );
 }

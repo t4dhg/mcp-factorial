@@ -36,9 +36,13 @@ export {
 export {
   listContracts,
   getLatestContract,
+  contractState,
+  countContractsInForce,
+  hasLeft,
   getEmployeeWithContract,
   listEmployeesByJobRole,
   listEmployeesByJobLevel,
+  type EmployeesByJob,
   type EmployeeWithContract,
 } from './contracts.js';
 

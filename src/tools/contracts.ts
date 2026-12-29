@@ -11,7 +11,22 @@ import {
   getEmployeeWithContract,
   listEmployeesByJobRole,
   listEmployeesByJobLevel,
+  contractState,
+  countContractsInForce,
+  hasLeft,
+  type EmployeesByJob,
 } from '../api/index.js';
+
+function describeByJob(job: string, result: EmployeesByJob): string {
+  const note =
+    result.undetermined > 0
+      ? `\n\nNot complete: ${result.undetermined} more present employees have no contract in force that says whether this applies to them.`
+      : '';
+  return (
+    `Found ${result.meta.total ?? result.data.length} present employees ${job} by their contract in force ` +
+    `(${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}${note}`
+  );
+}
 
 export function registerContractsTool(server: McpServer) {
   server.registerTool(
@@ -24,8 +39,14 @@ export function registerContractsTool(server: McpServer) {
           .enum(['list', 'get_with_employee', 'by_job_role', 'by_job_level'])
           .describe('Action'),
         employee_id: z.number().optional().describe('Employee ID (for list/get_with_employee)'),
-        job_role_id: z.number().optional().describe('Job role ID (for by_job_role)'),
-        job_level_id: z.number().optional().describe('Job level ID (for by_job_level)'),
+        job_role_id: z
+          .number()
+          .optional()
+          .describe('Job role ID from list_roles (for by_job_role)'),
+        job_level_id: z
+          .number()
+          .optional()
+          .describe('Job level ID from list_levels (for by_job_level)'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
       },
@@ -52,23 +73,42 @@ export function registerContractsTool(server: McpServer) {
           case 'get_with_employee': {
             if (!args.employee_id) return textResponse('Error: employee_id is required');
             const data = await getEmployeeWithContract(args.employee_id);
-            return textResponse(`Employee with contract:\n\n${JSON.stringify(data, null, 2)}`);
+            const state = data.contract && contractState(data.contract);
+            const heading =
+              state === null
+                ? 'Employee, with no contract on record'
+                : state === 'in force'
+                  ? hasLeft(data.employee)
+                    ? 'Employee with their last contract'
+                    : 'Employee with contract'
+                  : `Employee with no contract in force today. The contract shown has ${state}`;
+            const left = hasLeft(data.employee)
+              ? `This person left the company on ${data.employee.terminated_on}.${data.contract ? ' The contract below is their last, not one in force today.' : ''}\n\n`
+              : '';
+            const candidates = await countContractsInForce(args.employee_id);
+            const note =
+              candidates > 1
+                ? `Not certain: ${candidates} contracts could be the one in force, and this is one of them. Use list with employee_id to see them all.\n\n`
+                : '';
+            return textResponse(`${left}${note}${heading}:\n\n${JSON.stringify(data, null, 2)}`);
           }
 
           case 'by_job_role': {
             if (!args.job_role_id) return textResponse('Error: job_role_id is required');
-            const result = await listEmployeesByJobRole(args.job_role_id);
-            return textResponse(
-              `Found ${result.data.length} employees with job role ${args.job_role_id}:\n\n${JSON.stringify(result.data, null, 2)}`
-            );
+            const result = await listEmployeesByJobRole(args.job_role_id, {
+              page: args.page,
+              limit: args.limit,
+            });
+            return textResponse(describeByJob(`with job role ${args.job_role_id}`, result));
           }
 
           case 'by_job_level': {
             if (!args.job_level_id) return textResponse('Error: job_level_id is required');
-            const result = await listEmployeesByJobLevel(args.job_level_id);
-            return textResponse(
-              `Found ${result.data.length} employees at job level ${args.job_level_id}:\n\n${JSON.stringify(result.data, null, 2)}`
-            );
+            const result = await listEmployeesByJobLevel(args.job_level_id, {
+              page: args.page,
+              limit: args.limit,
+            });
+            return textResponse(describeByJob(`at job level ${args.job_level_id}`, result));
           }
         }
       } catch (error) {

@@ -1,0 +1,240 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import {
+  callText,
+  connect,
+  inventEmployees,
+  standInFetch,
+  type StandInRequest,
+} from '../../helpers/stand-in.js';
+import { registerContractsTool } from '../../../tools/contracts.js';
+import { clearCache } from '../../../api.js';
+
+const PILOT = 71;
+const COOK = 72;
+const SENIOR_PILOT = '81';
+const HEAD_COOK = '82';
+
+const contract = (
+  id: number,
+  employee: number,
+  effective_on: string | null,
+  job: { level?: string; node?: string; ends_on?: string }
+) => ({
+  id: String(id),
+  employee_id: String(employee),
+  effective_on,
+  ends_on: job.ends_on ?? null,
+  job_catalog_level_id: job.level ?? null,
+  job_catalog_tree_node_uuid: job.node ?? null,
+});
+
+describe('factorial_contracts by job', () => {
+  let requests: StandInRequest[];
+  let company: Record<string, Array<Record<string, unknown>>>;
+
+  beforeEach(() => {
+    clearCache();
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-15T10:00:00Z') });
+    requests = [];
+    company = {
+      '/employees/employees': inventEmployees(9).map(e => ({
+        ...e,
+        terminated_on: e.id === '9' ? '2026-06-14' : null,
+      })),
+      '/job_catalog/roles': [
+        { id: String(PILOT), name: 'Pilot' },
+        { id: String(COOK), name: 'Cook' },
+      ],
+      '/job_catalog/levels': [
+        { id: SENIOR_PILOT, name: 'Senior', role_id: String(PILOT) },
+        { id: HEAD_COOK, name: 'Head', role_id: String(COOK) },
+      ],
+      // The numbers in the uuids are those of the other role, as they can be.
+      '/job_catalog/tree_nodes': [
+        { type: 'jobcatalog_treerole', uuid: 'jobcatalog_treerole-72', name: 'PILOT ' },
+        { type: 'jobcatalog_treerole', uuid: 'jobcatalog_treerole-71', name: 'Cook' },
+        {
+          type: 'jobcatalog_treelevel',
+          uuid: 'jobcatalog_treelevel-82',
+          ancestor_uuid: 'jobcatalog_treerole-72',
+          name: 'Junior',
+        },
+        {
+          type: 'jobcatalog_treelevel',
+          uuid: 'jobcatalog_treelevel-81',
+          ancestor_uuid: 'jobcatalog_treerole-71',
+          name: 'Junior',
+        },
+      ],
+      '/contracts/contract-versions': [
+        // 1: a pilot by level.
+        contract(1, 1, '2025-01-01', { level: SENIOR_PILOT }),
+        // 2: was a pilot, is a cook.
+        contract(2, 2, '2026-01-01', { level: HEAD_COOK }),
+        contract(3, 2, '2024-01-01', { level: SENIOR_PILOT }),
+        // 3: a pilot by tree node only.
+        contract(4, 3, '2026-02-01', { node: 'jobcatalog_treelevel-82' }),
+        // 4: a cook by tree node only.
+        contract(5, 4, '2026-02-01', { node: 'jobcatalog_treelevel-81' }),
+        // 5: a cook who becomes a pilot next month.
+        contract(6, 5, '2026-07-01', { level: SENIOR_PILOT }),
+        contract(7, 5, '2025-01-01', { level: HEAD_COOK }),
+        // 6: a contract that names no job.
+        contract(8, 6, '2025-01-01', {}),
+        // 7: starts next month, and changes the month after.
+        contract(9, 7, '2026-08-01', { level: HEAD_COOK }),
+        contract(10, 7, '2026-07-01', { level: SENIOR_PILOT }),
+        // 8 has no contract. 9 has left.
+        contract(11, 9, '2025-01-01', { level: SENIOR_PILOT }),
+      ],
+    };
+    vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
+    vi.stubGlobal('fetch', standInFetch(company, requests));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  const call = async (args: Record<string, unknown>) =>
+    callText(await connect(registerContractsTool), 'factorial_contracts', args);
+  const people = (text: string) =>
+    [...text.matchAll(/"employee_id": "(\d+)"/g)].map(match => match[1]);
+
+  it('finds a role through the level or the tree node of the contract in force', async () => {
+    const text = await call({ action: 'by_job_role', job_role_id: PILOT });
+    expect(people(text)).toEqual(['1', '3']);
+    expect(text).toContain('Found 2 present employees with job role 71');
+    // 6 names no job, 7 has not started, 8 has no contract.
+    expect(text).toContain('3 more present employees');
+    expect(people(await call({ action: 'by_job_role', job_role_id: COOK }))).toEqual([
+      '2',
+      '4',
+      '5',
+    ]);
+  });
+
+  it('asks for the nodes of each type', async () => {
+    await call({ action: 'by_job_role', job_role_id: PILOT });
+    const types = requests
+      .filter(r => r.path.endsWith('/tree_nodes'))
+      .map(r => r.query.get('node_type'));
+    expect(types.sort()).toEqual(['jobcatalog_treelevel', 'jobcatalog_treerole']);
+  });
+
+  it('does not guess between two roles of the same name', async () => {
+    company['/job_catalog/roles'].push({ id: '73', name: 'pilot' });
+    const text = await call({ action: 'by_job_role', job_role_id: PILOT });
+    expect(people(text)).toEqual(['1']);
+    expect(text).toContain('4 more present employees');
+    // A person with the other role is still ruled out.
+    expect(people(await call({ action: 'by_job_role', job_role_id: COOK }))).toHaveLength(3);
+  });
+
+  it('finds a level by the contract in force and says who could not be placed', async () => {
+    const text = await call({ action: 'by_job_level', job_level_id: Number(SENIOR_PILOT) });
+    expect(people(text)).toEqual(['1']);
+    // 3 and 4 name only a node, 6 nothing, 7 has not started, 8 has no contract.
+    expect(text).toContain('5 more present employees');
+    const none = await call({
+      action: 'by_job_level',
+      job_level_id: Number(HEAD_COOK),
+      page: 9,
+    });
+    expect(people(none)).toEqual([]);
+    expect(none).toContain('5 more present employees');
+  });
+
+  it('pages through the people found', async () => {
+    const text = await call({ action: 'by_job_role', job_role_id: PILOT, limit: 1, page: 2 });
+    expect(people(text)).toEqual(['3']);
+    expect(text).toContain('Page 2 of 2 (2 total items)');
+  });
+
+  it.each([
+    [{ action: 'by_job_role', job_role_id: 99 }, 'no job role 99'],
+    [{ action: 'by_job_level', job_level_id: 99 }, 'no job level 99'],
+  ])('is an error for a job that does not exist: %j', async (args, expected) => {
+    expect(await call(args)).toContain(expected);
+  });
+
+  it('shows the contract in force, not one that starts later', async () => {
+    const text = await call({ action: 'get_with_employee', employee_id: 5 });
+    expect(text).toContain('"id": "7"');
+    expect(text).not.toContain('2026-07-01');
+  });
+
+  it('says so when the contract shown is not in force', async () => {
+    expect(await call({ action: 'get_with_employee', employee_id: 1 })).toMatch(
+      /^Employee with contract:/
+    );
+    const early = await call({ action: 'get_with_employee', employee_id: 7 });
+    expect(early).toContain('no contract in force today. The contract shown has not started');
+    expect(early).toContain('"id": "10"');
+    company['/contracts/contract-versions'][0].ends_on = '2026-06-14';
+    clearCache();
+    expect(await call({ action: 'get_with_employee', employee_id: 1 })).toContain('has ended');
+    expect(await call({ action: 'get_with_employee', employee_id: 8 })).toContain(
+      'no contract on record'
+    );
+  });
+
+  it('says so when the person has left, or two contracts could be in force', async () => {
+    expect(await call({ action: 'get_with_employee', employee_id: 9 })).toMatch(
+      /^This person left the company on 2026-06-14\./
+    );
+    expect(await call({ action: 'get_with_employee', employee_id: 1 })).not.toContain(
+      'Not certain'
+    );
+    company['/contracts/contract-versions'].push(contract(12, 1, null, { level: HEAD_COOK }));
+    clearCache();
+    expect(await call({ action: 'get_with_employee', employee_id: 1 })).toMatch(
+      /^Not certain: 2 contracts/
+    );
+  });
+
+  it('keeps somebody until the end of their last day, by the clock of this machine', async () => {
+    company['/employees/employees'][0].terminated_on = '2026-06-15';
+    expect(await placed()).toEqual([true, 3]);
+    // Already the 16th here, still the 15th in UTC.
+    vi.stubEnv('TZ', 'Pacific/Auckland');
+    vi.setSystemTime(new Date('2026-06-15T20:00:00Z'));
+    expect(await placed()).toEqual([false, 3]);
+  });
+
+  const placed = async () => {
+    clearCache();
+    const text = await call({ action: 'by_job_role', job_role_id: PILOT });
+    return [people(text).includes('1'), Number(/(\d+) more present/.exec(text)?.[1])];
+  };
+
+  it('counts the first and the last day of a contract as in force', async () => {
+    const [own] = company['/contracts/contract-versions'];
+    own.effective_on = '2026-06-15';
+    own.ends_on = '2026-06-15';
+    expect(await placed()).toEqual([true, 3]);
+    own.ends_on = '2026-06-14';
+    expect(await placed()).toEqual([false, 4]);
+  });
+
+  it.each([
+    ['of the same day', '2025-01-01'],
+    ['without a day', null],
+  ])('does not choose between two contracts %s that disagree', async (_, day) => {
+    const contracts = company['/contracts/contract-versions'];
+    contracts.push(contract(12, 1, day, { level: HEAD_COOK }));
+    expect(await placed()).toEqual([false, 4]);
+    contracts.unshift(contracts.pop()!);
+    expect(await placed()).toEqual([false, 4]);
+    contracts[0].job_catalog_level_id = SENIOR_PILOT;
+    expect(await placed()).toEqual([true, 3]);
+  });
+
+  it('does not rule a role out by a tree name that no role has', async () => {
+    company['/job_catalog/tree_nodes'][0].name = 'Aviator';
+    const text = await call({ action: 'by_job_role', job_role_id: COOK });
+    expect(people(text)).toEqual(['2', '4', '5']);
+    expect(text).toContain('4 more present employees');
+  });
+});

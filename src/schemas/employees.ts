@@ -173,10 +173,10 @@ export const ContractSchema = z.object({
   trial_period_ends_on: z.string().nullable().optional(),
 
   // Job catalog references
-  // Removed from the DTO in API 2026-04-01; the key is still returned, always null.
+  // Absent from the 2026-07-01 reference but still returned, filled in on the
+  // contracts written before the job catalog tree and null on newer ones.
   job_catalog_level_id: resourceId.nullable().optional(),
-  // Never returned by the API on either version. Kept only because
-  // listEmployeesByJobRole() still reads it; see the changelog for 9.0.0.
+  // Never returned by the API. The role is reached through the level or the tree node.
   job_catalog_role_id: resourceId.nullable().optional(),
   // Added in API 2026-01-01: level node in the job catalog tree (job_catalog/tree_nodes)
   job_catalog_tree_node_uuid: z.string().nullable().optional(),

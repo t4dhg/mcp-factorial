@@ -13,7 +13,9 @@ import {
 import type { Employee, Contract } from '../schemas.js';
 import { validateId } from '../utils.js';
 import { ENDPOINTS } from '../endpoints.js';
-import { getEmployee } from './employees.js';
+import { localToday } from './attendance.js';
+import { getEmployee, listAllEmployees } from './employees.js';
+import { listJobLevels, listJobRoles, listJobTreeNodes } from './job-catalog.js';
 
 /**
  * List contracts, optionally filtered by employee ID
@@ -30,59 +32,88 @@ export async function listContracts(
 
   // Note: The API doesn't reliably filter by employee_id query param,
   // so we fetch all contracts and filter client-side
-  const allContracts = await cached(
-    'contracts:all',
-    () => fetchList<Contract>(ENDPOINTS.contracts),
-    CACHE_TTL.contracts
-  );
+  const allContracts = await listAllContracts();
 
   const filtered =
     employeeId !== undefined
-      ? allContracts.filter(c => c.employee_id === String(employeeId))
+      ? allContracts.filter(c => String(c.employee_id) === String(employeeId))
       : allContracts;
 
   return sliceForPagination(filtered, params);
 }
 
-/**
- * Get the latest contract for an employee
- * Returns the most recent contract based on effective_on date
- */
-export async function getLatestContract(employeeId: number): Promise<Contract | null> {
-  validateId(employeeId, 'employee');
+const listAllContracts = (): Promise<Contract[]> =>
+  cached('contracts:all', () => fetchList<Contract>(ENDPOINTS.contracts), CACHE_TTL.contracts);
 
-  const allContracts = await cached(
-    'contracts:all',
-    () => fetchList<Contract>(ENDPOINTS.contracts),
-    CACHE_TTL.contracts
-  );
+const has = (date: string | null | undefined): date is string => Boolean(date);
 
-  const employeeContracts = allContracts.filter(c => c.employee_id === String(employeeId));
+/** Where a contract stands on a day; a date it does not give is no reason to rule it out */
+export type ContractState = 'in force' | 'not started' | 'ended';
 
-  if (employeeContracts.length === 0) {
-    return null;
-  }
-
-  // Sort by effective_on descending (most recent first)
-  employeeContracts.sort((a, b) => {
-    const dateA = a.effective_on ? new Date(a.effective_on).getTime() : 0;
-    const dateB = b.effective_on ? new Date(b.effective_on).getTime() : 0;
-    return dateB - dateA;
-  });
-
-  return employeeContracts[0];
+export function contractState(contract: Contract, today = localToday()): ContractState {
+  if (has(contract.effective_on) && contract.effective_on > today) return 'not started';
+  return has(contract.ends_on) && contract.ends_on < today ? 'ended' : 'in force';
 }
 
 /**
- * Employee with their latest contract data
+ * The contracts of one employee that can be the one in force today: the last to
+ * take effect, any other of the same day, and any that gives no day. More than
+ * one means the records do not settle it.
+ */
+function contractsInForce(contracts: Contract[]): Contract[] {
+  const today = localToday();
+  const started = contracts.filter(c => contractState(c, today) !== 'not started');
+  const latest = started.reduce(
+    (day, c) => (has(c.effective_on) && c.effective_on > day ? c.effective_on : day),
+    ''
+  );
+  return started.filter(
+    c =>
+      (!has(c.effective_on) || c.effective_on === latest) && contractState(c, today) === 'in force'
+  );
+}
+
+/**
+ * Get the contract in force for an employee. When there is none, the first to
+ * start, or else the last that ended: see `contractState`.
+ */
+export async function getLatestContract(employeeId: number): Promise<Contract | null> {
+  validateId(employeeId, 'employee');
+  const own = (await listAllContracts()).filter(c => String(c.employee_id) === String(employeeId));
+  const byDate = own.sort((a, b) => (a.effective_on ?? '').localeCompare(b.effective_on ?? ''));
+  return (
+    contractsInForce(byDate).at(-1) ??
+    byDate.find(c => contractState(c) === 'not started') ??
+    byDate.at(-1) ??
+    null
+  );
+}
+
+/**
+ * Employee with their contract in force
  */
 export interface EmployeeWithContract {
   employee: Employee;
   contract: Contract | null;
 }
 
+/** Whether somebody's last day at the company is past */
+export function hasLeft(employee: Employee, today = localToday()): boolean {
+  return has(employee.terminated_on) && employee.terminated_on < today;
+}
+
 /**
- * Get an employee with their latest contract
+ * How many contracts of an employee could be the one in force: more than one
+ * when two start on the same day, or one gives no day.
+ */
+export async function countContractsInForce(employeeId: number): Promise<number> {
+  validateId(employeeId, 'employee');
+  const own = (await listAllContracts()).filter(c => String(c.employee_id) === String(employeeId));
+  return contractsInForce(own).length;
+}
+
+/**
+ * Get an employee with their contract in force
  * Combines employee data with compensation/job role info from their contract
  */
 export async function getEmployeeWithContract(employeeId: number): Promise<EmployeeWithContract> {
@@ -98,127 +129,108 @@ export async function getEmployeeWithContract(employeeId: number): Promise<Emplo
 }
 
 /**
- * List employees by job role ID
- * Uses contract data to find employees assigned to a specific job role
+ * People found by their contract, and how many could not be placed
+ */
+export interface EmployeesByJob extends PaginatedResponse<EmployeeWithContract> {
+  /** Present employees whose contracts neither match nor rule the job out */
+  undetermined: number;
+}
+
+/** Whether a contract matches, or undefined when it does not say */
+type ContractTest = (contract: Contract) => boolean | undefined;
+
+/** The present employees whose contract in force passes a test */
+async function listEmployeesWhere(
+  test: ContractTest,
+  options?: PaginationInput
+): Promise<EmployeesByJob> {
+  const params = buildPaginationParams(options);
+  const [contracts, employees] = await Promise.all([listAllContracts(), listAllEmployees()]);
+  const today = localToday();
+  const byEmployee = new Map<string, Contract[]>();
+  for (const contract of contracts) {
+    const id = String(contract.employee_id);
+    byEmployee.set(id, [...(byEmployee.get(id) ?? []), contract]);
+  }
+
+  const results: EmployeeWithContract[] = [];
+  let undetermined = 0;
+  for (const employee of employees) {
+    if (hasLeft(employee, today)) continue;
+    const inForce = contractsInForce(byEmployee.get(String(employee.id)) ?? []);
+    const answers = new Set(inForce.map(test));
+    const [answer] = answers;
+    if (answers.size !== 1 || answer === undefined) undetermined += 1;
+    else if (answer) results.push({ employee, contract: inForce[0] });
+  }
+  return { ...sliceForPagination(results, params), undetermined };
+}
+
+const sameName = (a: string, b: string): boolean =>
+  a.normalize('NFC').trim().toLowerCase() === b.normalize('NFC').trim().toLowerCase();
+
+/**
+ * List the employees whose contract in force has a job role
  *
- * Note: Job role assignment is stored in contracts (job_catalog_role_id),
- * not on the employee object itself. This is an API design choice by Factorial.
+ * A contract names no role. An older one names a level, which belongs to a
+ * role; a newer one names a level node of the job catalog tree, whose parent is
+ * a role node. A role node carries no role id, only the role's name.
  */
 export async function listEmployeesByJobRole(
   jobRoleId: number,
   options?: PaginationInput
-): Promise<PaginatedResponse<EmployeeWithContract>> {
+): Promise<EmployeesByJob> {
   validateId(jobRoleId, 'job role');
-  const params = buildPaginationParams(options);
 
-  // Get all contracts and filter by job role
-  const allContracts = await cached(
-    'contracts:all',
-    () => fetchList<Contract>(ENDPOINTS.contracts),
-    CACHE_TTL.contracts
-  );
+  const [roles, levels, levelNodes, roleNodes] = await Promise.all([
+    listJobRoles(),
+    listJobLevels(),
+    listJobTreeNodes('level'),
+    listJobTreeNodes('role'),
+  ]);
+  const role = roles.find(r => r.id === String(jobRoleId));
+  if (!role) throw new Error(`There is no job role ${jobRoleId}. list_roles gives the ids.`);
 
-  // Find contracts with this job role, grouped by employee (latest contract per employee)
-  const latestContractsByEmployee = new Map<string, Contract>();
+  const roleOfLevel = new Map(levels.map(l => [l.id, l.role_id]));
+  const roleNodeOfLevelNode = new Map(levelNodes.map(n => [n.uuid, n.ancestor_uuid]));
+  const roleNodeName = new Map(roleNodes.map(n => [n.uuid, n.name]));
 
-  for (const contract of allContracts) {
-    if (contract.job_catalog_role_id === String(jobRoleId)) {
-      const existing = latestContractsByEmployee.get(contract.employee_id);
-      if (!existing) {
-        latestContractsByEmployee.set(contract.employee_id, contract);
-      } else {
-        // Keep the more recent contract
-        const existingDate = existing.effective_on ? new Date(existing.effective_on).getTime() : 0;
-        const contractDate = contract.effective_on ? new Date(contract.effective_on).getTime() : 0;
-        if (contractDate > existingDate) {
-          latestContractsByEmployee.set(contract.employee_id, contract);
-        }
-      }
-    }
-  }
-
-  const employeeIds = Array.from(latestContractsByEmployee.keys());
-
-  if (employeeIds.length === 0) {
-    return { data: [], meta: { page: params.page, limit: params.limit, total: 0 } };
-  }
-
-  // Get all employees
-  const allEmployees = await cached(
-    'employees:all',
-    () => fetchList<Employee>(ENDPOINTS.employees),
-    CACHE_TTL.employees
-  );
-
-  // Match employees with their contracts
-  const results: EmployeeWithContract[] = [];
-  for (const emp of allEmployees) {
-    const contract = latestContractsByEmployee.get(emp.id);
-    if (contract) {
-      results.push({ employee: emp, contract });
-    }
-  }
-
-  return sliceForPagination(results, params);
+  return listEmployeesWhere(contract => {
+    const roleId = roleOfLevel.get(String(contract.job_catalog_level_id));
+    if (roleId !== undefined) return roleId === role.id;
+    const name = roleNodeName.get(
+      roleNodeOfLevelNode.get(contract.job_catalog_tree_node_uuid ?? '') ?? ''
+    );
+    // A node of a name no role has says nothing about this role: it may be the
+    // same one, renamed in the tree only.
+    const named = roles.filter(r => name && sameName(r.name, name));
+    if (named.length !== 1)
+      return named.some(r => r.id === role.id) || !named.length ? undefined : false;
+    return named[0].id === role.id;
+  }, options);
 }
 
 /**
- * List employees by job level ID
- * Uses contract data to find employees at a specific job level
+ * List the employees whose contract in force has a job level
+ *
+ * A contract that names only a node of the job catalog tree cannot be matched:
+ * the nodes carry neither the ids nor, reliably, the names of the levels.
  */
 export async function listEmployeesByJobLevel(
   jobLevelId: number,
   options?: PaginationInput
-): Promise<PaginatedResponse<EmployeeWithContract>> {
+): Promise<EmployeesByJob> {
   validateId(jobLevelId, 'job level');
-  const params = buildPaginationParams(options);
 
-  // Get all contracts and filter by job level
-  const allContracts = await cached(
-    'contracts:all',
-    () => fetchList<Contract>(ENDPOINTS.contracts),
-    CACHE_TTL.contracts
+  const levels = await listJobLevels();
+  if (!levels.some(l => l.id === String(jobLevelId))) {
+    throw new Error(`There is no job level ${jobLevelId}. list_levels gives the ids.`);
+  }
+  return listEmployeesWhere(
+    contract =>
+      contract.job_catalog_level_id == null
+        ? undefined
+        : String(contract.job_catalog_level_id) === String(jobLevelId),
+    options
   );
-
-  // Find contracts with this job level, grouped by employee (latest contract per employee)
-  const latestContractsByEmployee = new Map<string, Contract>();
-
-  for (const contract of allContracts) {
-    if (contract.job_catalog_level_id === String(jobLevelId)) {
-      const existing = latestContractsByEmployee.get(contract.employee_id);
-      if (!existing) {
-        latestContractsByEmployee.set(contract.employee_id, contract);
-      } else {
-        const existingDate = existing.effective_on ? new Date(existing.effective_on).getTime() : 0;
-        const contractDate = contract.effective_on ? new Date(contract.effective_on).getTime() : 0;
-        if (contractDate > existingDate) {
-          latestContractsByEmployee.set(contract.employee_id, contract);
-        }
-      }
-    }
-  }
-
-  const employeeIds = Array.from(latestContractsByEmployee.keys());
-
-  if (employeeIds.length === 0) {
-    return { data: [], meta: { page: params.page, limit: params.limit, total: 0 } };
-  }
-
-  // Get all employees
-  const allEmployees = await cached(
-    'employees:all',
-    () => fetchList<Employee>(ENDPOINTS.employees),
-    CACHE_TTL.employees
-  );
-
-  // Match employees with their contracts
-  const results: EmployeeWithContract[] = [];
-  for (const emp of allEmployees) {
-    const contract = latestContractsByEmployee.get(emp.id);
-    if (contract) {
-      results.push({ employee: emp, contract });
-    }
-  }
-
-  return sliceForPagination(results, params);
 }

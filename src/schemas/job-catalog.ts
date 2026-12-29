@@ -38,3 +38,17 @@ export const JobLevelSchema = z.object({
 });
 
 export type JobLevel = z.infer<typeof JobLevelSchema>;
+
+/**
+ * A node of the job catalog tree, the catalog that replaces roles and levels.
+ * A contract names a level node; the parent of a level node is a role node.
+ * The numbers inside the uuids are not the ids of the old roles and levels.
+ */
+export const JobTreeNodeSchema = z.object({
+  type: z.string(),
+  uuid: z.string(),
+  ancestor_uuid: z.string().nullable().optional(),
+  name: z.string().nullable().optional(),
+});
+
+export type JobTreeNode = z.infer<typeof JobTreeNodeSchema>;

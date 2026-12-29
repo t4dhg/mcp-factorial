@@ -47,6 +47,7 @@ export const ENDPOINTS = {
   // Job Catalog endpoints
   jobRoles: '/job_catalog/roles',
   jobLevels: '/job_catalog/levels',
+  jobTreeNodes: '/job_catalog/tree_nodes',
 
   // Project Management endpoints
   projects: '/project_management/projects',
