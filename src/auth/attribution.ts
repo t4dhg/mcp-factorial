@@ -32,10 +32,9 @@ const HOW_TO_FIX =
 
 /** The sentence every write-capable tool description carries */
 export const ATTRIBUTION_RULE =
-  'Attribution: a write is recorded in Factorial under the credential that made it. With a ' +
-  "user login that is you. With only a company API key it is the key's account, not under " +
-  'you, and the confirmation step and the result of every such write say so; tell the user ' +
-  'before relying on it.';
+  "Attribution: Factorial records a write made with a user login as that user's. One made with a " +
+  "company API key is under the key's account, not under you, as its preview and result say: tell " +
+  'the user before relying on it.';
 
 /** Tools with no write action; every other tool gets ATTRIBUTION_RULE */
 export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([

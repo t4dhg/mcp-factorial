@@ -90,6 +90,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Resources are listed with a bad key or when Factorial cannot be reached.** The employee directory failed the whole list, so the attendance guide and the other resources disappeared with it. The directory is now left out of the list, and reading the organization chart or calling a tool says what is wrong.
 - The `summarize_team` prompt reads the employees once instead of once for each member, gives the leads with their name and email as it does the members, says who is no longer active, and no longer fails when one member cannot be read.
 - `factorial_attendance` `create` and `factorial_time_off` `create` read what is there first and name the shifts or leaves at the same time, so that a request sent twice is seen. A shift whose times cannot be compared, such as one left open the day before, is named as a possible one. The read has five seconds and is not repeated: without an answer the write goes on, and the text says that it could not be read. The confirmation of a shift for somebody else shows a new preview when what is there is not what the first preview showed.
+- The note on whose name a write is recorded under is shorter in the descriptions of the nine tools that write. The previews and results say it in full, as before.
 
 ### Added
 

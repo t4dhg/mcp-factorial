@@ -330,7 +330,7 @@ describe('oauth mode without a login', () => {
 describe('what a model reads before it acts', () => {
   it('states the attribution rule and the company-key refusal in the description', () => {
     const { description } = capture();
-    expect(description).toContain("With only a company API key it is the key's account");
+    expect(description).toContain("One made with a company API key is under the key's account");
     expect(description).toContain(
       'approve and reject are refused under a company API key unless the operator has set ' +
         'FACTORIAL_ALLOW_COMPANY_KEY_APPROVALS=true'
