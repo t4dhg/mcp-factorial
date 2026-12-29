@@ -5,6 +5,7 @@
 import { getOperationPolicy, getWarningMessage, type OperationName } from '../write-safety.js';
 import { attributionPreviewNote } from '../auth/attribution.js';
 import { TAKEN_ARGUMENTS } from './taken-arguments.js';
+import { isCalendarDate } from '../utils.js';
 
 /**
  * Category definitions for tool discovery
@@ -237,4 +238,13 @@ export function checkConfirmation(
     };
   }
   return { needsConfirmation: false };
+}
+
+/** What to say first when a day given for a list is not one, so that the list cannot be checked against it */
+export function notDays(given: Record<string, string | undefined>, what: string): string {
+  const unread = Object.keys(given).filter(name => given[name] && !isCalendarDate(given[name]));
+  return unread.length === 0
+    ? ''
+    : `Not a day that exists, YYYY-MM-DD: ${unread.join(', ')}. It was sent to Factorial as it is, ` +
+        `and this list was not checked against it, so ${what} can be missing or outside it.\n\n`;
 }

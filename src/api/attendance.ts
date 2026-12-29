@@ -51,7 +51,7 @@ import {
 import { parseData, parseArray, parseWritten } from '../schemas/shared.js';
 import { ofEmployees } from './filtered-list.js';
 import { AuditAction, auditedOperation } from '../audit.js';
-import { validateId, type Id } from '../utils.js';
+import { isCalendarDate, validateId, type Id } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import { NotFoundError, UnprocessableEntityError, ValidationError } from '../errors.js';
 import type { ListShiftsOptions, DailyTimesOptions } from '../types.js';
@@ -144,7 +144,7 @@ export async function listShifts(
   const { ids, workable, half_day } = options;
   // Factorial may read a day that is written another way, which cannot be compared as text
   const [start_on, end_on, updated_at] = [options.start_on, options.end_on, options.updated_at].map(
-    day => (/^\d{4}-\d{2}-\d{2}$/.test(day ?? '') ? day : undefined)
+    day => (day && isCalendarDate(day) ? day : undefined)
   );
   const wanted = new Set(ids?.map(String));
   // Factorial applies all of these. One that it stopped knowing would be ignored

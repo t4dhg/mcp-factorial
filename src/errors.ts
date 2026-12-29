@@ -191,11 +191,22 @@ export class AuthorizationError extends HttpError {
  * Resource not found error (404)
  */
 export class NotFoundError extends HttpError {
-  constructor(endpoint: string, context?: Record<string, unknown>, reason?: string) {
+  constructor(
+    endpoint: string,
+    context?: Record<string, unknown>,
+    reason?: string,
+    posted = false
+  ) {
     super(
       404,
       endpoint,
-      withReason('Resource not found. The requested record may not exist.', reason),
+      withReason(
+        // A POST creates or acts: what is missing can be any record that it names
+        posted
+          ? 'Not found. Factorial does not have a record that this request names, or does not take this request.'
+          : 'Resource not found. The requested record may not exist.',
+        reason
+      ),
       {
         isRetryable: false,
         context,

@@ -109,6 +109,48 @@ describe('formatAudit', () => {
     expect(text).not.toMatch(/^ {2}2026-03-05/m);
   });
 
+  it('names a half day of leave with hours missing, which missing and short leave out', () => {
+    const half = (date: string, delta_minutes: number) =>
+      day({ date, status: 'half_day_leave', leave: 'end_of_day', delta_minutes });
+    const audit = (statuses: LedgerDay['status'][], ...days: LedgerDay[]) =>
+      formatAudit({ ...input, ledger: days, statuses });
+    const [none, little, all] = [
+      half('2026-03-09', 0),
+      half('2026-03-10', -input.toleranceMinutes),
+      half('2026-03-11', -240),
+    ];
+    expect(audit(['missing'], none, little, all)).toMatch(
+      /\n\n {2}\(no day listed\)\n\n.*ledger\. Hours are missing on 2026-03-11, with half a day of leave: add "half_day_leave" to see it\.$/
+    );
+    const short = day({ date: '2026-03-13', status: 'short', delta_minutes: -90 });
+    expect(audit(['short', 'over'], all, half('2026-03-12', -60), short)).toContain(
+      'Hours are also missing on 2026-03-11, 2026-03-12, with half a day of leave: add "half_day_leave" to see them.'
+    );
+    const over = day({ date: '2026-03-16', status: 'over', delta_minutes: 90 });
+    expect(audit(['short', 'over'], all, over)).toContain('Hours are missing on 2026-03-11,');
+    // The other day that lacks hours is not in the list either
+    const missing = day({ date: '2026-03-17', status: 'missing', delta_minutes: -480 });
+    expect(audit(['short'], all, missing)).toContain('Hours are missing on 2026-03-11,');
+    for (const text of [
+      audit(['missing'], none, little),
+      audit(['over'], all),
+      audit(['missing', 'half_day_leave'], all),
+      audit(['missing'], short),
+      formatAudit({ ...input, ledger: [all] }),
+      formatAudit({ ...input, ledger: [all], statuses: ['missing'], format: 'table' }),
+    ]) {
+      expect(text).not.toMatch(/Hours are (also )?missing/);
+    }
+  });
+
+  it('says that nothing needs attention only when no status was chosen', () => {
+    const complete = [day({ status: 'complete', delta_minutes: 0 })];
+    expect(formatAudit({ ...input, ledger: complete })).toContain('(nothing needs attention)');
+    const chosen = formatAudit({ ...input, ledger: complete, statuses: ['missing'] });
+    expect(chosen).toContain('(no day listed)');
+    expect(chosen).not.toContain('nothing needs attention');
+  });
+
   it('lists every day in table format', () => {
     const text = formatAudit({ ...input, format: 'table' });
     expect(text).toContain('2026-03-04');

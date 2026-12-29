@@ -199,6 +199,26 @@ describe('HTTP Client', () => {
       await expect(factorialRequest('/test')).rejects.toThrow(NotFoundError);
     });
 
+    it('does not speak of a requested record when a POST is answered 404', async () => {
+      const answer = async (method: 'GET' | 'POST' | 'PATCH' | 'DELETE') => {
+        mockFetch.mockResolvedValueOnce({
+          ok: false,
+          status: 404,
+          text: async () => JSON.stringify({ message: 'No such shift' }),
+        });
+        const error = await factorialRequest('/test', { method }).catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(NotFoundError);
+        return (error as Error).message;
+      };
+      const created = await answer('POST');
+      expect(created).toContain('Factorial does not have a record that this request names');
+      expect(created).toContain('No such shift');
+      expect(created).not.toContain('may not exist');
+      for (const method of ['GET', 'PATCH', 'DELETE'] as const) {
+        expect(await answer(method)).toContain('The requested record may not exist.');
+      }
+    });
+
     it('should throw ValidationError for 400', async () => {
       mockFetch.mockResolvedValueOnce({
         ok: false,

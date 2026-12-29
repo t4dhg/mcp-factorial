@@ -14,7 +14,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { idParam, inputArray } from '../schemas/shared.js';
-import { checkConfirmation } from './shared.js';
+import { checkConfirmation, notDays } from './shared.js';
 import { noted, notShown, notUpdated, readBefore } from './saved.js';
 import {
   asJson,
@@ -568,8 +568,9 @@ export function registerAttendanceTool(server: McpServer) {
               missing > 0 && !args.employee_ids && !args.employee_id && configured
                 ? `Of the ids, ${missing} ${missing === 1 ? 'is' : 'are'} not in this list. Only the shifts of employee ${configured}, who you are to this server, were looked at, and only those that fit every filter: for a shift of somebody else, pass employee_ids: [].\n\n`
                 : '';
+            const { start_on, end_on, updated_at } = args;
             return textResponse(
-              `${both}${onlyYours}Found ${result.meta.total} shift${result.meta.total === 1 ? '' : 's'} ${scope}${narrowedBy(
+              `${notDays({ start_on, end_on, updated_at }, 'shifts')}${both}${onlyYours}Found ${result.meta.total} shift${result.meta.total === 1 ? '' : 's'} ${scope}${narrowedBy(
                 {
                   start_on: args.start_on,
                   end_on: args.end_on,

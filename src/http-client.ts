@@ -292,7 +292,7 @@ async function handleResponse<T>(
     case 403:
       throw new AuthorizationError(endpoint, reason, { raw: errorData }, credential);
     case 404:
-      throw new NotFoundError(endpoint, undefined, reason);
+      throw new NotFoundError(endpoint, undefined, reason, method === 'POST');
     case 409:
       throw new ConflictError(
         endpoint,

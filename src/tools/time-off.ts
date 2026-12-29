@@ -11,12 +11,11 @@
 import { inTurnOfLeave } from '../attendance/turns.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
-import { checkConfirmation } from './shared.js';
+import { checkConfirmation, notDays } from './shared.js';
 import { aboutTarget, forgetQuestion, whatItWas } from './targets.js';
 import { notShown, notUpdated, requireChange } from './saved.js';
 import {
   inTime,
-  isCalendarDate,
   isPossibleId,
   isRoundedId,
   plainLine,
@@ -273,15 +272,8 @@ export function whoseBalance(person: Employee | null): string {
 
 /** What to say first when a date given for a list cannot be used to check it */
 function datesNotChecked(start_on?: string, finish_on?: string): string {
-  const unread = Object.entries({ start_on, finish_on })
-    .filter(([, day]) => day && !isCalendarDate(day))
-    .map(([name]) => name);
-  if (unread.length > 0) {
-    return (
-      `Not a day that exists, YYYY-MM-DD: ${unread.join(', ')}. It was sent to Factorial as it is, ` +
-      'and this list was not checked against it, so leaves can be missing or outside it.\n\n'
-    );
-  }
+  const unread = notDays({ start_on, finish_on }, 'leaves');
+  if (unread) return unread;
   return start_on && finish_on && start_on > finish_on
     ? `start_on ${start_on} is after finish_on ${finish_on}: were they meant the other way round? A leave listed here covers both days.\n\n`
     : '';

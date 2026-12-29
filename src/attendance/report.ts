@@ -118,6 +118,15 @@ export function formatAudit(input: AuditReportInput): string {
         ? ledger.filter(d => statusFilter.includes(d.status))
         : ledger.filter(d => !QUIET_STATUSES.has(d.status));
   const rows = listed.map(ledgerRow);
+  // Their status says why less is expected, not that hours are missing too
+  const lacking = ledger.filter(
+    d => d.status === 'half_day_leave' && d.delta_minutes < -toleranceMinutes
+  );
+  const lacksHours = (status: LedgerDay['status']) => status === 'missing' || status === 'short';
+  const alsoLacking =
+    lacking.length > 0 && statusFilter?.some(lacksHours) && !statusFilter.includes('half_day_leave')
+      ? ` Hours are ${listed.some(d => lacksHours(d.status)) ? 'also ' : ''}missing on ${lacking.map(d => d.date).join(', ')}, with half a day of leave: add "half_day_leave" to see ${lacking.length === 1 ? 'it' : 'them'}.`
+      : '';
   const ledgerDay = ledger.length === 1 ? 'day' : 'days';
   const footer =
     format === 'table'
@@ -126,11 +135,14 @@ export function formatAudit(input: AuditReportInput): string {
         ? `\n\n${listed.length} of ${ledger.length} ${ledgerDay} listed; filtered to status ` +
           `${statusFilter.map(s => `"${s}"`).join(', ')}. Every other day in the window was omitted by ` +
           'that filter, not because it is settled. Drop statuses to see the default summary, ' +
-          'format: "table" for every day, or format: "json" for the ledger.'
+          'format: "table" for every day, or format: "json" for the ledger.' +
+          alsoLacking
         : `\n\n${listed.length} of ${ledger.length} ${ledgerDay} listed; complete days, weekends, bank holidays, ` +
           'approved leave, days the contract does not expect work, and future dates are only counted above. ' +
           'Pass statuses: ["missing"] to narrow further, format: "table" for every day, or format: "json" for the ledger.';
-  return `${header}\n\n${rows.length > 0 ? rows.join('\n') : '  (nothing needs attention)'}${footer}`;
+  // An empty choice of days says nothing about the days that were left out
+  const none = statusFilter && format !== 'table' ? 'no day listed' : 'nothing needs attention';
+  return `${header}\n\n${rows.length > 0 ? rows.join('\n') : `  (${none})`}${footer}`;
 }
 
 export interface GapsReportInput {

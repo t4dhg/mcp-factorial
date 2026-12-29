@@ -166,6 +166,29 @@ describe('factorial_attendance tool', () => {
     expect(allUrl.searchParams.getAll('employee_ids[]')).toEqual([]);
   });
 
+  it('list says which day was not one, and checks the others', async () => {
+    const [shift] = shiftsFixture.data;
+    routeFetch({
+      shifts: ['2026-12-01', '2027-02-01'].map((date, i) => ({
+        ...{ ...shift, id: String(i + 1), date, reference_date: date },
+        updated_at: `${date}T10:00:00Z`,
+      })),
+    });
+    const list = async (args: object) =>
+      (await call({ action: 'list', ...args })).content[0].text as string;
+    for (const updated_at of ['2026-12-01T10:00:00Z', '2026-02-30', '1 December']) {
+      const text = await list({ updated_at });
+      expect(text).toMatch(
+        /^Not a day that exists, YYYY-MM-DD: updated_at\. .* so shifts can be missing or outside it\.\n\nFound 2 shifts/
+      );
+      const sent = new URL(String(mockFetch.mock.calls.at(-1)?.[0]));
+      expect(sent.searchParams.get('updated_at')).toBe(updated_at);
+    }
+    expect(await list({ updated_at: '2026-12-01' })).toMatch(/^Found 1 shift /);
+    const half = await list({ start_on: '2026-02-30', end_on: '2026-12-31' });
+    expect(half).toMatch(/^Not a day that exists, YYYY-MM-DD: start_on\. .*\n\nFound 1 shift /);
+  });
+
   it('list without a configured identity is company-wide and says so', async () => {
     routeFetch({ shifts: [shiftsFixture.data[0]] });
     const result = await call({ action: 'list', start_on: '2026-12-01', end_on: '2026-12-31' });
