@@ -56,19 +56,91 @@ const commands = (workflow: string): string[] =>
 
 describe('a release', () => {
   const release = text('publish.yml');
+  const [verify, publish] = release.split(/^jobs:$/m)[1].split(/^ {2}publish:$/m);
 
   it('is staged only after every check that a pull request gets', () => {
     const checks = commands(text('ci.yml'));
-    const before = commands(release);
-    expect(before.pop()).toBe('npm stage publish --access public');
+    const before = commands(verify);
     expect(checks).toContain('npm run lint');
     expect(checks.length).toBeGreaterThanOrEqual(11);
     expect(before).toEqual(expect.arrayContaining(checks));
   });
 
-  it('skips no step, forgives none and has one job', () => {
-    expect(release).not.toMatch(/^[ -]*["']?(if|continue-on-error)["']?:/m);
-    expect(release.split(/^jobs:$/m)[1].match(/^ {2}\S.*$/gm)).toEqual(['  publish:']);
+  it('skips no step, forgives none and has two jobs, one after the other', () => {
+    expect(release).not.toMatch(/^[ -]*["']?(if|continue-on-error|shell)["']?\s*:/m);
+    const jobs = release.split(/^jobs:$/m)[1].match(/^ {2}\w.*$/gm);
+    expect(jobs).toEqual(['  verify:', '  publish:']);
+    expect(publish).toMatch(/^ {4}needs: verify$/m);
+  });
+
+  /** Without its comments and empty lines */
+  const plain = (workflow: string): string =>
+    workflow
+      .split('\n')
+      .map(line => line.replace(/(^|\s)#.*$/, '').trimEnd())
+      .filter(Boolean)
+      .join('\n');
+
+  // Whole, because a step or a permission more is what must not go unseen
+  it('is sent by a job that only takes the file, compares it and stages it', () => {
+    expect(plain(publish).replace(/@[0-9a-f]{40}$/gm, '')).toBe(
+      `    name: Publish Package
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+      - uses: actions/download-artifact
+        with:
+          name: factorial-package
+          path: \${{ runner.temp }}/factorial-package
+      - name: Check that it is the package whose checksum was noted
+        env:
+          SHA256: \${{ needs.verify.outputs.sha256 }}
+        run: echo "$SHA256  $(ls "$RUNNER_TEMP/factorial-package/"*.tgz)" | sha256sum -c -
+      - name: Stage the release
+        run: npm stage publish "$RUNNER_TEMP/factorial-package/"*.tgz --access public`
+    );
+  });
+
+  it('is checked by a job that cannot publish', () => {
+    expect(plain(release.split(/^jobs:$/m)[0])).toBe(
+      "name: Publish to npm\non:\n  push:\n    tags:\n      - 'v*'"
+    );
+    expect(plain(verify)).toContain(`  verify:
+    name: Verify Package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      sha256: \${{ steps.package.outputs.sha256 }}
+    steps:
+`);
+    expect(verify.match(/permissions["']?:/g)).toHaveLength(1);
+  });
+
+  it('has its checksum noted before the package is installed and run, and is handed over', () => {
+    const steps = plain(verify);
+    expect(steps).toContain(`
+        run: npm run check:package -- "$RUNNER_TEMP/factorial-package"
+      - name: Note the checksum of the package
+        id: package
+        working-directory: \${{ runner.temp }}/factorial-package
+        run: |
+          set -euo pipefail
+          sha256sum ./*.tgz
+          echo "sha256=$(sha256sum ./*.tgz | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Install release candidate as a consumer
+`);
+    expect(steps.replace(/@[0-9a-f]{40}$/gm, '')).toMatch(
+      /\n {6}- uses: actions\/upload-artifact\n {8}with:\n {10}name: factorial-package\n {10}path: \$\{\{ runner\.temp \}\}\/factorial-package\/\*\.tgz\n {10}if-no-files-found: error$/
+    );
   });
 
   it('is of the version that its tag names', () => {
