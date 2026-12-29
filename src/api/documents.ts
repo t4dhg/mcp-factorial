@@ -184,6 +184,24 @@ interface DownloadUrlResponse {
   url: string;
 }
 
+/** Without OAuth2 no document can be downloaded, whichever it is */
+function assertCanDownload(): void {
+  if (!isOAuth2Configured()) {
+    throw new Error(
+      'Document download requires OAuth2 authentication.\n\n' +
+        'The Factorial API does not support document downloads with API key authentication.\n' +
+        'This is a Factorial API limitation, not an MCP server limitation.\n\n' +
+        'To enable document downloads, log in as yourself:\n' +
+        '  1. Create an OAuth application in Factorial (Settings, Advanced configuration,\n' +
+        '     OAuth applications) and set FACTORIAL_OAUTH_CLIENT_ID to its client id\n' +
+        '  2. Run `npx -y @t4dhg/mcp-factorial login` in a terminal\n\n' +
+        'The older route still works: FACTORIAL_OAUTH_CLIENT_ID, FACTORIAL_OAUTH_CLIENT_SECRET\n' +
+        'and FACTORIAL_OAUTH_REFRESH_TOKEN in the environment.\n\n' +
+        'See the README for detailed OAuth2 setup instructions.'
+    );
+  }
+}
+
 /**
  * Get download URLs for documents using the download_urls/bulk_create endpoint
  *
@@ -197,22 +215,7 @@ interface DownloadUrlResponse {
 export async function getDocumentDownloadUrls(
   documentIds: string[]
 ): Promise<DownloadUrlResponse[]> {
-  // Check if OAuth2 is configured - required for downloads
-  if (!isOAuth2Configured()) {
-    throw new Error(
-      'Document download requires OAuth2 authentication.\n\n' +
-        'The Factorial API does not support document downloads with API key authentication.\n' +
-        'This is a Factorial API limitation, not an MCP server limitation.\n\n' +
-        'To enable document downloads, log in as yourself:\n' +
-        '  1. Create an OAuth application in Factorial (Settings, Advanced configuration,\n' +
-        '     OAuth applications) and set FACTORIAL_OAUTH_CLIENT_ID to its client id\n' +
-        '  2. Run `npx -y @t4dhg/mcp-factorial login` in a terminal\n\n' +
-        'The older route still works: FACTORIAL_OAUTH_CLIENT_ID, FACTORIAL_OAUTH_CLIENT_SECRET\n' +
-        'and FACTORIAL_OAUTH_REFRESH_TOKEN in the environment.\n\n' +
-        'See the README for detailed OAuth2 setup instructions.\n\n' +
-        `Document IDs requested: ${documentIds.join(', ')}`
-    );
-  }
+  assertCanDownload();
 
   // This request does not go through factorialRequest, which would choose the
   // API key when there is no login. A login's token goes to the configured
@@ -462,6 +465,8 @@ export async function downloadEmployeePayslips(
   employeeId: number,
   outputDir: string
 ): Promise<PayslipDownloadResult> {
+  assertCanDownload();
+
   // Read fresh: a folder made since the last read would be left out in silence.
   const payslipFolders = payslipFolderIds(
     withField(await fetchList<Folder>(ENDPOINTS.folders), 'parent_folder_id')
@@ -502,6 +507,7 @@ export async function downloadEmployeePayslips(
     d => `document ${d.id}: not saved, because Factorial does not say which employee it belongs to`
   );
 
+  const reasons = new Map<string, Document['id']>();
   for (const [index, doc] of payslipDocs.entries()) {
     try {
       const result = await downloadDocument(doc, outputDir);
@@ -509,11 +515,22 @@ export async function downloadEmployeePayslips(
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'Unknown error';
       debug(`Failed to download payslip ${doc.id}`);
-      failures.push(`document ${doc.id}: ${reason}`);
+      // A long instruction is read once, however many documents it stops
+      const first = reasons.get(reason);
+      failures.push(
+        `document ${doc.id}: ${first === undefined ? reason : `the same as document ${first}`}`
+      );
+      if (first === undefined) reasons.set(reason, doc.id);
       // The next ones would be refused as well, each after its own waits
-      if (error instanceof RateLimitError) {
+      const refusal =
+        error instanceof RateLimitError
+          ? 'limit'
+          : error instanceof LoginRequiredError
+            ? 'problem with the login'
+            : undefined;
+      if (refusal) {
         for (const left of payslipDocs.slice(index + 1)) {
-          failures.push(`document ${left.id}: not asked for, because of the same limit`);
+          failures.push(`document ${left.id}: not asked for, because of the same ${refusal}`);
         }
         break;
       }

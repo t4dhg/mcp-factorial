@@ -52,6 +52,17 @@ function sizeNote(saved: DownloadedDocument[]): string {
   return `\n\nOf another size than Factorial lists, so perhaps not complete. Open to check:\n${other.join('\n')}`;
 }
 
+/** The day a document was added, in UTC. It is not the month that a payslip is about. */
+const dayAdded = ({ created_at }: Document): string | null | undefined => {
+  // Left out, not null, so that the list can say that Factorial does not send it
+  if (created_at === undefined) return undefined;
+  if (typeof created_at !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(created_at)) return null;
+  const time = Date.parse(created_at);
+  if (Number.isNaN(time)) return null;
+  const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(created_at);
+  return hasZone ? new Date(time).toISOString().slice(0, 10) : created_at.slice(0, 10);
+};
+
 /** The folder a list was narrowed to, for its heading */
 const inFolder = (id: number | undefined): string => (id === undefined ? '' : ` in folder ${id}`);
 
@@ -61,7 +72,7 @@ export function registerDocumentsTool(server: McpServer) {
     {
       title: 'FactorialHR Documents',
       description:
-        'Document management: list folders, list/get documents, search, download (OAuth2 required for downloads)',
+        'Document management: list folders, list/get documents, search, download (OAuth2 required for downloads). Lists give the day each document was added (created_on), not the month a payslip is for',
       inputSchema: {
         action: z
           .enum([
@@ -135,6 +146,7 @@ export function registerDocumentsTool(server: McpServer) {
               folder_id: d.folder_id,
               employee_id: d.employee_id,
               mime_type: d.content_type,
+              created_on: dayAdded(d),
             }));
             return textResponse(
               `Found ${result.data.length} documents${narrowedBy({ folder_id: args.folder_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
@@ -163,6 +175,7 @@ export function registerDocumentsTool(server: McpServer) {
               name: d.filename,
               folder_id: d.folder_id,
               mime_type: d.content_type,
+              created_on: dayAdded(d),
             }));
             return textResponse(
               `Found ${result.data.length} documents for employee ${args.employee_id}${inFolder(args.folder_id)} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
@@ -195,6 +208,7 @@ export function registerDocumentsTool(server: McpServer) {
               employee: names.get(String(d.employee_id)),
               employee_id: d.employee_id,
               folder_id: d.folder_id,
+              created_on: dayAdded(d),
             }));
             // Two people can share a name: say how many were looked at.
             const people = `${employees.length} ${employees.length === 1 ? 'employee matches' : 'employees match'} "${args.employee_name}".`;

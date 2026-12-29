@@ -12,6 +12,7 @@
 
 import { getEmployee } from '../api/employees.js';
 import { getUserLogin } from '../auth/mode.js';
+import { HttpError, UnknownEmployeeError } from '../errors.js';
 import { plainLine } from '../utils.js';
 
 let resolvedNames = new Map<number, string>();
@@ -101,6 +102,11 @@ export async function resolveEmployeeName(employeeId: number): Promise<string> {
       plainLine(employee.full_name ?? '') ||
       plainLine(`${employee.first_name ?? ''} ${employee.last_name ?? ''}`);
   } catch (error) {
+    // A rejected key or no answer says nothing about the ID, and says it itself
+    const blamesId =
+      error instanceof UnknownEmployeeError ||
+      (error instanceof HttpError && [400, 404, 422].includes(error.statusCode));
+    if (!blamesId) throw error;
     const reason = error instanceof Error ? error.message : String(error);
     throw new Error(
       `Employee ${employeeId} could not be resolved (${reason}). ` +

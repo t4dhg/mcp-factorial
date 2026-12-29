@@ -21,7 +21,7 @@ import type { Employee, Team, CreateEmployeeInput, UpdateEmployeeInput } from '.
 import { AuditAction, auditedOperation } from '../audit.js';
 import { validateId } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
-import { NotFoundError } from '../errors.js';
+import { NotFoundError, UnknownEmployeeError } from '../errors.js';
 import type { ListEmployeesOptions } from '../types.js';
 import { getTeam } from './teams.js';
 
@@ -116,7 +116,7 @@ export async function getEmployee(id: number, options?: { fresh?: boolean }): Pr
   const employee = allEmployees.find(emp => emp.id === String(id));
 
   if (!employee) {
-    throw new Error(`Employee with ID ${id} not found.`);
+    throw new UnknownEmployeeError(`Employee with ID ${id} not found.`);
   }
 
   return employee;

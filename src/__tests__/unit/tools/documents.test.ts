@@ -458,6 +458,60 @@ describe('factorial_documents downloads', () => {
     expect(sent.filter(s => s.url.endsWith('/bulk_create'))).toHaveLength(2);
   });
 
+  it('names a problem with the login once, and the payslips not asked for', async () => {
+    links = () => new Response('{}', { status: 401 });
+    company['/documents/documents'].push(document(207, PAYSLIPS, '5'));
+    const text = await call({ action: 'download_payslips', employee_id: 5 });
+    expect(text.match(/mcp-factorial login/g)).toHaveLength(1);
+    expect(text).toContain('document 202: not asked for, because of the same problem');
+    expect(text).toContain('document 207: not asked for, because of the same problem');
+    expect(saved()).toEqual([]);
+  });
+
+  it('gives the same reason once, however many payslips it stops', async () => {
+    links = () => new Response('{}', { status: 403 });
+    company['/documents/documents'].push(document(207, PAYSLIPS, '5'));
+    const text = await call({ action: 'download_payslips', employee_id: 5 });
+    expect(text).toMatch(/document 201: (?!the same)\S/);
+    expect(text).toContain('document 202: the same as document 201');
+    expect(text).toContain('document 207: the same as document 201');
+    expect(saved()).toEqual([]);
+  });
+
+  it('says once how to set up downloads, before it reads anything', async () => {
+    rmSync(join(directory, 'config'), { recursive: true });
+    const text = await call({ action: 'download_payslips', employee_id: 5 });
+    expect(text).toMatch(/^Error: Document download requires OAuth2 authentication/);
+    expect(text.match(/requires OAuth2/g)).toHaveLength(1);
+    expect(sent).toEqual([]);
+  });
+
+  it('shows the day a document was added', async () => {
+    const [first, second] = company['/documents/documents'].slice(-3) as Array<
+      Record<string, unknown>
+    >;
+    first.created_at = '2026-02-28T23:30:00.000Z';
+    second.created_at = null;
+    for (const action of ['list', 'get_by_employee']) {
+      const text = await call({ action, employee_id: 5, page: 2 });
+      expect(text).toMatch(/"id": ?"201".*"created_on": ?"2026-02-28"/);
+      expect(text).toMatch(/"id": ?"202".*"created_on": ?null/);
+    }
+    for (const [sent, day] of [
+      ['2026-03-01T00:30:00+01:00', '"2026-02-28"'],
+      ['2026-03-01T23:30:00', '"2026-03-01"'],
+      ['2026-03-01T00:30:00', '"2026-03-01"'],
+      ['', 'null'],
+      ['March 1, 2026', 'null'],
+      [0, 'null'],
+    ]) {
+      first.created_at = sent;
+      clearCache();
+      const text = await call({ action: 'list', employee_id: 5, page: 2 });
+      expect(text).toMatch(new RegExp(`"id": ?"201".*"created_on": ?${day}`));
+    }
+  });
+
   it('sends a token from the environment only to the host that issued it', async () => {
     rmSync(join(directory, 'config'), { recursive: true });
     vi.stubEnv('FACTORIAL_OAUTH_CLIENT_ID', 'client-2');

@@ -459,3 +459,6 @@ export function formatValidationErrors(
 
   return errorData.message ? quote(errorData.message) : unnamed;
 }
+
+/** No employee has the ID, neither when it is read alone nor in the whole list */
+export class UnknownEmployeeError extends Error {}

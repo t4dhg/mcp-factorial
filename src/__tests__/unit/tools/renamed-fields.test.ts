@@ -24,6 +24,10 @@ beforeEach(() => {
   clearCache();
   vi.stubEnv('FACTORIAL_API_KEY', 'test-key');
   vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '1');
+  // Without these, a download stops before it reads anything
+  vi.stubEnv('FACTORIAL_OAUTH_CLIENT_ID', 'client-1');
+  vi.stubEnv('FACTORIAL_OAUTH_CLIENT_SECRET', 'placeholder');
+  vi.stubEnv('FACTORIAL_OAUTH_REFRESH_TOKEN', 'placeholder');
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -31,6 +35,30 @@ afterEach(() => {
 });
 
 const people = inventEmployees(3);
+
+it.each([
+  { action: 'list' },
+  { action: 'get_by_employee', employee_id: 1 },
+  { action: 'search', employee_name: 'Person 1' },
+])('documents $action shows the day, and says when no document has one', async args => {
+  const document = { id: '7', filename: 'a.pdf', employee_id: '1', folder_id: '1' };
+  for (const [created_at, said] of [
+    ['2026-02-28T10:00:00Z', /"created_on": ?"2026-02-28"/],
+    [undefined, /created_on/],
+  ] as const) {
+    clearCache();
+    vi.stubGlobal(
+      'fetch',
+      standInFetch({
+        '/employees/employees': people,
+        '/documents/documents': [{ ...document, created_at }],
+      } as never)
+    );
+    const text = await callText(await connect(registerDocumentsTool), 'factorial_documents', args);
+    expect(text).toMatch(said);
+    if (!created_at) expect(text).not.toMatch(/"created_on"/);
+  }
+});
 const NAMES = ['full_name', 'preferred_name', 'first_name', 'last_name'];
 const record = { id: '1', name: 'Example' };
 
