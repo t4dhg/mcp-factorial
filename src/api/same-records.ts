@@ -5,6 +5,11 @@
 import { ENDPOINTS } from '../endpoints.js';
 import { fetchList, type QueryParamValue, type RequestOptions } from '../http-client.js';
 import { withField } from './filtered-list.js';
+import { getTaskNames } from './projects.js';
+import type { ProjectTask } from '../schemas.js';
+
+/** How many names are read at once */
+const NAMES = 100;
 
 interface Kind {
   endpoint: string;
@@ -102,4 +107,43 @@ export async function listSameRecords(
       name: shown && typeof record[shown] === 'string' ? record[shown] : '',
       state: stateOf(record),
     }));
+}
+
+/** After this no further page of names is asked for */
+const NAMES_LIMIT_MS = 4_000;
+
+/**
+ * The tasks of a project that have this name. A project task holds only IDs, so
+ * the names are read from the tasks that they point to, one page after another
+ * and none after the first that fails: the new task waits for this.
+ */
+export async function listSameTasks(
+  { project_id, name }: { project_id: number; name: string },
+  options?: RequestOptions
+): Promise<{
+  same: SameRecord[];
+  /** Whether each name was read: another one with this name may be among the others */
+  complete: boolean;
+}> {
+  const until = Date.now() + NAMES_LIMIT_MS;
+  const params = { project_ids: [project_id] };
+  const all = await fetchList<ProjectTask>(ENDPOINTS.projectTasks, { ...options, params });
+  withField(all, 'project_id');
+  // One that points to no task has no name at all
+  const tasks = all.filter(
+    task => String(task.project_id) === String(project_id) && task.task_id != null
+  );
+  const same: SameRecord[] = [];
+  for (let start = 0; start < tasks.length; start += NAMES) {
+    const page = tasks.slice(start, start + NAMES);
+    const names =
+      Date.now() < until ? await getTaskNames(page, options) : new Map<string, string>();
+    for (const { id, task_id } of page) {
+      const found = names.get(String(task_id));
+      if (found !== undefined && sameText(found) === sameText(name))
+        same.push({ id: String(id), name: found, state: '' });
+    }
+    if (page.some(({ task_id }) => !names.has(String(task_id)))) return { same, complete: false };
+  }
+  return { same, complete: true };
 }

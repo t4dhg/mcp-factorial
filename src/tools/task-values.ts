@@ -64,10 +64,23 @@ const MAY_DIFFER =
   'A task that is in progress or discarded may be shown as todo or done, so its status, before and now, may be another than the one shown.';
 
 /** The answer to a new task, compared with the task itself */
-export async function taskCreated(answer: ProjectTask, given: Asked): Promise<ToolResult> {
+export async function taskCreated(
+  answer: ProjectTask,
+  given: Asked,
+  already: string
+): Promise<ToolResult> {
   const { held, record, asked, others } = await confirm(answer, given);
-  if (!held) return textResponse(formatJson(answer, `Task created. ${NOT_READ}`));
-  return createdResponse({ what: 'Task', record, asked, recordField, note: others });
+  if (!held)
+    return textResponse(
+      formatJson(answer, `Task created. ${[NOT_READ, already].filter(Boolean).join(' ')}`)
+    );
+  return createdResponse({
+    what: 'Task',
+    record,
+    asked,
+    recordField,
+    note: [others, already].filter(Boolean).join(' '),
+  });
 }
 
 /** Change a task, and say what it held before and what it holds now */

@@ -207,6 +207,7 @@ export const CALLS: Record<string, () => Promise<unknown>> = {
   searchEmployees: () => api.searchEmployees('Ann'),
   searchSamePerson: () =>
     api.searchSamePerson({ first_name: 'Ann', last_name: 'Example', email: 'ann@example.com' }),
+  listSameTasks: () => api.listSameTasks({ project_id: 7, name: 'Example' }),
   listSameRecords: () =>
     Promise.all([
       ...(['team', 'location', 'project', 'training'] as const).map(kind =>

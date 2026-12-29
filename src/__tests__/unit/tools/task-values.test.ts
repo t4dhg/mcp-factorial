@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearCache } from '../../../api.js';
+import { listSameTasks } from '../../../api/same-records.js';
 import { registerProjectsTool } from '../../../tools/projects.js';
 import { connect } from '../../helpers/stand-in.js';
 
@@ -12,11 +13,17 @@ let task: Json | undefined;
 /** What a write changes in it */
 let saves: (body: Json) => Json;
 let writes: Array<{ method: string; path: string; body: Json }>;
+/** What a read of the names answers instead, if anything */
+let named: ((ids: string[]) => Response) | undefined;
+/** The tasks of projects that a new one is compared with */
+let links: Json[];
 let client: Awaited<ReturnType<typeof connect>>;
 
 beforeEach(async () => {
   clearCache();
   writes = [];
+  links = [];
+  named = undefined;
   task = { id: '9', name: 'Old', content: 'Before', due_on: '2026-03-02', status: 'todo' };
   saves = body => body;
   vi.stubEnv('FACTORIAL_API_KEY', 'test-key');
@@ -31,10 +38,14 @@ beforeEach(async () => {
       return Response.json(link);
     }
     if (path === '/tasks/tasks') {
+      const ids = new URL(input).searchParams.getAll('ids[]');
+      if (named) return named(ids);
       // Somebody else's task too, as when the filter is not applied
       const other = { id: '99', name: 'Other', content: 'Other', due_on: null, status: 'done' };
       return Response.json({ data: [other, ...(task ? [task] : [])], meta: {} });
     }
+    if (path === '/project_management/project_tasks')
+      return Response.json({ data: links, meta: { has_next_page: false } });
     if (path === '/project_management/project_tasks/7') return Response.json(link);
     return Response.json({ data: [], meta: { has_next_page: false } });
   });
@@ -94,6 +105,109 @@ describe('a new task', () => {
     expect(isError).toBe(false);
     expect(text).toMatch(/^Task created\. .*could not be read afterwards/);
     expect(text).not.toContain('Other');
+    expect(writes).toHaveLength(1);
+  });
+});
+
+describe('a task that is there already', () => {
+  const there = { id: '5', project_id: '6', task_id: '99', follow_up: false };
+
+  it('is named by the answer to a new one, which is still made', async () => {
+    links = [there, { ...there, id: '4', project_id: '8' }];
+    const { text, isError } = await call('create_task', { ...NEW, name: ' other' });
+    expect(isError).toBe(false);
+    expect(text).toContain(
+      'There was already one with this name in this project: task 5, "Other".'
+    );
+    expect(writes).toHaveLength(1);
+  });
+
+  it('is not a task of another project, or one with another name', async () => {
+    links = [{ ...there, project_id: '8' }];
+    expect((await call('create_task', { ...NEW, name: 'Other' })).text).not.toContain('already');
+    links = [there];
+    expect((await call('create_task', NEW)).text).not.toContain('already');
+  });
+
+  it('is looked for in every task, a page of names at a time', async () => {
+    links = Array.from({ length: 250 }, (_, i) => ({ ...there, id: `${i}`, task_id: `t${i}` }));
+    const asked: number[] = [];
+    named = ids => {
+      asked.push(ids.length);
+      return Response.json({ data: ids.map(id => ({ id, name: id === 't240' ? 'New' : 'x' })) });
+    };
+    expect((await call('create_task', NEW)).text).toContain('in this project: task 240, "New".');
+    expect(asked.slice(0, 3)).toEqual([100, 100, 50]);
+  });
+
+  it('may be one of several when a page of names cannot be read, and no more are asked for', async () => {
+    links = Array.from({ length: 250 }, (_, i) => ({ ...there, id: `${i}`, task_id: `t${i}` }));
+    let reads = 0;
+    named = ids => {
+      reads += 1;
+      if (reads > 1) return Response.json({}, { status: 503 });
+      return Response.json({ data: ids.map(id => ({ id, name: id === 't3' ? 'New' : 'x' })) });
+    };
+    const { text } = await call('create_task', { ...NEW });
+    expect(text).toContain('in this project: task 3, "New". Not every task could be read');
+    // One more is the read of the new task itself, which is tried again
+    expect(writes).toHaveLength(1);
+    expect(text).toMatch(/^Task created\. .*could not be read afterwards/);
+  });
+
+  it('is not looked for past the time that the new one can wait', async () => {
+    links = Array.from({ length: 250 }, (_, i) => ({ ...there, id: `${i}`, task_id: `t${i}` }));
+    let reads = 0;
+    const now = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now + reads * 5_000);
+    named = ids => {
+      reads += 1;
+      return Response.json({ data: ids.map(id => ({ id, name: 'x' })) });
+    };
+    const result = await listSameTasks({ project_id: 6, name: 'New' });
+    clock.mockRestore();
+    expect(result).toEqual({ same: [], complete: false });
+    expect(reads).toBe(1);
+  });
+
+  it('is asked for once, also when Factorial fails', async () => {
+    const answer = globalThis.fetch;
+    let reads = 0;
+    vi.stubGlobal('fetch', (input: string, init: RequestInit = {}) => {
+      const list = new URL(input).pathname.endsWith('/project_tasks');
+      if (!list || (init.method ?? 'GET') !== 'GET') return answer(input, init);
+      reads += 1;
+      return Promise.resolve(Response.json({}, { status: 503 }));
+    });
+    expect((await call('create_task', NEW)).text).toContain('could not be read: look at the list');
+    expect(reads).toBe(1);
+    expect(writes).toHaveLength(1);
+  });
+
+  it('is said when nobody knows whether the new one was made', async () => {
+    links = [{ ...there, task_id: '9' }];
+    const answer = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: string, init: RequestInit = {}) =>
+      init.method === 'POST'
+        ? Promise.resolve(Response.json({}, { status: 502 }))
+        : answer(input, init)
+    );
+    const { text } = await call('create_task', { ...NEW, name: 'Old' });
+    expect(text).toContain('There was already one with this name in this project: task 5, "Old".');
+    expect(text).not.toMatch(/^Task created/);
+  });
+
+  it('is not a task that points to nothing', async () => {
+    links = [{ ...there, task_id: null }];
+    expect((await call('create_task', NEW)).text).not.toMatch(/already/);
+    expect((await call('create_task', { ...NEW, name: ' ' })).text).not.toMatch(/already/);
+  });
+
+  it('may be one whose name cannot be read', async () => {
+    links = [{ ...there, task_id: '50' }];
+    const { text } = await call('create_task', NEW);
+    expect(text).toMatch(/^Task created/);
+    expect(text).toContain('Whether there was already a task with this name in this project could');
     expect(writes).toHaveLength(1);
   });
 });

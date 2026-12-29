@@ -13,6 +13,7 @@ import {
   unlessOther,
   unlessRemoved,
   listsRecord,
+  type RequestOptions,
 } from '../http-client.js';
 import { cache, cached, CACHE_TTL } from '../cache.js';
 import {
@@ -119,10 +120,14 @@ export interface TaskValues {
 }
 
 /** The tasks with these IDs that can be read in time. Not checked by a schema: another shape must not stop the answer */
-async function readTasks(ids: string[]): Promise<Array<TaskValues & { id?: unknown }>> {
+async function readTasks(
+  ids: string[],
+  options?: RequestOptions
+): Promise<Array<TaskValues & { id?: unknown }>> {
   // One page holds them all, and a filter that was not applied would mean every task
   const { data } = await inTime(
     fetchPage<(TaskValues & { id?: unknown }) | null>(ENDPOINTS.tasks, {
+      ...options,
       params: { ids, page: 1, limit: 100 },
     }),
     TASK_NAMES_WAIT_MS
@@ -150,11 +155,12 @@ export async function getTaskValues(
  * read is not in the answer.
  */
 export async function getTaskNames(
-  tasks: Array<Pick<ProjectTask, 'task_id'>>
+  tasks: Array<Pick<ProjectTask, 'task_id'>>,
+  options?: RequestOptions
 ): Promise<Map<string, string>> {
   const ids = [...new Set(tasks.flatMap(task => (task?.task_id ? [String(task.task_id)] : [])))];
   if (ids.length === 0) return new Map();
-  const found = await readTasks(ids);
+  const found = await readTasks(ids, options);
   return new Map(
     found.flatMap(({ id, name }): Array<[string, string]> =>
       typeof name === 'string' && name !== '' ? [[String(id), name]] : []

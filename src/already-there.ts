@@ -11,7 +11,12 @@
 import { dayBefore } from './attendance/planner.js';
 import { listEditTimesheetRequests, listOpenShifts, listShiftsInRange } from './api/attendance.js';
 import { searchSamePerson } from './api/employees.js';
-import { listSameRecords, type RecordKind } from './api/same-records.js';
+import {
+  listSameRecords,
+  listSameTasks,
+  type RecordKind,
+  type SameRecord,
+} from './api/same-records.js';
 import { HALF_DAYS, listLeavesInRange } from './api/time-off.js';
 import type {
   CreateEditTimesheetRequestInput,
@@ -280,7 +285,8 @@ export async function employeeAlreadyThere(
   return `${parts.join(' ')} If that is the same person, they may now be in Factorial more than once: tell the user.`;
 }
 
-const ALIKE: Record<RecordKind, string> = {
+const ALIKE: Record<RecordKind | 'task', string> = {
+  task: 'with this name in this project',
   team: 'with this name',
   location: 'with this name',
   'work area': 'with this name at this location',
@@ -297,13 +303,28 @@ const ALIKE: Record<RecordKind, string> = {
  * One line on the records that a new one may repeat, or nothing. After a
  * request whose result is not known, sending it again would make a second one.
  */
-export async function recordAlreadyThere(
+export const recordAlreadyThere = (
   kind: RecordKind,
   wanted: Record<string, unknown>
+): Promise<string> =>
+  alreadyThere(kind, async () => ({ same: await listSameRecords(kind, wanted, ONCE) }));
+
+/** The same for a task of a project */
+export const taskAlreadyThere = (wanted: { project_id: number; name: string }): Promise<string> =>
+  alreadyThere('task', async () => {
+    const { same, complete } = await listSameTasks(wanted, ONCE);
+    if (same.length === 0 && !complete) throw new Error('Names are missing');
+    return same.length > 0 && !complete ? { same, partial: true } : { same };
+  });
+
+async function alreadyThere(
+  kind: RecordKind | 'task',
+  read: () => Promise<{ same: SameRecord[]; partial?: boolean }>
 ): Promise<string> {
-  let found: Awaited<ReturnType<typeof listSameRecords>>;
+  let found: SameRecord[];
+  let partial: boolean | undefined;
   try {
-    found = await inTime(listSameRecords(kind, wanted, ONCE), READ_LIMIT_MS);
+    ({ same: found, partial } = await inTime(read(), READ_LIMIT_MS));
   } catch {
     return `Whether there was already a ${kind} ${ALIKE[kind]} could not be read: look at the list.`;
   }
@@ -315,6 +336,7 @@ export async function recordAlreadyThere(
   return (
     `There ${one ? `was already one ${ALIKE[kind]}` : `were already ${found.length} ${ALIKE[kind]}`}: ` +
     `${found.slice(0, 5).map(line).join('; ')}${more > 0 ? `; and ${more} more` : ''}. ` +
+    `${partial ? `Not every ${kind} could be read, so there may be more. ` : ''}` +
     'If this was meant to be the same, there may now be one too many, unless the answer has the same ID: tell the user.'
   );
 }

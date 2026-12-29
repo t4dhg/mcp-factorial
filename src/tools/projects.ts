@@ -3,7 +3,7 @@
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { recordAlreadyThere } from '../already-there.js';
+import { recordAlreadyThere, taskAlreadyThere } from '../already-there.js';
 import * as z from 'zod';
 import { ownEmployeeHint } from '../attendance/identity.js';
 import { checkConfirmation } from './shared.js';
@@ -269,7 +269,8 @@ export function registerProjectsTool(server: McpServer) {
             const status = taskStatus.safeParse(args.status);
             if (!status.success) return textResponse(TASK_STATUS_ERROR);
             const { project_id, name, description, starts_on, ends_on } = args;
-            const record = await createProjectTask({
+            const note = await taskAlreadyThere({ project_id, name });
+            const task = createProjectTask({
               project_id,
               name,
               description,
@@ -277,14 +278,15 @@ export function registerProjectsTool(server: McpServer) {
               due_on: ends_on,
               status: status.data,
             });
-            return await taskCreated(record, {
+            const asked = {
               project_id,
               name,
               description,
               starts_on,
               ends_on,
               status: status.data,
-            });
+            };
+            return await taskCreated(await noted(task, () => note), asked, note);
           }
 
           case 'update_task': {
