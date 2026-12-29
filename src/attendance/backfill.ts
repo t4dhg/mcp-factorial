@@ -30,6 +30,7 @@ import {
   expandLeaves,
   hoursOfLeave,
   stillOpen,
+  unplacedShifts,
   measureCoverage,
   type BackfillPlan,
   type DayFacts,
@@ -88,15 +89,18 @@ export async function gatherFacts(
   const reviews = reviewsResult.reviews;
   const reviewsError = reviewsResult.error;
 
+  // A day that was not asked for would count as one with missing hours
+  const isAsked = ({ date }: { date: string }) =>
+    date.slice(0, 10) >= startOn && date.slice(0, 10) <= endOn;
   const days = new Map<string, DayFacts>();
-  for (const day of worked) {
+  for (const day of worked.filter(isAsked)) {
     days.set(day.date, {
       day_type: day.day_type,
       expected_minutes: null,
       tracked_minutes: day.tracked_minutes,
     });
   }
-  for (const day of estimated) {
+  for (const day of estimated.filter(isAsked)) {
     const existing = days.get(day.date);
     if (existing) {
       existing.expected_minutes = day.expected_minutes;
@@ -109,21 +113,21 @@ export async function gatherFacts(
     }
   }
 
-  const inWindow = shifts.filter(s => s.date >= startOn);
+  const onTheClock = shifts.map(s => ({
+    date: s.date,
+    clock_in: s.clock_in === null ? null : clockOfRecord(s.clock_in),
+    clock_out: s.clock_out && clockOfRecord(s.clock_out),
+    workable: s.workable,
+  }));
+  const inWindow = onTheClock.filter(isAsked);
   const open = stillOpen(leaves, inWindow);
 
   return {
     today: clock.today,
     zone: clock.zone,
     days,
-    shifts: shifts
-      .filter(s => s.clock_in !== null)
-      .map(s => ({
-        date: s.date,
-        clock_in: clockOfRecord(s.clock_in as string),
-        clock_out: s.clock_out && clockOfRecord(s.clock_out),
-        workable: s.workable,
-      })),
+    shifts: onTheClock.filter((s): s is typeof s & { clock_in: string } => s.clock_in !== null),
+    unplaced: unplacedShifts(onTheClock),
     leaves: expandLeaves(leaves),
     leaveHours: hoursOfLeave(leaves),
     reviews: new Set(reviews.map(review => review.date)),

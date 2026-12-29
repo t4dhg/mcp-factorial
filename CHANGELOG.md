@@ -32,6 +32,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- The previews of `log_range` and `log_days` name an existing shift that has no start, or one of the day before whose times cannot be read, because the records may overlap it. They left it out. And `gaps` counts only the days that were asked for, also if Factorial sends others.
 - Calls of `factorial_time_off` about the same leave are done one after the other, and so are new leaves for the same person. Two equal requests sent at the same time, or an approval and a rejection, did not mention each other; now the second one names the leave that is there, or says what the first one decided. This holds within one running server.
 - One time-off balance with a value in an unexpected form no longer makes `factorial_time_off` `list_allowances` and the `time_off_report` prompt fail. The value is named in `not_readable`, and the other balances are given. A balance that does not say whose it is still makes the list fail; the report then says that the balances are missing, and has the leaves.
 - `factorial_attendance` `audit`, `log_range` and `log_days` read a shift whose times come with seconds, or on the placeholder day `2000-01-01`. They stopped with an error. For a time that still cannot be read, `audit` shows it as it is, and the other two no longer advise to delete the record.

@@ -60,6 +60,13 @@ export interface ExistingShift {
   workable?: boolean | null;
 }
 
+/** A shift without a start, or with a time that does not say what the clock showed */
+export interface UnplacedShift {
+  date: string;
+  clock_in: string | null;
+  clock_out: string | null;
+}
+
 /** How approved leave covers a date: all of it, a half, some minutes such as `90min`, or both of these */
 export type LeaveCover = 'full' | HalfDay | `${number}min` | `${HalfDay}+${number}min`;
 
@@ -115,6 +122,8 @@ export interface PlanFacts {
   days: Map<string, DayFacts>;
   /** Existing shifts within the planned dates, and of the day before, which can end after midnight */
   shifts: ExistingShift[];
+  /** Shifts whose time of the day is not known, see unplacedShifts */
+  unplaced?: UnplacedShift[];
   /** Approved leave cover per date, see expandLeaves */
   leaves: Map<string, LeaveCover>;
   /** For a date with leave for some hours, when each of them starts, see hoursOfLeave */
@@ -246,6 +255,8 @@ export interface BackfillPlan {
   skippedSegments: SkippedSegment[];
   /** Shifts still open that began the day before a written one, and may go on into it */
   openBefore: ExistingShift[];
+  /** Shifts on a written day or the day before it that the records may overlap, and nobody can tell */
+  unplaced: UnplacedShift[];
   /**
    * Written days that already hold other shifts, on top of which the records
    * come. `minutes` is the whole day, or null when a shift there has not ended
@@ -613,6 +624,22 @@ export function dayBefore(date: string): string {
   return day.toISOString().slice(0, 10);
 }
 
+const dayAfter = (date: string): string => {
+  const day = new Date(`${date}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + 1);
+  return day.toISOString().slice(0, 10);
+};
+
+/** The shifts of which it is not known what part of the day they take */
+export const unplacedShifts = (shifts: UnplacedShift[]): UnplacedShift[] =>
+  shifts.filter(
+    ({ clock_in, clock_out }) =>
+      !HHMM.test(clock_in ?? '') || (clock_out !== null && !HHMM.test(clock_out))
+  );
+
+const timesOf = ({ date, clock_in, clock_out }: UnplacedShift): string =>
+  plainLine(`${date} ${clock_in ?? '?'}-${clock_out ?? 'open'}`);
+
 function existingIntervals(shifts: ExistingShift[], date: string): Array<[number, number, string]> {
   const yesterday = dayBefore(date);
   const fromYesterday = shifts
@@ -818,7 +845,8 @@ export function buildBackfillPlan(request: PlanRequest, facts: PlanFacts): Backf
               `${s.clock_in}-${s.clock_out ?? 'open'}${s.workable === false ? ' (workable: false)' : ''}`
           )
           .sort(),
-        minutes: minutesOf(all),
+        // A sum without a shift of that day would be too low
+        minutes: facts.unplaced?.some(shift => shift.date === date) ? null : minutesOf(all),
       },
     ];
   });
@@ -836,7 +864,12 @@ export function buildBackfillPlan(request: PlanRequest, facts: PlanFacts): Backf
     skippedSegments,
     openBefore: facts.shifts.filter(
       shift =>
-        shift.clock_out === null && [...writtenDates].some(date => dayBefore(date) === shift.date)
+        shift.clock_out === null &&
+        HHMM.test(shift.clock_in) &&
+        [...writtenDates].some(date => dayBefore(date) === shift.date)
+    ),
+    unplaced: (facts.unplaced ?? []).filter(
+      ({ date }) => writtenDates.has(date) || writtenDates.has(dayAfter(date))
     ),
     totals: { days: writtenDates.size, records: writes.length, minutes },
   };
@@ -845,16 +878,23 @@ export function buildBackfillPlan(request: PlanRequest, facts: PlanFacts): Backf
 /**
  * Stable digest of who and what a plan writes, including the note stored on
  * every record, and of what else the preview shows: the other shifts and the
- * leave on the written days, and the open shifts of the day before. The confirmation token is bound to it.
+ * leave on the written days, the open shifts of the day before, and the shifts
+ * that cannot be placed. The confirmation token is bound to it.
  */
 export function planFingerprint(
   employeeId: number,
   writes: PlannedWrite[],
   observations?: string,
-  { alongside, onLeave, openBefore }: Pick<BackfillPlan, 'alongside' | 'onLeave' | 'openBefore'> = {
+  {
+    alongside,
+    onLeave,
+    openBefore,
+    unplaced,
+  }: Pick<BackfillPlan, 'alongside' | 'onLeave' | 'openBefore' | 'unplaced'> = {
     alongside: [],
     onLeave: [],
     openBefore: [],
+    unplaced: [],
   }
 ): string {
   const canonical = [
@@ -862,6 +902,7 @@ export function planFingerprint(
     ...alongside.map(day => `${day.date} holds ${day.existing.join(' ')}`),
     ...onLeave.map(day => `${day.date} is on leave ${[day.cover, ...day.hours].join(', ')}`),
     ...openBefore.map(shift => `${shift.date} ${shift.clock_in} is open`).sort(),
+    ...unplaced.map(shift => `${timesOf(shift)} is not placed`).sort(),
   ].join('\n');
   return createHash('sha256')
     .update(`${employeeId}\n${observations ?? ''}\n${canonical}`)
@@ -1201,6 +1242,14 @@ export function formatPlanPreview(
       `  The shift that began on ${shift.date} at ${shift.clock_in} is still open. If it went on past ` +
         `midnight, the records of ${next?.date} may overlap it. If it is over, close it ` +
         'first with clock_out and the date and time it ended: without them, now is recorded as its end. Ask when it ended if you do not know.'
+    );
+  }
+
+  if (plan.unplaced.length > 0) {
+    lines.push('');
+    lines.push(
+      `  What part of the day these existing shifts take cannot be read: ${firstFew(plan.unplaced.map(timesOf))}. ` +
+        'The records may overlap them. Look at them in Factorial first.'
     );
   }
 
