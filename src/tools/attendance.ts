@@ -26,7 +26,6 @@ import {
   listOpenShifts,
   clockIn,
   clockOut,
-  formatLocalIso,
   listEditTimesheetRequests,
   createEditTimesheetRequest,
 } from '../api/index.js';
@@ -538,7 +537,12 @@ export function registerAttendanceTool(server: McpServer) {
               observations: args.observations,
             };
             const verb = args.action === 'clock_in' ? 'Clock in' : 'Clock out';
-            const moment = declared ? `${args.date} ${args.time}` : `now (${formatLocalIso(now)})`;
+            // The clock at the person's location, which is the one Factorial shows
+            let moment = `${args.date} ${args.time}`;
+            if (!declared) {
+              const clock = await clockOf(employeeId, now);
+              moment = `${clock.today} ${clock.time} in ${clock.zone}`;
+            }
             const gate = requireTargetConfirmation({
               operation: args.action,
               employeeId,
@@ -548,7 +552,7 @@ export function registerAttendanceTool(server: McpServer) {
                 input,
                 declared: declared ? { date: args.date, time: args.time } : null,
               }),
-              preview: `${verb} ${name} (${employeeId}) ${moment}`,
+              preview: `${verb} ${name} (${employeeId}) ${declared ? moment : `now (${moment})`}`,
               token: args.confirmation_token,
             });
             if (!gate.proceed) return textResponse(gate.message);
@@ -581,13 +585,8 @@ export function registerAttendanceTool(server: McpServer) {
               : args.action === 'clock_in'
                 ? await clockIn(input, now)
                 : await clockOut(input, now);
-            // Unlike `moment` above (which wraps the live case in "now (...)"
-            // for the preview), the result names the bare declared HH:MM for a
-            // declared write, since that is the value actually sent; the live
-            // case keeps the exact instant it always reported.
-            const resultMoment = declared ? `${args.date} ${args.time}` : formatLocalIso(now);
             return textResponse(
-              `${verb} recorded for ${name} (${employeeId}) at ${resultMoment}:\n\n` +
+              `${verb} recorded for ${name} (${employeeId}) at ${moment}:\n\n` +
                 `${JSON.stringify(shift, null, 2)}\n\n${ENTRY_TIME_NOTE}`
             );
           }

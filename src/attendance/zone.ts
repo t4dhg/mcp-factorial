@@ -27,7 +27,7 @@ export interface LocalClock {
   fallback: boolean;
 }
 
-/** One short attempt: a write waits for this answer, and there is a fallback */
+/** For all of it: a write waits for this answer, and there is a fallback */
 const ZONE_TIMEOUT_MS = 5000;
 /** How long a location without a usable zone is not asked for again */
 const NO_ZONE_TTL_MS = 5 * 60 * 1000;
@@ -65,13 +65,18 @@ async function zoneOf(employeeId: number): Promise<string | undefined> {
 
 /** The date and time at the employee's location, or else on this computer */
 export async function clockOf(employeeId: number, now: Date = new Date()): Promise<LocalClock> {
-  const zone = await zoneOf(employeeId);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<undefined>(resolve => {
+    timer = setTimeout(() => resolve(undefined), ZONE_TIMEOUT_MS);
+  });
+  const zone = await Promise.race([zoneOf(employeeId), limit]);
+  clearTimeout(timer);
   if (zone === undefined) {
     const local = formatLocalIso(now);
     return {
       today: local.slice(0, 10),
       time: local.slice(11, 16),
-      zone: 'the zone of the machine running the server',
+      zone: `the zone of the machine running the server (UTC${local.slice(19)})`,
       fallback: true,
     };
   }

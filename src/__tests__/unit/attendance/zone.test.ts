@@ -1,13 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { clockOf } from '../../../attendance/zone.js';
 import { clearResolvedNames } from '../../../attendance/identity.js';
-import { clearCache, updateLocation } from '../../../api.js';
+import { clearCache, formatLocalIso, updateLocation } from '../../../api.js';
 import { registerAttendanceTool } from '../../../tools/attendance.js';
 import { callText, connect } from '../../helpers/stand-in.js';
 import shiftsFixture from '../../fixtures/shifts.json' with { type: 'json' };
 
 const NOON = new Date('2026-12-28T12:00:00Z');
-const MACHINE = 'the zone of the machine running the server';
+const MACHINE = `the zone of the machine running the server (UTC${formatLocalIso(NOON).slice(19)})`;
 
 describe('the clock at the location of the employee', () => {
   let timezone: unknown;
@@ -101,11 +101,52 @@ describe('the clock at the location of the employee', () => {
     });
   });
 
+  it.each(['employees/employees/2', 'locations/locations/1'])(
+    'is the clock of this computer when %s takes more than five seconds',
+    async slow => {
+      const answer = fetch;
+      vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+        input.endsWith(slow) ? new Promise(() => {}) : answer(input, init)
+      );
+      vi.useFakeTimers();
+      const clock = clockOf(2, NOON);
+      const settled = vi.fn();
+      void clock.then(settled);
+      await vi.advanceTimersByTimeAsync(4999);
+      expect(settled).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(1);
+      expect(settled).toHaveBeenCalledWith(expect.objectContaining({ fallback: true }));
+    }
+  );
+
   // The two zones are 25 hours apart, so no computer is in both
   const clockIn = async (date: string, time: string) => {
     const client = await connect(registerAttendanceTool);
     return callText(client, 'factorial_attendance', { action: 'clock_in', date, time });
   };
+
+  it('shows a live moment on that clock and sends the same instant', async () => {
+    timezone = 'Pacific/Pago_Pago';
+    const client = await connect(registerAttendanceTool);
+    const live = { action: 'clock_in', employee_id: 3 };
+    const there = "2026-12-29 02:00 in Pacific/Kiritimati, the zone of the person's location";
+    const preview = await callText(client, 'factorial_attendance', live);
+    expect(preview).toContain(`Clock in Other Person (3) now (${there})`);
+    expect(writes).toEqual([]);
+    const confirmation_token = /confirmation_token: ([0-9a-f]{32})/.exec(preview)?.[1];
+    // The lookup of the zone takes time, and the moment is the one before it
+    clearCache();
+    const answer = fetch;
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
+      vi.setSystemTime(Date.now() + 60_000);
+      return answer(input, init);
+    });
+    const done = await callText(client, 'factorial_attendance', { ...live, confirmation_token });
+    expect(done).toContain(`Clock in recorded for Other Person (3) at ${there}:`);
+    expect(writes).toHaveLength(1);
+    const { now } = writes[0].body as { now: string };
+    expect(new Date(now)).toEqual(NOON);
+  });
 
   it('takes a declared moment that has passed there', async () => {
     timezone = 'Pacific/Kiritimati';

@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `factorial_attendance` `clock_in` and `clock_out` without a time show the moment on the clock at the person's location, in the preview and in the result. They showed the clock of the computer running the server, which in a container is usually UTC, and still do, saying so, when Factorial does not give the zone of the location. What is recorded has not changed.
+- `factorial_contracts` names the day it went by when it says which contract is in force.
 - `download_payslips` waits and asks again when Factorial limits the requests, as every read does, and stops at the first payslip that stays refused, naming the others. It also says which document a file is when it could not be saved under its name in Factorial, for example because two have the same one.
 - When Factorial limits the requests and asks for a wait of more than 30 seconds, the answer says how long to wait. A read used to wait that long by itself, so a client could give up on it first.
 - `factorial_documents` `list`, and the lists of leaves and allowances, follow Factorial's own word on whether another page exists when it gives no total.

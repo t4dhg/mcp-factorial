@@ -340,7 +340,7 @@ describe('factorial_attendance tool', () => {
 
     const self = await call({ action: 'clock_in' });
     expect(self.content[0].text).toMatch(
-      /Clock in recorded for Placeholder Person \(2\) at 2027-01-15T/
+      /Clock in recorded for Placeholder Person \(2\) at 2027-01-15 /
     );
     const sent = posts();
     expect(sent).toHaveLength(1);

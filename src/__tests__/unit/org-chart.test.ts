@@ -38,10 +38,10 @@ describe('buildOrgChart', () => {
     ],
     [
       'several at the top, in the order of the list',
-      { 1: '2', 3: null, 2: '9' },
+      { 1: '3', 2: null, 3: null },
       [
-        ['2', [['1', []]]],
-        ['3', []],
+        ['2', []],
+        ['3', [['1', []]]],
       ],
     ],
     ['a manager who is not in the list', { 1: '9', 2: '1' }, [['1', [['2', []]]]]],

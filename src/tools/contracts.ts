@@ -14,6 +14,7 @@ import {
   contractState,
   countContractsInForce,
   hasLeft,
+  localToday,
   type EmployeesByJob,
 } from '../api/index.js';
 
@@ -23,7 +24,7 @@ function describeByJob(job: string, result: EmployeesByJob): string {
       ? `\n\nNot complete: ${result.undetermined} more present employees have no contract in force that says whether this applies to them.`
       : '';
   return (
-    `Found ${result.meta.total ?? result.data.length} present employees ${job} by their contract in force ` +
+    `Found ${result.meta.total ?? result.data.length} present employees ${job} by their contract in force on ${localToday()} ` +
     `(${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}${note}`
   );
 }
@@ -81,7 +82,7 @@ export function registerContractsTool(server: McpServer) {
                   ? hasLeft(data.employee)
                     ? 'Employee with their last contract'
                     : 'Employee with contract'
-                  : `Employee with no contract in force today. The contract shown has ${state}`;
+                  : `Employee with no contract in force today (${localToday()}). The contract shown has ${state}`;
             const left = hasLeft(data.employee)
               ? `This person left the company on ${data.employee.terminated_on}.${data.contract ? ' The contract below is their last, not one in force today.' : ''}\n\n`
               : '';

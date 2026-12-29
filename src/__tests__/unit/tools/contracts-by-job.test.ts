@@ -7,7 +7,7 @@ import {
   type StandInRequest,
 } from '../../helpers/stand-in.js';
 import { registerContractsTool } from '../../../tools/contracts.js';
-import { clearCache } from '../../../api.js';
+import { clearCache, localToday } from '../../../api.js';
 
 const PILOT = 71;
 const COOK = 72;
@@ -106,7 +106,9 @@ describe('factorial_contracts by job', () => {
   it('finds a role through the level or the tree node of the contract in force', async () => {
     const text = await call({ action: 'by_job_role', job_role_id: PILOT });
     expect(people(text)).toEqual(['1', '3']);
-    expect(text).toContain('Found 2 present employees with job role 71');
+    expect(text).toContain(
+      `Found 2 present employees with job role 71 by their contract in force on ${localToday()} (`
+    );
     // 6 names no job, 7 has not started, 8 has no contract.
     expect(text).toContain('3 more present employees');
     expect(people(await call({ action: 'by_job_role', job_role_id: COOK }))).toEqual([
@@ -171,7 +173,9 @@ describe('factorial_contracts by job', () => {
       /^Employee with contract:/
     );
     const early = await call({ action: 'get_with_employee', employee_id: 7 });
-    expect(early).toContain('no contract in force today. The contract shown has not started');
+    expect(early).toContain(
+      `no contract in force today (${localToday()}). The contract shown has not started`
+    );
     expect(early).toContain('"id": "10"');
     company['/contracts/contract-versions'][0].ends_on = '2026-06-14';
     clearCache();

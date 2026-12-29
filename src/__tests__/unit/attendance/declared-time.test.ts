@@ -292,7 +292,7 @@ describe('clock_in and clock_out with a declared moment', () => {
     routeFetch({});
     const result = await call({ action: 'clock_in' });
     expect(result.content[0].text).toMatch(
-      /Clock in recorded for Placeholder Person \(2\) at 2027-01-15T14:00:00/
+      /Clock in recorded for Placeholder Person \(2\) at 2027-01-15 14:00 in the zone of the machine/
     );
     const sent = posts();
     expect(sent).toHaveLength(1);
