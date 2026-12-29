@@ -8,7 +8,8 @@
  * company-key write says it, in one place, here.
  *
  * The count of writes is kept per tool call in an AsyncLocalStorage, so the
- * HTTP client can report a write without knowing which tool it is serving.
+ * HTTP client can report a write without knowing which tool it is serving. The
+ * same scope tells it when the client has ended the call.
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -16,6 +17,8 @@ import { LOGIN_COMMAND, LoginRequiredError, writeActor } from './mode.js';
 
 interface CallScope {
   companyWrites: number;
+  /** Aborted when the client ends the call, for example because it waited too long */
+  signal?: AbortSignal;
 }
 
 const callScope = new AsyncLocalStorage<CallScope>();
@@ -24,6 +27,11 @@ const callScope = new AsyncLocalStorage<CallScope>();
 export function noteCompanyKeyWrite(): void {
   const scope = callScope.getStore();
   if (scope) scope.companyWrites += 1;
+}
+
+/** Whether the client has ended the tool call that is being served */
+export function callHasEnded(): boolean {
+  return callScope.getStore()?.signal?.aborted ?? false;
 }
 
 const HOW_TO_FIX =
@@ -98,7 +106,9 @@ type AnyHandler = (...handlerArgs: unknown[]) => unknown;
 
 function withAttribution(handler: AnyHandler): AnyHandler {
   return (...handlerArgs: unknown[]) => {
-    const scope: CallScope = { companyWrites: 0 };
+    // The SDK gives the arguments, if the tool takes any, and then this
+    const extra = handlerArgs.at(-1) as { signal?: AbortSignal } | undefined;
+    const scope: CallScope = { companyWrites: 0, signal: extra?.signal };
     return callScope.run(scope, async () => {
       const result = (await handler(...handlerArgs)) as ToolResultLike;
       if (scope.companyWrites === 0 || !result || !Array.isArray(result.content)) return result;

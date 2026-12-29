@@ -9,8 +9,9 @@ import { getRequestSettings, debug, getApiKey } from './config.js';
 import { getUserLogin, LOGIN_COMMAND, LoginRequiredError, writeActor } from './auth/mode.js';
 import { getUserAccessToken } from './auth/user-token.js';
 import { unknownOutcome } from './cache.js';
-import { noteCompanyKeyWrite } from './auth/attribution.js';
+import { callHasEnded, noteCompanyKeyWrite } from './auth/attribution.js';
 import {
+  CallEndedError,
   ConfigurationError,
   AuthenticationError,
   AuthorizationError,
@@ -351,6 +352,11 @@ export async function factorialRequest<T>(
     // Resolved outside the timed section: a token refresh is its own request.
     const credential = await credentialFor(method, rejectedToken);
     assertSendable(credential);
+    if (method !== 'GET' && callHasEnded()) {
+      // After an attempt that may have been carried out, that error stands
+      lastError ??= new CallEndedError();
+      break;
+    }
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeout);
 

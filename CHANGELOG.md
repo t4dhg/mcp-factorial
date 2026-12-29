@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A call that the client has cancelled sends no more changes to Factorial.** A client that waits too long cancels the call, but the server went on: after its reads it still sent the change, and `log_range` and `log_days` went on to the last day. A change that is on its way at that moment is still made.
 - The removal of a project, a task, a project worker or an enrollment, the archiving and unarchiving of a work area, and the termination of an employee say that the outcome is unknown when Factorial's answer does not show it. So do the decision on a leave and the status of a project when the answer is about another record: that one was reported as the one asked for.
 - After an error under a company key, the note on attribution no longer says that Factorial recorded the action: it says under whose account Factorial records whatever changed.
 - `factorial_time_off` `create` and `update` name the employee, and every value that Factorial's answer does not show as given: a wrong person or day read as saved. `update` reads the leave first, for up to 5 seconds, and names each value of it that changed, with the old one, except the time of the change. An answer without a leave is said to be one, with what to do.

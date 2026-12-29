@@ -324,6 +324,17 @@ export class WriteOutcomeUnknownError extends FactorialError {
 }
 
 /**
+ * The client ended the call before a write of it was sent. Nobody reads the
+ * answer any more, so a write sent now would be one that nobody knows about.
+ */
+export class CallEndedError extends FactorialError {
+  constructor() {
+    super('This change was not sent to Factorial: the client had already ended the call.');
+    this.name = 'CallEndedError';
+  }
+}
+
+/**
  * Configuration error
  */
 export class ConfigurationError extends FactorialError {
