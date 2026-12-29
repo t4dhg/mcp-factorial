@@ -8,10 +8,11 @@ import * as z from 'zod';
 import { ownEmployeeHint } from '../attendance/identity.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas } from './targets.js';
-import { asJson, textResponse, formatToolError, formatJson, narrowedBy } from '../tool-utils.js';
+import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { ProjectSchema, UpdateProjectTaskInputSchema } from '../schemas.js';
 import { isCalendarDate, plainLine } from '../utils.js';
 import { createdResponse, noted, readBefore, requireChange, updateNoted } from './saved.js';
+import { changeTask, taskCreated } from './task-values.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listProjects,
@@ -267,51 +268,42 @@ export function registerProjectsTool(server: McpServer) {
             }
             const status = taskStatus.safeParse(args.status);
             if (!status.success) return textResponse(TASK_STATUS_ERROR);
+            const { project_id, name, description, starts_on, ends_on } = args;
             const record = await createProjectTask({
-              project_id: args.project_id,
-              name: args.name,
-              description: args.description,
-              starts_on: args.starts_on,
-              due_on: args.ends_on,
-              status: status.data,
-            });
-            // The answer holds only the task's IDs, so it cannot show the rest
-            return textResponse(
-              formatJson(
-                record,
-                "Task created. Factorial's answer holds only its IDs, so it does not confirm the other values:"
-              )
-            );
-          }
-
-          case 'update_task': {
-            if (!args.id) return textResponse('Error: id is required');
-            const status = taskStatus.safeParse(args.status);
-            if (!status.success) return textResponse(TASK_STATUS_ERROR);
-            const { name, description, starts_on, ends_on } = args;
-            requireChange({
-              name,
-              description,
-              starts_on,
-              ends_on,
-              status: status.data,
-              project_id: args.project_id,
-            });
-            const record = await updateProjectTask(args.id, {
-              project_id: args.project_id,
+              project_id,
               name,
               description,
               starts_on,
               due_on: ends_on,
               status: status.data,
             });
-            // The answer holds only the task's IDs, so it cannot show the rest
-            return textResponse(
-              formatJson(
-                record,
-                "Task update sent. Factorial's answer holds only its IDs, so it does not confirm the other values:"
-              )
-            );
+            return await taskCreated(record, {
+              project_id,
+              name,
+              description,
+              starts_on,
+              ends_on,
+              status: status.data,
+            });
+          }
+
+          case 'update_task': {
+            if (!args.id) return textResponse('Error: id is required');
+            const status = taskStatus.safeParse(args.status);
+            if (!status.success) return textResponse(TASK_STATUS_ERROR);
+            const { project_id, name, description, starts_on, ends_on } = args;
+            const asked = {
+              name,
+              description,
+              starts_on,
+              ends_on,
+              status: status.data,
+              project_id,
+            };
+            requireChange(asked);
+            const { ends_on: due_on, ...changes } = asked;
+            const id = args.id;
+            return await changeTask(id, asked, () => updateProjectTask(id, { ...changes, due_on }));
           }
 
           case 'delete_task': {

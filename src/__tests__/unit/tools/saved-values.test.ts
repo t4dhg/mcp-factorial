@@ -250,7 +250,8 @@ describe('requests use the documented fields', () => {
       starts_on: '2026-03-01',
       ends_on: '2026-03-02',
     });
-    expect(text).toContain('does not confirm the other values');
+    expect(text).toContain('could not be read afterwards, so the other values are not confirmed');
+    expect(text).not.toContain('does not confirm the other values');
     expect(requests[0].body).toEqual({
       project_id: '6',
       name: 'Task',

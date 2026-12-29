@@ -125,7 +125,7 @@ const listed = (ids: unknown[]) => ids.map(id => plainLine(String(id))).join(', 
  * What an update replaced, in words, so that it can be put back. Who is no
  * longer in a list comes from the answer, because Factorial may ignore a list.
  */
-function replacedBy(
+export function replacedBy(
   before: object | null,
   { asked, recordField = {} }: Pick<Save, 'asked' | 'recordField'>,
   answer?: unknown

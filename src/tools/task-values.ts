@@ -1,0 +1,98 @@
+/**
+ * What Factorial saved of a task in a project
+ *
+ * The answer to such a write holds only IDs, so the task is read afterwards.
+ * It shows no start date.
+ */
+
+import { getProjectTask, getTaskValues } from '../api/index.js';
+import type { ProjectTask } from '../schemas.js';
+import { formatJson, textResponse, type ToolResult } from '../tool-utils.js';
+import { plainLine } from '../utils.js';
+import { createdResponse, noted, readBefore, replacedBy, updatedResponse } from './saved.js';
+
+/** What was asked for, under the names of the tool's parameters */
+interface Asked {
+  project_id?: number;
+  name?: string;
+  description?: string;
+  starts_on?: string;
+  ends_on?: string;
+  status?: string;
+}
+
+/** The statuses that a task was seen with (verified live on 2026-07-01) */
+const SHOWN = ['todo', 'done'];
+
+const recordField = { description: 'content', ends_on: 'due_on' };
+
+/** The task as it is now, which of the values it can confirm, and what to say about the others */
+async function confirm(answer: ProjectTask, { starts_on, description, status, ...asked }: Asked) {
+  const held = await getTaskValues(answer);
+  // The task itself is only todo or done, so another status may be saved and not be seen
+  const unseen = held && status && !SHOWN.includes(status) && held.status !== status;
+  // Factorial's own editor writes a description with tags, which cannot be compared
+  const formatted = typeof held?.content === 'string' && /<\w/.test(held.content);
+  const others = [
+    starts_on !== undefined &&
+      'Factorial does not show the start date of a task, so starts_on is not confirmed.',
+    description !== undefined &&
+      formatted &&
+      'The description has formatting tags, so compare it with the one you gave.',
+    unseen &&
+      `Factorial shows a task only as todo or done, and this one as ${plainLine(String(held.status))}, so the status ${status} is not confirmed.`,
+  ].filter(Boolean);
+  const { content, ...shown } = held ?? {};
+  return {
+    held,
+    // Free text about the work is repeated only to who has just written it
+    record: { ...answer, ...shown, ...(description !== undefined && { content }) },
+    asked: {
+      ...asked,
+      ...(!formatted && { description }),
+      ...(!unseen && { status }),
+    },
+    others: others.join(' '),
+  };
+}
+
+const NOT_READ =
+  "Factorial's answer holds only its IDs, and the task could not be read afterwards, so the other values are not confirmed.";
+
+// How a task in progress or discarded is shown has not been seen
+const MAY_DIFFER =
+  'A task that is in progress or discarded may be shown as todo or done, so its status, before and now, may be another than the one shown.';
+
+/** The answer to a new task, compared with the task itself */
+export async function taskCreated(answer: ProjectTask, given: Asked): Promise<ToolResult> {
+  const { held, record, asked, others } = await confirm(answer, given);
+  if (!held) return textResponse(formatJson(answer, `Task created. ${NOT_READ}`));
+  return createdResponse({ what: 'Task', record, asked, recordField, note: others });
+}
+
+/** Change a task, and say what it held before and what it holds now */
+export async function changeTask(
+  id: number,
+  given: Asked,
+  write: () => Promise<ProjectTask>
+): Promise<ToolResult> {
+  const before = await readBefore(
+    getProjectTask(id).then(async task => {
+      const held = await getTaskValues(task);
+      if (!held) throw new Error('The task could not be read');
+      return { ...task, ...held };
+    })
+  );
+  const save = { asked: { ...given }, recordField };
+  const answer = await noted(write(), () => replacedBy(before, save));
+  const { held, record, asked, others } = await confirm(answer, given);
+  const replaced = replacedBy(before, save, record);
+  const statusDoubt =
+    given.status !== undefined && (!held || SHOWN.includes(String(held.status))) && MAY_DIFFER;
+  const note = [others, replaced, statusDoubt].filter(Boolean).join(' ');
+  if (!held) return textResponse(formatJson(answer, `Task update sent. ${NOT_READ} ${note}`));
+  if (Object.values(asked).every(value => value === undefined)) {
+    return textResponse(formatJson(record, `Task update sent. ${note}`));
+  }
+  return updatedResponse({ what: 'Task', record, asked, recordField, note });
+}

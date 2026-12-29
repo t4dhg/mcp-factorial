@@ -110,6 +110,40 @@ export async function getProjectTask(id: number): Promise<ProjectTask> {
 /** How long an answer waits for the names of tasks, which it can do without */
 const TASK_NAMES_WAIT_MS = 5_000;
 
+/** A task that a project task points to, as far as an answer needs it */
+export interface TaskValues {
+  name?: unknown;
+  content?: unknown;
+  due_on?: unknown;
+  status?: unknown;
+}
+
+/** The tasks with these IDs that can be read in time. Not checked by a schema: another shape must not stop the answer */
+async function readTasks(ids: string[]): Promise<Array<TaskValues & { id?: unknown }>> {
+  // One page holds them all, and a filter that was not applied would mean every task
+  const { data } = await inTime(
+    fetchPage<(TaskValues & { id?: unknown }) | null>(ENDPOINTS.tasks, {
+      params: { ids, page: 1, limit: 100 },
+    }),
+    TASK_NAMES_WAIT_MS
+  ).catch(() => ({ data: [] }));
+  return data.flatMap(task => (task && ids.includes(String(task.id)) ? [task] : []));
+}
+
+/**
+ * What the task of a project task holds, or null when it cannot be read. It has
+ * no start date (verified live on 2026-07-01).
+ */
+export async function getTaskValues(
+  task: Pick<ProjectTask, 'task_id'> | null | undefined
+): Promise<TaskValues | null> {
+  if (!task?.task_id) return null;
+  const [found] = await readTasks([String(task.task_id)]);
+  if (!found) return null;
+  const { name, content, due_on, status } = found;
+  return { name, content, due_on, status };
+}
+
 /**
  * What these tasks of projects are called, by `task_id`. A project task holds
  * only IDs, and its name is in the task that it points to. One that cannot be
@@ -120,19 +154,11 @@ export async function getTaskNames(
 ): Promise<Map<string, string>> {
   const ids = [...new Set(tasks.flatMap(task => (task?.task_id ? [String(task.task_id)] : [])))];
   if (ids.length === 0) return new Map();
-  // One page holds them all, and a filter that was not applied would mean every task
-  const { data } = await inTime(
-    fetchPage<{ id?: unknown; name?: unknown } | null>(ENDPOINTS.tasks, {
-      params: { ids, page: 1, limit: 100 },
-    }),
-    TASK_NAMES_WAIT_MS
-  ).catch(() => ({ data: [] }));
-  // Not checked by a schema: a task in another shape must not stop the answer
+  const found = await readTasks(ids);
   return new Map(
-    data.flatMap((task): Array<[string, string]> => {
-      const [id, name] = [String(task?.id), task?.name];
-      return typeof name === 'string' && name !== '' && ids.includes(id) ? [[id, name]] : [];
-    })
+    found.flatMap(({ id, name }): Array<[string, string]> =>
+      typeof name === 'string' && name !== '' ? [[String(id), name]] : []
+    )
   );
 }
 

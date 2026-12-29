@@ -249,6 +249,7 @@ export const CALLS: Record<string, () => Promise<unknown>> = {
   listProjectTasks: () => api.listProjectTasks(3, page),
   getProjectTask: () => api.getProjectTask(7),
   getTaskNames: () => api.getTaskNames([{ task_id: '8' }]),
+  getTaskValues: () => api.getTaskValues({ task_id: '8' }),
   createProjectTask: () => api.createProjectTask({ project_id: 3, ...task, status: 'todo' }),
   updateProjectTask: () => api.updateProjectTask(7, { ...task, status: 'done' }),
   deleteProjectTask: () => api.deleteProjectTask(7),
