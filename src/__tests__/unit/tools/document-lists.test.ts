@@ -151,6 +151,18 @@ describe('factorial_documents lists', () => {
     expect(text).toContain('(209 total items)');
   });
 
+  it('search says whose documents are of somebody who is not active', async () => {
+    const people = inventEmployees(3).map((one, i) => ({ ...one, active: [true, false, null][i] }));
+    const documents = [1, 2, 3].map(id => ({ id, filename: 'a.pdf', employee_id: String(id) }));
+    vi.stubGlobal(
+      'fetch',
+      standInFetch({ '/employees/employees': people, '/documents/documents': documents } as never)
+    );
+    const text = await call({ action: 'search', employee_name: 'Person' });
+    const rows = JSON.parse(/\[\n[^]*\n\]/.exec(text)![0]) as Array<{ employee_active?: false }>;
+    expect(rows.map(row => row.employee_active)).toEqual([undefined, false, undefined]);
+  });
+
   it('search applies the pattern before it counts', async () => {
     const text = await call({
       action: 'search',

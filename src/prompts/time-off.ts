@@ -49,10 +49,12 @@ export function registerTimeOffPrompts(server: McpServer) {
             content: {
               type: 'text',
               text:
-                `Generate a time off report for ${displayName(employee) ?? 'employee'} (employee ${id}):\n\n` +
+                `Generate a time off report for ${displayName(employee) ?? 'employee'} (employee ${id}${employee.active === false ? ', no longer active' : ''}):\n\n` +
                 (typeof balances === 'string'
                   ? `The balances could not be read, so say that they are missing: ${plainLine(balances)}\n\n`
-                  : `Balances today. ${balanceNote(balances)}\n${asJson(balances)}\n\n`) +
+                  : balances.length === 0
+                    ? 'Factorial gives no balance of this person, which is not a balance of 0.\n\n'
+                    : `Balances today. ${balanceNote(balances)}\n${asJson(balances)}\n\n`) +
                 `Leaves, latest start first (${shown.length} of ${leaves.length}; approved is null while a leave is pending, leave_type_name when the type could not be read):\n${asJson(shown)}`,
             },
           },

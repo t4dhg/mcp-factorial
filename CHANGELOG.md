@@ -194,6 +194,7 @@ What may need a change in how you use the server. Each point is described furthe
 - The `summarize_team` prompt reads the employees once instead of once for each member, gives the leads with their name and email as it does the members, says who is no longer active, and no longer fails when one member cannot be read.
 - `factorial_attendance` `create` and `factorial_time_off` `create` read what is there first and name the shifts or leaves at the same time, so that a request sent twice is seen. A shift whose times cannot be compared, such as one left open the day before, is named as a possible one. The read has five seconds and is not repeated: without an answer the write goes on, and the text says that it could not be read. The confirmation of a shift for somebody else shows a new preview when what is there is not what the first preview showed.
 - The note on whose name a write is recorded under is shorter in the descriptions of the nine tools that write. The previews and results say it in full, as before.
+- `factorial_documents` `search` gives `employee_active: false` for a document of somebody who is not active, and the `time_off_report` prompt says so of the person it is about. It also says when Factorial gives no balance of them, where it showed an empty list.
 
 ### Added
 

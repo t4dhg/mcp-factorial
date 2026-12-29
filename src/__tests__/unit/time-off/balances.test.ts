@@ -152,6 +152,23 @@ describe('time-off balances and half days', () => {
     return (messages[0].content as { text: string }).text;
   };
 
+  it('says in the report that the person is not active, and that no balance came', async () => {
+    for (const active of [true, null, undefined]) {
+      Object.assign(company['/employees/employees'][1], { active });
+      clearCache();
+      expect(await report()).toMatch(/for Person 2 \(employee 2\):\n\nBalances today/);
+    }
+    clearCache();
+    Object.assign(company['/employees/employees'][1], { active: false });
+    company['/timeoff/allowance_stats'] = [];
+    const text = await report();
+    expect(text).toContain('for Person 2 (employee 2, no longer active):');
+    expect(text).toContain(
+      'Factorial gives no balance of this person, which is not a balance of 0.'
+    );
+    expect(text).not.toContain('Balances today');
+  });
+
   it('names the types of the leaves in the report, which Factorial leaves empty', async () => {
     const type = {
       id: '1',

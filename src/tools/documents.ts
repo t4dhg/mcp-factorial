@@ -215,9 +215,9 @@ export function registerDocumentsTool(server: McpServer) {
             if (employees.length === 0) {
               return textResponse(`No employees found matching "${args.employee_name}"`);
             }
-            const names = new Map(employees.map(e => [String(e.id), e.full_name]));
+            const found = new Map(employees.map(e => [String(e.id), e]));
             const pattern = withoutAccents(args.document_pattern ?? '');
-            const documents = await listEmployeeDocuments([...names.keys()]);
+            const documents = await listEmployeeDocuments([...found.keys()]);
             if (folder !== undefined) withField(documents, 'folder_id');
             if (pattern) withField(documents, 'filename');
             const result = sliceForPagination(
@@ -231,8 +231,9 @@ export function registerDocumentsTool(server: McpServer) {
             const summary = result.data.map(d => ({
               id: d.id,
               name: d.filename,
-              employee: names.get(String(d.employee_id)),
+              employee: found.get(String(d.employee_id))?.full_name,
               employee_id: d.employee_id,
+              ...(found.get(String(d.employee_id))?.active === false && { employee_active: false }),
               folder_id: d.folder_id,
               created_on: dayAdded(d),
             }));
