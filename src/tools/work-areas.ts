@@ -21,7 +21,9 @@ export function registerWorkAreasTool(server: McpServer) {
     'factorial_work_areas',
     {
       title: 'FactorialHR Work Areas',
-      description: 'Manage work areas within locations',
+      description:
+        'Manage work areas within locations. update cannot move a work area to another location. ' +
+        'Factorial documents no description for a work area, so check the answer of a write.',
       inputSchema: {
         action: z
           .enum(['list', 'get', 'create', 'update', 'archive', 'unarchive'])

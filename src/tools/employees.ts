@@ -26,7 +26,9 @@ export function registerEmployeesTool(server: McpServer) {
       title: 'FactorialHR Employees',
       description:
         'Manage employees: list, get, search, create, update, terminate. ' +
-        'Search for the person before create: a second create can make a second employee',
+        'Search for the person before create: a second create can make a second employee. ' +
+        'Factorial documents creating an employee only together with a contract, which this server ' +
+        'does not send, so create can be refused',
       inputSchema: {
         action: z
           .enum(['list', 'get', 'search', 'create', 'update', 'terminate'])

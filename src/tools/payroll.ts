@@ -20,7 +20,9 @@ export function registerPayrollTool(server: McpServer) {
     'factorial_payroll',
     {
       title: 'FactorialHR Payroll',
-      description: 'View payroll data: supplements, tax identifiers, family situations (read-only)',
+      description:
+        'View payroll data: supplements, tax identifiers, family situations (read-only). Factorial ' +
+        'documents no request for one family situation, so prefer list_family to get_family.',
       inputSchema: {
         action: z
           .enum([

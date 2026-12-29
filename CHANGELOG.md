@@ -32,6 +32,9 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- `factorial_teams` `list` takes `employee_id` and gives only the teams that this person is in. It took one request for each team to find out.
+- Some descriptions now say that Factorial does not document a request, so that its answer is checked: creating an employee without a contract, one family situation, the members and leads of a team, and the description of a work area.
+- The README no longer tells you to use an action that does not exist (`list_teams`), to find the members of teams in their list, or to avoid parameters that the server never had.
 - **A field that Factorial no longer sends is named.** When no record has the field that a filter or a search goes by, the answer is an error that says so. It was "Found 0", which reads as "there is none". A list that shows chosen fields of each record says which of them no record has.
 - `factorial_projects` `list_tasks` has the `name` of each task, and the question before `delete_task` gives it. The list gave only IDs, and the question only the project. A name that cannot be read, or not within 5 seconds, is `null`, or "name not read".
 - An answer such as `{"error": "..."}` or a short text with status 400 or 422 is quoted. It said only "Validation failed". A short text about a download link is quoted as well.

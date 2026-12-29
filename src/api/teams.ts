@@ -14,17 +14,31 @@ import type { Team, CreateTeamInput, UpdateTeamInput } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
 import { validateId } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
+import { withField } from './filtered-list.js';
 
 /**
- * List all teams
+ * List the teams, or only those that an employee is in. `membersUnknown` holds
+ * the teams that came without a list of members, which cannot be told apart
  */
-export async function listTeams(options?: PaginationInput): Promise<PaginatedResponse<Team>> {
-  const params = buildPaginationParams(options);
-  const cacheKey = CacheManager.key('teams', options);
+export async function listTeams(
+  options?: PaginationInput & { employee_id?: number }
+): Promise<PaginatedResponse<Team> & { membersUnknown: Team['id'][] }> {
+  const { employee_id, ...paging } = options ?? {};
+  if (employee_id !== undefined) validateId(employee_id, 'employee');
+  const params = buildPaginationParams(paging);
+  const cacheKey = CacheManager.key('teams', paging);
 
   const teams = await cached(cacheKey, () => fetchList<Team>(ENDPOINTS.teams), CACHE_TTL.teams);
 
-  return sliceForPagination(teams, params);
+  if (employee_id === undefined)
+    return { ...sliceForPagination(teams, params), membersUnknown: [] };
+  const members = withField(teams, 'employee_ids').filter(team =>
+    team.employee_ids?.some(id => String(id) === String(employee_id))
+  );
+  return {
+    ...sliceForPagination(members, params),
+    membersUnknown: teams.filter(team => !Array.isArray(team.employee_ids)).map(team => team.id),
+  };
 }
 
 /**

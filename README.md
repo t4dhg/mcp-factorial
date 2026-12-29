@@ -195,7 +195,7 @@ Prompts are procedures the user invokes (in Claude Code they appear as `/mcp__fa
 
 - **Safety Guardrails**: High-risk operations (terminate, delete) marked for confirmation
 - **Audit Logging**: All write operations logged in-process with timestamps and context
-- **Caching**: In-memory TTL-based caching (configurable by resource type)
+- **Caching**: In-memory, for a time that depends on the kind of record
 - **Pagination**: Most lists take `page` and `limit`; timesheet edit requests and short reference lists (leave types, job roles and levels, hiring stages, folders) come whole
 - **Retry Logic**: Exponential backoff with rate limit handling
 - **Validation**: Tool inputs are validated with Zod schemas
@@ -659,11 +659,10 @@ The server implements exponential backoff for rate limits. If you're hitting lim
 
 - Reduce request frequency
 - Use pagination with smaller page sizes
-- Enable caching by avoiding cache-busting parameters
 
 ### Missing Data
 
-- **`hired_on` field**: The FactorialHR API may not populate this for all employees
+- **Hiring date**: Factorial has no `hired_on` field. Use `seniority_calculation_date` of the employee
 - **Team membership**: Some employees may not be assigned to teams
 - **Empty responses**: Check if the resource exists in your Factorial account
 
@@ -725,7 +724,7 @@ The FactorialHR API has some design patterns that differ from typical REST APIs.
 
 | Data                    | Expected Location                  | Actual Location                                                       | Impact                                                    |
 | ----------------------- | ---------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------- |
-| **Team membership**     | On Employee object (`team_ids`)    | On Team object (`employee_ids`)                                       | Use `factorial_teams` `list` to find them                 |
+| **Team membership**     | On Employee object (`team_ids`)    | On Team object (`employee_ids`)                                       | `factorial_teams` `list` with `employee_id`               |
 | **Job role assignment** | On Employee object (`job_role_id`) | On the contract, as a level ID or the ID of a node of the job catalog | Use `factorial_contracts` `by_job_role` or `by_job_level` |
 | **Salary information**  | On Employee object                 | In Contract object (`salary_amount`, `salary_frequency`)              | Use `factorial_contracts` `get_with_employee`             |
 | **Job title**           | On Employee object                 | Not given since API 2026-04-01                                        | `job_title` is always null; use the job role              |
@@ -764,7 +763,7 @@ Use `factorial_contracts` with `get_with_employee` to retrieve employee data wit
 
 1. **To get an employee's job role**: Use `factorial_job_catalog` `list_roles`, then `factorial_contracts` `by_job_role`; the employee record does not hold it
 2. **To find employees by role**: Use `factorial_contracts` `by_job_role` with a job role ID
-3. **To find an employee's teams**: Query `list_teams` and check `employee_ids` arrays
+3. **To find an employee's teams**: Use `factorial_teams` `list` with `employee_id`; `get` gives the members of a team
 4. **For salary data**: Always use contract endpoints, not employee endpoints
 
 ## Contributing

@@ -7,7 +7,7 @@ import * as z from 'zod';
 import { inputArray } from '../schemas/shared.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget } from './targets.js';
-import { asJson, textResponse, formatToolError } from '../tool-utils.js';
+import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { createdResponse, requireChange, updateNoted } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import { listTeams, getTeam, createTeam, updateTeam, deleteTeam } from '../api/index.js';
@@ -17,10 +17,14 @@ export function registerTeamsTool(server: McpServer) {
     'factorial_teams',
     {
       title: 'FactorialHR Teams',
-      description: 'Manage teams: list, get, create, update, delete',
+      description:
+        'Manage teams: list, get, create, update, delete. list with employee_id gives the teams ' +
+        'that count one person as a member (a lead only if also a member), and get the members of one team. Factorial does not document lead_ids ' +
+        'and employee_ids for create and update, so check the answer.',
       inputSchema: {
         action: z.enum(['list', 'get', 'create', 'update', 'delete']).describe('Action'),
         id: z.number().optional().describe('Team ID (for get/update/delete)'),
+        employee_id: z.number().optional().describe('Only the teams this employee is in (list)'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
         name: z.string().optional().describe('Team name'),
@@ -42,15 +46,23 @@ export function registerTeamsTool(server: McpServer) {
       try {
         switch (args.action) {
           case 'list': {
-            const result = await listTeams({ page: args.page, limit: args.limit });
+            const result = await listTeams({
+              employee_id: args.employee_id,
+              page: args.page,
+              limit: args.limit,
+            });
             const summary = result.data.map(t => ({
               id: t.id,
               name: t.name,
               lead_ids: t.lead_ids,
               employee_count: t.employee_ids?.length ?? null,
             }));
+            const unsure =
+              result.membersUnknown.length > 0
+                ? `\n\nFactorial sent no members for team(s) ${result.membersUnknown.join(', ')}, so whether employee ${args.employee_id} is in them is not known.`
+                : '';
             return textResponse(
-              `Found ${result.data.length} teams (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
+              `Found ${result.data.length} teams${narrowedBy({ employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}${unsure}`
             );
           }
 

@@ -224,7 +224,8 @@ export function registerTimeOffTool(server: McpServer) {
       title: 'FactorialHR Time Off',
       description:
         'Manage leave requests: list, get, create, update, cancel, approve, reject, view types and ' +
-        'allowances. Approve or reject only requests whose time-off approver is you: pending does ' +
+        'allowances. list_allowances with employee_id gives the balance of a person: what was ' +
+        'taken and, unless unlimited, what is left. Approve or reject only requests whose time-off approver is you: pending does ' +
         'not mean pending for you, and a credential that would let a decision through does not ' +
         "make another approver's request yours. You are the employee who logged in, or under a " +
         'company API key the employee in FACTORIAL_EMPLOYEE_ID. ' +

@@ -230,7 +230,7 @@ export const TAKEN_ARGUMENTS: Record<string, Record<string, readonly string[]>> 
     delete_time: ['confirm', 'id'],
   },
   factorial_teams: {
-    list: ['limit', 'page'],
+    list: ['employee_id', 'limit', 'page'],
     get: ['id'],
     create: ['description', 'employee_ids', 'lead_ids', 'name'],
     update: ['description', 'employee_ids', 'id', 'lead_ids', 'name'],

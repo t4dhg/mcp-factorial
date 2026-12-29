@@ -105,6 +105,7 @@ const rows: Row[] = [
     { employee_id: 2, leave_type_id: 5, start_on: '2026-03-01', finish_on: '2026-03-31' },
     'leaves with employee_id 2 and leave_type_id 5 and start_on 2026-03-01 and finish_on 2026-03-31 (',
   ],
+  ['teams', 'list', { employee_id: 2 }, 'teams with employee_id 2 ('],
   ['work_areas', 'list', { location_id: 3 }, 'work areas with location_id 3 ('],
   ['training', 'list_sessions', { training_id: 6 }, 'sessions with training_id 6 ('],
   [
@@ -151,7 +152,8 @@ describe('the heading of a list', () => {
   it.each(rows)('%s %s names none when there is none', async (tool, action) => {
     const range = tool === 'attendance' && action === 'list' ? days : {};
     const text = await call(tool, { action, ...range });
-    expect(text).toMatch(/Found 0|No edit timesheet/);
+    // The stand-in has one team, for the filter of the employees
+    expect(text).toMatch(tool === 'teams' ? /^Found 1 teams \(/ : /Found 0|No edit timesheet/);
     expect(text.replace('with start_on 2026-03-01 and end_on 2026-03-31', '')).not.toContain(
       ' with '
     );

@@ -304,11 +304,15 @@ export function registerAttendanceTool(server: McpServer) {
         start_on: z
           .string()
           .optional()
-          .describe('Start date YYYY-MM-DD (list, gaps, audit, log_range)'),
+          .describe(
+            'Start date YYYY-MM-DD (gaps, audit, log_range; list, unless ids or updated_at is given)'
+          ),
         end_on: z
           .string()
           .optional()
-          .describe('End date YYYY-MM-DD (list, gaps, audit, log_range)'),
+          .describe(
+            'End date YYYY-MM-DD (gaps, audit, log_range; list, unless ids or updated_at is given)'
+          ),
         ids: inputArray(z.number()).optional().describe('Shift IDs (list)'),
         updated_at: z.string().optional().describe('Shifts updated at this date (list)'),
         workable: z.boolean().optional().describe('Filter or set the workable flag'),

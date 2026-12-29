@@ -1100,7 +1100,9 @@ describe('tool descriptions', () => {
   it('names every action that takes a range or a clock time', () => {
     const { description, inputSchema } = captureConfig();
     for (const field of ['start_on', 'end_on'] as const) {
-      expect(inputSchema[field].description).toContain('(list, gaps, audit, log_range)');
+      expect(inputSchema[field].description).toContain(
+        '(gaps, audit, log_range; list, unless ids or updated_at is given)'
+      );
     }
     for (const field of ['clock_in', 'clock_out'] as const) {
       expect(inputSchema[field].description).toContain('create_edit_request');
