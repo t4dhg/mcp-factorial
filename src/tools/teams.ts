@@ -5,7 +5,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { recordAlreadyThere } from '../already-there.js';
 import * as z from 'zod';
-import { inputArray } from '../schemas/shared.js';
+import { inputArray, idParam } from '../schemas/shared.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
@@ -51,18 +51,18 @@ export function registerTeamsTool(server: McpServer) {
         'and employee_ids for create and update, so check the answer.',
       inputSchema: {
         action: z.enum(['list', 'get', 'create', 'update', 'delete']).describe('Action'),
-        id: z.number().optional().describe('Team ID (for get/update/delete)'),
-        employee_id: z.number().optional().describe('Only the teams this employee is in (list)'),
+        id: idParam.optional().describe('Team ID (for get/update/delete)'),
+        employee_id: idParam.optional().describe('Only the teams this employee is in (list)'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
         name: z.string().optional().describe('Team name'),
         description: z.string().optional().describe('Team description'),
-        lead_ids: inputArray(z.number())
+        lead_ids: inputArray(idParam)
           .optional()
           .describe(
             'Team lead employee IDs. An update sends them as the whole list, so include who stays'
           ),
-        employee_ids: inputArray(z.number())
+        employee_ids: inputArray(idParam)
           .optional()
           .describe(
             'Member employee IDs. An update sends them as the whole list, so include who stays'

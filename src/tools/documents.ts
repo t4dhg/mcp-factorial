@@ -6,7 +6,7 @@ import { withField } from '../api/filtered-list.js';
 import { ownEmployeeHint } from '../attendance/identity.js';
 import { basename } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { dayAdded, MISLEADING_CHARACTERS, validateId, withoutAccents } from '../utils.js';
+import { dayAdded, MISLEADING_CHARACTERS, validateId, withoutAccents, type Id } from '../utils.js';
 import * as z from 'zod';
 import type { Document } from '../schemas.js';
 import { buildPaginationParams, formatPaginationInfo, sliceForPagination } from '../pagination.js';
@@ -22,6 +22,7 @@ import {
   searchEmployees,
   type DownloadedDocument,
 } from '../api/index.js';
+import { idParam } from '../schemas/shared.js';
 
 /** A name stays on its line and reads in its own order */
 const quoted = (name: string | null | undefined) =>
@@ -54,7 +55,7 @@ function sizeNote(saved: DownloadedDocument[]): string {
 }
 
 /** The folder a list was narrowed to, for its heading */
-const inFolder = (id: number | undefined): string => (id === undefined ? '' : ` in folder ${id}`);
+const inFolder = (id: Id | undefined): string => (id === undefined ? '' : ` in folder ${id}`);
 
 export function registerDocumentsTool(server: McpServer) {
   server.registerTool(
@@ -76,15 +77,13 @@ export function registerDocumentsTool(server: McpServer) {
             'download',
           ])
           .describe('Action'),
-        id: z.number().optional().describe('Folder/document ID'),
-        employee_id: z
-          .number()
+        id: idParam.optional().describe('Folder/document ID'),
+        employee_id: idParam
           .optional()
           .describe(
             'Employee ID. If you leave it out where it is needed, the answer says which is yours, if the server knows'
           ),
-        folder_id: z
-          .number()
+        folder_id: idParam
           .optional()
           .describe('Only this folder, not the folders inside it (list, get_by_employee, search)'),
         employee_name: z

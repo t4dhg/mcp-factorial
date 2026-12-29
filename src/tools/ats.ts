@@ -30,6 +30,7 @@ import {
   createApplication,
   deleteApplication,
 } from '../api/index.js';
+import { idParam } from '../schemas/shared.js';
 
 const NOT_MOVED =
   'the application was not changed, and nothing was sent. Factorial moves an application between the phases of its own job posting, not to a hiring stage, and this server cannot do that yet. Move it in Factorial.';
@@ -95,16 +96,14 @@ export function registerAtsTool(server: McpServer) {
             'list_stages',
           ])
           .describe('Action'),
-        id: z.number().optional().describe('Posting/candidate/application ID'),
-        job_posting_id: z
-          .number()
+        id: idParam.optional().describe('Posting/candidate/application ID'),
+        job_posting_id: idParam
           .optional()
           .describe('Job posting ID. list_applications shows only those to it'),
-        candidate_id: z
-          .number()
+        candidate_id: idParam
           .optional()
           .describe('Candidate ID. list_applications shows only those of that person'),
-        hiring_stage_id: z.number().optional().describe('Hiring stage ID'),
+        hiring_stage_id: idParam.optional().describe('Hiring stage ID'),
         title: z.string().optional().describe('Job title'),
         description: z.string().optional().describe('Description'),
         status: z

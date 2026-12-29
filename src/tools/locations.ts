@@ -17,6 +17,7 @@ import {
   updateLocation,
   deleteLocation,
 } from '../api/index.js';
+import { idParam } from '../schemas/shared.js';
 
 export function registerLocationsTool(server: McpServer) {
   server.registerTool(
@@ -26,7 +27,7 @@ export function registerLocationsTool(server: McpServer) {
       description: 'Manage locations: list, get, create, update, delete',
       inputSchema: {
         action: z.enum(['list', 'get', 'create', 'update', 'delete']).describe('Action'),
-        id: z.number().optional().describe('Location ID (for get/update/delete)'),
+        id: idParam.optional().describe('Location ID (for get/update/delete)'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
         name: z.string().optional().describe('Location name'),

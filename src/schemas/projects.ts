@@ -3,7 +3,7 @@
  */
 
 import { z } from 'zod';
-import { dateString, resourceId } from './shared.js';
+import { dateString, resourceId, writtenId } from './shared.js';
 
 /**
  * Project schema
@@ -77,7 +77,7 @@ export type ProjectTask = z.infer<typeof ProjectTaskSchema>;
  */
 export const CreateProjectTaskInputSchema = z.object({
   name: z.string().min(1).max(100),
-  project_id: z.number().positive(),
+  project_id: writtenId,
   description: z.string().max(500).optional(),
   starts_on: dateString.optional(),
   due_on: dateString.optional(),
@@ -116,8 +116,8 @@ export type ProjectWorker = z.infer<typeof ProjectWorkerSchema>;
  * Project Worker assign input schema
  */
 export const AssignProjectWorkerInputSchema = z.object({
-  project_id: z.number().positive(),
-  employee_id: z.number().positive(),
+  project_id: writtenId,
+  employee_id: writtenId,
 });
 
 export type AssignProjectWorkerInput = z.infer<typeof AssignProjectWorkerInputSchema>;
@@ -147,8 +147,8 @@ export type TimeRecord = z.infer<typeof TimeRecordSchema>;
  * Time Record create input schema
  */
 export const CreateTimeRecordInputSchema = z.object({
-  project_worker_id: z.number().positive(),
-  attendance_shift_id: z.number().positive().optional(),
+  project_worker_id: writtenId,
+  attendance_shift_id: writtenId.optional(),
   date: dateString.optional(),
   minutes: z.number().min(1).max(1440).optional(),
   description: z.string().max(500).optional(),

@@ -26,7 +26,7 @@ import {
   getLeaveTypeNames,
 } from '../api/index.js';
 import { cache } from '../cache.js';
-import { inTime, MISLEADING_CHARACTERS, quotedValue } from '../utils.js';
+import { inTime, MISLEADING_CHARACTERS, quotedValue, type Id, toId } from '../utils.js';
 import type { OperationName } from '../write-safety.js';
 
 /**
@@ -56,10 +56,10 @@ const NAME_WAIT_MS = 5_000;
 async function named(
   kind: string,
   id: string | null | undefined,
-  read: (id: number) => Promise<string | null>
+  read: (id: Id) => Promise<string | null>
 ): Promise<Fact> {
   if (!id) return null;
-  const name = quoted(await inTime(read(Number(id)), NAME_WAIT_MS).catch(() => null));
+  const name = quoted(await inTime(read(toId(id)), NAME_WAIT_MS).catch(() => null));
   return {
     text: name ? `${kind} ${name} (ID ${id})` : `${kind} ID ${id} (name not read)`,
     is: String(id),
@@ -76,7 +76,7 @@ const training = (id: string | null | undefined) =>
 const minutes = (n: number | null | undefined): Fact =>
   n ? `${plural(n, 'minute')} recorded` : null;
 
-async function leave(id: number): Promise<Fact[]> {
+async function leave(id: Id): Promise<Fact[]> {
   const reading = getLeave(id);
   const [typeName] = await getLeaveTypeNames(reading.then(record => [record]));
   const record = await reading;
@@ -101,14 +101,14 @@ async function leave(id: number): Promise<Fact[]> {
   ];
 }
 
-async function posting(id: number): Promise<Fact[]> {
+async function posting(id: Id): Promise<Fact[]> {
   const record = await getJobPosting(id, { fresh: true });
   return [quoted(record.title), record.status && `now ${record.status}`];
 }
 
 /** For each operation: what its record is called, and what to say about it */
 const TARGETS: Partial<
-  Record<OperationName, { what: string; facts: (id: number) => Promise<Fact[]> }>
+  Record<OperationName, { what: string; facts: (id: Id) => Promise<Fact[]> }>
 > = {
   terminate_employee: {
     what: 'Employee',
@@ -187,7 +187,7 @@ const TARGETS: Partial<
     facts: async id => {
       const record = await getTimeRecord(id);
       const worker = await inTime(
-        getProjectWorker(Number(record.project_worker_id)),
+        getProjectWorker(toId(record.project_worker_id)),
         NAME_WAIT_MS
       ).catch(() => null);
       const workerId = String(record.project_worker_id);
@@ -261,7 +261,7 @@ const TARGETS: Partial<
 };
 
 /** What a record holds that matters to whoever confirms */
-const factsOf = (operation: OperationName, id: number, wait: number): Promise<Fact[]> =>
+const factsOf = (operation: OperationName, id: Id, wait: number): Promise<Fact[]> =>
   inTime(TARGETS[operation]!.facts(id), wait);
 
 const textOf = (fact: Fact): string => (typeof fact === 'object' ? fact?.text : fact) || '';
@@ -286,7 +286,7 @@ const MOST_SHOWN = 100;
 const SHOWN_FOR_MS = 60 * 60_000;
 
 /** Forget what the question about a record showed, because a later preview showed it again */
-export const forgetQuestion = (operation: OperationName, id: number): void => {
+export const forgetQuestion = (operation: OperationName, id: Id): void => {
   shown.delete(`${operation} ${id}`);
 };
 
@@ -296,7 +296,7 @@ export const clearShown = (): void => shown.clear();
 /** The question for a confirmation, with the record it is about in front */
 export async function aboutTarget(
   operation: OperationName,
-  id: number,
+  id: Id,
   question: string,
   change = ''
 ): Promise<string> {
@@ -323,7 +323,7 @@ export async function aboutTarget(
  * the last question had shown something else, also when an earlier try failed.
  * The change does not wait for it long.
  */
-export async function whatItWas(operation: OperationName, id: number): Promise<string> {
+export async function whatItWas(operation: OperationName, id: Id): Promise<string> {
   const asked = shown.get(`${operation} ${id}`);
   const now = await factsOf(operation, id, NAME_WAIT_MS).catch(() => null);
   if (now === null) return 'What it was could not be read.';

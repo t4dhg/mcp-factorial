@@ -51,7 +51,7 @@ import {
 import { parseData, parseArray, parseWritten } from '../schemas/shared.js';
 import { ofEmployees } from './filtered-list.js';
 import { AuditAction, auditedOperation } from '../audit.js';
-import { validateId } from '../utils.js';
+import { validateId, type Id } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import { NotFoundError, UnprocessableEntityError, ValidationError } from '../errors.js';
 import type { ListShiftsOptions, DailyTimesOptions } from '../types.js';
@@ -81,7 +81,7 @@ export function localToday(now: Date = new Date()): string {
  * Factorial answers a shift write for a missing or invisible employee with
  * `404 El recurso no existe`, which points at the wrong thing entirely.
  */
-function rewriteShiftWriteError(error: unknown, employeeId: number | undefined): never {
+function rewriteShiftWriteError(error: unknown, employeeId: Id | undefined): never {
   if (error instanceof NotFoundError) {
     throw new Error(
       `Factorial answered 404 to the shift write. For this endpoint that means the employee ` +
@@ -166,7 +166,7 @@ export async function listShifts(
 
 /** All shifts for some employees in a date range, unpaginated and validated */
 export async function listShiftsInRange(
-  employeeIds: number[],
+  employeeIds: Id[],
   startOn: string,
   endOn: string,
   options: Pick<RequestOptions, 'timeout' | 'noRetry'> = {}
@@ -179,7 +179,7 @@ export async function listShiftsInRange(
 }
 
 /** Get a specific shift by ID */
-export async function getShift(id: number): Promise<Shift> {
+export async function getShift(id: Id): Promise<Shift> {
   validateId(id, 'shift');
   const shift = await fetchOne<unknown>(endpointWithId(ENDPOINTS.shifts, id));
   return parseData('Shift', ShiftSchema, shift);
@@ -207,7 +207,7 @@ export async function createShift(input: CreateShiftInput): Promise<Shift> {
 }
 
 /** Update a shift */
-export async function updateShift(id: number, input: UpdateShiftInput): Promise<Shift> {
+export async function updateShift(id: Id, input: UpdateShiftInput): Promise<Shift> {
   validateId(id, 'shift');
   const body = UpdateShiftInputSchema.parse(input);
   return auditedOperation(AuditAction.UPDATE, 'shift', id, async () => {
@@ -218,7 +218,7 @@ export async function updateShift(id: number, input: UpdateShiftInput): Promise<
 }
 
 /** Delete a shift */
-export async function deleteShift(id: number): Promise<void> {
+export async function deleteShift(id: Id): Promise<void> {
   validateId(id, 'shift');
   return auditedOperation(AuditAction.DELETE, 'shift', id, async () => {
     await deleteOne(endpointWithId(ENDPOINTS.shifts, id));
@@ -228,7 +228,7 @@ export async function deleteShift(id: number): Promise<void> {
 
 /** Currently open shifts, optionally for one employee */
 export async function listOpenShifts(
-  employeeId?: number,
+  employeeId?: Id,
   options: Pick<RequestOptions, 'timeout' | 'noRetry'> = {}
 ): Promise<OpenShift[]> {
   const data = await fetchList<unknown>(ENDPOINTS.openShifts, {
@@ -290,7 +290,7 @@ export async function listReviews(options: DailyTimesOptions): Promise<Attendanc
  * whoever approves timesheets decides.
  */
 export async function listEditTimesheetRequests(
-  employeeIds?: number[],
+  employeeIds?: Id[],
   options: Pick<RequestOptions, 'timeout' | 'noRetry'> = {}
 ): Promise<EditTimesheetRequest[]> {
   const data = await fetchList<unknown>(ENDPOINTS.editTimesheetRequests, {

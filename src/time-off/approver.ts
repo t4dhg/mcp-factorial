@@ -33,7 +33,7 @@ import {
   writeActor,
 } from '../auth/mode.js';
 import type { Employee, Leave } from '../schemas.js';
-import { plainLine, quotedValue } from '../utils.js';
+import { plainLine, quotedValue, type Id, toId } from '../utils.js';
 
 /** The approver fields added to a leave in list_leaves and get_leave */
 export interface LeaveRouting {
@@ -94,7 +94,7 @@ export function reportsOf(directory: Map<string, Employee>, approverId: string):
 
 async function nameOrNull(employeeId: string): Promise<string | null> {
   try {
-    return await resolveEmployeeName(Number(employeeId));
+    return await resolveEmployeeName(toId(employeeId));
   } catch {
     return null;
   }
@@ -104,7 +104,7 @@ async function nameOrNull(employeeId: string): Promise<string | null> {
 export async function routeSingleLeave(leave: Leave): Promise<LeaveRouting> {
   let employee: Employee;
   try {
-    employee = await getEmployee(Number(leave.employee_id));
+    employee = await getEmployee(toId(leave.employee_id));
   } catch {
     return { timeoff_manager_id: null, timeoff_manager_name: null, routed_to_me: null };
   }
@@ -133,7 +133,7 @@ export function settledState(leave: Pick<Leave, 'approved' | 'deleted_at'>): str
 /** An override that passed the check and still has to pass the token gate */
 export interface PendingOverride extends ApproverOverride {
   /** The employee whose leave it is */
-  employeeId: number;
+  employeeId: Id;
   /** Digest of everything the override decides and records */
   fingerprint: string;
   /** What the token gate shows before anything is written */
@@ -173,7 +173,7 @@ const NO_APPROVER_HINT =
  */
 export async function checkLeaveApprover(
   action: 'approve' | 'reject',
-  leaveId: number,
+  leaveId: Id,
   options: ApproverCheckOptions = {}
 ): Promise<ApproverCheck> {
   // Who Factorial would record the decision under comes first: it needs no
@@ -216,7 +216,7 @@ export async function checkLeaveApprover(
   }
 
   const leave = await getLeave(leaveId);
-  const employee = await getEmployee(Number(leave.employee_id), { fresh: true });
+  const employee = await getEmployee(toId(leave.employee_id), { fresh: true });
   const approverId = employee.timeoff_manager_id ?? null;
   const callerId = getCallerEmployeeId() ?? null;
 
@@ -250,7 +250,7 @@ export async function checkLeaveApprover(
   }
   // resolveEmployeeName fails loudly on an id that does not resolve, so a
   // mistyped FACTORIAL_EMPLOYEE_ID is reported rather than acted on.
-  const callerLabel = label(callerId, await resolveEmployeeName(Number(callerId)));
+  const callerLabel = label(callerId, await resolveEmployeeName(toId(callerId)));
 
   if (!options.override) {
     if (approverLabel === null) {
@@ -302,7 +302,7 @@ export async function checkLeaveApprover(
       approverId,
       callerId,
       reason,
-      employeeId: Number(leave.employee_id),
+      employeeId: toId(leave.employee_id),
       preview,
       // Everything the decision writes or records, plus the state it was
       // previewed against, so a token cannot confirm a different decision.

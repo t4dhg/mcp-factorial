@@ -16,6 +16,7 @@ import {
   archiveWorkArea,
   unarchiveWorkArea,
 } from '../api/index.js';
+import { idParam } from '../schemas/shared.js';
 
 export function registerWorkAreasTool(server: McpServer) {
   server.registerTool(
@@ -29,8 +30,8 @@ export function registerWorkAreasTool(server: McpServer) {
         action: z
           .enum(['list', 'get', 'create', 'update', 'archive', 'unarchive'])
           .describe('Action'),
-        id: z.number().optional().describe('Work area ID'),
-        location_id: z.number().optional().describe('Location ID'),
+        id: idParam.optional().describe('Work area ID'),
+        location_id: idParam.optional().describe('Location ID'),
         name: z.string().optional().describe('Work area name'),
         description: z.string().optional().describe('Description'),
         page: z.number().optional().default(1).describe('Page number'),

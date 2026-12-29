@@ -9,23 +9,28 @@
 
 import * as z from 'zod';
 import { buildPaginationParams } from '../pagination.js';
+import { ID_TOO_LARGE, isPossibleId, isRoundedId } from '../utils.js';
 import { textResponse, type ToolResult } from '../tool-utils.js';
 import { CONFIRMING, TAKEN_ARGUMENTS } from './taken-arguments.js';
 
 type Arguments = Record<string, unknown>;
 type Handler = (args: Arguments, ...rest: unknown[]) => ToolResult | Promise<ToolResult>;
 
-/**
- * The names of the IDs that no record can have. An action asks whether an ID
- * was given, so 0 would count as none and a filter by it would list everybody.
- */
-function impossibleIds(args: Arguments): string[] {
-  const possible = (id: unknown) => typeof id !== 'number' || (Number.isSafeInteger(id) && id > 0);
+/** The names of the arguments that hold an ID of which `is` is true */
+function idsThat(is: (id: unknown) => boolean, args: Arguments): string {
   return Object.entries(args)
     .filter(([name]) => /(^|_)ids?$/.test(name))
-    .filter(([, value]) => !(Array.isArray(value) ? value : [value]).every(possible))
-    .map(([name]) => name);
+    .filter(([, value]) => (Array.isArray(value) ? value : [value]).some(is))
+    .map(([name]) => name)
+    .join(', ');
 }
+
+/**
+ * An ID that no record can have. An action asks whether an ID was given, so 0
+ * would count as none and a filter by it would list everybody.
+ */
+const isImpossible = (id: unknown): boolean =>
+  (typeof id === 'number' || typeof id === 'string') && !isPossibleId(id);
 
 /** A page or limit that the pager does not take as it was given, and what it took */
 function changedPaging(args: Arguments): string {
@@ -61,10 +66,10 @@ function withUnusedNamed(
     if (!taken) return handler(args, ...rest);
     const given = Object.entries(args).filter(([, value]) => value !== undefined);
     const used = given.filter(([name]) => taken.includes(name));
-    const impossible = impossibleIds(Object.fromEntries(used));
-    if (impossible.length > 0) {
-      return textResponse(`Error: ${impossible.join(', ')}: an ID is a whole number above 0`);
-    }
+    const impossible = idsThat(isImpossible, Object.fromEntries(used));
+    if (impossible) return textResponse(`Error: ${impossible}: an ID is a whole number above 0`);
+    const tooLarge = idsThat(isRoundedId, Object.fromEntries(used));
+    if (tooLarge) return textResponse(`Error: ${tooLarge}: ${ID_TOO_LARGE}.`);
     const result = await handler(args, ...rest);
     if (result.isError) return result;
     const unused = given

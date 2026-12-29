@@ -4,7 +4,7 @@
  * reads the same report whichever way it arrives at it.
  */
 
-import { plainLine } from '../utils.js';
+import { plainLine, type Id } from '../utils.js';
 import {
   DEFAULT_TOLERANCE_MINUTES,
   formatCoverage,
@@ -25,7 +25,7 @@ export type AuditFormat = 'summary' | 'table' | 'json';
 export { ENTRY_TIME_NOTE } from './planner.js';
 
 export interface AuditReportInput {
-  employee: { id: number; name: string };
+  employee: { id: Id; name: string };
   startOn: string;
   endOn: string;
   ledger: LedgerDay[];
@@ -135,7 +135,7 @@ export function formatAudit(input: AuditReportInput): string {
 }
 
 export interface GapsReportInput {
-  employee: { id: number; name: string };
+  employee: { id: Id; name: string };
   startOn: string;
   endOn: string;
   gaps: Gap[];

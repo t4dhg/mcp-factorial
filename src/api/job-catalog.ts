@@ -5,7 +5,7 @@
 import { fetchList, fetchOne } from '../http-client.js';
 import { cached, CACHE_TTL } from '../cache.js';
 import type { JobRole, JobLevel, JobTreeNode } from '../schemas.js';
-import { validateId } from '../utils.js';
+import { validateId, type Id } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 
 /**
@@ -18,7 +18,7 @@ export async function listJobRoles(): Promise<JobRole[]> {
 /**
  * Get a specific job role by ID
  */
-export async function getJobRole(id: number): Promise<JobRole> {
+export async function getJobRole(id: Id): Promise<JobRole> {
   validateId(id, 'job role');
 
   return fetchOne<JobRole>(endpointWithId(ENDPOINTS.jobRoles, id));
@@ -38,7 +38,7 @@ export async function listJobLevels(): Promise<JobLevel[]> {
 /**
  * Get a specific job level by ID
  */
-export async function getJobLevel(id: number): Promise<JobLevel> {
+export async function getJobLevel(id: Id): Promise<JobLevel> {
   validateId(id, 'job level');
 
   return fetchOne<JobLevel>(endpointWithId(ENDPOINTS.jobLevels, id));

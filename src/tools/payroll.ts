@@ -14,6 +14,7 @@ import {
   listFamilySituations,
   getFamilySituation,
 } from '../api/index.js';
+import { idParam } from '../schemas/shared.js';
 
 export function registerPayrollTool(server: McpServer) {
   server.registerTool(
@@ -34,8 +35,8 @@ export function registerPayrollTool(server: McpServer) {
             'get_family',
           ])
           .describe('Action'),
-        id: z.number().optional().describe('Item ID'),
-        employee_id: z.number().optional().describe('Employee ID filter'),
+        id: idParam.optional().describe('Item ID'),
+        employee_id: idParam.optional().describe('Employee ID filter'),
         country: z
           .enum(['pt', 'de', 'it'])
           .optional()

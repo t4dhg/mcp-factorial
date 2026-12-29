@@ -85,9 +85,15 @@ const GIVEN: Record<string, unknown> = {
   override_approver: true,
 };
 
+/** Above what a number holds, where Factorial starts the identifiers of a new database */
+const LARGE = 18446744073709550n;
+let large = false;
+
 /** A value like no other in the call */
 function valueFor(action: string, name: string, schema: Property, position: number): unknown {
   if (name in GIVEN) return GIVEN[name];
+  if (large && /(^|_)ids?$/.test(name) && schema.type !== 'array')
+    return `${LARGE + BigInt(position)}`;
   if (schema.enum) return schema.enum.at(-1);
   if (schema.anyOf) return valueFor(action, name, schema.anyOf[0], position);
   if (schema.type === 'array') return [valueFor(action, name, schema.items ?? {}, position)];
@@ -228,7 +234,13 @@ it('knows only actions that exist', () => {
   expect(actions.length).toBeGreaterThan(40);
 });
 
-it.each(actions)('%s %s sends every argument in its place', async (tool, action) => {
+const bothSizes = actions.flatMap(([tool, action]) => [
+  [tool, action, 'a usual ID'],
+  [tool, action, 'an ID too large for a number'],
+]);
+
+it.each(bothSizes)('%s %s sends every argument in its place, with %s', async (tool, action, id) => {
+  large = id !== 'a usual ID';
   const args = Object.fromEntries(
     TAKEN_ARGUMENTS[tool][action]
       .filter(name => name !== 'confirmation_token')

@@ -30,7 +30,7 @@ import type {
   EnrollTrainingInput,
 } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
-import { validateId } from '../utils.js';
+import { validateId, type Id } from '../utils.js';
 import { fetchFilteredList } from './filtered-list.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 
@@ -56,7 +56,7 @@ export async function listTrainings(
 /**
  * Get a specific training by ID
  */
-export async function getTraining(id: number, options?: { fresh?: boolean }): Promise<Training> {
+export async function getTraining(id: Id, options?: { fresh?: boolean }): Promise<Training> {
   validateId(id, 'training');
   if (options?.fresh) cache.invalidate(`training:${id}`);
   return cached(
@@ -70,7 +70,7 @@ export async function getTraining(id: number, options?: { fresh?: boolean }): Pr
  * List training sessions
  */
 export async function listTrainingSessions(
-  trainingId?: number,
+  trainingId?: Id,
   options?: PaginationInput
 ): Promise<PaginatedResponse<TrainingSession>> {
   return fetchFilteredList<TrainingSession>(
@@ -91,7 +91,7 @@ export async function listTrainingSessions(
 /**
  * Get a specific training session by ID
  */
-export async function getTrainingSession(id: number): Promise<TrainingSession> {
+export async function getTrainingSession(id: Id): Promise<TrainingSession> {
   validateId(id, 'session');
   return fetchOne<TrainingSession>(endpointWithId(ENDPOINTS.trainingSessions, id));
 }
@@ -100,8 +100,8 @@ export async function getTrainingSession(id: number): Promise<TrainingSession> {
  * List training enrollments
  */
 export async function listTrainingEnrollments(
-  trainingId?: number,
-  options?: PaginationInput & { employee_id?: number }
+  trainingId?: Id,
+  options?: PaginationInput & { employee_id?: Id }
 ): Promise<PaginatedResponse<TrainingMembership>> {
   return fetchFilteredList<TrainingMembership>(
     ENDPOINTS.trainingMemberships,
@@ -128,7 +128,7 @@ export async function listTrainingEnrollments(
 /**
  * Get a specific training enrollment by ID
  */
-export async function getTrainingEnrollment(id: number): Promise<TrainingMembership> {
+export async function getTrainingEnrollment(id: Id): Promise<TrainingMembership> {
   validateId(id, 'enrollment');
   return fetchOne<TrainingMembership>(endpointWithId(ENDPOINTS.trainingMemberships, id));
 }
@@ -158,7 +158,7 @@ export async function createTraining(input: CreateTrainingInput): Promise<Traini
 /**
  * Update a training program
  */
-export async function updateTraining(id: number, input: UpdateTrainingInput): Promise<Training> {
+export async function updateTraining(id: Id, input: UpdateTrainingInput): Promise<Training> {
   validateId(id, 'training');
 
   return auditedOperation(AuditAction.UPDATE, 'training', id, async () => {
@@ -172,7 +172,7 @@ export async function updateTraining(id: number, input: UpdateTrainingInput): Pr
 /**
  * Delete a training program
  */
-export async function deleteTraining(id: number): Promise<void> {
+export async function deleteTraining(id: Id): Promise<void> {
   validateId(id, 'training');
 
   return auditedOperation(AuditAction.DELETE, 'training', id, async () => {
@@ -197,7 +197,7 @@ export async function createTrainingSession(
  * Update a training session
  */
 export async function updateTrainingSession(
-  id: number,
+  id: Id,
   input: UpdateTrainingSessionInput
 ): Promise<TrainingSession> {
   validateId(id, 'session');
@@ -210,7 +210,7 @@ export async function updateTrainingSession(
 /**
  * Delete a training session
  */
-export async function deleteTrainingSession(id: number): Promise<void> {
+export async function deleteTrainingSession(id: Id): Promise<void> {
   validateId(id, 'session');
 
   return auditedOperation(AuditAction.DELETE, 'training_session', id, async () => {
@@ -237,7 +237,7 @@ export async function enrollInTraining(input: EnrollTrainingInput): Promise<Trai
  * The API deletes enrollments in bulk only. Its body also takes `all`, which
  * turns `ids` into the ones to keep and empties the training: never send it.
  */
-export async function unenrollFromTraining(id: number): Promise<void> {
+export async function unenrollFromTraining(id: Id): Promise<void> {
   validateId(id, 'enrollment');
 
   return auditedOperation(AuditAction.UNASSIGN, 'training_enrollment', id, async () => {

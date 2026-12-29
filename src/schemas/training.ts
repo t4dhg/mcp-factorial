@@ -3,7 +3,7 @@
  */
 
 import { z } from 'zod';
-import { dateString, resourceId } from './shared.js';
+import { dateString, resourceId, writtenId } from './shared.js';
 
 /**
  * Training schema
@@ -63,7 +63,7 @@ export type Training = z.infer<typeof TrainingSchema>;
 export const CreateTrainingInputSchema = z.object({
   name: z.string().min(1).max(100),
   description: z.string().max(1000).optional(),
-  category_id: z.number().positive().optional(),
+  category_id: writtenId.optional(),
   subsidized: z.boolean().optional(),
 });
 
@@ -109,7 +109,7 @@ export type TrainingSession = z.infer<typeof TrainingSessionSchema>;
  * Training Session create input schema
  */
 export const CreateTrainingSessionInputSchema = z.object({
-  training_id: z.number().positive(),
+  training_id: writtenId,
   name: z.string().max(100).optional(),
   description: z.string().max(1000).optional(),
   starts_at: dateString.optional(),
@@ -155,9 +155,9 @@ export type TrainingMembership = z.infer<typeof TrainingMembershipSchema>;
  * Training enrollment input schema
  */
 export const EnrollTrainingInputSchema = z.object({
-  training_id: z.number().positive(),
-  employee_id: z.number().positive(),
-  session_id: z.number().positive().optional(),
+  training_id: writtenId,
+  employee_id: writtenId,
+  session_id: writtenId.optional(),
 });
 
 export type EnrollTrainingInput = z.infer<typeof EnrollTrainingInputSchema>;

@@ -43,10 +43,11 @@ import {
   type PlanRequest,
   type PlannedWrite,
 } from './planner.js';
+import { type Id } from '../utils.js';
 
 /** Read everything the planner needs for one employee and date window */
 export async function gatherFacts(
-  employeeId: number,
+  employeeId: Id,
   startOn: string,
   endOn: string,
   now: Date = new Date()
@@ -169,7 +170,7 @@ export async function planBackfill(
 
 /** Workdays where the contract expects more than was tracked */
 export async function findGaps(
-  employeeId: number,
+  employeeId: Id,
   startOn: string,
   endOn: string,
   toleranceMinutes?: number
@@ -184,7 +185,7 @@ export async function findGaps(
 
 /** Day-by-day ledger for an audit of what was clocked against what should have been */
 export async function buildLedger(
-  employeeId: number,
+  employeeId: Id,
   startOn: string,
   endOn: string,
   toleranceMinutes?: number
@@ -224,7 +225,7 @@ export interface BackfillResult {
  * skips whatever overlaps.
  */
 export async function executeBackfill(
-  employeeId: number,
+  employeeId: Id,
   writes: PlannedWrite[],
   observations?: string
 ): Promise<BackfillResult> {

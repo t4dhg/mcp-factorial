@@ -8,12 +8,12 @@
 import { getProjectTask, getTaskValues } from '../api/index.js';
 import type { ProjectTask } from '../schemas.js';
 import { formatJson, textResponse, type ToolResult } from '../tool-utils.js';
-import { plainLine } from '../utils.js';
+import { plainLine, type Id } from '../utils.js';
 import { createdResponse, noted, readBefore, replacedBy, updatedResponse } from './saved.js';
 
 /** What was asked for, under the names of the tool's parameters */
 interface Asked {
-  project_id?: number;
+  project_id?: Id;
   name?: string;
   description?: string;
   starts_on?: string;
@@ -85,7 +85,7 @@ export async function taskCreated(
 
 /** Change a task, and say what it held before and what it holds now */
 export async function changeTask(
-  id: number,
+  id: Id,
   given: Asked,
   write: () => Promise<ProjectTask>
 ): Promise<ToolResult> {

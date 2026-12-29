@@ -243,6 +243,14 @@ describe('login', () => {
       }
     });
 
+    it('stores nobody when the employee ID came as a number that was rounded', async () => {
+      const [identity] = userIdentity.data;
+      routeFetch({ data: [{ ...identity, employee_id: Number('18446744073709551') }] });
+      const login = completeLogin(settings, 'code-1', 'verifier-1');
+      await expect(login).rejects.toThrow(/employee ID as a number too large to be exact/);
+      expect(existsSync(tokenFilePath())).toBe(false);
+    });
+
     it('refuses a company token and stores nothing', async () => {
       routeFetch(companyIdentity);
       await expect(completeLogin(settings, 'code-1', 'verifier-1')).rejects.toThrow(

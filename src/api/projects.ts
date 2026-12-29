@@ -36,7 +36,7 @@ import type {
   UpdateTimeRecordInput,
 } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
-import { inTime, validateId } from '../utils.js';
+import { inTime, validateId, type Id } from '../utils.js';
 import { fetchFilteredList, readFiltered, type ListFilter, withField } from './filtered-list.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 
@@ -68,7 +68,7 @@ export async function listProjects(
 /**
  * Get a specific project by ID
  */
-export async function getProject(id: number, options?: { fresh?: boolean }): Promise<Project> {
+export async function getProject(id: Id, options?: { fresh?: boolean }): Promise<Project> {
   validateId(id, 'project');
   if (options?.fresh) cache.invalidate(`project:${id}`);
   return cached(
@@ -82,7 +82,7 @@ export async function getProject(id: number, options?: { fresh?: boolean }): Pro
  * List project tasks
  */
 export async function listProjectTasks(
-  projectId?: number,
+  projectId?: Id,
   options?: PaginationInput
 ): Promise<PaginatedResponse<ProjectTask>> {
   return fetchFilteredList<ProjectTask>(
@@ -103,7 +103,7 @@ export async function listProjectTasks(
 /**
  * Get a specific project task by ID
  */
-export async function getProjectTask(id: number): Promise<ProjectTask> {
+export async function getProjectTask(id: Id): Promise<ProjectTask> {
   validateId(id, 'task');
   return fetchOne<ProjectTask>(endpointWithId(ENDPOINTS.projectTasks, id));
 }
@@ -168,7 +168,7 @@ export async function getTaskNames(
   );
 }
 
-const workerFilters = (projectId?: number, employeeId?: number): ListFilter<ProjectWorker>[] => [
+const workerFilters = (projectId?: Id, employeeId?: Id): ListFilter<ProjectWorker>[] => [
   {
     resource: 'project',
     id: projectId,
@@ -189,8 +189,8 @@ const workerFilters = (projectId?: number, employeeId?: number): ListFilter<Proj
  * List project workers
  */
 export async function listProjectWorkers(
-  projectId?: number,
-  options?: PaginationInput & { employee_id?: number }
+  projectId?: Id,
+  options?: PaginationInput & { employee_id?: Id }
 ): Promise<PaginatedResponse<ProjectWorker>> {
   return fetchFilteredList(
     ENDPOINTS.projectWorkers,
@@ -202,14 +202,14 @@ export async function listProjectWorkers(
 /**
  * Get a specific project worker by ID
  */
-export async function getProjectWorker(id: number): Promise<ProjectWorker> {
+export async function getProjectWorker(id: Id): Promise<ProjectWorker> {
   validateId(id, 'project worker');
   return fetchOne<ProjectWorker>(endpointWithId(ENDPOINTS.projectWorkers, id));
 }
 
 export interface TimeRecordFilters {
-  project_id?: number;
-  employee_id?: number;
+  project_id?: Id;
+  employee_id?: Id;
   /** First and last day, YYYY-MM-DD */
   starts_on?: string;
   ends_on?: string;
@@ -226,7 +226,7 @@ export interface TimeRecordFilters {
  * record that is both counts as unplaced.
  */
 export async function listTimeRecords(
-  projectWorkerId?: number,
+  projectWorkerId?: Id,
   options: PaginationInput & TimeRecordFilters = {}
 ): Promise<PaginatedResponse<TimeRecord> & { undated: number; unplaced: number }> {
   const { project_id, employee_id, starts_on, ends_on } = options;
@@ -272,7 +272,7 @@ export async function listTimeRecords(
 /**
  * Get a specific time record by ID
  */
-export async function getTimeRecord(id: number): Promise<TimeRecord> {
+export async function getTimeRecord(id: Id): Promise<TimeRecord> {
   validateId(id, 'time record');
   return fetchOne<TimeRecord>(endpointWithId(ENDPOINTS.timeRecords, id));
 }
@@ -295,7 +295,7 @@ export async function createProject(input: CreateProjectInput): Promise<Project>
 /**
  * Update a project
  */
-export async function updateProject(id: number, input: UpdateProjectInput): Promise<Project> {
+export async function updateProject(id: Id, input: UpdateProjectInput): Promise<Project> {
   validateId(id, 'project');
 
   return auditedOperation(AuditAction.UPDATE, 'project', id, async () => {
@@ -309,7 +309,7 @@ export async function updateProject(id: number, input: UpdateProjectInput): Prom
 /**
  * Change the status of a project, which has a request of its own
  */
-export async function changeProjectStatus(id: number, status: string): Promise<Project> {
+export async function changeProjectStatus(id: Id, status: string): Promise<Project> {
   validateId(id, 'project');
 
   return auditedOperation(AuditAction.UPDATE, 'project', id, async () => {
@@ -327,7 +327,7 @@ export async function changeProjectStatus(id: number, status: string): Promise<P
 /**
  * Delete a project
  */
-export async function deleteProject(id: number): Promise<void> {
+export async function deleteProject(id: Id): Promise<void> {
   validateId(id, 'project');
 
   return auditedOperation(AuditAction.DELETE, 'project', id, async () => {
@@ -368,7 +368,7 @@ export async function createProjectTask(input: CreateProjectTaskInput): Promise<
  * Update a project task
  */
 export async function updateProjectTask(
-  id: number,
+  id: Id,
   input: UpdateProjectTaskInput
 ): Promise<ProjectTask> {
   validateId(id, 'task');
@@ -381,7 +381,7 @@ export async function updateProjectTask(
 /**
  * Delete a project task
  */
-export async function deleteProjectTask(id: number): Promise<void> {
+export async function deleteProjectTask(id: Id): Promise<void> {
   validateId(id, 'task');
 
   return auditedOperation(AuditAction.DELETE, 'project_task', id, async () => {
@@ -411,7 +411,7 @@ export async function assignProjectWorker(input: AssignProjectWorkerInput): Prom
 /**
  * Remove a worker from a project
  */
-export async function removeProjectWorker(id: number): Promise<void> {
+export async function removeProjectWorker(id: Id): Promise<void> {
   validateId(id, 'project worker');
 
   return auditedOperation(AuditAction.UNASSIGN, 'project_worker', id, async () => {
@@ -444,10 +444,7 @@ export async function createTimeRecord(input: CreateTimeRecordInput): Promise<Ti
 /**
  * Update a time record
  */
-export async function updateTimeRecord(
-  id: number,
-  input: UpdateTimeRecordInput
-): Promise<TimeRecord> {
+export async function updateTimeRecord(id: Id, input: UpdateTimeRecordInput): Promise<TimeRecord> {
   validateId(id, 'time record');
 
   return auditedOperation(AuditAction.UPDATE, 'time_record', id, async () => {
@@ -458,7 +455,7 @@ export async function updateTimeRecord(
 /**
  * Delete a time record
  */
-export async function deleteTimeRecord(id: number): Promise<void> {
+export async function deleteTimeRecord(id: Id): Promise<void> {
   validateId(id, 'time record');
 
   return auditedOperation(AuditAction.DELETE, 'time_record', id, async () => {

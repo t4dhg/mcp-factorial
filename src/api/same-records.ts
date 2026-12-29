@@ -4,6 +4,7 @@
 
 import { ENDPOINTS } from '../endpoints.js';
 import { fetchList, type QueryParamValue, type RequestOptions } from '../http-client.js';
+import type { Id } from '../utils.js';
 import { withField } from './filtered-list.js';
 import { getTaskNames } from './projects.js';
 import type { ProjectTask } from '../schemas.js';
@@ -145,7 +146,7 @@ const NAMES_LIMIT_MS = 4_000;
  * and none after the first that fails: the new task waits for this.
  */
 export async function listSameTasks(
-  { project_id, name }: { project_id: number; name: string },
+  { project_id, name }: { project_id: Id; name: string },
   options?: RequestOptions
 ): Promise<{
   same: SameRecord[];

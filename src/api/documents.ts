@@ -35,6 +35,7 @@ import {
   resolveOutputDir,
   resolveSafeOutputPath,
   writeWithoutOverwriting,
+  type Id,
 } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import { NotFoundError, quote, RateLimitError, withReason } from '../errors.js';
@@ -50,7 +51,7 @@ export async function listFolders(): Promise<Folder[]> {
 /**
  * Get a specific folder by ID
  */
-export async function getFolder(id: number): Promise<Folder> {
+export async function getFolder(id: Id): Promise<Folder> {
   validateId(id, 'folder');
 
   return fetchOne<Folder>(endpointWithId(ENDPOINTS.folders, id));
@@ -148,7 +149,7 @@ export async function listDocuments(
  * @returns The document object
  * @throws Error if document is not found
  */
-export async function getDocument(id: number): Promise<Document> {
+export async function getDocument(id: Id): Promise<Document> {
   validateId(id, 'document');
 
   // Try the direct endpoint first
@@ -373,12 +374,12 @@ export interface DownloadedDocument {
  * @returns Path to the downloaded file and metadata
  */
 export async function downloadDocument(
-  idOrDocument: number | Document,
+  idOrDocument: Id | Document,
   outputDir: string
 ): Promise<DownloadedDocument> {
   // Use provided document or fetch it
   const document: Document =
-    typeof idOrDocument === 'number' ? await getDocument(idOrDocument) : idOrDocument;
+    typeof idOrDocument === 'object' ? idOrDocument : await getDocument(idOrDocument);
   const id = document.id;
 
   // Get the signed download URL
@@ -492,7 +493,7 @@ function payslipFolderIds(folders: Folder[]): Set<string> {
  * @returns The payslips downloaded, and a description of any that failed
  */
 export async function downloadEmployeePayslips(
-  employeeId: number,
+  employeeId: Id,
   outputDir: string,
   choice: PayslipChoice = {}
 ): Promise<PayslipDownloadResult> {
@@ -619,7 +620,7 @@ export async function downloadEmployeePayslips(
  * @returns Path to the downloaded file and metadata
  */
 export async function downloadEmployeeDocument(
-  documentId: number,
+  documentId: Id,
   outputDir: string
 ): Promise<DownloadedDocument> {
   return downloadDocument(documentId, outputDir);

@@ -3,7 +3,7 @@
  */
 
 import { z } from 'zod';
-import { dateString, resourceId } from './shared.js';
+import { dateString, resourceId, writtenId } from './shared.js';
 
 /**
  * Leave schema
@@ -151,8 +151,8 @@ export type AllowanceStat = z.infer<typeof AllowanceStatSchema>;
  * Leave create input schema
  */
 export const CreateLeaveInputSchema = z.object({
-  employee_id: z.number().positive(),
-  leave_type_id: z.number().positive(),
+  employee_id: writtenId,
+  leave_type_id: writtenId,
   start_on: dateString,
   finish_on: dateString,
   half_day: z.enum(['all_day', 'start', 'finish']).optional(),

@@ -12,7 +12,7 @@ import {
 } from '../pagination.js';
 import type { Location, CreateLocationInput, UpdateLocationInput } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
-import { validateId } from '../utils.js';
+import { validateId, type Id } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import { getCompanyId } from './company.js';
 
@@ -42,7 +42,7 @@ export async function listLocations(
 /**
  * Get a specific location by ID
  */
-export async function getLocation(id: number, options?: { fresh?: boolean }): Promise<Location> {
+export async function getLocation(id: Id, options?: { fresh?: boolean }): Promise<Location> {
   validateId(id, 'location');
   if (options?.fresh) cache.invalidate(`location:${id}`);
 
@@ -70,7 +70,7 @@ export async function createLocation(input: CreateLocationInput): Promise<Locati
 /**
  * Update an existing location
  */
-export async function updateLocation(id: number, input: UpdateLocationInput): Promise<Location> {
+export async function updateLocation(id: Id, input: UpdateLocationInput): Promise<Location> {
   validateId(id, 'location');
 
   return auditedOperation(AuditAction.UPDATE, 'location', id, async () => {
@@ -87,7 +87,7 @@ export async function updateLocation(id: number, input: UpdateLocationInput): Pr
 /**
  * Delete a location
  */
-export async function deleteLocation(id: number): Promise<void> {
+export async function deleteLocation(id: Id): Promise<void> {
   validateId(id, 'location');
 
   return auditedOperation(AuditAction.DELETE, 'location', id, async () => {

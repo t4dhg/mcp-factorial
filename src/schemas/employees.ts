@@ -3,7 +3,7 @@
  */
 
 import { z } from 'zod';
-import { dateString, resourceId, inputArray } from './shared.js';
+import { dateString, resourceId, inputArray, writtenId } from './shared.js';
 
 /**
  * Employee schema
@@ -226,10 +226,10 @@ export const CreateEmployeeInputSchema = z.object({
   start_date: dateString.optional(),
   gender: z.enum(['male', 'female', 'other']).optional(),
   nationality: z.string().max(50).optional(),
-  manager_id: z.number().positive().optional(),
+  manager_id: writtenId.optional(),
   role: z.string().max(100).optional(),
-  team_ids: inputArray(z.number().positive()).optional(),
-  location_id: z.number().positive().optional(),
+  team_ids: inputArray(writtenId).optional(),
+  location_id: writtenId.optional(),
 });
 
 export type CreateEmployeeInput = z.infer<typeof CreateEmployeeInputSchema>;
@@ -257,8 +257,8 @@ export type TerminateEmployeeInput = z.infer<typeof TerminateEmployeeInputSchema
 export const CreateTeamInputSchema = z.object({
   name: z.string().min(1).max(100),
   description: z.string().max(500).optional(),
-  lead_ids: inputArray(z.number().positive()).optional(),
-  employee_ids: inputArray(z.number().positive()).optional(),
+  lead_ids: inputArray(writtenId).optional(),
+  employee_ids: inputArray(writtenId).optional(),
 });
 
 export type CreateTeamInput = z.infer<typeof CreateTeamInputSchema>;

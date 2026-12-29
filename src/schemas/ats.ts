@@ -3,7 +3,7 @@
  */
 
 import { z } from 'zod';
-import { resourceId } from './shared.js';
+import { resourceId, writtenId } from './shared.js';
 
 /**
  * Job Posting schema
@@ -51,8 +51,8 @@ export const CreateJobPostingInputSchema = z.object({
   title: z.string().min(1).max(200),
   description: z.string().max(5000).optional(),
   department: z.string().max(100).optional(),
-  location_id: z.number().positive().optional(),
-  team_id: z.number().positive().optional(),
+  location_id: writtenId.optional(),
+  team_id: writtenId.optional(),
   employment_type: z.string().max(50).optional(),
   remote_status: z.string().max(50).optional(),
   status: z.enum(['draft', 'published', 'unlisted', 'archived', 'cancelled', 'closed']).optional(),
@@ -153,8 +153,8 @@ export type Application = z.infer<typeof ApplicationSchema>;
  * Application create input schema
  */
 export const CreateApplicationInputSchema = z.object({
-  job_posting_id: z.number().positive(),
-  candidate_id: z.number().positive(),
+  job_posting_id: writtenId,
+  candidate_id: writtenId,
   notes: z.string().max(2000).optional(),
 });
 
@@ -164,7 +164,7 @@ export type CreateApplicationInput = z.infer<typeof CreateApplicationInputSchema
  * Application update input schema
  */
 export const UpdateApplicationInputSchema = z.object({
-  hiring_stage_id: z.number().positive().optional(),
+  hiring_stage_id: writtenId.optional(),
   rating: z.number().min(0).max(5).optional(),
   notes: z.string().max(2000).optional(),
 });

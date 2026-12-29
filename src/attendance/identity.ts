@@ -13,21 +13,21 @@
 import { getEmployee } from '../api/employees.js';
 import { getUserLogin } from '../auth/mode.js';
 import { HttpError, UnknownEmployeeError } from '../errors.js';
-import { plainLine } from '../utils.js';
+import { isPossibleId, plainLine, toId, type Id } from '../utils.js';
 
-let resolvedNames = new Map<number, string>();
+let resolvedNames = new Map<Id, string>();
 
 /**
  * The caller's employee id: the logged-in user's, or else a validated
  * FACTORIAL_EMPLOYEE_ID; undefined when neither is there
  */
-export function getConfiguredEmployeeId(): number | undefined {
+export function getConfiguredEmployeeId(): Id | undefined {
   const login = getUserLogin();
   if (login) {
     if (!/^[1-9]\d*$/.test(login.employee_id)) {
       throw new Error('The stored login names no valid employee. Run the login command again.');
     }
-    return Number(login.employee_id);
+    return toId(login.employee_id);
   }
   const raw = process.env.FACTORIAL_EMPLOYEE_ID;
   if (raw === undefined || raw.trim() === '') return undefined;
@@ -37,16 +37,16 @@ export function getConfiguredEmployeeId(): number | undefined {
         'Unset it to require employee_id on every attendance action.'
     );
   }
-  return Number(raw.trim());
+  return toId(raw);
 }
 
 /**
  * Resolve the employee an action targets: the explicit argument wins, then the
  * configured default. With neither, the caller must name someone.
  */
-export function resolveTargetEmployeeId(explicit: number | undefined): number {
+export function resolveTargetEmployeeId(explicit: Id | undefined): Id {
   if (explicit !== undefined) {
-    if (!Number.isInteger(explicit) || explicit <= 0) {
+    if (!isPossibleId(explicit)) {
       throw new Error('employee_id must be a positive integer');
     }
     return explicit;
@@ -65,9 +65,9 @@ export function resolveTargetEmployeeId(explicit: number | undefined): number {
  * caller's. It is named and not taken, because the one who was meant may be
  * somebody else, and it is not named beside an ID that was given.
  */
-export function ownEmployeeHint(given?: number): string {
+export function ownEmployeeHint(given?: Id): string {
   if (given !== undefined) return '';
-  let own: number | undefined;
+  let own: Id | undefined;
   let problem = '';
   try {
     own = getConfiguredEmployeeId();
@@ -82,7 +82,7 @@ export function ownEmployeeHint(given?: number): string {
 }
 
 /** True when the target is the configured identity (never true when unset) */
-export function isConfiguredIdentity(employeeId: number): boolean {
+export function isConfiguredIdentity(employeeId: Id): boolean {
   const configured = getConfiguredEmployeeId();
   return configured !== undefined && configured === employeeId;
 }
@@ -92,7 +92,7 @@ export function isConfiguredIdentity(employeeId: number): boolean {
  * for the life of the process. Fails loudly when the id does not resolve, so a
  * mistyped FACTORIAL_EMPLOYEE_ID cannot silently write onto a colleague.
  */
-export async function resolveEmployeeName(employeeId: number): Promise<string> {
+export async function resolveEmployeeName(employeeId: Id): Promise<string> {
   const cached = resolvedNames.get(employeeId);
   if (cached) return cached;
   let name: string;

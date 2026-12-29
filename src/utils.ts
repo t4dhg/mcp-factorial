@@ -8,17 +8,52 @@ import { homedir } from 'node:os';
 import * as path from 'node:path';
 
 /**
+ * The ID of a record: a number when that holds it exactly, or else its digits.
+ * Factorial gives new databases IDs from 18446744073709550, which a number would
+ * round to the ID of another record. One ID has one form, so two can be compared
+ * with `===`; `toId` gives that form to what Factorial or a caller sends.
+ */
+export type Id = number | string;
+
+const DIGITS = /^[1-9]\d*$/;
+
+/** The one form of an ID; what cannot be an ID comes back as it is, for `validateId` */
+export function toId(value: Id): Id {
+  // `007` was always read as 7
+  const text = String(value)
+    .trim()
+    .replace(/^0+(?=[1-9])/, '');
+  if (typeof value === 'number' || !DIGITS.test(text)) return value;
+  const id = Number(text);
+  return Number.isSafeInteger(id) ? id : text;
+}
+
+/** Why a number above 2^53 is refused as an ID */
+export const ID_TOO_LARGE =
+  'too large for a number, which would round it to the ID of another record. ' +
+  'Give it as text, in quotes, with every digit as Factorial wrote it';
+
+/** Whether an ID came as a number so large that it may have been rounded */
+export const isRoundedId = (id: unknown): boolean =>
+  typeof id === 'number' && id > Number.MAX_SAFE_INTEGER;
+
+/** Whether a record can have this ID: a whole number above 0, or the digits of one */
+export const isPossibleId = (id: unknown): id is Id =>
+  typeof id === 'string' ? DIGITS.test(id) : Number.isInteger(id) && (id as number) > 0;
+
+/**
  * Validate that a value is a positive integer ID
  *
  * @param id - The value to validate
  * @param resourceType - The type of resource for error messages (e.g., "employee", "team")
- * @returns The validated ID as a number
+ * @returns The validated ID
  * @throws Error if the ID is invalid
  */
-export function validateId(id: unknown, resourceType: string): number {
-  if (typeof id !== 'number' || !id || id <= 0 || !Number.isInteger(id)) {
+export function validateId(id: unknown, resourceType: string): Id {
+  if (!isPossibleId(id)) {
     throw new Error(`Invalid ${resourceType} ID. Please provide a positive integer.`);
   }
+  if (isRoundedId(id)) throw new Error(`The ${resourceType} ID is ${ID_TOO_LARGE}.`);
   return id;
 }
 

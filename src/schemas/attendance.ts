@@ -9,7 +9,7 @@
 
 import { isCalendarDate } from '../utils.js';
 import { z } from 'zod';
-import { dateString, resourceId, inputArray } from './shared.js';
+import { dateString, resourceId, inputArray, writtenId } from './shared.js';
 
 /** "HH:MM", 24-hour, on the clock at the person's location */
 export const hhmm = z
@@ -198,14 +198,14 @@ export type EditTimesheetRequest = z.infer<typeof EditTimesheetRequestSchema>;
 
 /** Create input. employee_id and request_type are the only fields the API requires */
 export const CreateEditTimesheetRequestInputSchema = z.object({
-  employee_id: z.number().int().positive(),
+  employee_id: writtenId,
   request_type: z.enum(EDIT_REQUEST_TYPES),
   date: dateString.optional(),
   clock_in: hhmm.optional(),
   clock_out: hhmm.optional(),
   reason: z.string().max(500).optional(),
   workable: z.boolean().optional(),
-  attendance_shift_id: z.number().int().positive().optional(),
+  attendance_shift_id: writtenId.optional(),
   reference_date: dateString.optional(),
   location_type: z.enum(LOCATION_TYPES).optional(),
   observations: z.string().max(500).optional(),
@@ -226,14 +226,14 @@ const shiftTime = z.union([hhmm, isoWithOffset], TIME_EXPECTED);
  * so it is required here too.
  */
 export const CreateShiftInputSchema = z.object({
-  employee_id: z.number().int().positive(),
+  employee_id: writtenId,
   date: dateString,
   clock_in: shiftTime.optional(),
   clock_out: shiftTime.optional(),
   reference_date: dateString.optional(),
   observations: z.string().max(500).optional(),
   location_type: z.enum(LOCATION_TYPES).optional(),
-  workplace_id: z.number().int().positive().optional(),
+  workplace_id: writtenId.optional(),
   half_day: z.enum(HALF_DAY_VALUES).optional(),
   workable: z.boolean().optional(),
 });
@@ -247,9 +247,9 @@ export type UpdateShiftInput = z.infer<typeof UpdateShiftInputSchema>;
 
 /** Clock in / clock out input; `now` is supplied by the server */
 export const ClockInputSchema = z.object({
-  employee_id: z.number().int().positive(),
+  employee_id: writtenId,
   location_type: z.enum(LOCATION_TYPES).optional(),
-  workplace_id: z.number().int().positive().optional(),
+  workplace_id: writtenId.optional(),
   observations: z.string().max(500).optional(),
 });
 

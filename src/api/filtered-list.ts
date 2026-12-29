@@ -9,7 +9,7 @@ import {
   type PaginatedResponse,
   type PaginationInput,
 } from '../pagination.js';
-import { validateId } from '../utils.js';
+import { validateId, type Id } from '../utils.js';
 
 /**
  * The records, when a filter can be applied to them by this field. Factorial
@@ -31,7 +31,7 @@ export interface ListFilter<T> {
   /** What the id identifies, for the message when it is not valid */
   resource: string;
   /** The id asked for; undefined lists everything */
-  id: number | undefined;
+  id: Id | undefined;
   /** The query parameter the reference documents for it */
   param: string;
   /** Whether that parameter takes one id or an array of them */

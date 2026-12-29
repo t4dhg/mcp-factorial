@@ -11,6 +11,7 @@
  */
 
 import { debug } from './config.js';
+import { type Id } from './utils.js';
 
 /**
  * Audit action types for write operations
@@ -35,7 +36,7 @@ export interface AuditEntry {
   timestamp: string;
   action: AuditAction;
   entityType: string;
-  entityId?: number;
+  entityId?: Id;
   changes?: Record<string, { from?: unknown; to: unknown }>;
   success: boolean;
   error?: string;
@@ -97,7 +98,7 @@ class AuditLogger {
   /**
    * Get logs for a specific entity
    */
-  getLogsByEntity(entityType: string, entityId: number): AuditEntry[] {
+  getLogsByEntity(entityType: string, entityId: Id): AuditEntry[] {
     return this.logs.filter(log => log.entityType === entityType && log.entityId === entityId);
   }
 
@@ -126,7 +127,7 @@ export const auditLogger = new AuditLogger();
 export async function auditedOperation<T>(
   action: AuditAction,
   entityType: string,
-  entityId: number | undefined,
+  entityId: Id | undefined,
   operation: () => Promise<T>,
   changes?: Record<string, { from?: unknown; to: unknown }>,
   idempotencyKey?: string

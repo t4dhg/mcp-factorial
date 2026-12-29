@@ -8,7 +8,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { balanceNote } from '../tools/time-off.js';
 import { getUserMessage } from '../errors.js';
-import { plainLine } from '../utils.js';
+import { plainLine, toId } from '../utils.js';
 import {
   getEmployee,
   getLeaveTypeNames,
@@ -29,7 +29,7 @@ export function registerTimeOffPrompts(server: McpServer) {
       },
     },
     async ({ employee_id }) => {
-      const id = Number(employee_id);
+      const id = toId(employee_id);
       const [employee, balances, all] = await Promise.all([
         getEmployee(id),
         listAllowanceBalances(id).catch(getUserMessage),

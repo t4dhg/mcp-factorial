@@ -13,7 +13,7 @@ import {
 } from '../pagination.js';
 import type { WorkArea, CreateWorkAreaInput, UpdateWorkAreaInput } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
-import { validateId } from '../utils.js';
+import { validateId, type Id } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 
 /**
@@ -21,7 +21,7 @@ import { ENDPOINTS, endpointWithId } from '../endpoints.js';
  * the location, so it is applied to the whole list, before the paging.
  */
 export async function listWorkAreas(
-  options?: PaginationInput & { location_id?: number }
+  options?: PaginationInput & { location_id?: Id }
 ): Promise<PaginatedResponse<WorkArea>> {
   const params = buildPaginationParams(options);
   const workAreas = await cached(
@@ -43,7 +43,7 @@ export async function listWorkAreas(
 /**
  * Get a specific work area by ID
  */
-export async function getWorkArea(id: number, options?: { fresh?: boolean }): Promise<WorkArea> {
+export async function getWorkArea(id: Id, options?: { fresh?: boolean }): Promise<WorkArea> {
   validateId(id, 'work area');
   if (options?.fresh) cache.invalidate(`work_area:${id}`);
   return cached(
@@ -67,7 +67,7 @@ export async function createWorkArea(input: CreateWorkAreaInput): Promise<WorkAr
 /**
  * Update a work area
  */
-export async function updateWorkArea(id: number, input: UpdateWorkAreaInput): Promise<WorkArea> {
+export async function updateWorkArea(id: Id, input: UpdateWorkAreaInput): Promise<WorkArea> {
   validateId(id, 'work area');
 
   return auditedOperation(AuditAction.UPDATE, 'work_area', id, async () => {
@@ -79,7 +79,7 @@ export async function updateWorkArea(id: number, input: UpdateWorkAreaInput): Pr
 }
 
 /** The answer to an archiving has to show it */
-const unlessState = (id: number, archived: boolean) => (answer: unknown) => {
+const unlessState = (id: Id, archived: boolean) => (answer: unknown) => {
   const area = answer as WorkArea | null | undefined;
   // Factorial may leave archived_at out of an active work area
   const shown = String(area?.id) === String(id) && Boolean(area?.archived_at) === archived;
@@ -92,7 +92,7 @@ const unlessState = (id: number, archived: boolean) => (answer: unknown) => {
 /**
  * Archive a work area
  */
-export async function archiveWorkArea(id: number): Promise<WorkArea> {
+export async function archiveWorkArea(id: Id): Promise<WorkArea> {
   validateId(id, 'work area');
 
   return auditedOperation(AuditAction.ARCHIVE, 'work_area', id, async () => {
@@ -110,7 +110,7 @@ export async function archiveWorkArea(id: number): Promise<WorkArea> {
 /**
  * Unarchive a work area
  */
-export async function unarchiveWorkArea(id: number): Promise<WorkArea> {
+export async function unarchiveWorkArea(id: Id): Promise<WorkArea> {
   validateId(id, 'work area');
 
   return auditedOperation(AuditAction.UNARCHIVE, 'work_area', id, async () => {

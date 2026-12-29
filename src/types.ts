@@ -4,6 +4,7 @@
  * Re-exports types from schemas for backward compatibility
  * and adds additional utility types.
  */
+import { type Id } from './utils.js';
 
 // Re-export all types from schemas
 export type {
@@ -41,9 +42,9 @@ export type HalfDay = 'beggining_of_day' | 'end_of_day';
 export interface ListEmployeesOptions {
   /** Words of a name or an email */
   query?: string;
-  team_id?: number;
-  location_id?: number;
-  manager_id?: number;
+  team_id?: Id;
+  location_id?: Id;
+  manager_id?: Id;
   page?: number;
   limit?: number;
 }
@@ -52,9 +53,9 @@ export interface ListEmployeesOptions {
  * Options for listing leaves
  */
 export interface ListLeavesOptions {
-  leave_type_id?: number;
+  leave_type_id?: Id;
   /** Filter by employee IDs (employee_ids[]) */
-  employee_ids?: number[];
+  employee_ids?: Id[];
   /** Leaves overlapping the window starting on this date (YYYY-MM-DD) */
   from?: string;
   /** Leaves overlapping the window ending on this date (YYYY-MM-DD) */
@@ -72,10 +73,10 @@ export interface ListLeavesOptions {
  * page and limit are applied client-side.
  */
 export interface ListShiftsOptions {
-  employee_ids?: number[];
+  employee_ids?: Id[];
   start_on?: string;
   end_on?: string;
-  ids?: number[];
+  ids?: Id[];
   updated_at?: string;
   workable?: boolean;
   half_day?: HalfDay;
@@ -87,7 +88,7 @@ export interface ListShiftsOptions {
  * Options for the per-day attendance summaries (estimated_times, worked_times)
  */
 export interface DailyTimesOptions {
-  employee_ids: number[];
+  employee_ids: Id[];
   start_on: string;
   end_on: string;
 }
@@ -96,8 +97,8 @@ export interface DailyTimesOptions {
  * Options for listing documents
  */
 export interface ListDocumentsOptions {
-  folder_id?: number;
-  employee_id?: number;
+  folder_id?: Id;
+  employee_id?: Id;
   page?: number;
   limit?: number;
 }

@@ -9,11 +9,12 @@
 
 import { callHasEnded } from '../auth/attribution.js';
 import { CallEndedError } from '../errors.js';
+import { type Id } from '../utils.js';
 
 type Turns<K> = Map<K, Promise<unknown>>;
 
 /** The last call that waits or runs, for each person, and for everybody */
-const last: Turns<number | 'everybody'> = new Map();
+const last: Turns<Id> = new Map();
 
 /** The same for leave, by the leave, or by the person that a new one is for */
 const lastOfLeave: Turns<string> = new Map();
@@ -39,7 +40,7 @@ function after<K, T>(turns: Turns<K>, earlier: K[], key: K, run: () => Promise<T
  * Run it when every earlier one about this person has ended.
  * One whose person is not known yet comes after, and before, those of everybody.
  */
-export function inTurn<T>(person: number | undefined, run: () => Promise<T>): Promise<T> {
+export function inTurn<T>(person: Id | undefined, run: () => Promise<T>): Promise<T> {
   const about = person === undefined ? [...last.keys()] : [person, 'everybody' as const];
   return after(last, about, person ?? 'everybody', run);
 }
@@ -50,7 +51,7 @@ export function inTurn<T>(person: number | undefined, run: () => Promise<T>): Pr
  * A read waits for nothing. A question waits, and shows what the call before made.
  */
 export function inTurnOfLeave<T>(
-  args: { action: string; id?: number; employee_id?: number },
+  args: { action: string; id?: Id; employee_id?: Id },
   run: () => Promise<T>
 ): Promise<T> {
   const key =

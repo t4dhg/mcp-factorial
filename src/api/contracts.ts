@@ -12,7 +12,7 @@ import {
   type PaginationInput,
 } from '../pagination.js';
 import type { Employee, Contract } from '../schemas.js';
-import { validateId } from '../utils.js';
+import { validateId, type Id } from '../utils.js';
 import { ENDPOINTS } from '../endpoints.js';
 import { localToday } from './attendance.js';
 import { getEmployee, listAllEmployees } from './employees.js';
@@ -22,7 +22,7 @@ import { listJobLevels, listJobRoles, listJobTreeNodes } from './job-catalog.js'
  * List contracts, optionally filtered by employee ID
  */
 export async function listContracts(
-  employeeId?: number,
+  employeeId?: Id,
   options?: PaginationInput
 ): Promise<PaginatedResponse<Contract>> {
   if (employeeId !== undefined) {
@@ -46,7 +46,7 @@ export async function listContracts(
 }
 
 /** The contracts of one employee; an error when no contract says whose it is */
-const contractsOf = async (employeeId: number): Promise<Contract[]> =>
+const contractsOf = async (employeeId: Id): Promise<Contract[]> =>
   withField(await listAllContracts(), 'employee_id').filter(
     c => String(c.employee_id) === String(employeeId)
   );
@@ -86,7 +86,7 @@ function contractsInForce(contracts: Contract[]): Contract[] {
  * Get the contract in force for an employee. When there is none, the first to
  * start, or else the last that ended: see `contractState`.
  */
-export async function getLatestContract(employeeId: number): Promise<Contract | null> {
+export async function getLatestContract(employeeId: Id): Promise<Contract | null> {
   validateId(employeeId, 'employee');
   const own = await contractsOf(employeeId);
   const byDate = own.sort((a, b) => (a.effective_on ?? '').localeCompare(b.effective_on ?? ''));
@@ -115,7 +115,7 @@ export function hasLeft(employee: Employee, today = localToday()): boolean {
  * How many contracts of an employee could be the one in force: more than one
  * when two start on the same day, or one gives no day.
  */
-export async function countContractsInForce(employeeId: number): Promise<number> {
+export async function countContractsInForce(employeeId: Id): Promise<number> {
   validateId(employeeId, 'employee');
   const own = await contractsOf(employeeId);
   return contractsInForce(own).length;
@@ -125,7 +125,7 @@ export async function countContractsInForce(employeeId: number): Promise<number>
  * Get an employee with their contract in force
  * Combines employee data with compensation/job role info from their contract
  */
-export async function getEmployeeWithContract(employeeId: number): Promise<EmployeeWithContract> {
+export async function getEmployeeWithContract(employeeId: Id): Promise<EmployeeWithContract> {
   validateId(employeeId, 'employee');
 
   // Fetch employee and contract in parallel
@@ -186,7 +186,7 @@ const sameName = (a: string, b: string): boolean =>
  * a role node. A role node carries no role id, only the role's name.
  */
 export async function listEmployeesByJobRole(
-  jobRoleId: number,
+  jobRoleId: Id,
   options?: PaginationInput
 ): Promise<EmployeesByJob> {
   validateId(jobRoleId, 'job role');
@@ -226,7 +226,7 @@ export async function listEmployeesByJobRole(
  * the nodes carry neither the ids nor, reliably, the names of the levels.
  */
 export async function listEmployeesByJobLevel(
-  jobLevelId: number,
+  jobLevelId: Id,
   options?: PaginationInput
 ): Promise<EmployeesByJob> {
   validateId(jobLevelId, 'job level');

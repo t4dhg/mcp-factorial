@@ -19,7 +19,7 @@ import {
 } from '../pagination.js';
 import type { Employee, Team, CreateEmployeeInput, UpdateEmployeeInput } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
-import { validateId, withoutAccents } from '../utils.js';
+import { validateId, withoutAccents, type Id } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import { NotFoundError, UnknownEmployeeError } from '../errors.js';
 import type { ListEmployeesOptions } from '../types.js';
@@ -81,7 +81,7 @@ export async function listEmployees(options?: ListEmployeesOptions): Promise<Emp
  * to return nothing, because the client unwrapped a `data` envelope the API does
  * not send for single records; the fallback was masking that bug.)
  */
-export async function getEmployee(id: number, options?: { fresh?: boolean }): Promise<Employee> {
+export async function getEmployee(id: Id, options?: { fresh?: boolean }): Promise<Employee> {
   validateId(id, 'employee');
 
   // A write guard that depends on this record must not decide from a copy up
@@ -244,7 +244,7 @@ export async function createEmployee(input: CreateEmployeeInput): Promise<Employ
 /**
  * Update an existing employee
  */
-export async function updateEmployee(id: number, input: UpdateEmployeeInput): Promise<Employee> {
+export async function updateEmployee(id: Id, input: UpdateEmployeeInput): Promise<Employee> {
   validateId(id, 'employee');
 
   return auditedOperation(AuditAction.UPDATE, 'employee', id, async () => {
@@ -256,7 +256,7 @@ export async function updateEmployee(id: number, input: UpdateEmployeeInput): Pr
 }
 
 /** For `doubt`: the answer has to show the right person with the right date */
-const unlessTerminated = (id: number, terminatedOn: string) => (answer: unknown) => {
+const unlessTerminated = (id: Id, terminatedOn: string) => (answer: unknown) => {
   const employee = answer as Employee | null | undefined;
   const shown =
     String(employee?.id) === String(id) && employee?.terminated_on?.slice(0, 10) === terminatedOn;
@@ -275,7 +275,7 @@ const unlessTerminated = (id: number, terminatedOn: string) => (answer: unknown)
  * the right person with the right date, or an error.
  */
 export async function terminateEmployee(
-  id: number,
+  id: Id,
   terminatedOn: string,
   reason?: string
 ): Promise<Employee> {

@@ -43,8 +43,8 @@ describe('Utils', () => {
       );
     });
 
-    it('should reject non-numbers', () => {
-      expect(() => validateId('1', 'employee')).toThrow(
+    it('should reject what is not an ID', () => {
+      expect(() => validateId('one', 'employee')).toThrow(
         'Invalid employee ID. Please provide a positive integer.'
       );
       expect(() => validateId(null, 'team')).toThrow(

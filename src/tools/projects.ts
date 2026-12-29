@@ -10,7 +10,7 @@ import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { ProjectSchema, UpdateProjectTaskInputSchema } from '../schemas.js';
-import { isCalendarDate, plainLine } from '../utils.js';
+import { isCalendarDate, plainLine, type Id } from '../utils.js';
 import { createdResponse, noted, readBefore, requireChange, updateNoted } from './saved.js';
 import { changeTask, taskCreated } from './task-values.js';
 import { formatPaginationInfo } from '../pagination.js';
@@ -37,13 +37,14 @@ import {
   updateTimeRecord,
   deleteTimeRecord,
 } from '../api/index.js';
+import { idParam } from '../schemas/shared.js';
 
 const taskStatus = UpdateProjectTaskInputSchema.shape.status;
 const PROJECT_STATUSES = ['active', 'closed', 'draft'];
 const TASK_STATUS_ERROR = 'Error: a task status is one of todo, in_progress, done, discarded';
 
 /** Factorial's reference does not say that it checks that the two go together */
-async function otherPersonNote(workerId: number, shiftId: number): Promise<string | undefined> {
+async function otherPersonNote(workerId: Id, shiftId: Id): Promise<string | undefined> {
   const [worker, shift] = await Promise.all([
     readBefore(getProjectWorker(workerId)),
     readBefore(getShift(shiftId)),
@@ -87,16 +88,14 @@ export function registerProjectsTool(server: McpServer) {
             'delete_time',
           ])
           .describe('Action'),
-        id: z.number().optional().describe('Project/task/worker/time record ID'),
-        project_id: z
-          .number()
+        id: idParam.optional().describe('Project/task/worker/time record ID'),
+        project_id: idParam
           .optional()
           .describe('Project ID. The lists of tasks, workers and time show only that project'),
-        employee_id: z
-          .number()
+        employee_id: idParam
           .optional()
           .describe('Employee ID. list_workers and list_time show only that person'),
-        project_worker_id: z.number().optional().describe('Project worker ID'),
+        project_worker_id: idParam.optional().describe('Project worker ID'),
         name: z.string().optional().describe('Name'),
         description: z.string().optional().describe('Description'),
         status: z
@@ -117,8 +116,7 @@ export function registerProjectsTool(server: McpServer) {
           .describe(
             'End date (YYYY-MM-DD). For list_time the last day, which leaves out records without a day'
           ),
-        attendance_shift_id: z
-          .number()
+        attendance_shift_id: idParam
           .optional()
           .describe('Shift whose time create_time records on the project'),
         minutes: z

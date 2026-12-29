@@ -14,7 +14,15 @@ import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, forgetQuestion, whatItWas } from './targets.js';
 import { notShown, requireChange } from './saved.js';
-import { inTime, isCalendarDate, quotedValue } from '../utils.js';
+import {
+  inTime,
+  isCalendarDate,
+  isPossibleId,
+  isRoundedId,
+  quotedValue,
+  toId,
+  type Id,
+} from '../utils.js';
 import {
   asJson,
   textResponse,
@@ -54,6 +62,7 @@ import {
   type LeaveRouting,
 } from '../time-off/approver.js';
 import type { Employee, Leave } from '../schemas.js';
+import { idParam } from '../schemas/shared.js';
 
 /** One list row: the leave's own fields, then who decides it */
 function leaveRow(
@@ -174,8 +183,8 @@ const EXTRA_READ_MS = 5_000;
 
 /** Whose leave it is, for the answer to a write, which must not fail for a name */
 async function personOf(employeeId: unknown, name?: string | null): Promise<string> {
-  const id = Number(employeeId);
-  if (!Number.isSafeInteger(id) || id <= 0) return 'an employee whom the answer does not name';
+  const id = toId(employeeId as Id);
+  if (!isPossibleId(id) || isRoundedId(id)) return 'an employee whom the answer does not name';
   const known = name ?? (await inTime(resolveEmployeeName(id), EXTRA_READ_MS).catch(() => null));
   return known ? `${quotedValue(known)} (employee ${id})` : `employee ${id}`;
 }
@@ -183,7 +192,7 @@ async function personOf(employeeId: unknown, name?: string | null): Promise<stri
 type LeaveValues = Pick<
   Parameters<typeof createLeave>[0],
   'start_on' | 'finish_on' | 'half_day' | 'description'
-> & { employee_id?: number; leave_type_id?: number };
+> & { employee_id?: Id; leave_type_id?: Id };
 
 /** Which of the values given the answer to a write does not show */
 function unsavedNote(leave: Leave, { half_day, ...asked }: Partial<LeaveValues>): string {
@@ -276,15 +285,13 @@ export function registerTimeOffTool(server: McpServer) {
             'reject',
           ])
           .describe('Action'),
-        id: z.number().optional().describe('Leave/type ID'),
-        employee_id: z
-          .number()
+        id: idParam.optional().describe('Leave/type ID'),
+        employee_id: idParam
           .optional()
           .describe(
             'Employee ID. If you leave it out, create and list_allowances say which is yours, if the server knows'
           ),
-        leave_type_id: z
-          .number()
+        leave_type_id: idParam
           .optional()
           .describe('Leave type ID. list_leaves shows only that type'),
         start_on: z
@@ -362,7 +369,7 @@ export function registerTimeOffTool(server: McpServer) {
                     "id in the server's environment. Nothing was read."
                 );
               }
-              const me = `${await resolveEmployeeName(Number(callerId))} (employee ${callerId})`;
+              const me = `${await resolveEmployeeName(toId(callerId))} (employee ${callerId})`;
               const directory = await loadEmployeeDirectory();
               let reportIds = reportsOf(directory, callerId);
               if (args.employee_id) {

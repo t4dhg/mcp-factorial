@@ -33,6 +33,7 @@ import {
   type Segment,
 } from '../attendance/planner.js';
 import { formatAudit, formatGaps, ledgerRow } from '../attendance/report.js';
+import { isPossibleId, toId, type Id } from '../utils.js';
 
 export const GUIDE_URI = 'factorial://guides/registro-horario';
 
@@ -135,6 +136,13 @@ function patternMinutes(segments: Segment[]): number {
     const [oh, om] = s.clock_out.split(':').map(Number);
     return sum + (oh * 60 + om) - (ih * 60 + im);
   }, 0);
+}
+
+function parseOptionalId(value: string | undefined, name: string): Id | undefined {
+  if (value === undefined || value.trim() === '') return undefined;
+  const id = toId(value);
+  if (!isPossibleId(id)) throw new Error(`${name} must be a positive integer`);
+  return id;
 }
 
 function parseOptionalInt(value: string | undefined, name: string): number | undefined {
@@ -346,7 +354,7 @@ export interface AttendancePromptDeps {
  * for tests; the server uses the wall clock.
  */
 export function registerAttendancePrompts(server: McpServer, deps: AttendancePromptDeps = {}) {
-  const today = async (employeeId: number) =>
+  const today = async (employeeId: Id) =>
     (await clockOf(employeeId, deps.now?.() ?? new Date())).today;
 
   server.registerResource(
@@ -385,7 +393,7 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
       },
     },
     async ({ start_on, end_on, employee_id }) => {
-      const employeeId = resolveTargetEmployeeId(parseOptionalInt(employee_id, 'employee_id'));
+      const employeeId = resolveTargetEmployeeId(parseOptionalId(employee_id, 'employee_id'));
       const name = await resolveEmployeeName(employeeId);
       const window = resolveWindow(start_on, end_on, await today(employeeId));
       const report = await preRead('the audit', async () => {
@@ -471,7 +479,7 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
       jitter_minutes,
       variation_minutes,
     }) => {
-      const employeeId = resolveTargetEmployeeId(parseOptionalInt(employee_id, 'employee_id'));
+      const employeeId = resolveTargetEmployeeId(parseOptionalId(employee_id, 'employee_id'));
       const name = await resolveEmployeeName(employeeId);
       const window = resolveWindow(start_on, end_on, await today(employeeId));
       const pattern = parseSegmentsArg(segments);
@@ -556,7 +564,7 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
       },
     },
     async ({ segments, employee_id, observations, jitter_minutes }) => {
-      const explicit = parseOptionalInt(employee_id, 'employee_id');
+      const explicit = parseOptionalId(employee_id, 'employee_id');
       const employeeId = resolveTargetEmployeeId(explicit);
       const name = await resolveEmployeeName(employeeId);
       const date = await today(employeeId);
@@ -626,7 +634,7 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
       },
     },
     async ({ known_absences, start_on, end_on, employee_id }) => {
-      const employeeId = resolveTargetEmployeeId(parseOptionalInt(employee_id, 'employee_id'));
+      const employeeId = resolveTargetEmployeeId(parseOptionalId(employee_id, 'employee_id'));
       const name = await resolveEmployeeName(employeeId);
       const window = resolveWindow(start_on, end_on, await today(employeeId));
       const report = await preRead('the audit', async () => {
@@ -690,7 +698,7 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
     },
     async ({ days, employee_id, observations, jitter_minutes }) => {
       const entries = parseDaysArg(days);
-      const employeeId = resolveTargetEmployeeId(parseOptionalInt(employee_id, 'employee_id'));
+      const employeeId = resolveTargetEmployeeId(parseOptionalId(employee_id, 'employee_id'));
       const name = await resolveEmployeeName(employeeId);
       const jitter = parseOptionalInt(jitter_minutes, 'jitter_minutes') ?? 8;
       const note =

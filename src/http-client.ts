@@ -36,6 +36,7 @@ import {
   isRetryableError,
   formatValidationErrors,
 } from './errors.js';
+import { type Id } from './utils.js';
 
 /**
  * HTTP methods supported by the client
@@ -614,7 +615,7 @@ function isOther(answer: unknown, id: string | number | undefined): boolean {
 }
 
 /** For `doubt`: an answer about another record does not say what happened to this one */
-export const unlessOther = (id: number | string, what: string) => (answer: unknown) =>
+export const unlessOther = (id: Id, what: string) => (answer: unknown) =>
   isOther(answer, id) &&
   `Factorial accepted the request, but its answer is about another record than ${what} ${id}.`;
 
@@ -624,7 +625,7 @@ const unlessCreated = (answer: unknown) =>
   'Factorial accepted the request, but its answer does not hold the new record.';
 
 /** For `doubt`: an answer that names somebody else does not say what was recorded for this person */
-export const unlessFor = (employeeId: number | string) => (answer: unknown) => {
+export const unlessFor = (employeeId: Id) => (answer: unknown) => {
   const answered =
     (answer as { employee_id?: string | number } | null | undefined)?.employee_id ?? null;
   return (
@@ -643,7 +644,7 @@ export const unlessRemoved =
     `Factorial accepted the request, but its answer does not show that ${what} was removed. ${check}.`;
 
 /** Whether an answer that lists records has the one with this ID */
-export const listsRecord = (id: number) => (answer: unknown) =>
+export const listsRecord = (id: Id) => (answer: unknown) =>
   Array.isArray(answer) &&
   answer.some((record: { id?: unknown } | null) => String(record?.id) === String(id));
 

@@ -213,6 +213,20 @@ describe('a task that is there already', () => {
 });
 
 describe('a changed task', () => {
+  it('sends a project and a task whose ID is too large for a number as they were given', async () => {
+    const project_id = '9007199254740993';
+    links = [{ ...link, project_id }];
+    task = { ...task, name: 'New' };
+    const made = await call('create_task', { ...NEW, project_id });
+    expect(made.text).toMatch(/^Task created/);
+    expect(made.text).toContain('There was already one');
+    await call('update_task', { id: '9007199254740995', name: 'New' });
+    expect(writes.map(({ path, body }) => [path, body.project_id])).toEqual([
+      ['/project_management/project_tasks', project_id],
+      ['/project_management/project_tasks/9007199254740995', undefined],
+    ]);
+  });
+
   it('says what it held before', async () => {
     const { text, isError } = await call('update_task', { id: 7, name: 'New', status: 'done' });
     expect(isError).toBe(false);

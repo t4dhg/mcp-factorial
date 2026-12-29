@@ -7,7 +7,7 @@
  */
 
 import { z } from 'zod';
-import { resourceId } from './shared.js';
+import { resourceId, writtenId } from './shared.js';
 
 /**
  * Work Area schema
@@ -28,7 +28,7 @@ export type WorkArea = z.infer<typeof WorkAreaSchema>;
 export const CreateWorkAreaInputSchema = z.object({
   name: z.string().min(1).max(100),
   description: z.string().max(500).optional(),
-  location_id: z.number().positive().optional(),
+  location_id: writtenId.optional(),
 });
 
 export type CreateWorkAreaInput = z.infer<typeof CreateWorkAreaInputSchema>;

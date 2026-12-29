@@ -4,6 +4,7 @@
  * Centralizes all API endpoint strings to prevent typos, improve refactoring safety,
  * and provide better IDE support.
  */
+import { type Id } from './utils.js';
 
 /**
  * All FactorialHR API endpoints organized by category
@@ -96,6 +97,6 @@ export type EndpointKey = keyof typeof ENDPOINTS;
 /**
  * Helper to build an endpoint path with an ID
  */
-export function endpointWithId(endpoint: string, id: number): string {
+export function endpointWithId(endpoint: string, id: Id): string {
   return `${endpoint}/${id}`;
 }

@@ -15,6 +15,7 @@ import { fetchOne } from '../http-client.js';
 import type { Location } from '../schemas.js';
 import { formatLocalIso } from '../api/attendance.js';
 import { debug } from '../config.js';
+import { type Id, toId, validateId } from '../utils.js';
 
 export interface LocalClock {
   /** YYYY-MM-DD */
@@ -34,7 +35,7 @@ const NO_ZONE_TTL_MS = 5 * 60 * 1000;
 const NO_ZONE = '';
 
 /** The IANA zone of the employee's location; undefined when it cannot be told */
-async function zoneOf(employeeId: number): Promise<string | undefined> {
+async function zoneOf(employeeId: Id): Promise<string | undefined> {
   let key: string | undefined;
   try {
     const { location_id } = await getEmployee(employeeId);
@@ -44,7 +45,7 @@ async function zoneOf(employeeId: number): Promise<string | undefined> {
     const known = cache.get<string>(key);
     if (known !== undefined) return known || undefined;
     const { timezone } = await fetchOne<Location>(
-      endpointWithId(ENDPOINTS.locations, Number(location_id)),
+      endpointWithId(ENDPOINTS.locations, validateId(toId(location_id), 'location')),
       { timeout: ZONE_TIMEOUT_MS, noRetry: true }
     );
     if (timezone) {
@@ -64,7 +65,7 @@ async function zoneOf(employeeId: number): Promise<string | undefined> {
 }
 
 /** The date and time at the employee's location, or else on this computer */
-export async function clockOf(employeeId: number, now: Date = new Date()): Promise<LocalClock> {
+export async function clockOf(employeeId: Id, now: Date = new Date()): Promise<LocalClock> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const limit = new Promise<undefined>(resolve => {
     timer = setTimeout(() => resolve(undefined), ZONE_TIMEOUT_MS);

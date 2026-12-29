@@ -6,6 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { asJson, textResponse, formatToolError } from '../tool-utils.js';
 import { listJobRoles, getJobRole, listJobLevels } from '../api/index.js';
+import { idParam } from '../schemas/shared.js';
 
 export function registerJobCatalogTool(server: McpServer) {
   server.registerTool(
@@ -15,7 +16,7 @@ export function registerJobCatalogTool(server: McpServer) {
       description: 'View job roles and levels',
       inputSchema: {
         action: z.enum(['list_roles', 'get_role', 'list_levels']).describe('Action'),
-        id: z.number().optional().describe('Job role ID (for get_role)'),
+        id: idParam.optional().describe('Job role ID (for get_role)'),
       },
     },
     async args => {

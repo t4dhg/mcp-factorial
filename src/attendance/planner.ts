@@ -8,7 +8,7 @@
  * a unit test in src/__tests__/unit/attendance/planner.test.ts.
  */
 
-import { plainLine, quotedValue } from '../utils.js';
+import { plainLine, quotedValue, type Id } from '../utils.js';
 import { createHash } from 'node:crypto';
 
 /**
@@ -200,7 +200,7 @@ export function formatCoverage(coverage: FactsCoverage): string {
 
 export interface RangeRequest {
   mode: 'range';
-  employee_id: number;
+  employee_id: Id;
   dates: string[];
   segments: Segment[];
   skip_leave: boolean;
@@ -214,7 +214,7 @@ export interface RangeRequest {
 
 export interface DaysRequest {
   mode: 'days';
-  employee_id: number;
+  employee_id: Id;
   days: Array<{ date: string; segments: Segment[] }>;
   skip_leave: boolean;
   /** Vary each written time by up to this many minutes, deterministically per record */
@@ -703,7 +703,7 @@ function deterministicOffset(seed: string, magnitude: number): number {
  * the magnitude.
  */
 export function jitterSegments(
-  employeeId: number,
+  employeeId: Id,
   date: string,
   segments: Segment[],
   magnitude: number
@@ -746,7 +746,7 @@ export function jitterSegments(
  * any retry all agree. Compose it before jitter, never after.
  */
 export function varySegments(
-  employeeId: number,
+  employeeId: Id,
   date: string,
   segments: Segment[],
   magnitude: number
@@ -882,7 +882,7 @@ export function buildBackfillPlan(request: PlanRequest, facts: PlanFacts): Backf
  * that cannot be placed. The confirmation token is bound to it.
  */
 export function planFingerprint(
-  employeeId: number,
+  employeeId: Id,
   writes: PlannedWrite[],
   observations?: string,
   {
@@ -1109,7 +1109,7 @@ function countBy<T extends string>(items: Array<{ reason: T }>): Map<T, number> 
  */
 export function formatPlanPreview(
   plan: BackfillPlan,
-  employee: { id: number; name: string },
+  employee: { id: Id; name: string },
   range: { start: string; end: string },
   request: PlanRequest,
   observations?: string,

@@ -27,6 +27,7 @@ import {
   enrollInTraining,
   unenrollFromTraining,
 } from '../api/index.js';
+import { idParam } from '../schemas/shared.js';
 
 const NO_ENROLMENT =
   'Nobody was enrolled. Factorial does not have the request that this server sends (404), so to ' +
@@ -56,10 +57,9 @@ export function registerTrainingTool(server: McpServer) {
             'unenroll',
           ])
           .describe('Action'),
-        id: z.number().optional().describe('Training/session/enrollment ID'),
-        training_id: z.number().optional().describe('Training ID'),
-        employee_id: z
-          .number()
+        id: idParam.optional().describe('Training/session/enrollment ID'),
+        training_id: idParam.optional().describe('Training ID'),
+        employee_id: idParam
           .optional()
           .describe('Employee ID. list_enrollments shows only that person'),
         name: z

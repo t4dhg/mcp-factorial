@@ -8,6 +8,7 @@
 
 import { randomBytes } from 'crypto';
 import { ConfirmationExpiredError } from './errors.js';
+import { type Id } from './utils.js';
 
 /**
  * Structure of a pending operation awaiting confirmation
@@ -36,7 +37,7 @@ export interface OperationPreview {
   /** Type of entity being affected */
   entityType: string;
   /** ID of the entity (if applicable) */
-  entityId?: number;
+  entityId?: Id;
   /** Human-readable name/description of the entity */
   entityName?: string;
   /** Changes that will be made */
@@ -206,7 +207,7 @@ export const confirmationManager = new ConfirmationManager();
 export function requestConfirmation(
   operation: OperationPreview['operation'],
   entityType: string,
-  entityId: number | undefined,
+  entityId: Id | undefined,
   entityName: string | undefined,
   payload: Record<string, unknown>,
   warnings: string[] = []

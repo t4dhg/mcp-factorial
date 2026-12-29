@@ -16,7 +16,7 @@ const ANY_CASE = new Set(['gender', 'nationality', 'country', 'email']);
 /** Fields that hold a phone number, with or without its spaces and dashes */
 const PHONES = new Set(['phone_number']);
 
-type Value = string | number | boolean | readonly number[] | null | undefined;
+type Value = string | number | boolean | readonly (number | string)[] | null | undefined;
 
 /** A value written one way, whatever its spacing or the form of its accents */
 function written(value: unknown, field: string): string {
@@ -112,7 +112,7 @@ function identical(held: unknown, asked: Value): boolean {
       : (held ?? '') === (asked ?? '');
   }
   const sorted = (list: readonly unknown[]) => list.map(String).sort().join();
-  return sorted(held) === sorted(asked as readonly number[]);
+  return sorted(held) === sorted(asked as readonly (number | string)[]);
 }
 
 /** A value to put back: a line break stays in it, written as \\n */

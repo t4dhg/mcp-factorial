@@ -204,6 +204,17 @@ describe('factorial_documents downloads', () => {
     expect(reads.map(r => r.query.getAll('employee_ids[]'))).toEqual([['5'], ['5'], ['5']]);
   });
 
+  it('does not download those of a person whose ID is the same number', async () => {
+    const [mine, theirs] = ['18446744073709551', '18446744073709553'];
+    company['/documents/documents'] = [
+      document(201, PAYSLIPS, mine),
+      document(202, PAYSLIPS, theirs),
+    ];
+    const text = await call({ action: 'download_payslips', employee_id: mine });
+    expect(text).toContain('Downloaded 1 payslips');
+    expect(saved()).toEqual(['document-201.pdf']);
+  });
+
   describe('the payslips asked for', () => {
     const payslip = (id: number, filename: string, created_at: string | null, owner = '5') => ({
       ...document(id, PAYSLIPS, owner),

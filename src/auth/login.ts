@@ -18,6 +18,7 @@ import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { foundEnvSource, getBaseUrl, LOOPBACK_HOSTS } from '../config.js';
 import { ConfigurationError, FactorialError } from '../errors.js';
+import { isRoundedId } from '../utils.js';
 import { getAuthMode, LOGIN_COMMAND } from './mode.js';
 import {
   deleteStoredLogin,
@@ -112,6 +113,13 @@ async function fetchIdentity(accessToken: string): Promise<Identity> {
   const text = (value: unknown): string | null =>
     typeof value === 'string' && value !== '' ? value : null;
   const id = credential.employee_id;
+  // Nobody rather than somebody else
+  if (isRoundedId(id)) {
+    throw new FactorialError(
+      'Factorial gave your employee ID as a number too large to be exact, so it may be the ID ' +
+        'of somebody else. Nothing was stored.'
+    );
+  }
   const joined = [text(credential.first_name), text(credential.last_name)]
     .filter(Boolean)
     .join(' ');

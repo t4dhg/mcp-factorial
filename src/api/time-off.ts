@@ -34,7 +34,7 @@ import {
 } from '../schemas.js';
 import { parseArray, parseData } from '../schemas/shared.js';
 import { AuditAction, auditedOperation } from '../audit.js';
-import { inTime, isCalendarDate, validateId } from '../utils.js';
+import { inTime, isCalendarDate, validateId, type Id } from '../utils.js';
 import { ofEmployees } from './filtered-list.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import type { ListLeavesOptions } from '../types.js';
@@ -111,7 +111,7 @@ export async function listLeaves(
  * a page of leave records in the window is never silently under-covered.
  */
 export async function listLeavesInRange(
-  employeeIds: number[],
+  employeeIds: Id[],
   from?: string,
   to?: string,
   options: Pick<RequestOptions, 'timeout' | 'noRetry'> = {}
@@ -147,7 +147,7 @@ export async function listPendingLeaves(
 /**
  * Get a specific leave by ID
  */
-export async function getLeave(id: number, options?: RequestOptions): Promise<Leave> {
+export async function getLeave(id: Id, options?: RequestOptions): Promise<Leave> {
   validateId(id, 'leave');
 
   const leave = await fetchOne<unknown>(endpointWithId(ENDPOINTS.leaves, id), options);
@@ -196,7 +196,7 @@ export async function getLeaveTypeNames(
 /**
  * Get a specific leave type by ID
  */
-export async function getLeaveType(id: number): Promise<LeaveType> {
+export async function getLeaveType(id: Id): Promise<LeaveType> {
   validateId(id, 'leave type');
 
   return fetchOne<LeaveType>(endpointWithId(ENDPOINTS.leaveTypes, id));
@@ -251,7 +251,7 @@ function readBalance(stat: unknown): Partial<AllowanceStat> & { not_readable?: s
 /**
  * The balance of one employee in each of their allowances, as of today
  */
-export async function listAllowanceBalances(employeeId: number): Promise<AllowanceBalance[]> {
+export async function listAllowanceBalances(employeeId: Id): Promise<AllowanceBalance[]> {
   validateId(employeeId, 'employee');
 
   const [stats, allowances] = await Promise.all([
@@ -312,7 +312,7 @@ export async function createLeave(input: CreateLeaveInput): Promise<Leave> {
 /**
  * Update a leave request
  */
-export async function updateLeave(id: number, input: UpdateLeaveInput): Promise<Leave> {
+export async function updateLeave(id: Id, input: UpdateLeaveInput): Promise<Leave> {
   validateId(id, 'leave');
 
   return auditedOperation(AuditAction.UPDATE, 'leave', id, async () => {
@@ -324,7 +324,7 @@ export async function updateLeave(id: number, input: UpdateLeaveInput): Promise<
 /**
  * Cancel a leave request
  */
-export async function cancelLeave(id: number): Promise<void> {
+export async function cancelLeave(id: Id): Promise<void> {
   validateId(id, 'leave');
 
   return auditedOperation(AuditAction.DELETE, 'leave', id, async () => {
@@ -363,7 +363,7 @@ function overrideChanges(
  * the check was deliberately overridden.
  */
 export async function approveLeave(
-  id: number,
+  id: Id,
   input?: LeaveDecisionInput,
   override?: ApproverOverride
 ): Promise<Leave> {
@@ -390,7 +390,7 @@ export async function approveLeave(
  * See approveLeave for what `override` means.
  */
 export async function rejectLeave(
-  id: number,
+  id: Id,
   input?: LeaveDecisionInput,
   override?: ApproverOverride
 ): Promise<Leave> {

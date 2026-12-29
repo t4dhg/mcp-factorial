@@ -2,7 +2,7 @@
  * Shared schema utilities and validation helpers
  */
 
-import { isCalendarDate } from '../utils.js';
+import { isCalendarDate, isPossibleId, isRoundedId, toId, type Id } from '../utils.js';
 import { z } from 'zod';
 import { doubtLastWrite } from '../auth/attribution.js';
 import { unknownOutcome } from '../cache.js';
@@ -21,6 +21,18 @@ import { SchemaValidationError } from '../errors.js';
  * See https://apidoc.factorialhr.com/changelog/string-migration-of-resource-identifiers
  */
 export const resourceId = z.string();
+
+/**
+ * An ID that a tool takes. The published schema says a number, as it always did;
+ * text is taken too, because a number cannot hold the large IDs exactly.
+ */
+export const idParam = z
+  .union([z.number(), z.string().trim().regex(/^\d+$/, 'An ID holds only digits')])
+  .transform(toId)
+  .meta({ anyOf: undefined, type: 'number' });
+
+/** An ID that is sent to Factorial */
+export const writtenId = z.custom<Id>(id => isPossibleId(id) && !isRoundedId(id), 'Not an ID');
 
 /** Bound client collections before Zod walks their elements and accumulates issues. */
 export function inputArray<T extends z.ZodType>(itemSchema: T) {

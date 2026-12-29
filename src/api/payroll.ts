@@ -10,7 +10,7 @@ import {
   type PaginationInput,
 } from '../pagination.js';
 import type { PayrollSupplement, TaxIdentifier, FamilySituation } from '../schemas.js';
-import { validateId } from '../utils.js';
+import { validateId, type Id } from '../utils.js';
 import { fetchFilteredList, withField } from './filtered-list.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 
@@ -18,7 +18,7 @@ import { ENDPOINTS, endpointWithId } from '../endpoints.js';
  * List payroll supplements for an employee
  */
 export async function listPayrollSupplements(
-  employeeId?: number,
+  employeeId?: Id,
   options?: PaginationInput
 ): Promise<PaginatedResponse<PayrollSupplement>> {
   return fetchFilteredList<PayrollSupplement>(
@@ -39,7 +39,7 @@ export async function listPayrollSupplements(
 /**
  * Get a specific payroll supplement by ID
  */
-export async function getPayrollSupplement(id: number): Promise<PayrollSupplement> {
+export async function getPayrollSupplement(id: Id): Promise<PayrollSupplement> {
   validateId(id, 'supplement');
   return fetchOne<PayrollSupplement>(endpointWithId(ENDPOINTS.payrollSupplements, id));
 }
@@ -54,7 +54,7 @@ const TAX_ID_COUNTRIES = ['pt', 'de', 'it'] as const;
  * because the rest of it would look complete.
  */
 export async function listTaxIdentifiers(
-  employeeId?: number,
+  employeeId?: Id,
   options?: PaginationInput,
   country?: TaxIdentifier['country']
 ): Promise<PaginatedResponse<TaxIdentifier>> {
@@ -81,7 +81,7 @@ export async function listTaxIdentifiers(
 /**
  * Get a specific tax identifier by ID
  */
-export async function getTaxIdentifier(id: number): Promise<TaxIdentifier> {
+export async function getTaxIdentifier(id: Id): Promise<TaxIdentifier> {
   validateId(id, 'tax identifier');
   return fetchOne<TaxIdentifier>(endpointWithId(ENDPOINTS.taxIdentifiers, id));
 }
@@ -90,7 +90,7 @@ export async function getTaxIdentifier(id: number): Promise<TaxIdentifier> {
  * List family situations
  */
 export async function listFamilySituations(
-  employeeId?: number,
+  employeeId?: Id,
   options?: PaginationInput
 ): Promise<PaginatedResponse<FamilySituation>> {
   return fetchFilteredList<FamilySituation>(
@@ -111,7 +111,7 @@ export async function listFamilySituations(
 /**
  * Get a specific family situation by ID
  */
-export async function getFamilySituation(id: number): Promise<FamilySituation> {
+export async function getFamilySituation(id: Id): Promise<FamilySituation> {
   validateId(id, 'family situation');
   return fetchOne<FamilySituation>(endpointWithId(ENDPOINTS.familySituations, id));
 }

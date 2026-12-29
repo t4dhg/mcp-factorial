@@ -26,7 +26,7 @@ import type {
   Leave,
   Shift,
 } from './schemas.js';
-import { inTime, plainLine, quotedValue } from './utils.js';
+import { inTime, plainLine, quotedValue, toId, type Id } from './utils.js';
 
 const DAY = 24 * 60;
 
@@ -59,7 +59,7 @@ function span({ clock_in, clock_out }: Times): [number, number] | null {
 }
 
 export interface NewShift extends Times {
-  employee_id: number;
+  employee_id: Id;
   date: string;
 }
 
@@ -112,7 +112,7 @@ export function shiftsOnTop(shifts: Shift[], wanted: NewShift): OnTop<Shift> {
 }
 
 export interface NewLeave {
-  employee_id: number;
+  employee_id: Id;
   start_on: string;
   finish_on: string;
   /** As the tool takes it: the first or the second half of the day */
@@ -184,7 +184,7 @@ export const shiftAlreadyThere = (wanted: NewShift): Promise<string> =>
   );
 
 /** One line on the shifts that somebody has not clocked out of, or nothing */
-export async function openAlready(employeeId: number): Promise<string> {
+export async function openAlready(employeeId: Id): Promise<string> {
   let open: string[];
   try {
     open = (await inTime(listOpenShifts(employeeId, ONCE), READ_LIMIT_MS)).map(shift =>
@@ -209,7 +209,7 @@ export async function requestAlreadyThere(
 ): Promise<string> {
   const about = ({ date, attendance_shift_id: shift }: EditTimesheetRequest) =>
     shift && wanted.attendance_shift_id
-      ? Number(shift) === wanted.attendance_shift_id
+      ? toId(shift) === wanted.attendance_shift_id
       : Boolean(date) && date === wanted.date;
   let found: EditTimesheetRequest[];
   try {
@@ -315,7 +315,7 @@ export const recordAlreadyThere = (
   );
 
 /** The same for a task of a project */
-export const taskAlreadyThere = (wanted: { project_id: number; name: string }): Promise<string> =>
+export const taskAlreadyThere = (wanted: { project_id: Id; name: string }): Promise<string> =>
   alreadyThere('task', async () => {
     const { same, complete } = await listSameTasks(wanted, ONCE);
     if (same.length === 0 && !complete) throw new Error('Names are missing');

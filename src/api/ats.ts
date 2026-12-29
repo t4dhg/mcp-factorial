@@ -22,7 +22,7 @@ import type {
   CreateApplicationInput,
 } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
-import { validateId } from '../utils.js';
+import { validateId, type Id } from '../utils.js';
 import { fetchFilteredList, withField } from './filtered-list.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import { getCompanyId } from './company.js';
@@ -60,10 +60,7 @@ export async function listJobPostings(
 /**
  * Get a specific job posting by ID
  */
-export async function getJobPosting(
-  id: number,
-  options?: { fresh?: boolean }
-): Promise<JobPosting> {
+export async function getJobPosting(id: Id, options?: { fresh?: boolean }): Promise<JobPosting> {
   validateId(id, 'job posting');
   if (options?.fresh) cache.invalidate(`job_posting:${id}`);
   return cached(
@@ -96,7 +93,7 @@ export async function listCandidates(
 /**
  * Get a specific candidate by ID
  */
-export async function getCandidate(id: number): Promise<Candidate> {
+export async function getCandidate(id: Id): Promise<Candidate> {
   validateId(id, 'candidate');
   return fetchOne<Candidate>(endpointWithId(ENDPOINTS.candidates, id));
 }
@@ -105,8 +102,8 @@ export async function getCandidate(id: number): Promise<Candidate> {
  * List all applications
  */
 export async function listApplications(
-  jobPostingId?: number,
-  options?: PaginationInput & { candidate_id?: number }
+  jobPostingId?: Id,
+  options?: PaginationInput & { candidate_id?: Id }
 ): Promise<PaginatedResponse<Application>> {
   return fetchFilteredList<Application>(
     ENDPOINTS.applications,
@@ -133,7 +130,7 @@ export async function listApplications(
 /**
  * Get a specific application by ID
  */
-export async function getApplication(id: number): Promise<Application> {
+export async function getApplication(id: Id): Promise<Application> {
   validateId(id, 'application');
   return fetchOne<Application>(endpointWithId(ENDPOINTS.applications, id));
 }
@@ -152,7 +149,7 @@ export async function listHiringStages(): Promise<HiringStage[]> {
 /**
  * Get a specific hiring stage by ID
  */
-export async function getHiringStage(id: number): Promise<HiringStage> {
+export async function getHiringStage(id: Id): Promise<HiringStage> {
   validateId(id, 'hiring stage');
   return fetchOne<HiringStage>(endpointWithId(ENDPOINTS.hiringStages, id));
 }
@@ -185,10 +182,7 @@ export async function createJobPosting(input: CreateJobPostingInput): Promise<Jo
 /**
  * Update a job posting
  */
-export async function updateJobPosting(
-  id: number,
-  input: UpdateJobPostingInput
-): Promise<JobPosting> {
+export async function updateJobPosting(id: Id, input: UpdateJobPostingInput): Promise<JobPosting> {
   validateId(id, 'job posting');
 
   return auditedOperation(AuditAction.UPDATE, 'job_posting', id, async () => {
@@ -202,7 +196,7 @@ export async function updateJobPosting(
 /**
  * Delete a job posting
  */
-export async function deleteJobPosting(id: number): Promise<void> {
+export async function deleteJobPosting(id: Id): Promise<void> {
   validateId(id, 'job posting');
 
   return auditedOperation(AuditAction.DELETE, 'job_posting', id, async () => {
@@ -227,7 +221,7 @@ export async function createCandidate(input: CreateCandidateInput): Promise<Cand
 /**
  * Update a candidate
  */
-export async function updateCandidate(id: number, input: UpdateCandidateInput): Promise<Candidate> {
+export async function updateCandidate(id: Id, input: UpdateCandidateInput): Promise<Candidate> {
   validateId(id, 'candidate');
 
   return auditedOperation(AuditAction.UPDATE, 'candidate', id, async () => {
@@ -238,7 +232,7 @@ export async function updateCandidate(id: number, input: UpdateCandidateInput): 
 /**
  * Delete a candidate
  */
-export async function deleteCandidate(id: number): Promise<void> {
+export async function deleteCandidate(id: Id): Promise<void> {
   validateId(id, 'candidate');
 
   return auditedOperation(AuditAction.DELETE, 'candidate', id, async () => {
@@ -261,7 +255,7 @@ export async function createApplication(input: CreateApplicationInput): Promise<
 /**
  * Delete an application
  */
-export async function deleteApplication(id: number): Promise<void> {
+export async function deleteApplication(id: Id): Promise<void> {
   validateId(id, 'application');
 
   return auditedOperation(AuditAction.DELETE, 'application', id, async () => {

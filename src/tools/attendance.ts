@@ -13,7 +13,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
-import { inputArray } from '../schemas/shared.js';
+import { idParam, inputArray } from '../schemas/shared.js';
 import { checkConfirmation } from './shared.js';
 import { noted, notShown } from './saved.js';
 import {
@@ -52,7 +52,7 @@ import {
   CreateEditTimesheetRequestInputSchema,
   type Shift,
 } from '../schemas.js';
-import { plainLine, quotedValue } from '../utils.js';
+import { plainLine, quotedValue, toId, type Id } from '../utils.js';
 import { clockOf } from '../attendance/zone.js';
 import {
   declaredMoment,
@@ -158,8 +158,8 @@ const boundShift = (shift: Shift): string => `${shift.employee_id} ${shiftRecord
  * reason of a failed read can differ from one call to the next.
  */
 async function requestedShift(
-  shiftId: number,
-  employeeId: number
+  shiftId: Id,
+  employeeId: Id
 ): Promise<{ line: string; bound: string }> {
   let shift: Shift;
   try {
@@ -170,8 +170,8 @@ async function requestedShift(
     return { line: `${bound}: ${reason}`, bound };
   }
   let line = `\nShift ${shiftId} is now ${shiftRecord(shift)}`;
-  if (Number(shift.employee_id) !== employeeId) {
-    const owner = await resolveEmployeeName(Number(shift.employee_id)).catch(() => 'employee');
+  if (toId(shift.employee_id) !== employeeId) {
+    const owner = await resolveEmployeeName(toId(shift.employee_id)).catch(() => 'employee');
     line +=
       `, and it belongs to ${owner} (${shift.employee_id}), NOT to the person this ` +
       'request is for. Check the shift ID before you confirm';
@@ -184,7 +184,7 @@ interface ShiftDetails {
   reference_date?: string;
   observations?: string;
   location_type?: (typeof LOCATION_TYPES)[number];
-  workplace_id?: number;
+  workplace_id?: Id;
   half_day?: (typeof HALF_DAY_VALUES)[number];
   workable?: boolean;
 }
@@ -249,7 +249,7 @@ function startOf(shift: OpenShift): string {
 }
 
 /** Whose records a list holds. An empty list of ids asks for the whole company. */
-function whoseRecords(ids: number[] | undefined, configured: number | undefined): string {
+function whoseRecords(ids: Id[] | undefined, configured: Id | undefined): string {
   if (ids && ids.length > 0) return `for employee${ids.length > 1 ? 's' : ''} ${ids.join(', ')}`;
   return configured
     ? 'company-wide (employee_ids: [] was passed)'
@@ -303,12 +303,11 @@ export function registerAttendanceTool(server: McpServer) {
             'create_edit_request',
           ])
           .describe('Action'),
-        id: z.number().optional().describe('Shift ID (get, update, delete)'),
-        employee_id: z
-          .number()
+        id: idParam.optional().describe('Shift ID (get, update, delete)'),
+        employee_id: idParam
           .optional()
           .describe('Employee ID. Defaults to you: the logged-in user, or FACTORIAL_EMPLOYEE_ID'),
-        employee_ids: inputArray(z.number())
+        employee_ids: inputArray(idParam)
           .optional()
           .describe(
             'Employee IDs (list, list_edit_requests). Defaults to you; pass [] for the whole company'
@@ -325,7 +324,7 @@ export function registerAttendanceTool(server: McpServer) {
           .describe(
             'End date YYYY-MM-DD (gaps, audit, log_range; list, unless ids or updated_at is given)'
           ),
-        ids: inputArray(z.number()).optional().describe('Shift IDs (list)'),
+        ids: inputArray(idParam).optional().describe('Shift IDs (list)'),
         updated_at: z.string().optional().describe('Shifts updated at this date (list)'),
         workable: z.boolean().optional().describe('Filter or set the workable flag'),
         half_day: z
@@ -366,7 +365,7 @@ export function registerAttendanceTool(server: McpServer) {
           ),
         observations: z.string().optional().describe('Free-text note stored on the record(s)'),
         location_type: z.enum(LOCATION_TYPES).optional().describe('Where the work was done'),
-        workplace_id: z.number().optional().describe('Workplace (location) ID'),
+        workplace_id: idParam.optional().describe('Workplace (location) ID'),
         segments: inputArray(SegmentInputSchema)
           .optional()
           .describe('Daily pattern (log_range): [{clock_in:"09:00",clock_out:"14:00"}, ...]'),
@@ -476,8 +475,7 @@ export function registerAttendanceTool(server: McpServer) {
           .describe(
             'What to ask for (create_edit_request), create_shift when left out. create_shift requires date; the other two require attendance_shift_id'
           ),
-        attendance_shift_id: z
-          .number()
+        attendance_shift_id: idParam
           .optional()
           .describe('The shift the request refers to (create_edit_request)'),
       },
@@ -593,7 +591,7 @@ export function registerAttendanceTool(server: McpServer) {
           case 'update': {
             if (!args.id) return textResponse('Error: id is required');
             const existing = await getShift(args.id);
-            const employeeId = Number(existing.employee_id);
+            const employeeId = toId(existing.employee_id);
             const name = await resolveEmployeeName(employeeId);
             const input = {
               date: args.date,
@@ -633,7 +631,7 @@ export function registerAttendanceTool(server: McpServer) {
               return textResponse(await aboutTarget('delete_shift', args.id, check.message));
             }
             const existing = await getShift(args.id);
-            const employeeId = Number(existing.employee_id);
+            const employeeId = toId(existing.employee_id);
             const name = await resolveEmployeeName(employeeId);
             const gate = requireTargetConfirmation({
               operation: 'delete_shift',
@@ -803,7 +801,7 @@ export function registerAttendanceTool(server: McpServer) {
                     clock_in: declaredTime,
                     ...details,
                   })
-                : await updateShift(Number((openShift as OpenShift).id), {
+                : await updateShift(toId((openShift as OpenShift).id), {
                     // The shift's own day: a shift closed after midnight keeps it
                     date: (openShift as OpenShift).date,
                     clock_out: declaredTime,
@@ -1119,7 +1117,7 @@ export function registerAttendanceTool(server: McpServer) {
         if (!args.id) return await answer();
         // Whose it is. When that cannot be read, it waits for the calls about everybody
         const shift = await getShift(args.id).catch(() => undefined);
-        return await inTurn(shift && Number(shift.employee_id), answer);
+        return await inTurn(shift && toId(shift.employee_id), answer);
       } catch (error) {
         return formatToolError(error);
       }

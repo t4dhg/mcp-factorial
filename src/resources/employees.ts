@@ -12,7 +12,7 @@ import { debug } from '../config.js';
 import { getEmployee, listAllEmployees } from '../api/index.js';
 import type { Employee } from '../schemas.js';
 import { displayName } from '../time-off/approver.js';
-import { plainLine } from '../utils.js';
+import { plainLine, toId } from '../utils.js';
 
 interface OrgNode {
   id: string;
@@ -133,7 +133,7 @@ export function registerEmployeeResources(server: McpServer) {
       mimeType: 'application/json',
     },
     async (uri, variables) => {
-      const employee = await getEmployee(Number(variables.id));
+      const employee = await getEmployee(toId(String(variables.id)));
       return {
         contents: [
           {

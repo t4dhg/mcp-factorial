@@ -12,7 +12,7 @@ import {
 } from '../pagination.js';
 import type { Team, CreateTeamInput, UpdateTeamInput } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
-import { validateId } from '../utils.js';
+import { validateId, type Id } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import { withField } from './filtered-list.js';
 
@@ -21,7 +21,7 @@ import { withField } from './filtered-list.js';
  * the teams that came without a list of members, which cannot be told apart
  */
 export async function listTeams(
-  options?: PaginationInput & { employee_id?: number }
+  options?: PaginationInput & { employee_id?: Id }
 ): Promise<PaginatedResponse<Team> & { membersUnknown: Team['id'][] }> {
   const { employee_id, ...paging } = options ?? {};
   if (employee_id !== undefined) validateId(employee_id, 'employee');
@@ -44,7 +44,7 @@ export async function listTeams(
 /**
  * Get a specific team by ID
  */
-export async function getTeam(id: number, options?: { fresh?: boolean }): Promise<Team> {
+export async function getTeam(id: Id, options?: { fresh?: boolean }): Promise<Team> {
   validateId(id, 'team');
   if (options?.fresh) cache.invalidate(`team:${id}`);
 
@@ -69,7 +69,7 @@ export async function createTeam(input: CreateTeamInput): Promise<Team> {
 /**
  * Update an existing team
  */
-export async function updateTeam(id: number, input: UpdateTeamInput): Promise<Team> {
+export async function updateTeam(id: Id, input: UpdateTeamInput): Promise<Team> {
   validateId(id, 'team');
 
   return auditedOperation(AuditAction.UPDATE, 'team', id, async () => {
@@ -83,7 +83,7 @@ export async function updateTeam(id: number, input: UpdateTeamInput): Promise<Te
 /**
  * Delete a team
  */
-export async function deleteTeam(id: number): Promise<void> {
+export async function deleteTeam(id: Id): Promise<void> {
   validateId(id, 'team');
 
   return auditedOperation(AuditAction.DELETE, 'team', id, async () => {

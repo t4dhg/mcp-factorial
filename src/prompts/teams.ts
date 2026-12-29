@@ -6,7 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { getTeam } from '../api/index.js';
 import type { Employee, Team } from '../schemas.js';
-import { plainLine } from '../utils.js';
+import { plainLine, toId } from '../utils.js';
 import { displayName, loadEmployeeDirectory } from '../time-off/approver.js';
 
 export function registerTeamPrompts(server: McpServer) {
@@ -21,7 +21,7 @@ export function registerTeamPrompts(server: McpServer) {
     async ({ team_id }) => {
       // One read of the employees, not one for each member: a member who is not in
       // the list (the key may not see them) is then named by ID, not an error.
-      const team: Partial<Team> = await getTeam(Number(team_id));
+      const team: Partial<Team> = await getTeam(toId(team_id));
       const anybody = Boolean(team.lead_ids?.length || team.employee_ids?.length);
       const directory = anybody ? await loadEmployeeDirectory() : new Map<string, Employee>();
       const line = (id: string | number): string => {

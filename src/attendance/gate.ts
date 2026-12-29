@@ -17,12 +17,13 @@ import { ConfirmationExpiredError } from '../errors.js';
 import { isConfiguredIdentity } from './identity.js';
 import { attributionPreviewNote } from '../auth/attribution.js';
 import { LoginRequiredError, writeActor } from '../auth/mode.js';
+import { type Id } from '../utils.js';
 
 export interface GateRequest {
   /** Operation name, e.g. 'backfill_shifts' or 'clock_in' */
   operation: string;
   /** Employee the write targets */
-  employeeId: number;
+  employeeId: Id;
   /** Digest of exactly what would be written */
   fingerprint: string;
   /** Human-readable preview that always names the person */

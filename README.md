@@ -666,6 +666,10 @@ The server implements exponential backoff for rate limits. If you're hitting lim
 - **Team membership**: Some employees may not be assigned to teams
 - **Empty responses**: Check if the resource exists in your Factorial account
 
+### "Too large for a number"
+
+Companies in Factorial's newer databases have IDs such as `18446744073709551`, which a number cannot hold exactly. Give such an ID as text, in quotes: `"id": "18446744073709551"`. As a number it would be rounded to the ID of another record, so the server refuses it and sends nothing. The tool list still gives the type of an ID as a number: a client that checks or converts arguments by that list cannot send such an ID.
+
 ### Document Downloads Not Working
 
 Document downloads **require OAuth2 authentication**. This is a Factorial API limitation - the download endpoint does not accept API key authentication.

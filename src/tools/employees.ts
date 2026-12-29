@@ -18,6 +18,7 @@ import {
   updateEmployee,
   terminateEmployee,
 } from '../api/index.js';
+import { idParam } from '../schemas/shared.js';
 
 export function registerEmployeesTool(server: McpServer) {
   server.registerTool(
@@ -33,7 +34,7 @@ export function registerEmployeesTool(server: McpServer) {
         action: z
           .enum(['list', 'get', 'search', 'create', 'update', 'terminate'])
           .describe('Action'),
-        id: z.number().optional().describe('Employee ID (for get/update/terminate)'),
+        id: idParam.optional().describe('Employee ID (for get/update/terminate)'),
         query: z
           .string()
           .optional()
@@ -41,9 +42,8 @@ export function registerEmployeesTool(server: McpServer) {
             'Words of a name, in any order, with or without accents, or an email or a part of one. ' +
               'The domain counts only with its @ (search, list)'
           ),
-        team_id: z.number().optional().describe('Only this team (list, search)'),
-        location_id: z
-          .number()
+        team_id: idParam.optional().describe('Only this team (list, search)'),
+        location_id: idParam
           .optional()
           .describe('Location ID. list and search show only the people there'),
         page: z.number().optional().default(1).describe('Page number'),
@@ -54,8 +54,7 @@ export function registerEmployeesTool(server: McpServer) {
         birthday_on: z.string().optional().describe('Birthday (YYYY-MM-DD)'),
         gender: z.enum(['male', 'female', 'other']).optional().describe('Gender'),
         nationality: z.string().optional().describe('Nationality'),
-        manager_id: z
-          .number()
+        manager_id: idParam
           .optional()
           .describe('Manager ID. list and search show only the people of that manager'),
         terminated_on: z.string().optional().describe('Termination date (YYYY-MM-DD)'),

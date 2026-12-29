@@ -18,6 +18,7 @@ import {
   localToday,
   type EmployeesByJob,
 } from '../api/index.js';
+import { idParam } from '../schemas/shared.js';
 
 const FREQUENCIES = new Set(['yearly', 'monthly', 'weekly', 'daily', 'hourly']);
 
@@ -46,18 +47,13 @@ export function registerContractsTool(server: McpServer) {
         action: z
           .enum(['list', 'get_with_employee', 'by_job_role', 'by_job_level'])
           .describe('Action'),
-        employee_id: z
-          .number()
+        employee_id: idParam
           .optional()
           .describe(
             'Employee ID (for list/get_with_employee). get_with_employee without it says which is yours, if the server knows'
           ),
-        job_role_id: z
-          .number()
-          .optional()
-          .describe('Job role ID from list_roles (for by_job_role)'),
-        job_level_id: z
-          .number()
+        job_role_id: idParam.optional().describe('Job role ID from list_roles (for by_job_role)'),
+        job_level_id: idParam
           .optional()
           .describe('Job level ID from list_levels (for by_job_level)'),
         page: z.number().optional().default(1).describe('Page number'),
