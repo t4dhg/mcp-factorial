@@ -33,6 +33,10 @@ describe('factorial_documents lists', () => {
       standInFetch(
         {
           '/employees/employees': inventEmployees(60),
+          '/documents/folders': [
+            { id: '9', name: 'People', parent_folder_id: null },
+            { id: '10', name: 'Payslips', parent_folder_id: '9' },
+          ],
           '/documents/documents': [
             ...Array.from({ length: 150 }, (_, i) => document(i + 1, 1, '10')),
             // One document for each of the employees 2 to 60, in another folder.
@@ -84,6 +88,14 @@ describe('factorial_documents lists', () => {
     expect(other).toContain('in folder 10 (');
     expect(await call({ ...args, folder_id: 0 })).toMatch(/Invalid folder ID/);
     expect(await call(args)).not.toContain('in folder');
+  });
+
+  it('list_folders says which folder each one is in', async () => {
+    const text = await call({ action: 'list_folders' });
+    expect(JSON.parse(text.slice(text.indexOf('[')))).toEqual([
+      { id: '9', name: 'People', parent_folder_id: null },
+      { id: '10', name: 'Payslips', parent_folder_id: '9' },
+    ]);
   });
 
   it('list without a filter reads one page and gives the total', async () => {

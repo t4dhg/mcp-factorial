@@ -62,7 +62,7 @@ export function registerDocumentsTool(server: McpServer) {
         folder_id: z
           .number()
           .optional()
-          .describe('Only this folder (list, get_by_employee, search)'),
+          .describe('Only this folder, not the folders inside it (list, get_by_employee, search)'),
         employee_name: z
           .string()
           .optional()
@@ -86,6 +86,7 @@ export function registerDocumentsTool(server: McpServer) {
             const summary = folders.map(f => ({
               id: f.id,
               name: f.name,
+              parent_folder_id: f.parent_folder_id,
             }));
             return textResponse(
               `Found ${folders.length} folders:\n\n${JSON.stringify(summary, null, 2)}`
