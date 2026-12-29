@@ -606,6 +606,11 @@ export const unlessOther = (id: number, what: string) => (answer: unknown) =>
   isOther(answer, id) &&
   `Factorial accepted the request, but its answer is about another record than ${what} ${id}.`;
 
+/** For `doubt`: every creation is answered with the new record, which has an ID */
+const unlessCreated = (answer: unknown) =>
+  ((answer as { id?: unknown } | null | undefined)?.id ?? null) === null &&
+  'Factorial accepted the request, but its answer does not hold the new record.';
+
 /** For `doubt`: the answer to a removal has to show what was removed */
 export const unlessRemoved =
   (isShown: (answer: unknown) => boolean, what: string, check: string) =>
@@ -802,7 +807,7 @@ async function readAllPages<T>(
 // ============================================================================
 
 /**
- * Create a resource (POST request expecting single item response)
+ * Create a resource (POST request that is answered with the new record)
  */
 export async function postOne<T>(
   endpoint: string,
@@ -810,6 +815,7 @@ export async function postOne<T>(
   options?: Omit<WriteRequestOptions, 'method' | 'body'>
 ): Promise<T> {
   const response = await factorialRequest<unknown>(endpoint, {
+    doubt: unlessCreated,
     ...options,
     method: 'POST',
     body,

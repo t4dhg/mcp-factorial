@@ -57,6 +57,45 @@ const teams = using(registerTeamsTool, 'factorial_teams');
 const training = using(registerTrainingTool, 'factorial_training');
 const workAreas = using(registerWorkAreasTool, 'factorial_work_areas');
 
+describe('a creation whose answer holds no new record', () => {
+  const creations: Array<[string, () => Promise<string>]> = [
+    ['a team', () => teams('create', { name: 'Crew' })],
+    ['a location', () => locations('create', { name: 'Office' })],
+    ['a project', () => projects('create', { name: 'Bridge' })],
+    ['a training', () => training('create', { name: 'Safety' })],
+    ['a job posting', () => ats('create_posting', { title: 'Builder' })],
+  ];
+  const empty = [
+    {},
+    [],
+    null,
+    'saved',
+    { data: {} },
+    { data: null },
+    { name: 'Crew' },
+    { id: null },
+  ];
+
+  it.each(creations)('%s: is not called created, nor failed', async (_what, create) => {
+    for (const answer of empty) {
+      requests = [];
+      answers = [answer];
+      const text = await create();
+      expect(text).toMatch(/^Error: Factorial accepted the request, but its answer does not hold/);
+      expect(text).toContain('Do not repeat it before reading the record or its list again');
+      expect(text).not.toMatch(/created/);
+      expect(requests.filter(({ method }) => method === 'POST')).toHaveLength(1);
+    }
+  });
+
+  it.each(creations)('%s: is created when the answer has its ID', async (_what, create) => {
+    for (const answer of [{ id: '7' }, { data: { id: 7 } }]) {
+      answers = [answer];
+      expect(await create()).toMatch(/created, but Factorial's answer does not show/);
+    }
+  });
+});
+
 describe('requests use the documented fields', () => {
   it('creates a location with its address, time zone and company', async () => {
     answers = [

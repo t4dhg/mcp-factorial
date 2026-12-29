@@ -267,7 +267,10 @@ export function hasHalfDay(leave: Leave, asked: UpdateLeaveInput['half_day']): b
  */
 export async function createLeave(input: CreateLeaveInput): Promise<Leave> {
   return auditedOperation(AuditAction.CREATE, 'leave', undefined, async () => {
-    const leave = await postOne<Leave>(ENDPOINTS.leaves, leaveBody(input));
+    // The tool says itself what it means when the answer holds no leave
+    const leave = await postOne<Leave>(ENDPOINTS.leaves, leaveBody(input), {
+      doubt: () => false,
+    });
     return leave;
   });
 }
