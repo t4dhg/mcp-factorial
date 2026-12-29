@@ -2,7 +2,14 @@
  * Employee API endpoints
  */
 
-import { fetchList, fetchOne, postOne, patchOne, postAction } from '../http-client.js';
+import {
+  fetchList,
+  fetchOne,
+  postOne,
+  patchOne,
+  postAction,
+  type RequestOptions,
+} from '../http-client.js';
 import { cache, cached, CACHE_TTL } from '../cache.js';
 import {
   buildPaginationParams,
@@ -201,6 +208,35 @@ function matching(employees: Employee[], query: string): Employee[] {
 export async function searchEmployees(query: string): Promise<Employee[]> {
   matching([], query); // Refuses a query that is too short before anything is read
   return matching(await listAllEmployees(), query);
+}
+
+/**
+ * The people on record who have an email of a new employee, or their name.
+ * Read from Factorial, not from the cache: somebody may just have been added.
+ */
+export async function searchSamePerson(
+  wanted: Pick<CreateEmployeeInput, 'first_name' | 'last_name' | 'email'>,
+  options?: RequestOptions
+): Promise<{ byEmail: Employee[]; byName: Employee[] }> {
+  const nameOf = (...parts: Array<string | null | undefined>) =>
+    parts.flatMap(part => wordsOf(part ?? '')).join(' ');
+  const email = wanted.email.trim().toLowerCase();
+  const name = nameOf(wanted.first_name, wanted.last_name);
+  const people = await fetchList<Employee>(ENDPOINTS.employees, options);
+  const hasEmail = (person: Employee) =>
+    email !== '' &&
+    [person.email, person.login_email, person.personal_email, person.communications_email].some(
+      address => address?.trim().toLowerCase() === email
+    );
+  return {
+    byEmail: people.filter(hasEmail),
+    byName: people.filter(
+      person =>
+        !hasEmail(person) &&
+        name !== '' &&
+        [nameOf(person.first_name, person.last_name), nameOf(person.full_name)].includes(name)
+    ),
+  };
 }
 
 /**

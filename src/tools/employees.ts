@@ -8,6 +8,7 @@ import { checkConfirmation } from './shared.js';
 import { aboutTarget } from './targets.js';
 import { textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { createdResponse, requireChange, updatedResponse } from './saved.js';
+import { employeeAlreadyThere } from '../already-there.js';
 import { isCalendarDate } from '../utils.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
@@ -23,7 +24,9 @@ export function registerEmployeesTool(server: McpServer) {
     'factorial_employees',
     {
       title: 'FactorialHR Employees',
-      description: 'Manage employees: list, get, search, create, update, terminate',
+      description:
+        'Manage employees: list, get, search, create, update, terminate. ' +
+        'Search for the person before create: a second create can make a second employee',
       inputSchema: {
         action: z
           .enum(['list', 'get', 'search', 'create', 'update', 'terminate'])
@@ -127,11 +130,13 @@ export function registerEmployeesTool(server: McpServer) {
               manager_id: args.manager_id,
               location_id: args.location_id,
             };
+            const note = await employeeAlreadyThere(required);
             const record = await createEmployee({ ...required, ...optional });
             return createdResponse({
               what: 'Employee',
               record,
               asked: { ...required, ...optional },
+              note,
             });
           }
 

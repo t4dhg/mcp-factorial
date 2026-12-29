@@ -1,5 +1,5 @@
 /**
- * What a new shift or leave would lie on top of
+ * What a new shift or leave would lie on top of, and who a new employee may be
  *
  * Nothing says that Factorial refuses a second record for the same time, and a
  * request that was sent twice looks like two requests. So each of these creates
@@ -9,9 +9,10 @@
 
 import { dayBefore } from './attendance/planner.js';
 import { listShiftsInRange } from './api/attendance.js';
+import { searchSamePerson } from './api/employees.js';
 import { HALF_DAYS, listLeavesInRange } from './api/time-off.js';
-import { inTime } from './utils.js';
-import type { Leave, Shift } from './schemas.js';
+import type { CreateEmployeeInput, Employee, Leave, Shift } from './schemas.js';
+import { inTime, quotedValue } from './utils.js';
 
 const DAY = 24 * 60;
 
@@ -185,3 +186,36 @@ export const leaveAlreadyThere = (wanted: NewLeave): Promise<string> =>
       `leave ${leave.id}, ${leave.start_on} to ${leave.finish_on}` +
       `${leave.half_day ? `, half a day (${leave.half_day})` : ''}, ${leave.approved ? 'approved' : 'pending'}`
   );
+
+/** One line on the people who may be the new employee, or nothing */
+export async function employeeAlreadyThere(
+  wanted: Pick<CreateEmployeeInput, 'first_name' | 'last_name' | 'email'>
+): Promise<string> {
+  let found: Awaited<ReturnType<typeof searchSamePerson>>;
+  try {
+    found = await inTime(searchSamePerson(wanted, ONCE), READ_LIMIT_MS);
+  } catch {
+    return 'Whether this person was already there could not be read: search for the name.';
+  }
+  const line = (person: Employee) =>
+    `employee ${person.id}, ${quotedValue(person.full_name ?? '')}` +
+    (person.active === false ? ', not active' : '');
+  const said = (people: Employee[], what: string, other = '') => {
+    if (people.length === 0) return [];
+    const more = people.length - 5;
+    const who =
+      people.length === 1
+        ? `was already ${other ? 'another' : 'an'} employee`
+        : `were already ${people.length} ${other}employees`;
+    return [
+      `There ${who} with this ${what}: ` +
+        `${people.slice(0, 5).map(line).join('; ')}${more > 0 ? `; and ${more} more` : ''}.`,
+    ];
+  };
+  const parts = [
+    ...said(found.byEmail, 'email'),
+    ...said(found.byName, 'name', found.byEmail.length > 0 ? 'other ' : ''),
+  ];
+  if (parts.length === 0) return '';
+  return `${parts.join(' ')} If that is the same person, they may now be in Factorial more than once: tell the user.`;
+}

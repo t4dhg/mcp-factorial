@@ -56,6 +56,8 @@ interface Save {
   asked: Record<string, Value>;
   /** Where the record holds a parameter under another name */
   recordField?: Record<string, string>;
+  /** What else the person has to know, in whole sentences */
+  note?: string;
 }
 
 /** The parameters whose value the record does not show */
@@ -74,8 +76,8 @@ export function createdResponse(save: Save): ToolResult {
   const missing = notShown(save);
   const heading =
     missing.length === 0
-      ? `${save.what} created:`
-      : `${save.what} created, but Factorial's answer does not show the value given for: ${missing.join(', ')}. Do not create it again; check the record.`;
+      ? `${save.what} created${save.note ? `. ${save.note}` : ':'}`
+      : `${save.what} created, but Factorial's answer does not show the value given for: ${missing.join(', ')}. Do not create it again; check the record.${save.note ? ` ${save.note}` : ''}`;
   return textResponse(formatJson(save.record ?? null, heading));
 }
 

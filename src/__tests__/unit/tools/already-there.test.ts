@@ -1,7 +1,8 @@
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { clearCache } from '../../../api/index.js';
 import { registerAttendanceTool } from '../../../tools/attendance.js';
+import { registerEmployeesTool } from '../../../tools/employees.js';
 import { registerTimeOffTool } from '../../../tools/time-off.js';
 import {
   callText,
@@ -360,4 +361,154 @@ it('reads only the days and the person that matter', async () => {
   expect(query(SHIFTS)?.getAll('employee_ids[]')).toEqual(['2']);
   expect(query(LEAVES)?.get('from')).toBe('2026-03-03');
   expect(query(LEAVES)?.get('to')).toBe('2026-03-05');
+});
+
+describe('a new employee', () => {
+  const given = { first_name: 'Ana', last_name: 'García', email: 'ana@example.com' };
+  const PEOPLE = '/employees/employees';
+  let posted: number;
+  let people: Client;
+
+  beforeEach(async () => {
+    posted = 0;
+    const answer = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
+      if (init?.method !== 'POST') return answer(input, init);
+      posted++;
+      const body = JSON.parse(String(init.body)) as typeof given;
+      const full_name = `${body.first_name} ${body.last_name}`;
+      const record = { ...body, id: String(90 + posted), full_name, active: true };
+      records[PEOPLE].push(record);
+      return Promise.resolve(Response.json(record, { status: 201 }));
+    });
+    people = await connect(registerEmployeesTool);
+  });
+  afterEach(() => people.close());
+
+  const create = async (more = {}) =>
+    (await callText(people, 'factorial_employees', { action: 'create', ...given, ...more })).split(
+      '\n\n'
+    )[0];
+
+  it('is named as there already when the same call is repeated', async () => {
+    expect(await create()).toBe('Employee created:');
+    expect(await create()).toBe(
+      'Employee created. There was already an employee with this email: employee 91, "Ana García". ' +
+        'If that is the same person, they may now be in Factorial more than once: tell the user.'
+    );
+    expect(posted).toBe(2);
+  });
+
+  it.each(['email', 'login_email', 'personal_email', 'communications_email'])(
+    'is found by any address: %s',
+    async field => {
+      Object.assign(records[PEOPLE][1], { [field]: ' ANA@example.com' });
+      expect(await create()).toContain('with this email: employee 2, "Person 2".');
+    }
+  );
+
+  it('is found by the name, however it is written, also of somebody who left', async () => {
+    Object.assign(records[PEOPLE][1], { full_name: 'ana  garcia', active: false });
+    Object.assign(records[PEOPLE][2], { first_name: 'Ana', last_name: 'Garcia' });
+    expect(await create()).toContain(
+      'There were already 2 employees with this name: employee 2, "ana  garcia", not active; employee 3, "Person 3".'
+    );
+    expect(await create({ last_name: 'Garcí', email: 'other@example.com' })).toBe(
+      'Employee created:'
+    );
+  });
+
+  it('names five of many, and nobody twice', async () => {
+    records[PEOPLE] = inventEmployees(8).map(person => ({ ...person, ...given }));
+    const text = await create();
+    expect(text).toContain('already 8 employees with this email: employee 1,');
+    expect(text).toContain('; and 3 more.');
+    expect(text).not.toContain('employee 6');
+    expect(text).not.toContain('this name');
+  });
+
+  it('is found also when the list was read before that person was added', async () => {
+    await callText(people, 'factorial_employees', { action: 'list' });
+    records[PEOPLE].push({ ...inventEmployees(1)[0], id: '50', email: given.email });
+    expect(await create()).toContain('employee 50');
+  });
+
+  it('is created all the same when the list cannot be read, or not in time', async () => {
+    const unread =
+      'Employee created. Whether this person was already there could not be read: search for the name.';
+    broken = [PEOPLE];
+    expect(await create()).toBe(unread);
+    const answer = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+      init?.method === 'POST' ? answer(input, init) : new Promise(() => {})
+    );
+    vi.useFakeTimers();
+    try {
+      const creating = create();
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(await creating).toBe(unread);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(posted).toBe(2);
+  });
+
+  it('keeps the warning beside a value that was not saved', async () => {
+    Object.assign(records[PEOPLE][1], { email: given.email });
+    const answer = globalThis.fetch;
+    vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+      const response = await answer(input, init);
+      if (init?.method !== 'POST') return response;
+      return Response.json({ ...((await response.json()) as object), gender: null });
+    });
+    expect(await create({ gender: 'other' })).toBe(
+      "Employee created, but Factorial's answer does not show the value given for: gender. " +
+        'Do not create it again; check the record. ' +
+        'There was already an employee with this email: employee 2, "Person 2". ' +
+        'If that is the same person, they may now be in Factorial more than once: tell the user.'
+    );
+  });
+
+  it('counts apart who has the email and who has only the name', async () => {
+    const same = { first_name: given.first_name, last_name: given.last_name };
+    records[PEOPLE] = inventEmployees(3).map(person => ({ ...person, ...same }));
+    Object.assign(records[PEOPLE][0], { email: given.email });
+    const text = await create({ email: ' ANA@Example.com ' });
+    expect(text).toContain(
+      'There was already an employee with this email: employee 1, "Person 1".'
+    );
+    expect(text).toContain('There were already 2 other employees with this name: employee 2,');
+    records[PEOPLE].splice(2);
+    expect(await create()).toContain(
+      'There was already another employee with this name: employee 2,'
+    );
+  });
+
+  it('keeps a name on its line', async () => {
+    Object.assign(records[PEOPLE][1], { email: given.email, full_name: 'A\nB\u202eC "D"' });
+    expect(await create()).toContain('employee 2, "A B C \\"D\\"".');
+  });
+
+  it('does not take two people without a name or an address for the same', async () => {
+    Object.assign(records[PEOPLE][1], {
+      first_name: '-',
+      last_name: null,
+      full_name: '-',
+      email: '',
+    });
+    expect(await create({ first_name: '-', last_name: '.', email: ' ' })).toBe('Employee created:');
+  });
+
+  it('asks for the list once', async () => {
+    vi.stubEnv('FACTORIAL_MAX_RETRIES', '3');
+    const answer = globalThis.fetch;
+    const read = vi.fn((input: string, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? answer(input, init)
+        : Promise.resolve(new Response('', { status: 500 }))
+    );
+    vi.stubGlobal('fetch', read);
+    await create();
+    expect(read.mock.calls.filter(([, init]) => init?.method !== 'POST')).toHaveLength(1);
+  });
 });

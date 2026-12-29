@@ -342,6 +342,7 @@ describe('factorial_employees create', () => {
     let sent: unknown;
     let answer: object = { id: '9', ...stored };
     vi.stubGlobal('fetch', (_: string, init: RequestInit) => {
+      if (init.method === 'GET') return Promise.resolve(Response.json({ data: [] }));
       sent = JSON.parse(init.body as string);
       return Promise.resolve(Response.json(answer));
     });

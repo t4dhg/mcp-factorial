@@ -215,6 +215,8 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   downloadEmployeeDocument: () => api.downloadEmployeeDocument(7, '/nonexistent/folder'),
   listEmployees: () => api.listEmployees({ team_id: 3, location_id: 4, ...page }),
   searchEmployees: () => api.searchEmployees('Ann'),
+  searchSamePerson: () =>
+    api.searchSamePerson({ first_name: 'Ann', last_name: 'Example', email: 'ann@example.com' }),
   listAllEmployees: () => api.listAllEmployees(),
   getEmployee: () => api.getEmployee(7),
   createEmployee: () => api.createEmployee(employee),
