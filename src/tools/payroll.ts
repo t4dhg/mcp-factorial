@@ -5,7 +5,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { formatPaginationInfo } from '../pagination.js';
-import { textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
+import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import {
   listPayrollSupplements,
   getPayrollSupplement,
@@ -51,14 +51,14 @@ export function registerPayrollTool(server: McpServer) {
               limit: args.limit,
             });
             return textResponse(
-              `Found ${result.data.length} payroll supplements${narrowedBy({ employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
+              `Found ${result.data.length} payroll supplements${narrowedBy({ employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data)}`
             );
           }
 
           case 'get_supplement': {
             if (!args.id) return textResponse('Error: id is required');
             const supplement = await getPayrollSupplement(args.id);
-            return textResponse(`Payroll supplement:\n\n${JSON.stringify(supplement, null, 2)}`);
+            return textResponse(`Payroll supplement:\n\n${asJson(supplement)}`);
           }
 
           case 'list_tax_ids': {
@@ -71,14 +71,14 @@ export function registerPayrollTool(server: McpServer) {
               args.country
             );
             return textResponse(
-              `Found ${result.data.length} tax identifiers${narrowedBy({ employee_id: args.employee_id, country: args.country })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
+              `Found ${result.data.length} tax identifiers${narrowedBy({ employee_id: args.employee_id, country: args.country })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data)}`
             );
           }
 
           case 'get_tax_id': {
             if (!args.id) return textResponse('Error: id is required');
             const taxId = await getTaxIdentifier(args.id);
-            return textResponse(`Tax identifier:\n\n${JSON.stringify(taxId, null, 2)}`);
+            return textResponse(`Tax identifier:\n\n${asJson(taxId)}`);
           }
 
           case 'list_family': {
@@ -87,14 +87,14 @@ export function registerPayrollTool(server: McpServer) {
               limit: args.limit,
             });
             return textResponse(
-              `Found ${result.data.length} family situations${narrowedBy({ employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
+              `Found ${result.data.length} family situations${narrowedBy({ employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data)}`
             );
           }
 
           case 'get_family': {
             if (!args.id) return textResponse('Error: id is required');
             const family = await getFamilySituation(args.id);
-            return textResponse(`Family situation:\n\n${JSON.stringify(family, null, 2)}`);
+            return textResponse(`Family situation:\n\n${asJson(family)}`);
           }
         }
       } catch (error) {

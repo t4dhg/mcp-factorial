@@ -4,7 +4,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
-import { textResponse, formatToolError } from '../tool-utils.js';
+import { asJson, textResponse, formatToolError } from '../tool-utils.js';
 import { listJobRoles, getJobRole, listJobLevels } from '../api/index.js';
 
 export function registerJobCatalogTool(server: McpServer) {
@@ -23,22 +23,18 @@ export function registerJobCatalogTool(server: McpServer) {
         switch (args.action) {
           case 'list_roles': {
             const roles = await listJobRoles();
-            return textResponse(
-              `Found ${roles.length} job roles:\n\n${JSON.stringify(roles, null, 2)}`
-            );
+            return textResponse(`Found ${roles.length} job roles:\n\n${asJson(roles)}`);
           }
 
           case 'get_role': {
             if (!args.id) return textResponse('Error: id is required');
             const role = await getJobRole(args.id);
-            return textResponse(`Job role details:\n\n${JSON.stringify(role, null, 2)}`);
+            return textResponse(`Job role details:\n\n${asJson(role)}`);
           }
 
           case 'list_levels': {
             const levels = await listJobLevels();
-            return textResponse(
-              `Found ${levels.length} job levels:\n\n${JSON.stringify(levels, null, 2)}`
-            );
+            return textResponse(`Found ${levels.length} job levels:\n\n${asJson(levels)}`);
           }
         }
       } catch (error) {

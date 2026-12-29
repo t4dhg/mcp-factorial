@@ -7,7 +7,7 @@ import * as z from 'zod';
 import { inputArray } from '../schemas/shared.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget } from './targets.js';
-import { textResponse, formatToolError } from '../tool-utils.js';
+import { asJson, textResponse, formatToolError } from '../tool-utils.js';
 import { createdResponse, requireChange, updatedResponse } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import { listTeams, getTeam, createTeam, updateTeam, deleteTeam } from '../api/index.js';
@@ -42,14 +42,14 @@ export function registerTeamsTool(server: McpServer) {
               employee_count: t.employee_ids?.length ?? null,
             }));
             return textResponse(
-              `Found ${result.data.length} teams (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `Found ${result.data.length} teams (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
             );
           }
 
           case 'get': {
             if (!args.id) return textResponse('Error: id is required');
             const team = await getTeam(args.id);
-            return textResponse(`Team details:\n\n${JSON.stringify(team, null, 2)}`);
+            return textResponse(`Team details:\n\n${asJson(team)}`);
           }
 
           case 'create': {

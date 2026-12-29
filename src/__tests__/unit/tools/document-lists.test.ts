@@ -124,8 +124,8 @@ describe('factorial_documents lists', () => {
       document_pattern: 'PAYSLIP',
     });
     expect(listedIds(text)).toEqual(['209']);
-    expect(text).toContain('"employee": "Person 60"');
-    expect(text).toContain('"employee_id": "60"');
+    expect(text).toContain('"employee":"Person 60"');
+    expect(text).toContain('"employee_id":"60"');
     expect(
       listedIds(
         await call({

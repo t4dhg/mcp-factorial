@@ -238,7 +238,7 @@ describe('records of somebody else', () => {
     const call = (args: Record<string, unknown>) => callText(client, 'factorial_attendance', args);
     const shifts = await call({ action: 'list', employee_id: 2, ...days });
     expect(shifts).toContain('Found 1 shift for employee 2');
-    expect(shifts).not.toMatch(/"id": "1[23]"/);
+    expect(shifts).not.toMatch(/"id": ?"1[23]"/);
     const requests = await call({ action: 'list_edit_requests', employee_id: 2 });
     expect(requests).toContain('1 edit timesheet request for employee 2');
     expect(requests).toMatch(/11 +employee 2 +2026-03-02/);

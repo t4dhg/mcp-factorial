@@ -6,7 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget } from './targets.js';
-import { textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
+import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { createdResponse, requireChange, updatedResponse } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
@@ -81,14 +81,14 @@ export function registerTrainingTool(server: McpServer) {
               name: t.name,
             }));
             return textResponse(
-              `Found ${result.data.length} trainings (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `Found ${result.data.length} trainings (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
             );
           }
 
           case 'get': {
             if (!args.id) return textResponse('Error: id is required');
             const training = await getTraining(args.id);
-            return textResponse(`Training details:\n\n${JSON.stringify(training, null, 2)}`);
+            return textResponse(`Training details:\n\n${asJson(training)}`);
           }
 
           case 'create': {
@@ -122,7 +122,7 @@ export function registerTrainingTool(server: McpServer) {
               limit: args.limit,
             });
             return textResponse(
-              `Found ${result.data.length} sessions${narrowedBy({ training_id: args.training_id })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
+              `Found ${result.data.length} sessions${narrowedBy({ training_id: args.training_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data)}`
             );
           }
 
@@ -199,7 +199,7 @@ export function registerTrainingTool(server: McpServer) {
               limit: args.limit,
             });
             return textResponse(
-              `Found ${result.data.length} enrollments${narrowedBy({ training_id: args.training_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
+              `Found ${result.data.length} enrollments${narrowedBy({ training_id: args.training_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data)}`
             );
           }
 
@@ -211,7 +211,7 @@ export function registerTrainingTool(server: McpServer) {
               training_id: args.training_id,
               employee_id: args.employee_id,
             });
-            return textResponse(`Enrolled:\n\n${JSON.stringify(enrollment, null, 2)}`);
+            return textResponse(`Enrolled:\n\n${asJson(enrollment)}`);
           }
 
           case 'unenroll': {

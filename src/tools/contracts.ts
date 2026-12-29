@@ -4,7 +4,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
-import { textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
+import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listContracts,
@@ -30,7 +30,7 @@ function describeByJob(job: string, result: EmployeesByJob): string {
       : '';
   return (
     `Found ${result.meta.total ?? result.data.length} present employees ${job} by their contract in force on ${localToday()} ` +
-    `(${formatPaginationInfo(result.meta)}). ${CENTS}\n\n${JSON.stringify(result.data, null, 2)}${note}`
+    `(${formatPaginationInfo(result.meta)}). ${CENTS}\n\n${asJson(result.data)}${note}`
   );
 }
 
@@ -73,7 +73,7 @@ export function registerContractsTool(server: McpServer) {
               effective_on: c.effective_on,
             }));
             return textResponse(
-              `Found ${result.data.length} contracts${narrowedBy({ employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `Found ${result.data.length} contracts${narrowedBy({ employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
             );
           }
 
@@ -102,9 +102,7 @@ export function registerContractsTool(server: McpServer) {
               typeof amount === 'number'
                 ? `\n\n${CENTS} Here it is ${(amount / 100).toFixed(2)}${FREQUENCIES.has(String(data.contract?.salary_frequency)) ? ` ${data.contract?.salary_frequency}` : ''}.`
                 : '';
-            return textResponse(
-              `${left}${note}${heading}:${pay}\n\n${JSON.stringify(data, null, 2)}`
-            );
+            return textResponse(`${left}${note}${heading}:${pay}\n\n${asJson(data)}`);
           }
 
           case 'by_job_role': {

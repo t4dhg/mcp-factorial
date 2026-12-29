@@ -6,7 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget } from './targets.js';
-import { textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
+import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { createdResponse, requireChange, updatedResponse } from './saved.js';
 import { employeeAlreadyThere } from '../already-there.js';
 import { isCalendarDate } from '../utils.js';
@@ -102,14 +102,14 @@ export function registerEmployeesTool(server: McpServer) {
               return textResponse(`${note}No employees found${matching}${elsewhere}`);
             }
             return textResponse(
-              `${note}Found ${result.data.length} employees${matching} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `${note}Found ${result.data.length} employees${matching} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
             );
           }
 
           case 'get': {
             if (!args.id) return textResponse('Error: id is required for get action');
             const employee = await getEmployee(args.id);
-            return textResponse(`Employee details:\n\n${JSON.stringify(employee, null, 2)}`);
+            return textResponse(`Employee details:\n\n${asJson(employee)}`);
           }
 
           case 'create': {
@@ -181,7 +181,7 @@ export function registerEmployeesTool(server: McpServer) {
               args.terminated_on,
               args.termination_reason
             );
-            return textResponse(`Employee terminated:\n\n${JSON.stringify(employee, null, 2)}`);
+            return textResponse(`Employee terminated:\n\n${asJson(employee)}`);
           }
         }
       } catch (error) {

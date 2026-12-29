@@ -5,7 +5,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { formatPaginationInfo } from '../pagination.js';
 import * as z from 'zod';
-import { textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
+import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { createdResponse, requireChange, updatedResponse } from './saved.js';
 import {
   listWorkAreas,
@@ -50,14 +50,14 @@ export function registerWorkAreasTool(server: McpServer) {
               archived: Boolean(w.archived_at),
             }));
             return textResponse(
-              `Found ${summary.length} work areas${narrowedBy({ location_id: args.location_id })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `Found ${summary.length} work areas${narrowedBy({ location_id: args.location_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
             );
           }
 
           case 'get': {
             if (!args.id) return textResponse('Error: id is required');
             const workArea = await getWorkArea(args.id);
-            return textResponse(`Work area details:\n\n${JSON.stringify(workArea, null, 2)}`);
+            return textResponse(`Work area details:\n\n${asJson(workArea)}`);
           }
 
           case 'create': {
@@ -88,13 +88,13 @@ export function registerWorkAreasTool(server: McpServer) {
           case 'archive': {
             if (!args.id) return textResponse('Error: id is required');
             const workArea = await archiveWorkArea(args.id);
-            return textResponse(`Work area archived:\n\n${JSON.stringify(workArea, null, 2)}`);
+            return textResponse(`Work area archived:\n\n${asJson(workArea)}`);
           }
 
           case 'unarchive': {
             if (!args.id) return textResponse('Error: id is required');
             const workArea = await unarchiveWorkArea(args.id);
-            return textResponse(`Work area unarchived:\n\n${JSON.stringify(workArea, null, 2)}`);
+            return textResponse(`Work area unarchived:\n\n${asJson(workArea)}`);
           }
         }
       } catch (error) {

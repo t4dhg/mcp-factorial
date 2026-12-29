@@ -6,7 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget } from './targets.js';
-import { textResponse, formatToolError, formatJson, narrowedBy } from '../tool-utils.js';
+import { asJson, textResponse, formatToolError, formatJson, narrowedBy } from '../tool-utils.js';
 import { ProjectSchema, UpdateProjectTaskInputSchema } from '../schemas.js';
 import { isCalendarDate } from '../utils.js';
 import { createdResponse, requireChange, updatedResponse } from './saved.js';
@@ -130,14 +130,14 @@ export function registerProjectsTool(server: McpServer) {
               status: p.status,
             }));
             return textResponse(
-              `${note}Found ${result.data.length} projects${narrowedBy({ status })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `${note}Found ${result.data.length} projects${narrowedBy({ status })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
             );
           }
 
           case 'get': {
             if (!args.id) return textResponse('Error: id is required');
             const project = await getProject(args.id);
-            return textResponse(`Project details:\n\n${JSON.stringify(project, null, 2)}`);
+            return textResponse(`Project details:\n\n${asJson(project)}`);
           }
 
           case 'create': {
@@ -225,7 +225,7 @@ export function registerProjectsTool(server: McpServer) {
               limit: args.limit,
             });
             return textResponse(
-              `Found ${result.data.length} tasks${narrowedBy({ project_id: args.project_id })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
+              `Found ${result.data.length} tasks${narrowedBy({ project_id: args.project_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data)}`
             );
           }
 
@@ -299,7 +299,7 @@ export function registerProjectsTool(server: McpServer) {
               limit: args.limit,
             });
             return textResponse(
-              `Found ${result.data.length} project workers${narrowedBy({ project_id: args.project_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
+              `Found ${result.data.length} project workers${narrowedBy({ project_id: args.project_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data)}`
             );
           }
 
@@ -311,7 +311,7 @@ export function registerProjectsTool(server: McpServer) {
               project_id: args.project_id,
               employee_id: args.employee_id,
             });
-            return textResponse(`Worker assigned:\n\n${JSON.stringify(worker, null, 2)}`);
+            return textResponse(`Worker assigned:\n\n${asJson(worker)}`);
           }
 
           case 'remove_worker': {
@@ -362,7 +362,7 @@ export function registerProjectsTool(server: McpServer) {
                 employee_id: args.employee_id,
                 starts_on: from,
                 ends_on: to,
-              })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
+              })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data)}`
             );
           }
 

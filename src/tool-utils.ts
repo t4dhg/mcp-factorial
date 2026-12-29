@@ -78,11 +78,28 @@ export function wrapToolHandler<T>(
 // Note that confirmation.ts holds a third, richer mechanism (token-based,
 // two-phase) that nothing currently imports.
 
+/** JSON on one line. JSON leaves some characters as they are that also end a line. */
+export function onOneLine(value: unknown): string {
+  return (JSON.stringify(value) ?? 'null').replace(
+    /[\u0085\u2028\u2029]/g,
+    character => `\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`
+  );
+}
+
+/**
+ * A value for an answer. Indented, a list takes up to twice the characters, so
+ * each of its records gets one line; a single record keeps a line per field.
+ */
+export function asJson(value: unknown): string {
+  if (!Array.isArray(value) || value.length === 0) return JSON.stringify(value, null, 2);
+  return `[\n${value.map(onOneLine).join(',\n')}\n]`;
+}
+
 /**
  * Format JSON data for display in a tool response
  */
 export function formatJson(data: unknown, prefix?: string): string {
-  const json = JSON.stringify(data, null, 2);
+  const json = asJson(data);
   return prefix ? `${prefix}\n\n${json}` : json;
 }
 
@@ -107,5 +124,5 @@ export function formatListResult(
   entityName: string,
   paginationInfo: string
 ): string {
-  return `Found ${items.length} ${entityName}${items.length !== 1 ? 's' : ''} (${paginationInfo}):\n\n${JSON.stringify(items, null, 2)}`;
+  return `Found ${items.length} ${entityName}${items.length !== 1 ? 's' : ''} (${paginationInfo}):\n\n${asJson(items)}`;
 }

@@ -14,7 +14,13 @@ import { checkConfirmation } from './shared.js';
 import { aboutTarget } from './targets.js';
 import { notShown, requireChange } from './saved.js';
 import { inTime, quotedValue } from '../utils.js';
-import { textResponse, refusalResponse, formatToolError, narrowedBy } from '../tool-utils.js';
+import {
+  asJson,
+  textResponse,
+  refusalResponse,
+  formatToolError,
+  narrowedBy,
+} from '../tool-utils.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listLeaves,
@@ -117,7 +123,7 @@ function describeDecision(
   overridden: boolean
 ): string {
   const done = decision === 'approve' ? 'approved' : 'rejected';
-  const record = `\n\n${JSON.stringify(leave ?? null, null, 2)}`;
+  const record = `\n\n${asJson(leave ?? null)}`;
   if (leave?.approved === (decision === 'approve')) {
     return `Leave ${done}${overridden ? " on its approver's behalf" : ''}:${record}`;
   }
@@ -329,7 +335,7 @@ export function registerTimeOffTool(server: McpServer) {
               );
               return textResponse(
                 `Found ${rows.length} pending ${rows.length === 1 ? 'leave' : 'leaves'} routed to ` +
-                  `you, ${me}${narrowedBy(asked)} (every page read):\n\n${JSON.stringify(rows, null, 2)}`
+                  `you, ${me}${narrowedBy(asked)} (every page read):\n\n${asJson(rows)}`
               );
             }
 
@@ -364,7 +370,7 @@ export function registerTimeOffTool(server: McpServer) {
                   'has approved leave is usually a duplicate worth cleaning up.'
                 : '';
             return textResponse(
-              `Found ${result.data.length} leaves${narrowedBy(asked)} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}${pendingNote}${routingNote(summary, callerId !== undefined)}`
+              `Found ${result.data.length} leaves${narrowedBy(asked)} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}${pendingNote}${routingNote(summary, callerId !== undefined)}`
             );
           }
 
@@ -372,9 +378,7 @@ export function registerTimeOffTool(server: McpServer) {
             if (!args.id) return textResponse('Error: id is required');
             const leave = await getLeave(args.id);
             const routing = await routeSingleLeave(leave);
-            return textResponse(
-              `Leave details:\n\n${JSON.stringify({ ...leave, ...routing }, null, 2)}`
-            );
+            return textResponse(`Leave details:\n\n${asJson({ ...leave, ...routing })}`);
           }
 
           case 'list_types': {
@@ -383,15 +387,13 @@ export function registerTimeOffTool(server: McpServer) {
               id: t.id,
               name: t.name,
             }));
-            return textResponse(
-              `Found ${types.length} leave types:\n\n${JSON.stringify(summary, null, 2)}`
-            );
+            return textResponse(`Found ${types.length} leave types:\n\n${asJson(summary)}`);
           }
 
           case 'get_type': {
             if (!args.id) return textResponse('Error: id is required');
             const leaveType = await getLeaveType(args.id);
-            return textResponse(`Leave type details:\n\n${JSON.stringify(leaveType, null, 2)}`);
+            return textResponse(`Leave type details:\n\n${asJson(leaveType)}`);
           }
 
           case 'list_allowances': {
@@ -406,14 +408,14 @@ export function registerTimeOffTool(server: McpServer) {
                 note +
                   (balances.length === 0
                     ? `Factorial returned no time-off balance for employee ${args.employee_id}.`
-                    : `Time-off balances of employee ${args.employee_id} today (${balances.length}). ${BALANCE_NOTE}\n\n${JSON.stringify(balances, null, 2)}`)
+                    : `Time-off balances of employee ${args.employee_id} today (${balances.length}). ${BALANCE_NOTE}\n\n${asJson(balances)}`)
               );
             }
             const result = await listAllowances({ page: args.page, limit: args.limit });
             return textResponse(
               "Allowances defined by the time-off policies. These are rules, not anybody's balance: " +
                 'pass employee_id for the balances of one employee. ' +
-                `Found ${result.data.length} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
+                `Found ${result.data.length} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data)}`
             );
           }
 
@@ -442,7 +444,7 @@ export function registerTimeOffTool(server: McpServer) {
             if (!(leave as Leave | undefined)?.id) {
               return textResponse(
                 `Factorial accepted the new leave for ${await personOf(employee_id)}, but its answer does not show it. ` +
-                  `Do not create it again: look at the list of leaves.${there ? ` ${there}` : ''}\n\n${JSON.stringify(leave ?? null, null, 2)}`
+                  `Do not create it again: look at the list of leaves.${there ? ` ${there}` : ''}\n\n${asJson(leave ?? null)}`
               );
             }
             const unsaved = unsavedNote(leave, {
@@ -458,7 +460,7 @@ export function registerTimeOffTool(server: McpServer) {
               leave.employee_full_name
             );
             return textResponse(
-              `Leave created for ${person}${unsaved}${there ? `. ${there}` : unsaved ? '.' : ':'}\n\n${JSON.stringify(leave, null, 2)}`
+              `Leave created for ${person}${unsaved}${there ? `. ${there}` : unsaved ? '.' : ':'}\n\n${asJson(leave)}`
             );
           }
 
@@ -480,7 +482,7 @@ export function registerTimeOffTool(server: McpServer) {
             if (String((leave as Leave | undefined)?.id) !== String(args.id)) {
               return textResponse(
                 `Factorial accepted the change of leave ${args.id}, but its answer does not show the leave. ` +
-                  `Read it with get_leave before you report the change or try again.\n\n${JSON.stringify(leave ?? null, null, 2)}`
+                  `Read it with get_leave before you report the change or try again.\n\n${asJson(leave ?? null)}`
               );
             }
             const employeeId = leave.employee_id ?? before?.employee_id;
@@ -491,7 +493,7 @@ export function registerTimeOffTool(server: McpServer) {
               leave.employee_full_name ?? (samePerson ? before?.employee_full_name : null)
             );
             return textResponse(
-              `Leave ${args.id} of ${person} updated${unsavedNote(leave, changes)}. ${changesSince(before, leave)}\n\n${JSON.stringify(leave, null, 2)}`
+              `Leave ${args.id} of ${person} updated${unsavedNote(leave, changes)}. ${changesSince(before, leave)}\n\n${asJson(leave)}`
             );
           }
 

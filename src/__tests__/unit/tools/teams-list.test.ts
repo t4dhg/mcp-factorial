@@ -20,5 +20,5 @@ it('does not count the members of a team that came without them', async () => {
   const text = await callText(await connect(registerTeamsTool), 'factorial_teams', {
     action: 'list',
   });
-  expect([...text.matchAll(/"employee_count": (\w+)/g)].map(m => m[1])).toEqual(['null', '0', '2']);
+  expect([...text.matchAll(/"employee_count":(\w+)/g)].map(m => m[1])).toEqual(['null', '0', '2']);
 });

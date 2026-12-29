@@ -2,6 +2,7 @@
  * Time off prompts.
  */
 
+import { asJson } from '../tool-utils.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { BALANCE_NOTE } from '../tools/time-off.js';
@@ -39,8 +40,8 @@ export function registerTimeOffPrompts(server: McpServer) {
               type: 'text',
               text:
                 `Generate a time off report for ${employee.full_name}:\n\n` +
-                `Balances today. ${BALANCE_NOTE}\n${JSON.stringify(balances, null, 2)}\n\n` +
-                `Leaves, latest start first (${shown.length} of ${leaves.length}; approved is null while a leave is pending):\n${JSON.stringify(shown, null, 2)}`,
+                `Balances today. ${BALANCE_NOTE}\n${asJson(balances)}\n\n` +
+                `Leaves, latest start first (${shown.length} of ${leaves.length}; approved is null while a leave is pending):\n${asJson(shown)}`,
             },
           },
         ],

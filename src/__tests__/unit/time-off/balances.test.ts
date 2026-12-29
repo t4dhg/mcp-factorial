@@ -123,14 +123,14 @@ describe('time-off balances and half days', () => {
       ...Array.from({ length: 100 }, (_, i) => leave(200 + i, 2, '2020-01-01'))
     );
     const text = await call({ action: 'list_allowances', employee_id: 2 });
-    expect(text).toContain('"available_days": "18.0"');
-    expect(text).toContain('"allowance_name": "Holidays"');
+    expect(text).toContain('"available_days":"18.0"');
+    expect(text).toContain('"allowance_name":"Holidays"');
     const { messages } = await (
       await connect(registerTimeOffPrompts)
     ).getPrompt({ name: 'time_off_report', arguments: { employee_id: '2' } });
     const report = (messages[0].content as { text: string }).text;
     expect(report).toContain('(10 of 112;');
-    expect(report).toContain('"start_on": "2026-12-10"');
+    expect(report).toContain('"start_on":"2026-12-10"');
   });
 
   it('says that the balances of one employee have no pages', async () => {
@@ -170,10 +170,10 @@ describe('time-off balances and half days', () => {
     });
     const text = (messages[0].content as { text: string }).text;
     expect(text).toContain('Person 2');
-    expect(text).toContain('"available_days": "18.0"');
-    expect(text).not.toContain('"employee_id": "3"');
+    expect(text).toContain('"available_days":"18.0"');
+    expect(text).not.toContain('"employee_id":"3"');
     expect(text).toContain('(10 of 12;');
-    const starts = [...text.matchAll(/"start_on": "([^"]+)"/g)].map(m => m[1]);
+    const starts = [...text.matchAll(/"start_on":"([^"]+)"/g)].map(m => m[1]);
     expect(starts[0]).toBe('2026-12-10');
     expect(starts.at(-1)).toBe('2026-03-10');
   });

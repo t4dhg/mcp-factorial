@@ -6,7 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget } from './targets.js';
-import { textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
+import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { quotedValue } from '../utils.js';
 import { createdResponse, requireChange, updatedResponse } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
@@ -117,14 +117,14 @@ export function registerAtsTool(server: McpServer) {
               status: p.status,
             }));
             return textResponse(
-              `${note}Found ${result.data.length} job postings${narrowedBy({ status })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `${note}Found ${result.data.length} job postings${narrowedBy({ status })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
             );
           }
 
           case 'get_posting': {
             if (!args.id) return textResponse('Error: id is required');
             const posting = await getJobPosting(args.id);
-            return textResponse(`Job posting details:\n\n${JSON.stringify(posting, null, 2)}`);
+            return textResponse(`Job posting details:\n\n${asJson(posting)}`);
           }
 
           case 'create_posting': {
@@ -195,14 +195,14 @@ export function registerAtsTool(server: McpServer) {
               email: c.email,
             }));
             return textResponse(
-              `${note}Found ${result.data.length} candidates${narrowedBy({ email })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `${note}Found ${result.data.length} candidates${narrowedBy({ email })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
             );
           }
 
           case 'get_candidate': {
             if (!args.id) return textResponse('Error: id is required');
             const candidate = await getCandidate(args.id);
-            return textResponse(`Candidate details:\n\n${JSON.stringify(candidate, null, 2)}`);
+            return textResponse(`Candidate details:\n\n${asJson(candidate)}`);
           }
 
           case 'create_candidate': {
@@ -269,14 +269,14 @@ export function registerAtsTool(server: McpServer) {
               ats_application_phase_id: a.ats_application_phase_id,
             }));
             return textResponse(
-              `Found ${result.data.length} applications${narrowedBy({ job_posting_id: args.job_posting_id, candidate_id: args.candidate_id })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `Found ${result.data.length} applications${narrowedBy({ job_posting_id: args.job_posting_id, candidate_id: args.candidate_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
             );
           }
 
           case 'get_application': {
             if (!args.id) return textResponse('Error: id is required');
             const application = await getApplication(args.id);
-            return textResponse(`Application details:\n\n${JSON.stringify(application, null, 2)}`);
+            return textResponse(`Application details:\n\n${asJson(application)}`);
           }
 
           case 'create_application': {
@@ -321,9 +321,7 @@ export function registerAtsTool(server: McpServer) {
 
           case 'list_stages': {
             const stages = await listHiringStages();
-            return textResponse(
-              `Found ${stages.length} hiring stages:\n\n${JSON.stringify(stages, null, 2)}`
-            );
+            return textResponse(`Found ${stages.length} hiring stages:\n\n${asJson(stages)}`);
           }
         }
       } catch (error) {

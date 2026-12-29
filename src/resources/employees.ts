@@ -6,6 +6,7 @@
  * the reports of a manager who is on another page at the top.
  */
 
+import { asJson, onOneLine } from '../tool-utils.js';
 import { ResourceTemplate, type McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { debug } from '../config.js';
 import { getEmployee, listAllEmployees } from '../api/index.js';
@@ -59,6 +60,16 @@ export function buildOrgChart(
   return [...nodes.values()].filter(node => top.has(node));
 }
 
+/** The chart as JSON with a line for each person, further in for each manager above */
+export function chartAsJson(nodes: OrgNode[], depth = 1): string {
+  if (nodes.length === 0) return '[]';
+  const lines = nodes.map(({ reports, ...person }) => {
+    const fields = onOneLine(person).slice(0, -1);
+    return `${' '.repeat(depth)}${fields},"reports":${chartAsJson(reports, depth + 1)}}`;
+  });
+  return `[\n${lines.join(',\n')}\n${' '.repeat(depth - 1)}]`;
+}
+
 export function registerEmployeeResources(server: McpServer) {
   // Organization chart resource
   server.registerResource(
@@ -76,7 +87,7 @@ export function registerEmployeeResources(server: McpServer) {
           {
             uri: 'factorial://org-chart',
             mimeType: 'application/json',
-            text: JSON.stringify(buildOrgChart(employees), null, 2),
+            text: chartAsJson(buildOrgChart(employees)),
           },
         ],
       };
@@ -120,7 +131,7 @@ export function registerEmployeeResources(server: McpServer) {
           {
             uri: uri.href,
             mimeType: 'application/json',
-            text: JSON.stringify(employee, null, 2),
+            text: asJson(employee),
           },
         ],
       };

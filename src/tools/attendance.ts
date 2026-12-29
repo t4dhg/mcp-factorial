@@ -16,7 +16,13 @@ import * as z from 'zod';
 import { inputArray } from '../schemas/shared.js';
 import { checkConfirmation } from './shared.js';
 import { notShown } from './saved.js';
-import { textResponse, refusalResponse, formatToolError, narrowedBy } from '../tool-utils.js';
+import {
+  asJson,
+  textResponse,
+  refusalResponse,
+  formatToolError,
+  narrowedBy,
+} from '../tool-utils.js';
 import { shiftAlreadyThere } from '../already-there.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
@@ -514,14 +520,14 @@ export function registerAttendanceTool(server: McpServer) {
                 }
               )} (${formatPaginationInfo(result.meta)}; paging is ` +
                 `client-side, the API returned everything in range). Times are HH:MM at the person's location.\n\n` +
-                JSON.stringify(summary, null, 2)
+                asJson(summary)
             );
           }
 
           case 'get': {
             if (!args.id) return textResponse('Error: id is required');
             const shift = await getShift(args.id);
-            return textResponse(`Shift details:\n\n${JSON.stringify(shift, null, 2)}`);
+            return textResponse(`Shift details:\n\n${asJson(shift)}`);
           }
 
           case 'create': {
@@ -552,7 +558,7 @@ export function registerAttendanceTool(server: McpServer) {
             const shift = await createShift(input);
             return textResponse(
               `Shift created for ${name} (${employeeId}): ${args.date} ${args.clock_in ?? '?'}-${args.clock_out ?? 'open'}.${unsavedNote(shift, input)}${note}\n\n` +
-                `${JSON.stringify(shift, null, 2)}\n\n${ENTRY_TIME_NOTE}`
+                `${asJson(shift)}\n\n${ENTRY_TIME_NOTE}`
             );
           }
 
@@ -586,7 +592,7 @@ export function registerAttendanceTool(server: McpServer) {
             const shift = await updateShift(args.id, input);
             return textResponse(
               `Shift updated: ${shift.date} ${shift.clock_in ?? '?'}-${shift.clock_out ?? 'open'}.${unsavedNote(shift, input)}\n\n` +
-                `${JSON.stringify(shift, null, 2)}\n\n${ENTRY_TIME_NOTE}`
+                `${asJson(shift)}\n\n${ENTRY_TIME_NOTE}`
             );
           }
 
@@ -759,7 +765,7 @@ export function registerAttendanceTool(server: McpServer) {
                 : await clockOut(input, now);
             return textResponse(
               `${verb} recorded for ${name} (${employeeId}) at ${moment}:${unsavedNote(shift, { ...details, ...declaredValues })}\n\n` +
-                `${JSON.stringify(shift, null, 2)}\n\n${ENTRY_TIME_NOTE}`
+                `${asJson(shift)}\n\n${ENTRY_TIME_NOTE}`
             );
           }
 
@@ -934,7 +940,7 @@ export function registerAttendanceTool(server: McpServer) {
             return textResponse(
               `Edit request ${created.id} filed for ${name} (${employeeId}). ` +
                 `It takes effect only once someone approves it in Factorial.${unsavedNote(created, input)}\n\n` +
-                JSON.stringify(created, null, 2)
+                asJson(created)
             );
           }
 

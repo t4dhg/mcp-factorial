@@ -116,7 +116,9 @@ describe('factorial_employees list, for a company of 300', () => {
   it('keeps the organization chart complete', async () => {
     const client = await connect(registerEmployeeResources);
     const { contents } = await client.readResource({ uri: 'factorial://org-chart' });
-    const [root, ...otherRoots] = JSON.parse((contents[0] as { text: string }).text);
+    const { text } = contents[0] as { text: string };
+    expect(text.split('\n').filter(line => line.includes('"id"'))).toHaveLength(300);
+    const [root, ...otherRoots] = JSON.parse(text);
     expect(otherRoots).toEqual([]);
     expect(root.id).toBe('1');
     expect(root.reports.map((r: { id: string }) => r.id)).toEqual(range(2, 300));
@@ -271,7 +273,7 @@ describe('factorial_employees search', () => {
   });
 
   it('shows the preferred name that somebody was found by', async () => {
-    expect(await search('nita')).toContain('"preferred_name": "Nita"');
+    expect(await search('nita')).toContain('"preferred_name":"Nita"');
     expect(await search('person300@example')).not.toContain('preferred_name');
     expect(await search('', { action: 'list', limit: 1 })).not.toContain('preferred_name');
   });
@@ -311,7 +313,7 @@ describe('factorial_employees search', () => {
   });
 
   it('says who is no longer active', async () => {
-    expect(await search('garcia')).toContain('"active": false');
+    expect(await search('garcia')).toContain('"active":false');
   });
 
   it.each(['a', '  a ', '´', '- , .', 'é'])('refuses "%s" before reading anybody', async query => {

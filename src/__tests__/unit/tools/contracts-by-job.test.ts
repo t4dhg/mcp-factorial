@@ -101,7 +101,7 @@ describe('factorial_contracts by job', () => {
   const call = async (args: Record<string, unknown>) =>
     callText(await connect(registerContractsTool), 'factorial_contracts', args);
   const people = (text: string) =>
-    [...text.matchAll(/"employee_id": "(\d+)"/g)].map(match => match[1]);
+    [...text.matchAll(/"employee_id":"(\d+)"/g)].map(match => match[1]);
 
   it('finds a role through the level or the tree node of the contract in force', async () => {
     const text = await call({ action: 'by_job_role', job_role_id: PILOT });

@@ -255,7 +255,7 @@ describe('the actions of the record tools', () => {
     records[detail] = ['41', '42', '43'].map(id => ({ id }));
     const { text, isError } = await call(tool, { action });
     expect(isError).toBe(false);
-    for (const id of ['41', '42', '43']) expect(text).toContain(`"id": "${id}"`);
+    for (const id of ['41', '42', '43']) expect(text).toContain(`"id":"${id}"`);
     expect(new Set(sent())).toEqual(new Set([`GET ${detail}`]));
   });
 
@@ -297,8 +297,8 @@ describe('the actions of the record tools', () => {
       ['factorial_contracts', { employee_id: 2 }],
     ] as const) {
       const { text } = await call(tool, { action: 'list', ...filter });
-      expect(text).toContain('"id": "42"');
-      expect(text).not.toContain('"id": "41"');
+      expect(text).toContain('"id":"42"');
+      expect(text).not.toContain('"id":"41"');
     }
   });
 

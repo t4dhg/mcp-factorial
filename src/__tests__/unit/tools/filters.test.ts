@@ -345,7 +345,7 @@ describe('filters applied here', () => {
     });
     const text = await call('factorial_time_off', { action: 'list_leaves', leave_type_id: 5 });
     expect(text).toContain('Found 50 leaves with leave_type_id 5 (Page 1 of 1 (50 total items))');
-    expect(text).not.toContain('"leave_type_id": "6"');
+    expect(text).not.toMatch(/"leave_type_id": ?"6"/);
     const sent = requests.filter(r => r.path === '/timeoff/leaves');
     expect(sent[0].query.getAll('leave_type_id[]')).toEqual(['5']);
   });

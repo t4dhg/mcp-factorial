@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildOrgChart } from '../../resources/employees.js';
+import { buildOrgChart, chartAsJson } from '../../resources/employees.js';
 
 type Node = ReturnType<typeof buildOrgChart>[number];
 
@@ -90,5 +90,36 @@ describe('buildOrgChart', () => {
     let people = 0;
     for (; nodes.length === 1; nodes = nodes[0].reports) people++;
     expect([people, nodes]).toEqual([2000, []]);
+  });
+});
+
+describe('chartAsJson', () => {
+  it('gives each person a line, further in for each manager above', () => {
+    const nodes = chart({ 1: null, 2: '1', 3: '2', 4: '1', 5: null });
+    const text = chartAsJson(nodes);
+    expect(JSON.parse(text)).toEqual(nodes);
+    const people = text.split('\n').filter(line => line.includes('"id"'));
+    expect(people.map(line => [line.search(/\S/), /"id":"(\d)"/.exec(line)?.[1]])).toEqual([
+      [1, '1'],
+      [2, '2'],
+      [3, '3'],
+      [2, '4'],
+      [1, '5'],
+    ]);
+  });
+
+  it('keeps a long line of managers and a name with a character that ends a line', () => {
+    const nodes = chart(
+      Object.fromEntries(Array.from({ length: 30 }, (_, i) => [i + 1, i ? `${i}` : null]))
+    );
+    nodes[0].name = 'a\u2028b\u0085c';
+    const text = chartAsJson(nodes);
+    expect(JSON.parse(text)).toEqual(nodes);
+    expect(text.split(/[\n\u0085\u2028]/).filter(line => line.includes('"id"'))).toHaveLength(30);
+    expect(text).not.toMatch(/[\u0085\u2028]/);
+  });
+
+  it('is an empty list for nobody', () => {
+    expect(chartAsJson([])).toBe('[]');
   });
 });

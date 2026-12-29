@@ -6,7 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget } from './targets.js';
-import { textResponse, formatToolError } from '../tool-utils.js';
+import { asJson, textResponse, formatToolError } from '../tool-utils.js';
 import { createdResponse, requireChange, updatedResponse } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
@@ -57,14 +57,14 @@ export function registerLocationsTool(server: McpServer) {
               country: l.country,
             }));
             return textResponse(
-              `Found ${result.data.length} locations (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `Found ${result.data.length} locations (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
             );
           }
 
           case 'get': {
             if (!args.id) return textResponse('Error: id is required');
             const location = await getLocation(args.id);
-            return textResponse(`Location details:\n\n${JSON.stringify(location, null, 2)}`);
+            return textResponse(`Location details:\n\n${asJson(location)}`);
           }
 
           case 'create': {

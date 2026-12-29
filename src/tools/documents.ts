@@ -8,7 +8,7 @@ import { MISLEADING_CHARACTERS, validateId } from '../utils.js';
 import * as z from 'zod';
 import type { Document } from '../schemas.js';
 import { buildPaginationParams, formatPaginationInfo, sliceForPagination } from '../pagination.js';
-import { textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
+import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import {
   listFolders,
   getFolder,
@@ -106,15 +106,13 @@ export function registerDocumentsTool(server: McpServer) {
               name: f.name,
               parent_folder_id: f.parent_folder_id,
             }));
-            return textResponse(
-              `Found ${folders.length} folders:\n\n${JSON.stringify(summary, null, 2)}`
-            );
+            return textResponse(`Found ${folders.length} folders:\n\n${asJson(summary)}`);
           }
 
           case 'get_folder': {
             if (!args.id) return textResponse('Error: id is required');
             const folder = await getFolder(args.id);
-            return textResponse(`Folder details:\n\n${JSON.stringify(folder, null, 2)}`);
+            return textResponse(`Folder details:\n\n${asJson(folder)}`);
           }
 
           case 'list': {
@@ -132,14 +130,14 @@ export function registerDocumentsTool(server: McpServer) {
               mime_type: d.content_type,
             }));
             return textResponse(
-              `Found ${result.data.length} documents${narrowedBy({ folder_id: args.folder_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `Found ${result.data.length} documents${narrowedBy({ folder_id: args.folder_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
             );
           }
 
           case 'get': {
             if (!args.id) return textResponse('Error: id is required');
             const doc = await getDocument(args.id);
-            return textResponse(`Document details:\n\n${JSON.stringify(doc, null, 2)}`);
+            return textResponse(`Document details:\n\n${asJson(doc)}`);
           }
 
           case 'get_by_employee': {
@@ -157,7 +155,7 @@ export function registerDocumentsTool(server: McpServer) {
               mime_type: d.content_type,
             }));
             return textResponse(
-              `Found ${result.data.length} documents for employee ${args.employee_id}${inFolder(args.folder_id)} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `Found ${result.data.length} documents for employee ${args.employee_id}${inFolder(args.folder_id)} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
             );
           }
 
@@ -190,7 +188,7 @@ export function registerDocumentsTool(server: McpServer) {
             // Two people can share a name: say how many were looked at.
             const people = `${employees.length} ${employees.length === 1 ? 'employee matches' : 'employees match'} "${args.employee_name}".`;
             return textResponse(
-              `${people} Found ${result.data.length} documents${inFolder(folder)}${narrowedBy({ document_pattern: args.document_pattern })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `${people} Found ${result.data.length} documents${inFolder(folder)}${narrowedBy({ document_pattern: args.document_pattern })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
             );
           }
 
@@ -202,11 +200,7 @@ export function registerDocumentsTool(server: McpServer) {
               args.employee_id,
               args.output_dir
             );
-            const paths = JSON.stringify(
-              downloaded.map(r => r.path),
-              null,
-              2
-            );
+            const paths = asJson(downloaded.map(r => r.path));
             const failureNote =
               failures.length > 0
                 ? `\n\n${failures.length} payslip(s) could not be downloaded:\n${failures.join('\n')}`
