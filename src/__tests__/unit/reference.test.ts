@@ -246,6 +246,7 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   deleteProject: () => api.deleteProject(7),
   listProjectTasks: () => api.listProjectTasks(3, page),
   getProjectTask: () => api.getProjectTask(7),
+  getTaskNames: () => api.getTaskNames([{ task_id: '8' }]),
   createProjectTask: () => api.createProjectTask({ project_id: 3, ...task, status: 'todo' }),
   updateProjectTask: () => api.updateProjectTask(7, { ...task, status: 'done' }),
   deleteProjectTask: () => api.deleteProjectTask(7),
@@ -333,6 +334,8 @@ const KNOWN: Record<string, string[]> = {
   // The documented request takes access ids, and this one answers 404
   enrollInTraining: ['not in the reference'],
   getFamilySituation: ['not in the reference'],
+  // In the reference of 2026-10-01, and answered by 2026-07-01 too
+  getTaskNames: ['not in the reference'],
   updateCandidate: [PATCH, 'field source', 'field linkedin_url'],
   updateEmployee: [
     PATCH,

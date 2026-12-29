@@ -54,6 +54,10 @@ beforeEach(() => {
       { id: '7', name: 'Bridge', status: 'active', inputed_minutes: 90 },
     ],
     '/project_management/project_tasks': [{ id: '7', project_id: '7', task_id: '8' }],
+    '/tasks/tasks': [
+      { id: '7', name: 'Another task' },
+      { id: '8', name: 'Paint' },
+    ],
     '/project_management/project_workers': [
       { id: '7', project_id: '7', employee_id: '3', inputed_minutes: 1 },
     ],
@@ -130,12 +134,7 @@ const questions: Array<[string, string, string, string, object?]> = [
     'Shift 7: employee "Person 1" (ID 1), 2026-03-02 09:00-17:00, "Visit".',
   ],
   ['delete_project', 'projects', 'delete', 'Project 7: "Bridge", active, 90 minutes recorded.'],
-  [
-    'delete_task',
-    'projects',
-    'delete_task',
-    'Task 7: project "Bridge" (ID 7), the name of the task is not read here.',
-  ],
+  ['delete_task', 'projects', 'delete_task', 'Task 7: "Paint", project "Bridge" (ID 7).'],
   [
     'remove_project_worker',
     'projects',

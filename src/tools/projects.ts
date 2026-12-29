@@ -16,6 +16,7 @@ import {
   listProjects,
   getProject,
   listProjectTasks,
+  getTaskNames,
   listProjectWorkers,
   getProjectWorker,
   getShift,
@@ -244,8 +245,9 @@ export function registerProjectsTool(server: McpServer) {
               page: args.page,
               limit: args.limit,
             });
+            const names = await getTaskNames(result.data);
             return textResponse(
-              `Found ${result.data.length} tasks${narrowedBy({ project_id: args.project_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data)}`
+              `Found ${result.data.length} tasks${narrowedBy({ project_id: args.project_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data.map(task => ({ ...task, name: names.get(String(task?.task_id)) ?? null })))}`
             );
           }
 

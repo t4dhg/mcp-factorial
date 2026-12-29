@@ -15,6 +15,7 @@ import {
   getLocation,
   getProject,
   getProjectTask,
+  getTaskNames,
   getProjectWorker,
   getShift,
   getTeam,
@@ -159,10 +160,14 @@ const TARGETS: Partial<
   },
   delete_task: {
     what: 'Task',
-    facts: async id => [
-      await project((await getProjectTask(id)).project_id),
-      'the name of the task is not read here',
-    ],
+    facts: async id => {
+      const record = await getProjectTask(id);
+      const [names, where] = await Promise.all([
+        getTaskNames([record]),
+        project(record.project_id),
+      ]);
+      return [quoted(names.get(String(record.task_id))) ?? 'name not read', where];
+    },
   },
   remove_project_worker: {
     what: 'Project worker',

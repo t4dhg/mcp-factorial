@@ -4,6 +4,7 @@
 
 import {
   fetchList,
+  fetchPage,
   fetchOne,
   postOne,
   patchOne,
@@ -34,7 +35,7 @@ import type {
   UpdateTimeRecordInput,
 } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
-import { validateId } from '../utils.js';
+import { inTime, validateId } from '../utils.js';
 import { fetchFilteredList, readFiltered, type ListFilter, withField } from './filtered-list.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 
@@ -103,6 +104,35 @@ export async function listProjectTasks(
 export async function getProjectTask(id: number): Promise<ProjectTask> {
   validateId(id, 'task');
   return fetchOne<ProjectTask>(endpointWithId(ENDPOINTS.projectTasks, id));
+}
+
+/** How long an answer waits for the names of tasks, which it can do without */
+const TASK_NAMES_WAIT_MS = 5_000;
+
+/**
+ * What these tasks of projects are called, by `task_id`. A project task holds
+ * only IDs, and its name is in the task that it points to. One that cannot be
+ * read is not in the answer.
+ */
+export async function getTaskNames(
+  tasks: Array<Pick<ProjectTask, 'task_id'>>
+): Promise<Map<string, string>> {
+  const ids = [...new Set(tasks.flatMap(task => (task?.task_id ? [String(task.task_id)] : [])))];
+  if (ids.length === 0) return new Map();
+  // One page holds them all, and a filter that was not applied would mean every task
+  const { data } = await inTime(
+    fetchPage<{ id?: unknown; name?: unknown } | null>(ENDPOINTS.tasks, {
+      params: { ids, page: 1, limit: 100 },
+    }),
+    TASK_NAMES_WAIT_MS
+  ).catch(() => ({ data: [] }));
+  // Not checked by a schema: a task in another shape must not stop the answer
+  return new Map(
+    data.flatMap((task): Array<[string, string]> => {
+      const [id, name] = [String(task?.id), task?.name];
+      return typeof name === 'string' && name !== '' && ids.includes(id) ? [[id, name]] : [];
+    })
+  );
 }
 
 const workerFilters = (projectId?: number, employeeId?: number): ListFilter<ProjectWorker>[] => [

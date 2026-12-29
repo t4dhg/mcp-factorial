@@ -62,6 +62,8 @@ export const ENDPOINTS = {
   projectDelete: '/project_management/projects/soft_delete',
   projectTasks: '/project_management/project_tasks',
   projectTasksDestroy: '/project_management/project_tasks/bulk_destroy',
+  // Observed to work on 2026-07-01, though only the next reference has it
+  tasks: '/tasks/tasks',
   projectWorkers: '/project_management/project_workers',
   projectWorkerUnassign: '/project_management/project_workers/unassign',
   timeRecords: '/project_management/time_records',

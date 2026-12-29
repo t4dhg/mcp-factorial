@@ -108,6 +108,7 @@ export {
   getProject,
   listProjectTasks,
   getProjectTask,
+  getTaskNames,
   listProjectWorkers,
   getProjectWorker,
   listTimeRecords,
