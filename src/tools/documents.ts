@@ -4,7 +4,9 @@
 
 import { basename } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { MISLEADING_CHARACTERS } from '../utils.js';
 import * as z from 'zod';
+import type { Document } from '../schemas.js';
 import { buildPaginationParams, formatPaginationInfo, sliceForPagination } from '../pagination.js';
 import { textResponse, formatToolError } from '../tool-utils.js';
 import {
@@ -17,6 +19,20 @@ import {
   downloadEmployeeDocument,
   searchEmployees,
 } from '../api/index.js';
+
+/** Which document a file is, when it is not saved under its name in Factorial */
+function renamedNote(saved: { path: string; document: Document }[]): string {
+  // A name stays on its line and reads in its own order. First, because JSON
+  // would write some of these characters out.
+  const quoted = (name: string) => JSON.stringify(name.replace(MISLEADING_CHARACTERS, ' '));
+  const renamed = saved
+    .filter(r => basename(r.path) !== r.document.filename)
+    .map(
+      r => `document ${r.document.id}, ${quoted(r.document.filename)}: ${quoted(basename(r.path))}`
+    );
+  if (renamed.length === 0) return '';
+  return `\n\nSaved under another name than in Factorial:\n${renamed.join('\n')}`;
+}
 
 export function registerDocumentsTool(server: McpServer) {
   server.registerTool(
@@ -46,7 +62,12 @@ export function registerDocumentsTool(server: McpServer) {
           .optional()
           .describe('Part of the name or email of the employee (for search)'),
         document_pattern: z.string().optional().describe('Document name pattern (for search)'),
-        output_dir: z.string().optional().describe('Output directory (for downloads)'),
+        output_dir: z
+          .string()
+          .optional()
+          .describe(
+            'Folder to save downloads in: an absolute path, or one that starts with ~/ for the home directory of the computer the server runs on'
+          ),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
       },
@@ -160,21 +181,8 @@ export function registerDocumentsTool(server: McpServer) {
               failures.length > 0
                 ? `\n\n${failures.length} payslip(s) could not be downloaded:\n${failures.join('\n')}`
                 : '';
-            // A name stays on its line, also where these two end one
-            const quoted = (name: string) => JSON.stringify(name).replace(/[\u2028\u2029]/g, ' ');
-            const renamed = downloaded.filter(r => basename(r.path) !== r.document.filename);
-            const renamedNote =
-              renamed.length > 0
-                ? '\n\nSaved under another name than in Factorial:\n' +
-                  renamed
-                    .map(
-                      r =>
-                        `document ${r.document.id}, ${quoted(r.document.filename)}: ${quoted(basename(r.path))}`
-                    )
-                    .join('\n')
-                : '';
             return textResponse(
-              `Downloaded ${downloaded.length} payslips:\n\n${paths}${renamedNote}${failureNote}`
+              `Downloaded ${downloaded.length} payslips:\n\n${paths}${renamedNote(downloaded)}${failureNote}`
             );
           }
 
@@ -182,8 +190,8 @@ export function registerDocumentsTool(server: McpServer) {
             if (!args.id) return textResponse('Error: id (document ID) is required');
             if (!args.output_dir)
               return textResponse('Error: output_dir is required for downloads');
-            const downloadResult = await downloadEmployeeDocument(args.id, args.output_dir);
-            return textResponse(`Downloaded document to: ${downloadResult.path}`);
+            const saved = await downloadEmployeeDocument(args.id, args.output_dir);
+            return textResponse(`Downloaded document to: ${saved.path}${renamedNote([saved])}`);
           }
         }
       } catch (error) {

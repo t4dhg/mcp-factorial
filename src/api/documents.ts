@@ -25,7 +25,12 @@ import {
   type PaginatedResponse,
 } from '../pagination.js';
 import type { Folder, Document } from '../schemas.js';
-import { validateId, resolveSafeOutputPath, writeWithoutOverwriting } from '../utils.js';
+import {
+  validateId,
+  resolveOutputDir,
+  resolveSafeOutputPath,
+  writeWithoutOverwriting,
+} from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import { NotFoundError, quote, RateLimitError, withReason } from '../errors.js';
 import type { ListDocumentsOptions } from '../types.js';
@@ -369,7 +374,8 @@ export async function downloadDocument(
 
   // Ensure output directory exists
   const fs = await import('fs/promises');
-  await fs.mkdir(outputDir, { recursive: true, mode: 0o700 });
+  const directory = resolveOutputDir(outputDir);
+  await fs.mkdir(directory, { recursive: true, mode: 0o700 });
 
   // Generate filename from document name or ID with appropriate extension.
   // The document name is tenant-controlled metadata, so it is sanitized before
@@ -377,7 +383,7 @@ export async function downloadDocument(
   const ext = document.content_type === 'application/pdf' ? '.pdf' : '';
   const fallbackName = `document-${id}${ext}`;
   const outputPath = resolveSafeOutputPath(
-    outputDir,
+    directory,
     document.filename || fallbackName,
     fallbackName
   );

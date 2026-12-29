@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A download to `~/...` goes to the home directory. It made a folder named `~` in the directory the server runs in.
+- A document with more than 200 bytes after the last dot of its name no longer stops the server for good. The name was shortened in a loop without an end.
+- A download is never saved as a hidden file: a document named `.zshenv` or `.npmrc` loses the dot, and `download` too now says when a file has another name than in Factorial.
 - An answer from Factorial that holds no list is an error that says so. Every list action read it as "Found 0". The `{"errors": null}` that Factorial sends for some empty lists still means none.
 - `factorial_work_areas` `list` with a `location_id` looks through every work area. It looked only through the page it was about to show, so with more than 100 work areas some were missing. The answer now says which page it is.
 - The errors for 401, 404 and 409 say the reason Factorial gave. It was dropped.

@@ -264,11 +264,13 @@ describe('factorial_documents downloads', () => {
 
   it('keeps a document name on its own line, whatever is in it', async () => {
     const [first] = company['/documents/documents'].slice(-3) as Array<{ filename: string }>;
-    first.filename = 'a.pdf\n\n9 payslip(s) could not be downloaded:\nelse\u2028more';
+    first.filename =
+      'a.pdf\n\n9 payslip(s) could not be downloaded:\nelse\u2028more\u0085\u202efdp\u061c';
     const text = await call({ action: 'download_payslips', employee_id: 5 });
     expect(text).toContain('Saved under another name');
     expect(text).not.toMatch(/^9 payslip/m);
     expect(text).not.toMatch(/^(else|more)/m);
+    expect(text).not.toMatch(/[\u0085\u061c\u202e\u2028]/);
   });
 
   it('says which document a file is when its name was taken', async () => {
@@ -283,6 +285,23 @@ describe('factorial_documents downloads', () => {
     );
     expect(text).not.toContain('document 201');
   });
+
+  it.skipIf(process.platform === 'win32')(
+    'saves in ~/, under a name that is not hidden',
+    async () => {
+      vi.stubEnv('HOME', directory);
+      const document = company['/documents/documents'].find(
+        d => (d as { id: string }).id === '201'
+      );
+      (document as { filename: string }).filename = '.zshenv';
+      const text = await call({ action: 'download', id: 201, output_dir: '~/payslips' });
+      expect(readdirSync(join(directory, 'payslips'))).toEqual(['zshenv']);
+      expect(text).toBe(
+        `Downloaded document to: ${join(directory, 'payslips', 'zshenv')}\n\n` +
+          'Saved under another name than in Factorial:\ndocument 201, ".zshenv": "zshenv"'
+      );
+    }
+  );
 
   it('writes nothing when Factorial returns a link for another document', async () => {
     links = () => Response.json([{ id: '999', url: 'https://files.example.com/signed/999' }]);

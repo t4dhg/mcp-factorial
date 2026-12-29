@@ -4,6 +4,7 @@
  * Provides common validation and helper functions used across the codebase.
  */
 
+import { homedir } from 'node:os';
 import * as path from 'node:path';
 
 /**
@@ -60,16 +61,37 @@ export function validateNonEmptyString(value: unknown, fieldName: string): strin
 function truncateFilename(name: string, maxBytes: number): string {
   if (Buffer.byteLength(name, 'utf8') <= maxBytes) return name;
 
-  const extension = path.extname(name).slice(0, maxBytes);
-  const budget = maxBytes - Buffer.byteLength(extension, 'utf8');
+  // What follows the last dot of a long name can be most of the name. Kept as an
+  // extension it would leave nothing before the dot, or not fit at all.
+  const ending = path.extname(name);
+  const extension = Buffer.byteLength(ending, 'utf8') <= 32 ? ending : '';
+  let budget = maxBytes - Buffer.byteLength(extension, 'utf8');
 
-  let stem = name.slice(0, name.length - extension.length);
-  while (Buffer.byteLength(stem, 'utf8') > budget) {
-    stem = stem.slice(0, -1);
+  // Whole characters, so that the name on the disk is the name that is reported
+  let stem = '';
+  for (const character of name.slice(0, name.length - extension.length)) {
+    budget -= Buffer.byteLength(character, 'utf8');
+    if (budget < 0) break;
+    stem += character;
   }
 
   return `${stem}${extension}`;
 }
+
+/**
+ * The folder a download goes to. A shell turns ~ into the home directory; here
+ * nothing else does, and a folder named "~" would be made where the server runs.
+ */
+export function resolveOutputDir(outputDir: string): string {
+  const inHome = /^~(?:[/\\]+(.*))?$/s.exec(outputDir.trim());
+  return inHome ? path.join(homedir(), inHome[1] ?? '') : path.resolve(outputDir);
+}
+
+/**
+ * Characters that end a line or reorder the text, so that a name with them does
+ * not look like what it is, and halves of a character, which no disk can keep
+ */
+export const MISLEADING_CHARACTERS = /[\p{Cc}\p{Cs}\p{Bidi_Control}\u2028\u2029]/gu;
 
 /**
  * Build a safe output path for a file downloaded from the Factorial API
@@ -101,23 +123,18 @@ export function resolveSafeOutputPath(
   // Drop control characters, which the filesystem rejects outright (a NUL makes
   // fs.writeFile throw), and cap the length, since most filesystems limit a
   // single path component to 255 bytes and reject anything longer.
-  const printable = [...lastSegment]
-    .filter(character => {
-      const code = character.charCodeAt(0);
-      // The last two end a line in some programs that show the name
-      return code > 31 && code !== 127 && code !== 0x2028 && code !== 0x2029;
-    })
-    .join('');
+  const printable = lastSegment.replace(MISLEADING_CHARACTERS, '');
 
-  const cleaned = truncateFilename(printable.trim(), 200);
-  const safeName = cleaned === '' || cleaned === '.' || cleaned === '..' ? fallbackName : cleaned;
+  // A name that begins with a dot is hidden, and some programs run or obey such
+  // a file where they find it, .zshenv or .npmrc for example.
+  const visible = printable.replace(/^[\s.\p{Cf}]+/u, '').trim();
+  const safeName = truncateFilename(visible, 200) || fallbackName;
 
   const baseDir = path.resolve(outputDir);
   const outputPath = path.resolve(baseDir, safeName);
   const relative = path.relative(baseDir, outputPath);
 
-  // Compare whole path segments: a file legitimately named "..archive.pdf"
-  // starts with ".." without escaping anything.
+  // Compare whole path segments
   const escapesOutputDir =
     relative === '' ||
     relative === '..' ||
