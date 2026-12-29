@@ -6,7 +6,7 @@ import { displayName } from '../time-off/approver.js';
 import { asJson } from '../tool-utils.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
-import { balanceNote } from '../tools/time-off.js';
+import { balanceNote, whoseBalance } from '../tools/time-off.js';
 import { getUserMessage } from '../errors.js';
 import { plainLine, toId } from '../utils.js';
 import {
@@ -54,7 +54,7 @@ export function registerTimeOffPrompts(server: McpServer) {
                   ? `The balances could not be read, so say that they are missing: ${plainLine(balances)}\n\n`
                   : balances.length === 0
                     ? 'Factorial gives no balance of this person, which is not a balance of 0.\n\n'
-                    : `Balances today. ${balanceNote(balances)}\n${asJson(balances)}\n\n`) +
+                    : `Balances today. ${[whoseBalance(employee), balanceNote(balances)].filter(Boolean).join(' ')}\n${asJson(balances)}\n\n`) +
                 `Leaves, latest start first (${shown.length} of ${leaves.length}; approved is null while a leave is pending, leave_type_name when the type could not be read):\n${asJson(shown)}`,
             },
           },

@@ -19,6 +19,7 @@ import {
   isCalendarDate,
   isPossibleId,
   isRoundedId,
+  plainLine,
   quotedValue,
   toId,
   type Id,
@@ -34,7 +35,9 @@ import { formatPaginationInfo } from '../pagination.js';
 import {
   listLeaves,
   listPendingLeaves,
+  getEmployee,
   getLeave,
+  hasLeft,
   listLeaveTypes,
   getLeaveType,
   getLeaveTypeNames,
@@ -53,6 +56,7 @@ import { resolveEmployeeName, ownEmployeeHint } from '../attendance/identity.js'
 import { requireTargetConfirmation } from '../attendance/gate.js';
 import {
   checkLeaveApprover,
+  displayName,
   getCallerEmployeeId,
   loadEmployeeDirectory,
   reportsOf,
@@ -243,6 +247,23 @@ export function balanceNote(balances: AllowanceBalance[]): string {
   return damaged === 0
     ? BALANCE_NOTE
     : `${BALANCE_NOTE} ${damaged} of them came with a value that cannot be read, named in not_readable: it is unknown, not 0.`;
+}
+
+const NOT_TO_TAKE =
+  'so these balances are what Factorial still holds for them, not leave that they can take.';
+
+/** What a balance does not say: Factorial goes on giving one of somebody who has left */
+export function whoseBalance(person: Employee | null): string {
+  const gone = person && hasLeft(person);
+  if (gone === 'not active') return `This person is not active, ${NOT_TO_TAKE}`;
+  const last = plainLine(person?.terminated_on ?? '');
+  if (gone) return `This person left the company on ${last}, ${NOT_TO_TAKE}`;
+  if (person?.active === false) {
+    return `Factorial has this person as not active, with ${last} as their last day: ask before you say that they can take these days.`;
+  }
+  return person?.active === true
+    ? ''
+    : 'Whether this person still works there could not be read, so do not say that they can take these days.';
 }
 
 /** What to say first when a date given for a list cannot be used to check it */
@@ -490,7 +511,15 @@ export function registerTimeOffTool(server: McpServer) {
 
           case 'list_allowances': {
             if (args.employee_id !== undefined) {
-              const balances = await listAllowanceBalances(args.employee_id);
+              const [balances, person] = await Promise.all([
+                listAllowanceBalances(args.employee_id),
+                inTime(getEmployee(args.employee_id), EXTRA_READ_MS).catch(() => null),
+              ]);
+              const name = person && displayName(person);
+              const who = name
+                ? `${quotedValue(name)} (employee ${args.employee_id})`
+                : `employee ${args.employee_id}`;
+              const status = balances.length > 0 ? whoseBalance(person) : '';
               // Both have a default, so what was given is known only when it differs
               const note =
                 args.page !== 1 || args.limit < balances.length
@@ -498,9 +527,10 @@ export function registerTimeOffTool(server: McpServer) {
                   : '';
               return textResponse(
                 note +
+                  (status && `${status}\n\n`) +
                   (balances.length === 0
-                    ? `Factorial returned no time-off balance for employee ${args.employee_id}.`
-                    : `Time-off balances of employee ${args.employee_id} today (${balances.length}). ${balanceNote(balances)}\n\n${asJson(balances)}`)
+                    ? `Factorial returned no time-off balance for ${who}.`
+                    : `Time-off balances of ${who} today (${balances.length}). ${balanceNote(balances)}\n\n${asJson(balances)}`)
               );
             }
             const result = await listAllowances({ page: args.page, limit: args.limit });

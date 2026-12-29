@@ -6,6 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { ownEmployeeHint } from '../attendance/identity.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
+import { plainLine } from '../utils.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listContracts,
@@ -103,7 +104,7 @@ export function registerContractsTool(server: McpServer) {
             const left = gone
               ? gone === 'not active'
                 ? 'This person is not active, and Factorial gives no last day of theirs.\n\n'
-                : `This person left the company on ${data.employee.terminated_on}.${data.contract && state !== 'not started' ? ' The contract below is their last, not one in force today.' : ''}\n\n`
+                : `This person left the company on ${plainLine(data.employee.terminated_on ?? '')}.${data.contract && state !== 'not started' ? ' The contract below is their last, not one in force today.' : ''}\n\n`
               : '';
             const candidates = await countContractsInForce(args.employee_id);
             const note =

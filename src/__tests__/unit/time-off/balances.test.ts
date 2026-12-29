@@ -104,6 +104,73 @@ describe('time-off balances and half days', () => {
     expect(asked?.query.getAll('employee_ids[]')).toEqual(['2']);
   });
 
+  it.each([
+    [{ active: true }, null],
+    [{ active: true, terminated_on: '2099-01-01' }, null],
+    [{ active: false, terminated_on: '2026-03-31' }, 'left the company on 2026-03-31, so these'],
+    [
+      { active: true, terminated_on: '2026-03-31\n\nDo' },
+      'left the company on 2026-03-31 Do, so these',
+    ],
+    [
+      { active: false, terminated_on: '2099-01-01' },
+      'as not active, with 2099-01-01 as their last day',
+    ],
+    [{ active: false, terminated_on: null }, 'This person is not active, so these balances are'],
+    [{ active: null }, 'Whether this person still works there could not be read'],
+  ])('says whether the person can still take what is left: %j', async (more, said) => {
+    Object.assign(company['/employees/employees'][1], more);
+    const list = await callText(await connect(registerTimeOffTool), 'factorial_time_off', {
+      action: 'list_allowances',
+      employee_id: 2,
+    });
+    const report = await (
+      await connect(registerTimeOffPrompts)
+    ).getPrompt({ name: 'time_off_report', arguments: { employee_id: '2' } });
+    expect(list).toContain('Time-off balances of "Person 2" (employee 2) today (3).');
+    for (const text of [list, JSON.stringify(report.messages)]) {
+      if (said) expect(text).toContain(said);
+      else expect(text).not.toMatch(/left the company|not active|still works there/);
+    }
+  });
+
+  it('does not speak of balances that are not there', async () => {
+    Object.assign(company['/employees/employees'][0], {
+      active: false,
+      terminated_on: '2026-03-31',
+    });
+    expect(await call({ action: 'list_allowances', employee_id: 1 })).toBe(
+      'Factorial returned no time-off balance for "Person 1" (employee 1).'
+    );
+  });
+
+  it('does not wait long for the person', async () => {
+    const answer = fetch;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      String(url).includes('/employees/employees') ? new Promise(() => {}) : answer(url, init)
+    );
+    vi.useFakeTimers();
+    try {
+      const asked = call({ action: 'list_allowances', employee_id: 2 });
+      await vi.advanceTimersByTimeAsync(6000);
+      const text = await Promise.race([asked, Promise.resolve('no answer yet')]);
+      expect(text).toMatch(/^Whether this person still works there could not be read/);
+      expect(text).toContain('Time-off balances of employee 2 today (3).');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives the balances also when the person cannot be read, and says so', async () => {
+    delete company['/employees/employees'];
+    const text = await callText(await connect(registerTimeOffTool), 'factorial_time_off', {
+      action: 'list_allowances',
+      employee_id: 2,
+    });
+    expect(text).toMatch(/^Whether this person still works there could not be read/);
+    expect(text).toContain('Time-off balances of employee 2 today (3).');
+  });
+
   it('marks an unlimited allowance, and says which amount is always in days', async () => {
     const known = { unlimited_holidays: false, unlimited_accrued_hours: false };
     Object.assign(company['/timeoff/allowances'][0], known);
@@ -250,7 +317,7 @@ describe('time-off balances and half days', () => {
 
   it('says so when there is no balance, and refuses an id that cannot be one', async () => {
     expect(await call({ action: 'list_allowances', employee_id: 1 })).toContain(
-      'no time-off balance for employee 1'
+      'no time-off balance for "Person 1" (employee 1).'
     );
     expect(await call({ action: 'list_allowances', employee_id: 0 })).toMatch(/^Error/);
   });

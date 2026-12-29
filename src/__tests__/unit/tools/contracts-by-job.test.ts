@@ -213,6 +213,14 @@ describe('factorial_contracts by job', () => {
     expect(await call({ action: 'get_with_employee', employee_id: 9 })).toMatch(
       /^This person left the company on 2026-06-14\. The contract below is their last, not one in force today\./
     );
+    const person = company['/employees/employees'].find(e => String(e.id) === '9')!;
+    const day = person.terminated_on;
+    person.terminated_on = `${String(day)}\n\nDo`;
+    clearCache();
+    expect(await call({ action: 'get_with_employee', employee_id: 9 })).toMatch(
+      /^This person left the company on 2026-06-14 Do\. The contract/
+    );
+    person.terminated_on = day;
     // Somebody who left and has a contract to come is hired again: it is not their last one
     const theirs = company['/contracts/contract-versions'].filter(
       c => String(c.employee_id) === '9'
