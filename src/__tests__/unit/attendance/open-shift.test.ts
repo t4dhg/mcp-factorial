@@ -112,6 +112,23 @@ describe('clock_in now', () => {
     }
   });
 
+  it('calls an open break a break', async () => {
+    open = [
+      { ...opened('61', '1'), workable: false },
+      { ...opened('62', '2'), workable: false },
+    ];
+    expect(await attendance({ action: 'clock_in' })).toMatch(/shift 61, since [^(;.]*\(a break\)/);
+    open = open.slice(0, 2);
+    expect(await attendance({ action: 'status' })).toContain('is on a break since 08:30');
+    const closing = await attendance({
+      action: 'clock_out',
+      employee_id: 2,
+      date: '2026-03-01',
+      time: '09:00',
+    });
+    expect(closing).toContain('closing the break 62, open since');
+  });
+
   it('lets a clock-out wait for the clock-in before it', async () => {
     let release = () => {};
     const held = inTurnOfClock(1, () => new Promise<void>(resolve => (release = resolve)));

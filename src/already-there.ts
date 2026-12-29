@@ -179,7 +179,7 @@ export const shiftAlreadyThere = (wanted: NewShift): Promise<string> =>
       ),
     shift =>
       plainLine(
-        `shift ${shift.id}, ${shift.date} ${clockTime(shift.clock_in) ?? '?'}-${clockTime(shift.clock_out) ?? 'open'}`
+        `shift ${shift.id}, ${shift.date} ${clockTime(shift.clock_in) ?? '?'}-${clockTime(shift.clock_out) ?? 'open'}${shift.workable === false ? ' (a break)' : ''}`
       )
   );
 
@@ -189,7 +189,7 @@ export async function openAlready(employeeId: Id): Promise<string> {
   try {
     open = (await inTime(listOpenShifts(employeeId, ONCE), READ_LIMIT_MS)).map(shift =>
       plainLine(
-        `shift ${shift.id}, since ${shift.date} ${(clockTime(shift.clock_in) ?? '?').replace(/^(\d{2}:\d{2}):\d{2}$/, '$1')}`
+        `shift ${shift.id}, since ${shift.date} ${(clockTime(shift.clock_in) ?? '?').replace(/^(\d{2}:\d{2}):\d{2}$/, '$1')}${shift.workable === false ? ' (a break)' : ''}`
       )
     );
   } catch {

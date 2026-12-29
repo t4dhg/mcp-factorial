@@ -154,7 +154,7 @@ describe('the guide', () => {
   });
 
   it('distinguishes missing from short and teaches signed off separately from status', () => {
-    expect(REGISTRO_HORARIO_GUIDE).toMatch(/missing \(nothing on record at all\)/);
+    expect(REGISTRO_HORARIO_GUIDE).toMatch(/missing \(no worked time on record\)/);
     expect(REGISTRO_HORARIO_GUIDE).toMatch(/short \(hours tracked but under expected/);
     expect(REGISTRO_HORARIO_GUIDE).toMatch(/create_edit_request/);
   });
@@ -257,7 +257,7 @@ describe('attendance prompts', () => {
     expect(entry).toBeDefined();
     const out = entry!.handler(new URL(entry!.uri)).contents[0].text;
     expect(out).toContain('Data read');
-    expect(out).toMatch(/missing day \(nothing on record\)/);
+    expect(out).toMatch(/missing day \(no worked time on record\)/);
     expect(out).toMatch(/short day \(some hours, not enough\)/);
   });
 
@@ -391,6 +391,16 @@ describe('attendance prompts', () => {
     expect(out).toMatch(/an explicit employee_id was given/);
   });
 
+  it('today prompt says that a break on record is not work', async () => {
+    const pause = { date: '2026-12-28', clock_in: '09:00', clock_out: '09:30', workable: false };
+    routeFetch([{ ...shiftsFixture.data[0], ...pause }]);
+    const out = text(
+      await prompts.get('attendance_today')!.handler({ segments: '09:00-13:00', employee_id: '2' })
+    );
+    expect(out).toContain('shifts on record 09:00-09:30 (not counted as work)');
+    expect(REGISTRO_HORARIO_GUIDE).toContain('not counted as work');
+  });
+
   it('still returns the procedure when the pre-read fails, saying what failed', async () => {
     routeFetch([], true);
     const out = text(await prompts.get('attendance_audit')!.handler({}));
@@ -409,7 +419,7 @@ describe('attendance prompts', () => {
   it('audit prompt lists missing and short days separately rather than as one combined status', async () => {
     routeFetch();
     const out = text(await prompts.get('attendance_audit')!.handler({}));
-    expect(out).toMatch(/missing day \(nothing on record\) separately from every short day/);
+    expect(out).toMatch(/missing day \(no worked time on record\) separately from every short day/);
   });
 
   it('reconcile lists only the days that disagree with the stated absences', async () => {

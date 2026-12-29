@@ -13,7 +13,12 @@ import {
 
 const EVE = '2026-03-02';
 const DAY = '2026-03-03';
-type Times = { date: string; clock_in: string | null; clock_out: string | null };
+type Times = {
+  date: string;
+  clock_in: string | null;
+  clock_out: string | null;
+  workable?: boolean;
+};
 
 let requests: StandInRequest[] = [];
 const sent = () => requests.filter(({ method }) => method !== 'GET');
@@ -36,9 +41,15 @@ const ask = async (args: Record<string, unknown>, shifts: Times[] = [], tracked 
         '/attendance/reviews': [],
         '/timeoff/leaves': [],
         '/attendance/shifts': shifts.map((shift, i) => ({
-          ...{ id: String(i + 1), employee_id: '2', reference_date: shift.date, ...shift },
+          ...{
+            id: String(i + 1),
+            employee_id: '2',
+            reference_date: shift.date,
+            workable: true,
+            ...shift,
+          },
           ...{ in_source: null, out_source: null, observations: null, location_type: null },
-          ...{ half_day: null, workable: true, workplace_id: null, minutes: 60 },
+          ...{ half_day: null, workplace_id: null, minutes: 60 },
           time_settings_break_configuration_id: null,
         })),
       },
@@ -111,6 +122,13 @@ it('shows since when a shift is open on the clock', async () => {
   const open = { date: DAY, clock_in: '2000-01-01T09:10:00.000Z', clock_out: null };
   const text = await ask({ action: 'gaps', start_on: DAY, end_on: DAY }, [open]);
   expect(text).toContain(`Shifts without a clock-out: ${DAY} from 09:10.`);
+});
+
+it('does not call an open break a shift without a clock-out', async () => {
+  const open = { date: DAY, clock_in: '13:00:00', clock_out: null, workable: false };
+  const text = await ask({ action: 'gaps', start_on: DAY, end_on: DAY }, [open]);
+  expect(text).toContain(`Breaks without an end: ${DAY} from 13:00`);
+  expect(text).not.toContain('without a clock-out');
 });
 
 it('finds missing hours only on the days that were asked for', async () => {

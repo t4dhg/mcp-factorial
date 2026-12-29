@@ -233,12 +233,12 @@ describe('factorial_attendance tool', () => {
     expect(posts()).toEqual([]);
   });
 
-  it('gives no total for a day with a shift that does not count as work', async () => {
+  it('leaves a shift that does not count as work out of the total of a day', async () => {
     const times = { clock_in: '15:00', clock_out: '16:00', workable: false };
     const date = { date: '2026-12-29', reference_date: '2026-12-29' };
     routeFetch({ shifts: [{ ...shiftsFixture.data[0], employee_id: '2', ...date, ...times }] });
     expect((await call(range)).content[0].text.split('\n')).toContain(
-      '    2026-12-29 has 15:00-16:00 (workable: false)'
+      '    2026-12-29 has 15:00-16:00 (not counted as work); 4h in all with the new records'
     );
   });
 

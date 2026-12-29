@@ -449,6 +449,13 @@ describe('buildBackfillPlan for a range', () => {
     expect(plan.skippedSegments[0].detail).toBe('overlaps existing 22:00-09:30 of 2026-12-28');
     const [row] = computeLedger(['2026-12-28'], decemberFacts({ shifts: [night] }));
     expect(row.shifts[0].minutes).toBe(690);
+
+    const pause = decemberFacts({ shifts: [{ ...night, workable: false }] });
+    const asked = { mode: 'range' as const, employee_id: 2, dates: ['2026-12-29'] };
+    expect(
+      buildBackfillPlan({ ...asked, segments: [morning], skip_leave: true }, pause)
+        .skippedSegments[0].detail
+    ).toBe('overlaps existing 22:00-09:30 (not counted as work) of 2026-12-28');
   });
 
   it('does not treat a touching existing shift as an overlap', () => {
@@ -469,6 +476,18 @@ describe('buildBackfillPlan for a range', () => {
       { date: '2026-12-29', clock_in: '09:00', clock_out: '13:00' },
     ]);
     expect(plan.skippedSegments[0].detail).toBe('overlaps existing 13:30-open');
+  });
+
+  it('does not write over a break, and says that it is one', () => {
+    const pause = { date: '2026-12-29', clock_in: '12:00', clock_out: '12:30', workable: false };
+    const facts = decemberFacts({ shifts: [pause] });
+    const plan = buildBackfillPlan(rangeRequest({ segments: [morning, afternoon] }), facts);
+    expect(plan.writes.filter(w => w.date === '2026-12-29')).toEqual([
+      { date: '2026-12-29', ...afternoon },
+    ]);
+    expect(plan.skippedSegments[0].detail).toBe(
+      'overlaps existing 12:00-12:30 (not counted as work)'
+    );
   });
 
   it('drops a day entirely when every segment overlaps, without counting it as written', () => {
@@ -927,10 +946,17 @@ describe('formatPlanPreview', () => {
     expect(text).not.toContain('2026-12-27 has');
     expect(texts(plan([]))).not.toContain('other shifts');
 
-    // No total where one has not ended or does not count as work
+    // No total where one has not ended; one that is not work is not in it
     for (const [more, shown] of [
       [{ clock_out: null }, '14:00-open'],
-      [{ clock_out: '14:30', workable: false }, '14:00-14:30 (workable: false)'],
+      [
+        { clock_out: '14:30', workable: false },
+        '14:00-14:30 (not counted as work); 4h in all with the new records',
+      ],
+      [
+        { clock_out: null, workable: false },
+        '14:00-open (not counted as work); 4h in all with the new records',
+      ],
     ] as const) {
       const shift = { date: '2026-12-30', clock_in: '14:00', ...more };
       expect(texts(plan([shift])).split('\n')).toContain(`    2026-12-30 has ${shown}`);

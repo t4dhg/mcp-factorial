@@ -326,7 +326,7 @@ export function registerAttendanceTool(server: McpServer) {
           ),
         ids: inputArray(idParam).optional().describe('Shift IDs (list)'),
         updated_at: z.string().optional().describe('Shifts updated at this date (list)'),
-        workable: z.boolean().optional().describe('Filter or set the workable flag'),
+        workable: z.boolean().optional().describe('true: worked time, false: a break'),
         half_day: z
           .enum(HALF_DAY_VALUES)
           .optional()
@@ -768,7 +768,7 @@ export function registerAttendanceTool(server: McpServer) {
               preview:
                 `${verb} ${name} (${employeeId}) ${declared ? moment : `now (${moment}); what is recorded is the moment of the confirming call`}` +
                 (openShift
-                  ? `, closing shift ${openShift.id}, open since ${startOf(openShift).replace('T', ' ')}` +
+                  ? `, closing ${openShift.workable === false ? 'the break' : 'shift'} ${openShift.id}, open since ${startOf(openShift).replace('T', ' ')}` +
                     (severalOpen
                       ? '. Other shifts are open too: to close another one, use action update with its id'
                       : '')
@@ -840,7 +840,7 @@ export function registerAttendanceTool(server: McpServer) {
                   ? shift.clock_in.slice(11, 16)
                   : shift.clock_in;
                 lines.push(
-                  `${name} (${employeeId}) is clocked in since ${time} on ${shift.date} (shift ${shift.id}). ` +
+                  `${name} (${employeeId}) is ${shift.workable === false ? 'on a break' : 'clocked in'} since ${time} on ${shift.date} (shift ${shift.id}). ` +
                     "The API reports this time with a Z suffix, but it is the time on the clock at the person's location, not UTC."
                 );
               }

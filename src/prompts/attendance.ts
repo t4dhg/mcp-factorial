@@ -31,6 +31,7 @@ import {
   hours,
   validateSegments,
   type Segment,
+  shiftTimes,
 } from '../attendance/planner.js';
 import { formatAudit, formatGaps, ledgerRow } from '../attendance/report.js';
 import { isPossibleId, toId, type Id } from '../utils.js';
@@ -187,7 +188,7 @@ async function preRead(label: string, read: () => Promise<string>): Promise<stri
 }
 
 const STATUS_LEGEND = [
-  'Statuses: complete (tracked within tolerance of expected), missing (nothing on record at all),',
+  'Statuses: complete (tracked within tolerance of expected), missing (no worked time on record),',
   'short (hours tracked but under expected by more than the tolerance), over (hours in excess),',
   'weekend, bank_holiday, on_leave (approved leave for all that the day asks), half_day_leave (approved half day; the',
   'other half may be missing), not_workable (the contract expects 0 minutes), no_contract_data',
@@ -201,7 +202,7 @@ const STATUS_LEGEND = [
  * Procedure text per prompt: the numbered steps a model follows. Each is
  * spliced verbatim into its prompt's message and, unmodified, into the
  * resource at factorial://prompts/<name>, so the two can never drift apart.
- * `missing` and `short` are distinct statuses (nothing on record at all,
+ * `missing` and `short` are distinct statuses (no worked time on record,
  * versus some hours tracked but under expected by more than the tolerance),
  * so every procedure below that reports on a window covers them separately
  * rather than under one combined "missing" label.
@@ -210,7 +211,7 @@ const AUDIT_PROCEDURE = [
   'Do this:',
   '1. Read the Data read line. If it names days without contract data that are not before the start or after the end of employment, say so first and treat the audit as unreliable.',
   '2. Report expected vs workday expected vs tracked hours for the window and the count of days per status.',
-  '3. List every missing day (nothing on record) separately from every short day (some hours, not enough), with the hours involved, grouped by month. List over days. Mention half_day_leave days whose worked half has no record.',
+  '3. List every missing day (no worked time on record) separately from every short day (some hours, not enough), with the hours involved, grouped by month. List over days. Mention half_day_leave days whose worked half has no record.',
   '4. Name any day marked signed off; those cannot be corrected by writing hours, only through create_edit_request.',
   '5. If nothing needs attention, say so in one line.',
   '6. Write nothing. This is a read-only report.',
@@ -219,7 +220,7 @@ const AUDIT_PROCEDURE = [
 const FILL_PROCEDURE = [
   'Do this, in order:',
   '1. Read the Data read line. If it names days without contract data that are not before the start or after the end of employment, stop and report; do not write.',
-  '2. Tell the person which days are short (some hours tracked, not enough) and which are missing (nothing on record), and ask whether any of them were not worked (illness without a leave record, a day off). Put such days in exclude_dates, which keeps the whole range as one call and shows the exclusions in the preview; prefer this to narrowing the range or running it on sub-ranges. Never invent hours.',
+  '2. Tell the person which days are short (some hours tracked, not enough) and which are missing (no worked time on record), and ask whether any of them were not worked (illness without a leave record, a day off). Put such days in exclude_dates, which keeps the whole range as one call and shows the exclusions in the preview; prefer this to narrowing the range or running it on sub-ranges. Never invent hours.',
   '3. Preview the write with log_range. Nothing is written by this call.',
   '4. Show the person the preview: how many days and records, the hours, every skipped day with its reason, and every day that already holds other shifts. Ask them to confirm.',
   '5. Only after they confirm, repeat exactly the same call adding the confirmation_token from the preview. The token lasts 15 minutes and matches only that plan. If it expired, run the preview again.',
@@ -242,7 +243,7 @@ const TODAY_PROCEDURE = [
 const RECONCILE_PROCEDURE = [
   'Do this:',
   '1. Read the Data read line. If it names days without contract data that are not before the start or after the end of employment, say so first and treat the audit as unreliable.',
-  '2. Match each missing day (nothing on record) and each short day (some hours, not enough) against the known absences above.',
+  '2. Match each missing day (no worked time on record) and each short day (some hours, not enough) against the known absences above.',
   '3. Report only the days that disagree: a day with no hours that the person did not say was an absence, and an absence they did state that shows as complete or over.',
   '4. Say explicitly which known absences have no matching leave record in Factorial, since those are the ones that need a leave request rather than hours.',
   '5. Write nothing. This is a read-only reconciliation.',
@@ -276,7 +277,7 @@ This guide is for the model driving the tool. Every step below is a call to the 
 ## What the data means
 
 - **Expected** minutes come from the employee's contract pattern (\`estimated_times\`).
-- **Tracked** minutes come from the shift records on file (\`worked_times\`, \`shifts\`).
+- **Tracked** minutes come from the shift records on file (\`worked_times\`, \`shifts\`). A shift with \`workable: false\`, such as a break, is on record and not in these minutes: it is shown as "not counted as work".
 - **Day type** and bank holidays come from the company calendar in Factorial (\`worked_times.day_type\`).
 - **Leave** comes from approved \`timeoff/leaves\` records. Pending or rejected leave does not count.
 - ${STATUS_LEGEND}
@@ -291,7 +292,7 @@ This guide is for the model driving the tool. Every step below is a call to the 
 ## Workflow A: audit and report
 
 1. \`audit\` with \`start_on\`, \`end_on\` (default \`format\` is \`summary\`: only the days needing attention).
-2. Read the Data read line first. Then report: expected vs workday expected vs tracked for the window, the \`missing\` days (nothing on record) separately from the \`short\` days (some hours, not enough), any \`over\` days, any \`half_day_leave\` days whose worked half is untracked, any \`no_contract_data\` days with the warning above, and any days marked signed off.
+2. Read the Data read line first. Then report: expected vs workday expected vs tracked for the window, the \`missing\` days (no worked time on record) separately from the \`short\` days (some hours, not enough), any \`over\` days, any \`half_day_leave\` days whose worked half is untracked, any \`no_contract_data\` days with the warning above, and any days marked signed off.
 
 Example report, which is the shape to copy:
 
@@ -578,7 +579,7 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
         return (
           `Today ${date} for ${name} (${employeeId}): status ${row.status}` +
           (row.shifts.length
-            ? `, shifts on record ${row.shifts.map(s => `${s.clock_in}-${s.clock_out ?? 'open'}`).join(' ')}`
+            ? `, shifts on record ${row.shifts.map(shiftTimes).join(' ')}`
             : ', no shifts on record') +
           `.\n${ledgerRow(row)}\n` +
           formatCoverage(coverage)

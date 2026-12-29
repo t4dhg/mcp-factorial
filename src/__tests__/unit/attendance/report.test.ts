@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { formatAudit, formatGaps, ledgerRow } from '../../../attendance/report.js';
+import { computeLedger } from '../../../attendance/planner.js';
 import type { FactsCoverage, Gap, LedgerDay } from '../../../attendance/planner.js';
 
 const coverage: FactsCoverage = {
@@ -211,6 +212,27 @@ describe('formatGaps', () => {
       'Write what was worked on a day with leave for a part of it with log_days'
     );
     expect(text).not.toContain('Use log_range');
+  });
+
+  it('marks a shift that does not count as work, in the row of its day', () => {
+    const times = { clock_in: '13:00', clock_out: '14:00' };
+    const facts = {
+      ...{ today: '2026-12-29', leaves: new Map(), reviews: new Set<string>() },
+      days: new Map([
+        [
+          '2026-12-28',
+          { day_type: 'workday' as const, expected_minutes: 480, tracked_minutes: 480 },
+        ],
+      ]),
+      shifts: [
+        { date: '2026-12-28', ...times, workable: false },
+        { date: '2026-12-28', clock_in: '09:00', clock_out: '13:00', workable: true },
+        { date: '2026-12-28', clock_in: '14:00', clock_out: '18:00', workable: null },
+      ],
+    };
+    const row = ledgerRow(computeLedger(['2026-12-28'], facts)[0]);
+    expect(row).toContain('tracked 8h');
+    expect(row).toMatch(/ 09:00-13:00 13:00-14:00 \(not counted as work\) 14:00-18:00$/);
   });
 
   it('leaves the difference out where the expected hours are not known', () => {

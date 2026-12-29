@@ -15,6 +15,7 @@ import {
   type Gap,
   type JudgedDays,
   type LedgerDay,
+  shiftTimes,
 } from './planner.js';
 
 export type AuditFormat = 'summary' | 'table' | 'json';
@@ -71,9 +72,7 @@ function minutesOwed(d: LedgerDay): number {
 }
 
 export function ledgerRow(d: LedgerDay): string {
-  const shifts = d.shifts.length
-    ? d.shifts.map(sh => plainLine(`${sh.clock_in}-${sh.clock_out ?? 'open'}`)).join(' ')
-    : '-';
+  const shifts = d.shifts.length ? d.shifts.map(sh => plainLine(shiftTimes(sh))).join(' ') : '-';
   const leave = d.leave ? `  leave:${d.leave}` : '';
   const locked = d.signed_off ? '  signed off' : '';
   return `  ${d.date}  ${plainLine(d.day_type ?? '-').padEnd(12)} ${d.status.padEnd(16)} expected ${(d.expected_known ? hours(d.expected_minutes) : '?').padEnd(6)} tracked ${hours(d.tracked_minutes).padEnd(6)} ${shifts}${delta(d)}${leave}${locked}`;

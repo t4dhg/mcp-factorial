@@ -490,7 +490,7 @@ const firstFew = (all: string[]): string =>
 /** Leave that nobody decided yet and shifts that nobody closed, neither of which the days show */
 export function stillOpen(
   leaves: Array<LeaveLike & { id: number | string }>,
-  shifts: Array<{ date: string; clock_in: string | null; clock_out: string | null }>
+  shifts: Array<UnplacedShift & Pick<ExistingShift, 'workable'>>
 ): string | undefined {
   const asked = leaves
     .filter(leave => leave.approved === null && leave.deleted_at === null)
@@ -505,15 +505,18 @@ export function stillOpen(
         `${days}${cover === 'full' ? '' : `, ${leaveText(cover)}`} (leave ${leave.id})`
       );
     });
-  const unclosed = shifts
-    .filter(shift => shift.clock_in !== null && shift.clock_out === null)
-    .map(shift => plainLine(`${shift.date} from ${shift.clock_in}`))
-    .sort();
+  const open = shifts.filter(shift => shift.clock_in !== null && shift.clock_out === null);
+  const starts = (some: typeof open) =>
+    some.map(shift => plainLine(`${shift.date} from ${shift.clock_in}`)).sort();
+  const unclosed = starts(open.filter(shift => shift.workable !== false));
+  const breaks = starts(open.filter(shift => shift.workable === false));
   const parts = [
     asked.length > 0 &&
       `Leave asked for and not decided yet: ${firstFew(asked)}. Here it does not count as leave.`,
     unclosed.length > 0 &&
       `Shifts without a clock-out: ${firstFew(unclosed)}. Their hours may be missing from the tracked time.`,
+    breaks.length > 0 &&
+      `Breaks without an end: ${firstFew(breaks)}. What was worked after them may not be on record.`,
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(' ') : undefined;
 }
@@ -610,10 +613,18 @@ function daySkipReason(date: string, request: PlanRequest, facts: PlanFacts): Sk
 const endsNextDay = (shift: ExistingShift): boolean =>
   shift.clock_out !== null && parseHHMM(shift.clock_out) < parseHHMM(shift.clock_in);
 
-/** How long the shifts lasted, or null when one is open or does not count as work */
+/** A shift's times. Factorial leaves one that is not workable out of the hours of the day (verified live). */
+export const shiftTimes = (
+  shift: Pick<ExistingShift, 'clock_in' | 'clock_out' | 'workable'>
+): string =>
+  `${shift.clock_in}-${shift.clock_out ?? 'open'}` +
+  (shift.workable === false ? ' (not counted as work)' : '');
+
+/** How long the shifts that count as work lasted, or null when one is open */
 const minutesOf = (shifts: ExistingShift[]): number | null =>
   shifts.reduce<number | null>((sum, shift) => {
-    if (sum === null || shift.clock_out === null || shift.workable === false) return null;
+    if (sum === null || shift.workable === false) return sum;
+    if (shift.clock_out === null) return null;
     const end = parseHHMM(shift.clock_out) + (endsNextDay(shift) ? END_OF_DAY : 0);
     return sum + end - parseHHMM(shift.clock_in);
   }, 0);
@@ -648,7 +659,7 @@ function existingIntervals(shifts: ExistingShift[], date: string): Array<[number
     .map((shift): [number, number, string] => [
       0,
       parseHHMM(shift.clock_out as string),
-      `${shift.clock_in}-${shift.clock_out} of ${yesterday}`,
+      `${shiftTimes(shift)} of ${yesterday}`,
     ]);
   const today = shifts
     .filter(shift => shift.date === date)
@@ -668,8 +679,7 @@ function existingIntervals(shifts: ExistingShift[], date: string): Array<[number
       }
       // An overnight existing shift (clock_out before clock_in) occupies to end of day.
       if (end < start) end = END_OF_DAY;
-      const label = `${shift.clock_in}-${shift.clock_out ?? 'open'}`;
-      return [start, end, label];
+      return [start, end, shiftTimes(shift)];
     });
   return [...fromYesterday, ...today];
 }
@@ -839,12 +849,7 @@ export function buildBackfillPlan(request: PlanRequest, facts: PlanFacts): Backf
     return [
       {
         date,
-        existing: existing
-          .map(
-            s =>
-              `${s.clock_in}-${s.clock_out ?? 'open'}${s.workable === false ? ' (workable: false)' : ''}`
-          )
-          .sort(),
+        existing: existing.map(shiftTimes).sort(),
         // A sum without a shift of that day would be too low
         minutes: facts.unplaced?.some(shift => shift.date === date) ? null : minutesOf(all),
       },
@@ -999,7 +1004,7 @@ export interface LedgerDay {
   expected_known: boolean;
   tracked_minutes: number;
   leave: LeaveCover | null;
-  shifts: Array<{ clock_in: string; clock_out: string | null; minutes: number | null }>;
+  shifts: Array<Omit<ExistingShift, 'date'> & { minutes: number | null }>;
   status: LedgerStatus;
   /** The timesheet for this date has been signed off; it is closed for writing */
   signed_off: boolean;
@@ -1026,6 +1031,7 @@ export function computeLedger(
       .map(s => ({
         clock_in: s.clock_in,
         clock_out: s.clock_out,
+        ...(s.workable === false && { workable: false }),
         minutes:
           // The hours of the day come from Factorial, so a time that cannot be read costs only this
           s.clock_out === null || !HHMM.test(s.clock_in) || !HHMM.test(s.clock_out)
