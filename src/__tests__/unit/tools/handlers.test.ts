@@ -252,7 +252,9 @@ describe('the actions of the record tools', () => {
   });
 
   it.each(rows('lists'))('$tool $action lists the records', async ({ tool, action, detail }) => {
-    records[detail] = ['41', '42', '43'].map(id => ({ id }));
+    const three = ['41', '42', '43'];
+    // The list of tax identifiers is read once for each country
+    records[detail] = three.map((id, i) => ({ id, country: ['pt', 'de', 'it'][i] }));
     const { text, isError } = await call(tool, { action });
     expect(isError).toBe(false);
     for (const id of ['41', '42', '43']) expect(text).toContain(`"id":"${id}"`);

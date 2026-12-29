@@ -202,6 +202,9 @@ What may need a change in how you use the server. Each point is described furthe
 - The organisation chart is an error when nobody has a manager field, not a company without managers, and the `summarize_team` prompt names the people of whom Factorial does not say whether they are still active. The filters of `factorial_employees` `list` find people also when Factorial sends an ID as a number.
 - The question before a leave, a shift, a project hour, an enrolment or a project worker is removed, and the refusal, the preview and the answer of a decision on a leave, say when the person is not active. `get_with_employee` no longer says that a contract could be in force for somebody who left: it says that two could be their last one.
 - `factorial_discover`, README.md and llms.txt say that `enroll`, `update_application` and `advance_application` do not work at present. Until now the descriptions of their tools did, and README.md only for `enroll`, in its FAQ. README.md names the parameter `variation_minutes` of the prompt `attendance_fill`.
+- **A refusal says that it is Factorial's.** The text of a 400 or 422 began with "Validation failed", as if this server had said it. It begins with "Factorial refused this request" now, and a 409 or 410 also says what to do or what it means.
+- **`factorial_payroll` `list_tax_ids` checks the country of each record again,** so that a filter which Factorial ignores cannot give the records of another country, or each record three times.
+- **`factorial_teams` `list` names the teams that came without members,** whose `employee_count` is empty, and the organization chart resource says that it gives the reason when the list of resources holds no employees.
 
 ### Added
 

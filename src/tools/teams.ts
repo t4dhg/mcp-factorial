@@ -88,7 +88,10 @@ export function registerTeamsTool(server: McpServer) {
             }));
             const unsure =
               result.membersUnknown.length > 0
-                ? `\n\nFactorial sent no members for team(s) ${result.membersUnknown.join(', ')}, so whether employee ${args.employee_id} is in them is not known.`
+                ? `\n\nFactorial sent no members for team(s) ${result.membersUnknown.join(', ')}, so ` +
+                  (args.employee_id === undefined
+                    ? 'how many people are in them is not known.'
+                    : `whether employee ${args.employee_id} is in them is not known.`)
                 : '';
             return textResponse(
               `Found ${result.data.length} teams${narrowedBy({ employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}${unsure}`

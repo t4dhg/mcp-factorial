@@ -60,15 +60,26 @@ export async function listTaxIdentifiers(
 ): Promise<PaginatedResponse<TaxIdentifier>> {
   if (employeeId !== undefined) validateId(employeeId, 'employee');
   const lists = await Promise.all(
-    (country ? [country] : TAX_ID_COUNTRIES).map(code =>
-      fetchList<TaxIdentifier>(ENDPOINTS.taxIdentifiers, {
+    (country ? [country] : TAX_ID_COUNTRIES).map(async code => {
+      const records = await fetchList<TaxIdentifier>(ENDPOINTS.taxIdentifiers, {
         // `employees_ids` is how the reference spells it for this list.
         params: {
           country: code,
           employees_ids: employeeId === undefined ? undefined : [employeeId],
         },
-      })
-    )
+      });
+      // With a filter that is ignored, each country would give the records of all
+      const known: readonly unknown[] = TAX_ID_COUNTRIES;
+      const countryOf = (i: TaxIdentifier) => i.country?.toLowerCase();
+      const other = withField(records, 'country').filter(i => !known.includes(countryOf(i)));
+      if (other.length > 0) {
+        throw new Error(
+          `Factorial sent ${other.length} tax identifier(s) for ${code} with no country or one that is not ` +
+            `${TAX_ID_COUNTRIES.join(', ')}, so what belongs in this answer is not known.`
+        );
+      }
+      return records.filter(i => countryOf(i) === code);
+    })
   );
   const all = lists.flat();
   const identifiers =

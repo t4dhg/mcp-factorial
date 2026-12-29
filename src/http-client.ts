@@ -277,11 +277,16 @@ async function handleResponse<T>(
     fields: Object.keys(validationBody?.errors ?? {}).map(field => quote(field)),
   });
 
+  // Said first, so that the text of Factorial is not taken for one of this server
+  const refused = `Factorial refused this request (HTTP ${response.status}).`;
+
   switch (response.status) {
     case 400:
-      throw new ValidationError(endpoint, formatValidationErrors(validationBody, reason), {
-        raw: errorData,
-      });
+      throw new ValidationError(
+        endpoint,
+        `${refused} ${formatValidationErrors(validationBody, reason)}`,
+        { raw: errorData }
+      );
     case 401:
       throw new AuthenticationError(endpoint, undefined, reason);
     case 403:
@@ -289,11 +294,26 @@ async function handleResponse<T>(
     case 404:
       throw new NotFoundError(endpoint, undefined, reason);
     case 409:
-      throw new ConflictError(endpoint, reason ?? 'Resource conflict');
+      throw new ConflictError(
+        endpoint,
+        // The advice first: a long reason is cut at its end
+        withReason(
+          `${refused} It conflicts with what is on record. Read what is there before you try again.`,
+          reason
+        )
+      );
+    case 410:
+      throw new HttpError(
+        response.status,
+        endpoint,
+        withReason(`${refused} What was asked for is no longer there.`, reason)
+      );
     case 422:
-      throw new UnprocessableEntityError(endpoint, formatValidationErrors(validationBody, reason), {
-        raw: errorData,
-      });
+      throw new UnprocessableEntityError(
+        endpoint,
+        `${refused} ${formatValidationErrors(validationBody, reason)}`,
+        { raw: errorData }
+      );
     case 429:
       throw new RateLimitError(endpoint, retryAfterSeconds(response), undefined, reason);
     default:

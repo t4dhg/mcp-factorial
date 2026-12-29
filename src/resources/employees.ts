@@ -82,7 +82,7 @@ export function registerEmployeeResources(server: McpServer) {
     'factorial://org-chart',
     {
       description:
-        'View the organizational hierarchy of employees and their managers. Somebody who is not active, such as one who has left, has active: false',
+        'View the organizational hierarchy of employees and their managers. Somebody who is not active, such as one who has left, has active: false. When the list of resources holds no employees, they may not have been readable: this one then gives the reason',
       mimeType: 'application/json',
     },
     async () => {

@@ -31,6 +31,33 @@ it.each([400, 422])('quotes a reason that names no field (HTTP %i)', async statu
   }
 });
 
+it.each([
+  [400, 'Factorial refused this request (HTTP 400). Validation failed: Dates overlap'],
+  [422, 'Factorial refused this request (HTTP 422). Validation failed: Dates overlap'],
+  [
+    409,
+    'Factorial refused this request (HTTP 409). It conflicts with what is on record. ' +
+      'Read what is there before you try again. Factorial said: Dates overlap',
+  ],
+  [
+    410,
+    'Factorial refused this request (HTTP 410). What was asked for is no longer there. ' +
+      'Factorial said: Dates overlap.',
+  ],
+])('says who refused, and what to do (HTTP %i)', async (status, said) => {
+  answer('{"error":"Dates overlap"}', status);
+  expect(await failure()).toBe(said);
+  answer('{"message":"Dates overlap"}', status);
+  expect(await failure()).toMatch(/^Factorial refused this request/);
+  answer('', status);
+  expect(await failure()).not.toContain('Factorial said');
+});
+
+it('keeps the advice of a conflict when the reason is long', async () => {
+  answer(JSON.stringify({ message: 'overlaps '.repeat(60) }), 409);
+  expect(await failure()).toContain('Read what is there before you try again. Factorial said: ov');
+});
+
 it.each([400, 401, 403, 404, 409, 418, 422, 429, 500])(
   'does not repeat the key in an error (HTTP %i)',
   async status => {

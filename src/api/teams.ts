@@ -18,7 +18,8 @@ import { withField } from './filtered-list.js';
 
 /**
  * List the teams, or only those that an employee is in. `membersUnknown` holds
- * the teams that came without a list of members, which cannot be told apart
+ * the teams that came without a list of members: those of the page, or, for one
+ * employee, all of them, because any could be a team of that person
  */
 export async function listTeams(
   options?: PaginationInput & { employee_id?: Id }
@@ -30,14 +31,19 @@ export async function listTeams(
 
   const teams = await cached(cacheKey, () => fetchList<Team>(ENDPOINTS.teams), CACHE_TTL.teams);
 
-  if (employee_id === undefined)
-    return { ...sliceForPagination(teams, params), membersUnknown: [] };
+  const withoutMembers = (some: Team[]) =>
+    some.filter(team => !Array.isArray(team.employee_ids)).map(team => team.id);
+
+  if (employee_id === undefined) {
+    const page = sliceForPagination(teams, params);
+    return { ...page, membersUnknown: withoutMembers(page.data) };
+  }
   const members = withField(teams, 'employee_ids').filter(team =>
     team.employee_ids?.some(id => String(id) === String(employee_id))
   );
   return {
     ...sliceForPagination(members, params),
-    membersUnknown: teams.filter(team => !Array.isArray(team.employee_ids)).map(team => team.id),
+    membersUnknown: withoutMembers(teams),
   };
 }
 

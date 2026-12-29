@@ -142,7 +142,9 @@ it.each([400, 422])('%i reads each shape of a refusal', async status => {
     [{ errors: { base: [7, null, true] } }, 'base: 7, null, true'],
   ] as const) {
     answer = () => Response.json(body, { status });
-    expect(await message()).toBe(`Validation failed: ${said}`);
+    expect(await message()).toBe(
+      `Factorial refused this request (HTTP ${status}). Validation failed: ${said}`
+    );
   }
 });
 
@@ -201,7 +203,8 @@ it.each([400, 422])('%i does not repeat a record', async status => {
   }
   answer = () => Response.json({ errors: { base: ['is refused'], employee: record } }, { status });
   expect(await message()).toBe(
-    'Validation failed: base: is refused; employee: (a record, not repeated here, with ' +
+    `Factorial refused this request (HTTP ${status}). ` +
+      'Validation failed: base: is refused; employee: (a record, not repeated here, with ' +
       `${Object.keys(record).join(', ')})`
   );
 });
@@ -252,5 +255,7 @@ it.each([
   [[{ id: 5, errors: ['overlaps'] }], 'id: 5; errors: overlaps'],
 ])('repeats the reasons of %j', async (errors, said) => {
   answer = () => Response.json({ errors }, { status: 422 });
-  expect(await message()).toBe(`Validation failed: ${said}`);
+  expect(await message()).toBe(
+    `Factorial refused this request (HTTP 422). Validation failed: ${said}`
+  );
 });

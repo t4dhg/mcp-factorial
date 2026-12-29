@@ -72,7 +72,12 @@ describe('the teams of one person', () => {
       expect(await list({ employee_id: 5, page, limit: 1 }, some)).toContain('for team(s) 2, 3,');
     }
     expect(await list({ employee_id: 5 }, teams)).not.toContain('is not known');
-    expect(await list({}, some)).not.toContain('is not known');
+    // Without a person only those of the page, whose number of members is empty
+    expect(await list({}, some)).toContain(
+      'no members for team(s) 2, 3, so how many people are in them is not known.'
+    );
+    expect(await list({ limit: 1 }, some)).not.toContain('is not known');
+    expect(await list({}, teams)).not.toContain('is not known');
   });
 
   it('are read again after a team was changed', async () => {

@@ -218,6 +218,31 @@ describe('factorial_payroll list_tax_ids without a country', () => {
     expect(listedIds(await list({ country: 'de' }))).toEqual(['de']);
   });
 
+  it('keeps to the country when Factorial ignores it, and lists nobody twice', async () => {
+    serve();
+    let countries: Array<string | undefined> = ['pt', 'de', 'it'];
+    vi.stubGlobal('fetch', async () =>
+      Response.json({
+        data: countries.map((country, i) => ({ id: `id-${i}`, employee_id: '5', country })),
+        meta: { has_next_page: false },
+      })
+    );
+    expect(listedIds(await list())).toEqual(['id-0', 'id-1', 'id-2']);
+    expect(listedIds(await list({ country: 'de' }))).toEqual(['id-1']);
+    countries = ['PT', 'DE'];
+    expect(listedIds(await list({ country: 'de' }))).toEqual(['id-1']);
+    for (const strange of [undefined, 'PRT']) {
+      countries = ['pt', strange];
+      const answer = await list({ country: 'pt' });
+      expect(answer).toMatch(/^Error/);
+      expect(answer).toContain('1 tax identifier(s) for pt with no country or one that is not pt');
+    }
+    countries = [undefined];
+    const text = await list({ country: 'de' });
+    expect(text).toMatch(/^Error/);
+    expect(text).toContain('without country');
+  });
+
   it('is an error, not a shorter list, when one country cannot be read', async () => {
     serve('it');
     const text = await list();

@@ -233,7 +233,7 @@ it.each<[string, Record<string, unknown>, string, object[], string]>([
     'payroll',
     { action: 'list_tax_ids', employee_id: 1 },
     '/payroll_employees/identifiers',
-    [record],
+    [{ ...record, country: 'pt' }],
     'employee_id',
   ],
   [
