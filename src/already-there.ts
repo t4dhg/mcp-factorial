@@ -26,7 +26,7 @@ import type {
   Leave,
   Shift,
 } from './schemas.js';
-import { inTime, plainLine, quotedValue, toId, type Id } from './utils.js';
+import { halfDayIn, inTime, plainLine, quotedValue, toId, type Id } from './utils.js';
 
 const DAY = 24 * 60;
 
@@ -127,7 +127,7 @@ export function leavesOnTop(leaves: Leave[], wanted: NewLeave): Leave[] {
     if (leave.approved === false || leave.deleted_at) return false;
     if (leave.start_on > wanted.finish_on || leave.finish_on < wanted.start_on) return false;
     // The morning and the afternoon of one day do not meet
-    return !(leave.half_day && half && leave.half_day !== half);
+    return !(leave.half_day && half && halfDayIn(leave.half_day) !== half);
   });
 }
 

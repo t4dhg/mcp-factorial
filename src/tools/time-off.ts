@@ -56,6 +56,7 @@ import {
   getCallerEmployeeId,
   loadEmployeeDirectory,
   reportsOf,
+  saysApprover,
   routeLeave,
   routeSingleLeave,
   settledState,
@@ -112,7 +113,8 @@ function routingNote(rows: Array<ReturnType<typeof leaveRow>>, callerKnown: bool
     );
   }
   const mine = pending.filter(row => row.routed_to_me === true);
-  const others = pending.filter(row => row.routed_to_me !== true);
+  const others = pending.filter(row => row.routed_to_me === false);
+  const unclear = pending.filter(row => row.routed_to_me === null);
   const parts: string[] = [];
   if (mine.length > 0) {
     parts.push(
@@ -124,6 +126,12 @@ function routingNote(rows: Array<ReturnType<typeof leaveRow>>, callerKnown: bool
       `${others.length} pending ${requests(others.length)} not routed to you: ` +
         `${others.map(r => r.id).join(', ')}. Those are for their own approver ` +
         '(timeoff_manager_name) to decide; approve and reject refuse them.'
+    );
+  }
+  if (unclear.length > 0) {
+    parts.push(
+      `${unclear.length} pending ${requests(unclear.length)} not known to be yours or not: ` +
+        `${unclear.map(r => r.id).join(', ')}. Factorial does not say who approves them, or the employee could not be read.`
     );
   }
   return `\n\n${parts.join(' ')}`;
@@ -139,15 +147,16 @@ function routingNote(rows: Array<ReturnType<typeof leaveRow>>, callerKnown: bool
 function describeDecision(
   decision: 'approve' | 'reject',
   leave: Partial<Leave> | null | undefined,
-  overridden: boolean,
+  override: { approverId: string | null } | undefined,
   before: string
 ): string {
+  const how = !override ? '' : override.approverId ? " on its approver's behalf" : ' by override';
   const done = decision === 'approve' ? 'approved' : 'rejected';
   const record = `${before && ` ${before}`}\n\n${asJson(leave ?? null)}`;
   if (leave?.approved === (decision === 'approve')) {
-    return `Leave ${done}${overridden ? " on its approver's behalf" : ''}${before ? '.' : ':'}${record}`;
+    return `Leave ${done}${how}${before ? '.' : ':'}${record}`;
   }
-  const sent = `Factorial accepted the request to ${decision} the leave${overridden ? " on the approver's behalf" : ''}, but`;
+  const sent = `Factorial accepted the request to ${decision} the leave${how}, but`;
   if (leave?.approved === null) {
     const why = decision === 'approve' ? ' Another approval may be needed.' : '';
     return `${sent} the leave is still pending in its answer.${why} Do not report it as ${done}.${record}`;
@@ -372,6 +381,19 @@ export function registerTimeOffTool(server: McpServer) {
               const me = `${await resolveEmployeeName(toId(callerId))} (employee ${callerId})`;
               const directory = await loadEmployeeDirectory();
               let reportIds = reportsOf(directory, callerId);
+              if (args.employee_id && !saysApprover(directory.get(String(args.employee_id)))) {
+                return textResponse(
+                  `It is not known whether you, ${me}, approve the time off of employee ` +
+                    `${args.employee_id}: Factorial does not say who does, or the employee is not in ` +
+                    'the list that can be read. So this does not say that none of their requests ' +
+                    'is pending for you.'
+                );
+              }
+              const unsaid = [...directory.values()].filter(one => !saysApprover(one)).length;
+              const notComplete =
+                unsaid && !args.employee_id
+                  ? `Not complete: Factorial does not say who approves the time off of ${unsaid} employee(s).\n\n`
+                  : '';
               if (args.employee_id) {
                 reportIds = reportIds.filter(id => id === String(args.employee_id));
               }
@@ -380,7 +402,9 @@ export function registerTimeOffTool(server: McpServer) {
                   args.employee_id
                     ? `Employee ${args.employee_id} does not have you, ${me}, as their time-off ` +
                         'approver, so none of their requests is pending for you.'
-                    : `No employee has you, ${me}, as their time-off approver, so no request ` +
+                    : unsaid
+                      ? `${notComplete}None of the others has you, ${me}, as their time-off approver.`
+                      : `No employee has you, ${me}, as their time-off approver, so no request ` +
                         'is pending for you.'
                 );
               }
@@ -397,7 +421,7 @@ export function registerTimeOffTool(server: McpServer) {
                 leaveRow(l, typeNames[i], routeLeave(l, directory, callerId), directory)
               );
               return textResponse(
-                `${unread}Found ${rows.length} pending ${rows.length === 1 ? 'leave' : 'leaves'} routed to ` +
+                `${unread}${notComplete}Found ${rows.length} pending ${rows.length === 1 ? 'leave' : 'leaves'} routed to ` +
                   `you, ${me}${narrowedBy(asked)} (every page read, so page and limit do not apply):\n\n${asJson(rows)}`
               );
             }
@@ -604,7 +628,7 @@ export function registerTimeOffTool(server: McpServer) {
             );
             return textResponse(
               unusedReason(args.override_reason, check.override) +
-                describeDecision('approve', leave, Boolean(check.override), check.before)
+                describeDecision('approve', leave, check.override, check.before)
             );
           }
 
@@ -648,7 +672,7 @@ export function registerTimeOffTool(server: McpServer) {
             );
             return textResponse(
               unusedReason(args.override_reason, routing.override) +
-                describeDecision('reject', leave, Boolean(routing.override), routing.before) +
+                describeDecision('reject', leave, routing.override, routing.before) +
                 `\n\n${was}`
             );
           }

@@ -619,6 +619,92 @@ describe('HTTP Client', () => {
       });
     });
 
+    describe('when Factorial does not say whether a page follows', () => {
+      const ids = (from: number, count: number) =>
+        Array.from({ length: count }, (_, i) => ({ id: String(from + i) }));
+      let all: Array<{ id: string }>;
+      /** What the paging block of each answer holds, or none */
+      let meta: Record<string, unknown> | undefined;
+      let pages: boolean;
+      const requests = () => mockFetch.mock.calls.length;
+      beforeEach(() => {
+        pages = true;
+        mockFetch.mockImplementation(async (url: string) => {
+          const query = new URL(url).searchParams;
+          const [page, limit] = [Number(query.get('page') ?? 1), Number(query.get('limit') ?? 100)];
+          const data = pages ? all.slice((page - 1) * limit, page * limit) : all;
+          return Response.json({ data, meta });
+        });
+      });
+
+      it.each<[string, Record<string, unknown> | undefined, number]>([
+        ['no block', undefined, 250],
+        ['an empty block', {}, 200],
+        ['a total', { total: 250 }, 250],
+        ['a total as text', { total: '250' }, 250],
+        ['words that say nothing', { has_next_page: null, total: null }, 101],
+        ['the size of a page', { limit: 100 }, 250],
+      ])('reads all of it with %s', async (_, block, count) => {
+        [all, meta] = [ids(1, count), block];
+        expect(await fetchList('/teams/teams')).toEqual(all);
+      });
+
+      it('takes the size of a page from the answer, not from what was asked', async () => {
+        all = ids(1, 120);
+        mockFetch.mockImplementation(async (url: string) => {
+          const page = Number(new URL(url).searchParams.get('page') ?? 1);
+          return Response.json({
+            data: all.slice((page - 1) * 50, page * 50),
+            meta: { limit: 50 },
+          });
+        });
+        expect(await fetchList('/teams/teams')).toEqual(all);
+        expect(await fetchList('/teams/teams', { params: { limit: 100 } })).toEqual(all);
+      });
+
+      it('takes a full page that comes again for a list without pages', async () => {
+        [all, meta, pages] = [ids(1, 100), undefined, false];
+        expect(await fetchList('/teams/teams')).toEqual(all);
+        expect(requests()).toBe(3);
+        // With a total it is not the whole list
+        meta = { total: 250 };
+        await expect(fetchList('/teams/teams')).rejects.toThrow('a record came twice');
+      });
+
+      it('reads on from the page and with the limit of the caller', async () => {
+        [all, meta] = [ids(1, 25), { total: 25 }];
+        const params = { page: 2, limit: 10 };
+        expect(await fetchList('/teams/teams', { params })).toEqual(ids(11, 15));
+        expect(requests()).toBe(2);
+        meta = undefined;
+        expect(await fetchList('/teams/teams', { params })).toEqual(ids(11, 15));
+      });
+
+      it.each<[number, Record<string, unknown> | undefined]>([
+        [99, undefined],
+        [975, undefined],
+        [100, { total: 100 }],
+        [100, { paginateable: false }],
+        [100, { limit: 200 }],
+        [100, { has_next_page: 'false' }],
+        [0, { total: 4 }],
+      ])('asks once for %d records with %j', async (count, block) => {
+        [all, meta, pages] = [ids(1, count), block, false];
+        const read = fetchList('/teams/teams');
+        if (count === 0) await expect(read).rejects.toThrow('0 records came of 4');
+        else expect(await read).toHaveLength(count);
+        expect(requests()).toBe(count === 0 ? 2 : 1);
+      });
+
+      it('gives the numbers of a single page as numbers', async () => {
+        [all, meta] = [ids(1, 3), { total: '250', has_next_page: 'true', limit: 100 }];
+        const page = await fetchPage('/teams/teams');
+        expect(page.meta).toEqual({ total: 250, has_next_page: true, limit: 100 });
+        meta = { total: 'many', has_next_page: 1 };
+        expect((await fetchPage('/teams/teams')).meta).toEqual({});
+      });
+    });
+
     it('keeps the page a caller starts from', async () => {
       mockFetch
         .mockResolvedValueOnce({

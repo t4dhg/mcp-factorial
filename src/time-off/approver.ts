@@ -37,15 +37,24 @@ import { plainLine, quotedValue, type Id, toId } from '../utils.js';
 
 /** The approver fields added to a leave in list_leaves and get_leave */
 export interface LeaveRouting {
-  /** The employee's time-off approver; null when their record names none or it could not be read */
+  /** The employee's time-off approver; null when their record names none, does not say it or could not be read */
   timeoff_manager_id: string | null;
   timeoff_manager_name: string | null;
   /** Only when the person whose leave it is is not active, such as one who has left */
   employee_active?: false;
   /** Only when the approver is not active, such as one who has left */
   timeoff_manager_active?: false;
-  /** true or false when it can be told; null when the caller or the employee is unknown */
+  /** true or false when it can be told; null when the caller, the employee or the approver is unknown */
   routed_to_me: boolean | null;
+}
+
+/**
+ * Whether the approver of an employee is the caller; null when that cannot be told.
+ * A record without the field does not say who it is, and null there says that nobody is.
+ */
+function routedTo(caller: string | undefined, employee: Employee): boolean | null {
+  const approver: string | null | undefined = employee.timeoff_manager_id;
+  return caller === undefined || approver === undefined ? null : approver === caller;
 }
 
 /** The caller's employee id as the API serialises ids; undefined when unset */
@@ -88,7 +97,7 @@ export function routeLeave(
     timeoff_manager_id: approverId,
     timeoff_manager_name: displayName(approver),
     ...(approver?.active === false && { timeoff_manager_active: false }),
-    routed_to_me: callerId === undefined ? null : approverId === callerId,
+    routed_to_me: routedTo(callerId, employee),
   };
 }
 
@@ -98,6 +107,10 @@ export function reportsOf(directory: Map<string, Employee>, approverId: string):
     .filter(employee => employee.timeoff_manager_id === approverId)
     .map(employee => String(employee.id));
 }
+
+/** Whether Factorial says who the time-off approver of an employee is, or that there is none */
+export const saysApprover = (employee: Employee | undefined): boolean =>
+  (employee?.timeoff_manager_id as unknown) !== undefined;
 
 async function nameOrNull(employeeId: string): Promise<string | null> {
   try {
@@ -125,13 +138,12 @@ export async function routeSingleLeave(leave: Leave): Promise<LeaveRouting> {
     return { timeoff_manager_id: null, timeoff_manager_name: null, routed_to_me: null };
   }
   const approverId = employee.timeoff_manager_id ?? null;
-  const callerId = getCallerEmployeeId();
   return {
     ...(employee.active === false && { employee_active: false }),
     timeoff_manager_id: approverId,
     timeoff_manager_name: approverId ? await nameOrNull(approverId) : null,
     ...(approverId && (await hasLeft(approverId)) && { timeoff_manager_active: false }),
-    routed_to_me: callerId === undefined ? null : approverId === callerId,
+    routed_to_me: routedTo(getCallerEmployeeId(), employee),
   };
 }
 
@@ -170,6 +182,8 @@ export interface ApproverCheckOptions {
   reason?: string;
 }
 
+const NOT_SAID = "Factorial's answer for its employee does not say who their time-off approver is.";
+
 const OVERRIDE_HINT =
   "The override exists only for when you have been asked to act on that approver's behalf: " +
   'repeat the call with override_approver: true and an override_reason saying who asked and ' +
@@ -179,6 +193,12 @@ const NO_APPROVER_HINT =
   "The override exists only for when you have been asked to act on an approver's behalf, or " +
   'when the decision is yours because nobody else is assigned: repeat the call with ' +
   'override_approver: true and an override_reason saying why it falls to you. That returns a ' +
+  'preview and a confirmation token before anything is written.';
+
+const NOT_KNOWN_HINT =
+  'Look up in Factorial who approves the time off of this person. The override exists only for ' +
+  "when you have been asked to act on that approver's behalf: repeat the call with " +
+  'override_approver: true and an override_reason saying who asked and why. That returns a ' +
   'preview and a confirmation token before anything is written.';
 
 /**
@@ -237,6 +257,8 @@ export async function checkLeaveApprover(
   const employee = await getEmployee(toId(leave.employee_id), { fresh: true });
   const approverId = employee.timeoff_manager_id ?? null;
   const callerId = getCallerEmployeeId() ?? null;
+  // A record without the field does not say that there is none
+  const isSaid = (employee.timeoff_manager_id as unknown) !== undefined;
 
   const before = settledState(leave);
   if (callerId !== null && approverId === callerId) return { allowed: true, before };
@@ -262,7 +284,9 @@ export async function checkLeaveApprover(
         `does not know who you are and cannot tell whether ${subject} is yours to decide. ` +
         (approverLabel
           ? `It is routed to ${approverLabel}. `
-          : 'Its employee has no time-off approver on record. ') +
+          : isSaid
+            ? 'Its employee has no time-off approver on record. '
+            : `${NOT_SAID} `) +
         `Nothing was written.\n\nLog in as yourself with \`${LOGIN_COMMAND}\` in a ` +
         'terminal, or set FACTORIAL_EMPLOYEE_ID to your own employee id in the ' +
         "server's environment, and try again. No leave can be approved or rejected, with or " +
@@ -278,9 +302,13 @@ export async function checkLeaveApprover(
       return {
         allowed: false,
         message:
-          `Refused: ${subject} is not routed to you (${callerLabel}). Its employee has no ` +
-          'time-off approver on their record, so the server cannot confirm that the decision ' +
-          `is yours. Nothing was written.\n\n${NO_APPROVER_HINT}`,
+          (isSaid
+            ? `Refused: ${subject} is not routed to you (${callerLabel}). Its employee has no ` +
+              'time-off approver on their record, so'
+            : `Refused: it cannot be told whether ${subject} is routed to you (${callerLabel}). ` +
+              `${NOT_SAID} So`) +
+          ' the server cannot confirm that the decision ' +
+          `is yours. Nothing was written.\n\n${isSaid ? NO_APPROVER_HINT : NOT_KNOWN_HINT}`,
       };
     }
     return {
@@ -313,8 +341,13 @@ export async function checkLeaveApprover(
     `${verb} ${subject} (${type}${details}), ` +
     (approverLabel
       ? `on behalf of its approver ${approverLabel}.`
-      : 'which has no time-off approver on record.') +
-    `\nYou (${callerLabel}) are not this request's approver.\nReason given: ${reason}`;
+      : isSaid
+        ? 'which has no time-off approver on record.'
+        : 'whose approver is not known.') +
+    (approverLabel || isSaid
+      ? `\nYou (${callerLabel}) are not this request's approver.`
+      : `\n${NOT_SAID} So nothing shows that it is you (${callerLabel}).`) +
+    `\nReason given: ${reason}`;
 
   return {
     allowed: true,

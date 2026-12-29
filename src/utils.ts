@@ -303,3 +303,7 @@ export const withoutAccents = (text: string): string =>
 /** Text as two records are compared by it: capitals and spaces at the ends or in a row do not count */
 export const sameText = (value: unknown): string =>
   typeof value === 'string' ? value.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase() : '';
+
+/** The part of a day as Factorial writes it, also when it spells the first half right */
+export const halfDayIn = (half: string | null | undefined): string | null | undefined =>
+  half === 'beginning_of_day' ? 'beggining_of_day' : half;

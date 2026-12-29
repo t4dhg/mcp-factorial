@@ -4,6 +4,7 @@
  * Implements exponential backoff retry for transient failures.
  */
 
+import { isDeepStrictEqual } from 'node:util';
 import { credentialedFetch } from './credentialed-fetch.js';
 import { getRequestSettings, debug, getApiKey } from './config.js';
 import { getUserLogin, LOGIN_COMMAND, LoginRequiredError, writeActor } from './auth/mode.js';
@@ -681,6 +682,34 @@ export async function fetchOne<T>(endpoint: string, options?: RequestOptions): P
 }
 
 /**
+ * The paging block of a list answer, in the forms that the code compares: a total
+ * written as text is a number, and a value that says nothing is left out.
+ */
+function metaOf(meta: ApiListMeta | null | undefined): ApiListMeta | undefined {
+  if (!meta) return undefined;
+  const { total, has_next_page: more, ...rest } = meta as Record<string, unknown>;
+  const count = typeof total === 'string' && /^\d+$/.test(total) ? Number(total) : total;
+  const next = more === 'true' ? true : more === 'false' ? false : more;
+  return {
+    ...rest,
+    ...(typeof count === 'number' && { total: count }),
+    ...(typeof next === 'boolean' && { has_next_page: next }),
+  };
+}
+
+/** What a page holds when no limit is asked for */
+const PAGE_SIZE = 100;
+
+/**
+ * Whether a page follows, when Factorial does not say it: the total tells it, and
+ * without a total a page that is exactly full may have another after it.
+ */
+function mayHaveMore(read: number, batch: number, size: number, total?: number): boolean {
+  if (batch === 0) return false;
+  return total === undefined ? batch === size : read < total;
+}
+
+/**
  * The records in the answer of a list endpoint. Factorial answers some empty
  * lists with `{ "errors": null }`. Any other answer without a list says
  * nothing about how many records there are, so it is never read as none.
@@ -691,7 +720,7 @@ function listIn<T>(response: unknown, endpoint: string): ApiPage<T> {
     meta?: ApiListMeta;
     errors?: unknown;
   };
-  const meta = answer.meta ?? undefined;
+  const meta = metaOf(answer.meta);
   const failed = carriesError(response);
   if (Array.isArray(answer.data) && !failed) return { data: answer.data as T[], meta };
   const none = !failed && (answer.data ?? null) === null && answer.errors === null && !meta?.total;
@@ -734,8 +763,9 @@ export async function fetchPage<T>(
  * as the first 100 days and nothing else (found 2026-09-06). This follows
  * `has_next_page` until it is false. Filters in `options.params` travel with
  * every page; a caller-supplied `page` is where the read starts and a
- * caller-supplied `limit` is kept. A response without `meta` is taken as
- * complete, which is what endpoints marked `paginateable: false` also say.
+ * caller-supplied `limit` is kept. Every list compared on 2026-12-29 said whether
+ * a page follows. One that does not is read on while its total is not reached, or
+ * without a total while its pages are exactly full.
  *
  * A list of several pages is read with `page` on every request, the first page
  * included. Without `page`, leaves and contract versions come in another order
@@ -784,7 +814,22 @@ async function readAllPages<T>(
       ),
       endpoint
     );
-    const more = response.meta?.has_next_page === true;
+    const said = response.meta?.has_next_page;
+    const read = records.length + response.data.length;
+    const size = Number(response.meta?.limit) || Number(params.limit) || PAGE_SIZE;
+    // Without a word about pages, the same page again means that it ignores the number
+    const batch = response.data;
+    const repeated =
+      page > startPage &&
+      said === undefined &&
+      response.meta?.total === undefined &&
+      isDeepStrictEqual(batch, records.slice(-batch.length));
+    if (repeated) break;
+    const more =
+      said ??
+      // One that says it does not page holds everything
+      (response.meta?.paginateable !== false &&
+        mayHaveMore(read + (startPage - 1) * size, batch.length, size, response.meta?.total));
     if (!numbered && more) {
       // More than one page: start again with the page number. Some lists have
       // another order without it, and a first page in one order followed by
@@ -792,9 +837,8 @@ async function readAllPages<T>(
       numbered = true;
       continue;
     }
-    const batch = response.data;
     records.push(...batch);
-    if (typeof response.meta?.total === 'number') totals.add(response.meta.total);
+    if (response.meta?.total !== undefined) totals.add(response.meta.total);
     if (!more) break;
     if (batch.length === 0) return { records, problem: `page ${page} was empty and not the last` };
     page += 1;

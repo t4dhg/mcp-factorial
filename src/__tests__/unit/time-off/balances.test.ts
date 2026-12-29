@@ -105,12 +105,29 @@ describe('time-off balances and half days', () => {
   });
 
   it('marks an unlimited allowance, and says which amount is always in days', async () => {
+    const known = { unlimited_holidays: false, unlimited_accrued_hours: false };
+    Object.assign(company['/timeoff/allowances'][0], known);
     company['/timeoff/allowances'][1].unlimited_accrued_hours = true;
     const text = await call({ action: 'list_allowances', employee_id: 2 });
     const balances = JSON.parse(text.slice(text.indexOf('['))) as Array<Record<string, unknown>>;
     expect(balances.map(b => b.unlimited)).toEqual([false, true, null]);
     expect(text).toContain('except used_days, which is in days');
   });
+
+  it('does not say that an allowance has a limit when Factorial does not say it', async () => {
+    const text = await call({ action: 'list_allowances', employee_id: 2 });
+    const balances = JSON.parse(text.slice(text.indexOf('['))) as Array<Record<string, unknown>>;
+    expect(balances.map(b => b.unlimited)).toEqual([null, null, null]);
+  });
+
+  it.each(['unlimited_holidays', 'unlimited_accrued_hours'])(
+    'does not take a false %s alone for a limit',
+    async field => {
+      company['/timeoff/allowances'][0][field] = false;
+      const text = await call({ action: 'list_allowances', employee_id: 2 });
+      expect(text).not.toMatch(/"unlimited": ?false/);
+    }
+  );
 
   it('reads every page of balances, allowances and leaves', async () => {
     company['/timeoff/allowance_stats'].unshift(
@@ -294,6 +311,12 @@ describe('time-off balances and half days', () => {
   it('leaves half_day out when nobody asked for it', async () => {
     await call(create);
     expect(requests.at(-1)?.body).not.toHaveProperty('half_day');
+  });
+
+  it('takes the corrected spelling of the first half as what was asked for', async () => {
+    answeredHalf = () => 'beginning_of_day';
+    expect(await call({ ...create, half_day: 'start' })).not.toContain('does not show');
+    expect(await call({ ...create, half_day: 'finish' })).toContain('finish: the answer has');
   });
 
   it('says so when the leave does not have the half day asked for', async () => {

@@ -34,7 +34,7 @@ import {
 } from '../schemas.js';
 import { parseArray, parseData } from '../schemas/shared.js';
 import { AuditAction, auditedOperation } from '../audit.js';
-import { inTime, isCalendarDate, validateId, type Id } from '../utils.js';
+import { halfDayIn, inTime, isCalendarDate, validateId, type Id } from '../utils.js';
 import { ofEmployees } from './filtered-list.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import type { ListLeavesOptions } from '../types.js';
@@ -248,6 +248,12 @@ function readBalance(stat: unknown): Partial<AllowanceStat> & { not_readable?: s
   return { ...Object.fromEntries(rest), not_readable: fields };
 }
 
+/** Whether an allowance has no limit; null when its fields do not say it */
+function unlimitedIn(allowance: Allowance | undefined): boolean | null {
+  const said = [allowance?.unlimited_holidays, allowance?.unlimited_accrued_hours];
+  return said.some(Boolean) || (said.includes(undefined) ? null : false);
+}
+
 /**
  * The balance of one employee in each of their allowances, as of today
  */
@@ -267,9 +273,7 @@ export async function listAllowanceBalances(employeeId: Id): Promise<AllowanceBa
       return {
         allowance_name: definition?.name ?? null,
         unit: definition?.allowance_type ?? null,
-        unlimited: definition
-          ? Boolean(definition.unlimited_holidays || definition.unlimited_accrued_hours)
-          : null,
+        unlimited: unlimitedIn(definition),
         ...stat,
       };
     });
@@ -293,7 +297,7 @@ function leaveBody(input: UpdateLeaveInput): Record<string, unknown> {
 
 /** Whether a leave shows the part of the day that was asked for: without the field it shows nothing */
 export function hasHalfDay(leave: Leave, asked: UpdateLeaveInput['half_day']): boolean {
-  return asked === undefined || leave.half_day === HALF_DAYS[asked];
+  return asked === undefined || halfDayIn(leave.half_day) === HALF_DAYS[asked];
 }
 
 /**

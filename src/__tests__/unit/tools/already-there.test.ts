@@ -188,6 +188,8 @@ it('says so when the same leave is created a second time', async () => {
 it.each([
   ['start', 'end_of_day', false],
   ['finish', 'beggining_of_day', false],
+  ['finish', 'beginning_of_day', false],
+  ['start', 'beginning_of_day', true],
   ['start', 'beggining_of_day', true],
   ['finish', 'end_of_day', true],
   ['all_day', 'end_of_day', true],

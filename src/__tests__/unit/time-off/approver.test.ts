@@ -283,6 +283,90 @@ describe('list_leaves approver fields', () => {
     expect(text).toContain('2 pending requests are not routed to you: 12, 13.');
   });
 
+  describe('when Factorial does not send the approver of a person', () => {
+    beforeEach(() => {
+      employees = employees.map(one =>
+        one.id === '4' ? { ...one, timeoff_manager_id: undefined as unknown as null } : one
+      );
+    });
+
+    it('does not say that the request is for somebody else', async () => {
+      const { handler } = capture();
+      const text = (await handler({ action: 'list_leaves' })).content[0].text;
+      expect(rows(text).map(r => r.routed_to_me)).toEqual([true, null, false, true]);
+      expect(text).toContain('1 pending request is not routed to you: 13.');
+      expect(text).toContain('1 pending request is not known to be yours or not: 12.');
+      const one = (await handler({ action: 'get_leave', id: 12 })).content[0].text;
+      expect(one).toContain('"routed_to_me": null');
+      const all =
+        /^Not complete: Factorial does not say who approves the time off of 1 employee\(s\)/;
+      const mine = { action: 'list_leaves', pending_for_me: true };
+      expect((await handler(mine)).content[0].text).toMatch(all);
+      const of = async (employee_id: number) =>
+        (await handler({ ...mine, employee_id })).content[0].text;
+      for (const id of [4, 99]) {
+        expect(await of(id)).toMatch(/^It is not known whether you, Placeholder Caller/);
+        expect(await of(id)).not.toContain('does not have you');
+      }
+      expect(await of(3)).toMatch(/^Found 1 pending leave routed to you/);
+      expect(await of(6)).toMatch(/^Employee 6 does not have you/);
+      vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '6');
+      const none = (await handler(mine)).content[0].text;
+      expect(none).toMatch(all);
+      expect(none).toContain('None of the others has you, ');
+      expect(none).not.toContain('No employee has you');
+      vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '2');
+    });
+
+    it.each(['approve', 'reject'])(
+      'refuses to %s, and does not say that there is none',
+      async action => {
+        const { handler } = capture();
+        const unsaid = 'does not say who their time-off approver is';
+        const refused = await handler({ action, id: 12 });
+        expect(refused.isError).toBe(true);
+        const text = refused.content[0].text;
+        expect(text).toMatch(/^Refused: it cannot be told whether leave 12 of Other Report/);
+        expect(text).toContain(unsaid);
+        expect(text).toContain('Look up in Factorial who approves');
+        expect(text).not.toContain('nobody else is assigned');
+        expect(text).not.toMatch(/has no time-off approver|is not routed to you/);
+
+        const asked = { action, id: 12, override_approver: true, override_reason: 'Asked by HR' };
+        const preview = (await handler(asked)).content[0].text;
+        expect(preview).toContain('whose approver is not known.');
+        expect(preview).toContain(`${unsaid}. So nothing shows that it is you (Placeholder Caller`);
+        expect(preview).not.toMatch(/no time-off approver|are not this request's approver/);
+        expect(posts()).toHaveLength(0);
+
+        const confirmed = {
+          ...asked,
+          confirm: true,
+          confirmation_token: TOKEN.exec(preview)?.[1],
+        };
+        const done = (await handler(confirmed)).content[0].text;
+        expect(posts()).toHaveLength(1);
+        expect(done).toContain('by override');
+        expect(done).not.toContain("approver's behalf");
+
+        vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '');
+        const unknown = (await handler({ action, id: 12 })).content[0].text;
+        expect(unknown).toContain(unsaid);
+        expect(unknown).not.toContain('no time-off approver on record');
+      }
+    );
+  });
+
+  it('does not say of the leave of an unknown person that it is for somebody else', async () => {
+    employees = employees.filter(one => one.id !== '6');
+    const { handler } = capture();
+    const text = (await handler({ action: 'list_leaves' })).content[0].text;
+    expect(text).toContain('1 pending request is not routed to you: 12.');
+    expect(text).toContain(
+      'not known to be yours or not: 13. Factorial does not say who approves them, or'
+    );
+  });
+
   it('reports routed_to_me as null when the caller is unknown, and says why', async () => {
     vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '');
     const { handler } = capture();
@@ -683,6 +767,17 @@ describe('reject', () => {
     expect(decisions()).toEqual([['/timeoff/leaves/reject', { id: '11' }]]);
   });
 
+  it('says for whom it was decided also when the answer does not show the decision', async () => {
+    const { handler } = capture();
+    const args = { action: 'reject', id: 12, override_approver: true, override_reason: 'Asked' };
+    const confirmation_token = TOKEN.exec((await handler(args)).content[0].text)![1];
+    decisionAnswer = { id: '12', approved: null };
+    const text = (await handler({ ...args, confirmation_token })).content[0].text;
+    expect(text).toContain(
+      "request to reject the leave on its approver's behalf, but the leave is"
+    );
+  });
+
   it('rejects on another approver’s behalf through the token, and audits it', async () => {
     const { handler } = capture();
     const args = {
@@ -696,6 +791,7 @@ describe('reject', () => {
 
     const done = await handler({ ...args, confirmation_token: token });
     expect(done.content[0].text).not.toContain('was not recorded');
+    expect(done.content[0].text).toContain("Leave rejected on its approver's behalf");
     expect(decisions()).toEqual([['/timeoff/leaves/reject', { id: '12' }]]);
     expect(auditLogger.getLogsByEntity('leave', 12)[0]).toMatchObject({
       action: 'REJECT',
