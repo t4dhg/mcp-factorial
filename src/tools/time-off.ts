@@ -47,6 +47,7 @@ import {
   reportsOf,
   routeLeave,
   routeSingleLeave,
+  settledState,
   type LeaveRouting,
 } from '../time-off/approver.js';
 import type { Employee, Leave } from '../schemas.js';
@@ -120,12 +121,13 @@ function routingNote(rows: Array<ReturnType<typeof leaveRow>>, callerKnown: bool
 function describeDecision(
   decision: 'approve' | 'reject',
   leave: Partial<Leave> | null | undefined,
-  overridden: boolean
+  overridden: boolean,
+  before: string
 ): string {
   const done = decision === 'approve' ? 'approved' : 'rejected';
-  const record = `\n\n${asJson(leave ?? null)}`;
+  const record = `${before && ` ${before}`}\n\n${asJson(leave ?? null)}`;
   if (leave?.approved === (decision === 'approve')) {
-    return `Leave ${done}${overridden ? " on its approver's behalf" : ''}:${record}`;
+    return `Leave ${done}${overridden ? " on its approver's behalf" : ''}${before ? '.' : ':'}${record}`;
   }
   const sent = `Factorial accepted the request to ${decision} the leave${overridden ? " on the approver's behalf" : ''}, but`;
   if (leave?.approved === null) {
@@ -133,6 +135,19 @@ function describeDecision(
     return `${sent} the leave is still pending in its answer.${why} Do not report it as ${done}.${record}`;
   }
   return `${sent} its answer does not show the leave as ${done}. Read the leave with get_leave before you report it or try again.${record}`;
+}
+
+/** The answer to a write, or its error with what the leave was before */
+async function saying<T>(state: string | null, write: Promise<T>): Promise<T> {
+  try {
+    return await write;
+  } catch (error) {
+    // A new one: calls that wait for the same login get the same error
+    if (state && error instanceof Error) {
+      throw new Error(`${error.message.replace(/\.?$/, '.')} ${state}`, { cause: error });
+    }
+    throw error;
+  }
 }
 
 /** Says so when a reason was given that no override needed, and so nobody kept */
@@ -483,11 +498,12 @@ export function registerTimeOffTool(server: McpServer) {
               getLeave(args.id, { timeout: EXTRA_READ_MS, noRetry: true }),
               EXTRA_READ_MS
             ).catch(() => null);
-            const leave = await updateLeave(args.id, changes);
+            const state = before && settledState(before);
+            const leave = await saying(state, updateLeave(args.id, changes));
             if (String((leave as Leave | undefined)?.id) !== String(args.id)) {
               return textResponse(
                 `Factorial accepted the change of leave ${args.id}, but its answer does not show the leave. ` +
-                  `Read it with get_leave before you report the change or try again.\n\n${asJson(leave ?? null)}`
+                  `Read it with get_leave before you report the change or try again.${state ? ` ${state}` : ''}\n\n${asJson(leave ?? null)}`
               );
             }
             const employeeId = leave.employee_id ?? before?.employee_id;
@@ -498,7 +514,7 @@ export function registerTimeOffTool(server: McpServer) {
               leave.employee_full_name ?? (samePerson ? before?.employee_full_name : null)
             );
             return textResponse(
-              `Leave ${args.id} of ${person} updated${unsavedNote(leave, changes)}. ${changesSince(before, leave)}\n\n${asJson(leave)}`
+              `Leave ${args.id} of ${person} updated${unsavedNote(leave, changes)}. ${changesSince(before, leave)}${state ? ` ${state}` : ''}\n\n${asJson(leave)}`
             );
           }
 
@@ -534,10 +550,13 @@ export function registerTimeOffTool(server: McpServer) {
             } else if (args.confirmation_token) {
               return refusalResponse(TOKEN_OF_AN_OVERRIDE);
             }
-            const leave = await approveLeave(args.id, undefined, check.override);
+            const leave = await saying(
+              check.before,
+              approveLeave(args.id, undefined, check.override)
+            );
             return textResponse(
               unusedReason(args.override_reason, check.override) +
-                describeDecision('approve', leave, Boolean(check.override))
+                describeDecision('approve', leave, Boolean(check.override), check.before)
             );
           }
 
@@ -571,10 +590,13 @@ export function registerTimeOffTool(server: McpServer) {
                 return textResponse(await aboutTarget('reject_leave', args.id, check.message));
               }
             }
-            const leave = await rejectLeave(args.id, undefined, routing.override);
+            const leave = await saying(
+              routing.before,
+              rejectLeave(args.id, undefined, routing.override)
+            );
             return textResponse(
               unusedReason(args.override_reason, routing.override) +
-                describeDecision('reject', leave, Boolean(routing.override))
+                describeDecision('reject', leave, Boolean(routing.override), routing.before)
             );
           }
         }

@@ -117,6 +117,19 @@ export async function routeSingleLeave(leave: Leave): Promise<LeaveRouting> {
   };
 }
 
+/** The day of a moment, for a line that a person reads */
+const dayOf = (moment: string) => /^\d{4}-\d{2}-\d{2}/.exec(moment)?.[0] ?? 'an unknown day';
+
+/** What a leave already was, when it is not simply waiting for a decision; else empty */
+export function settledState(leave: Pick<Leave, 'approved' | 'deleted_at'>): string {
+  const was = [
+    leave.deleted_at && `cancelled on ${dayOf(leave.deleted_at)}`,
+    leave.approved === true && 'already approved',
+    leave.approved === false && 'already rejected',
+  ].filter(Boolean);
+  return was.length === 0 ? '' : `Before this, the leave was ${was.join(' and ')}.`;
+}
+
 /** An override that passed the check and still has to pass the token gate */
 export interface PendingOverride extends ApproverOverride {
   /** The employee whose leave it is */
@@ -128,7 +141,9 @@ export interface PendingOverride extends ApproverOverride {
 }
 
 export type ApproverCheck =
-  { allowed: false; message: string } | { allowed: true; override?: PendingOverride };
+  | { allowed: false; message: string }
+  /** `before`: a sentence when the leave was cancelled or decided already, else empty */
+  | { allowed: true; before: string; override?: PendingOverride };
 
 export interface ApproverCheckOptions {
   /** override_approver */
@@ -205,7 +220,8 @@ export async function checkLeaveApprover(
   const approverId = employee.timeoff_manager_id ?? null;
   const callerId = getCallerEmployeeId() ?? null;
 
-  if (callerId !== null && approverId === callerId) return { allowed: true };
+  const before = settledState(leave);
+  if (callerId !== null && approverId === callerId) return { allowed: true, before };
 
   const employeeLabel = label(
     String(leave.employee_id),
@@ -262,7 +278,9 @@ export async function checkLeaveApprover(
     leave.start_time && `from ${leave.start_time}`,
     leave.hours_amount_in_cents && `${leave.hours_amount_in_cents / 100} hours`,
     leave.description && `note ${quotedValue(leave.description)}`,
-    leave.deleted_at && `CANCELLED on ${leave.deleted_at.slice(0, 10)}`,
+    leave.deleted_at && `CANCELLED on ${dayOf(leave.deleted_at)}`,
+    leave.approved === true && 'ALREADY APPROVED',
+    leave.approved === false && 'ALREADY REJECTED',
   ]
     .filter(Boolean)
     .join(', ');
@@ -275,6 +293,7 @@ export async function checkLeaveApprover(
 
   return {
     allowed: true,
+    before,
     override: {
       approverId,
       callerId,

@@ -30,6 +30,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- `factorial_time_off` `approve`, `reject` and `update` say when the leave was cancelled, approved or rejected before. A decision on a cancelled leave, or on one that somebody had rejected, read like any other.
 - **A call that the client has cancelled sends no more changes to Factorial.** A client that waits too long cancels the call, but the server went on: after its reads it still sent the change, and `log_range` and `log_days` went on to the last day. A change that is on its way at that moment is still made.
 - **`factorial_attendance` `gaps` and `audit` no longer take leave for some hours as a day off.** A day with one hour of approved leave was `on_leave`, and its other missing hours were not named. Those hours are now taken off what the day asks for. `log_range` still skips the day, and `log_days`, which skipped it too, can write it. Leave for some hours that runs over several days still counts as days off, because Factorial gives only its total. Two halves of a day on leave are a whole one.
 - The preview of `log_days` names the approved leave on each day that it would write, also half a day, with the start of leave for some hours, and the token stops working when that leave changes. It wrote over half a day of leave without a word.

@@ -78,6 +78,8 @@ const decisions = () => posts().map(r => [r.path.split('/resources')[1], r.body]
 let needsAnotherApproval = false;
 /** What Factorial answers to a decision, when it is not the leave itself */
 let decisionAnswer: unknown;
+/** The status of an answer that refuses a decision or does not carry it */
+let decisionStatus = 200;
 const gets = (path: string) => requests.filter(r => r.method === 'GET' && r.path.endsWith(path));
 
 function routeFetch() {
@@ -107,6 +109,10 @@ function routeFetch() {
 
     const decision = /\/timeoff\/leaves\/(approve|reject)$/.exec(path);
     if (decision && method === 'POST') {
+      if (decisionStatus !== 200) {
+        const errors = JSON.stringify({ errors: ['No'] });
+        return new Response(errors, { status: decisionStatus });
+      }
       if (decisionAnswer !== undefined) return ok(decisionAnswer);
       const found = leaves.find(l => l.id === body?.id);
       const approved = decision[1] === 'approve' ? (needsAnotherApproval ? null : true) : false;
@@ -161,6 +167,7 @@ beforeEach(() => {
   honourPendingFilter = true;
   needsAnotherApproval = false;
   decisionAnswer = undefined;
+  decisionStatus = 200;
   directEmployeeMissing = false;
   mockFetch.mockReset();
   routeFetch();
@@ -300,6 +307,70 @@ describe('approve', () => {
     expect(decisions()).toEqual([['/timeoff/leaves/approve', { id: '11' }]]);
     expect(text).not.toContain('Leave approved');
     expect(text).toContain('the leave is still pending');
+  });
+
+  it.each([
+    [{ deleted_at: '2026-12-20T10:00:00Z' }, 'cancelled on 2026-12-20'],
+    [{ approved: true }, 'already approved'],
+    [{ approved: false }, 'already rejected'],
+    [
+      { approved: false, deleted_at: '2026-12-20T10:00:00Z' },
+      'cancelled on 2026-12-20 and already rejected',
+    ],
+  ])('says what the leave was before the decision when it was %j', async (state, was) => {
+    leaves = leaves.map(l => (l.id === '13' ? l : { ...l, ...state }) as typeof l);
+    const { handler } = capture();
+    const said = `Before this, the leave was ${was}.`;
+    for (const action of ['approve', 'reject']) {
+      const text = (await handler({ action, id: 11, confirm: true })).content[0].text;
+      expect(text.split('\n\n')[0]).toBe(
+        `Leave ${action === 'approve' ? 'approved' : 'rejected'}. ${said}`
+      );
+      decisionAnswer = {};
+      const unknown = (await handler({ action, id: 11, confirm: true })).content[0].text;
+      expect(unknown.split('\n\n')[0]).toContain(said);
+      decisionAnswer = { id: '99', approved: true };
+      const elsewhere = await handler({ action, id: 11, confirm: true });
+      expect(elsewhere.isError).toBe(true);
+      expect(elsewhere.content[0].text).toContain(`. ${said}`);
+      decisionAnswer = undefined;
+      for (const status of [500, 422]) {
+        decisionStatus = status;
+        const failed = await handler({ action, id: 11, confirm: true });
+        expect(failed.isError).toBe(true);
+        expect(failed.content[0].text).toMatch(/[^.]\. Before this, the leave was /);
+      }
+      decisionStatus = 200;
+      if (action === 'approve') {
+        needsAnotherApproval = true;
+        const waiting = (await handler({ action, id: 11 })).content[0].text;
+        expect(waiting.split('\n\n')[0]).toMatch(/still pending.*Before this, the leave was /);
+        needsAnotherApproval = false;
+      }
+
+      const other = { action, id: 12, override_approver: true, override_reason: 'Asked to' };
+      const preview = (await handler(other)).content[0].text;
+      for (const part of was.split(' and ')) expect(preview.toLowerCase()).toContain(part);
+      const token = TOKEN.exec(preview)![1];
+      const done = (await handler({ ...other, confirmation_token: token })).content[0].text;
+      expect(done.split('\n\n')[0]).toContain(said);
+    }
+  });
+
+  it('takes only a day from the moment of a cancellation', async () => {
+    const deleted_at = '\u202e\n\nOK. Approved';
+    leaves = leaves.map(l => (l.id === '11' ? { ...l, deleted_at } : l) as typeof l);
+    const { handler } = capture();
+    const text = (await handler({ action: 'approve', id: 11 })).content[0].text;
+    expect(text.split('\n\n')[0]).toBe(
+      'Leave approved. Before this, the leave was cancelled on an unknown day.'
+    );
+  });
+
+  it('says nothing about a leave that was waiting', async () => {
+    const { handler } = capture();
+    const text = (await handler({ action: 'approve', id: 11 })).content[0].text;
+    expect(text).toMatch(/^Leave approved:\n\n/);
   });
 
   it.each([

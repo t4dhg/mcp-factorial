@@ -231,7 +231,7 @@ describe('time-off balances and half days', () => {
     const [heading] = (await call(move)).split('\n');
     expect(heading).toBe(
       'Leave 1 of "Person 2" (employee 2) updated. Changed: start_on was "2026-01-10", now "2026-06-15"; ' +
-        'finish_on was "2026-01-10", now "2026-06-15"; description was "Trip to Porto", now null.'
+        'finish_on was "2026-01-10", now "2026-06-15"; description was "Trip to Porto", now null. Before this, the leave was already approved.'
     );
     Object.assign(company['/timeoff/leaves'][0], leave(1, 2, '2026-06-15', { approved: null }));
     expect(await call(move)).toContain('updated. Changed: approved was null, now true.');
@@ -239,6 +239,20 @@ describe('time-off balances and half days', () => {
     expect(await call(move)).toContain(
       'updated. Nothing in the answer differs from what it was before.'
     );
+  });
+
+  it.each([
+    [{ approved: true }, ' Before this, the leave was already approved.'],
+    [{ approved: null }, ''],
+    [
+      { approved: null, deleted_at: '2026-12-20T10:00:00Z' },
+      ' Before this, the leave was cancelled on 2026-12-20.',
+    ],
+  ])('says what the leave was before the change when it was %j', async (state, said) => {
+    Object.assign(company['/timeoff/leaves'][0], state);
+    const [heading] = (await call(move)).split('\n\n');
+    if (said) expect(heading).toMatch(new RegExp(`\\.${said.replaceAll('.', '\\.')}$`));
+    else expect(heading).not.toContain('Before this');
   });
 
   it('says which day was not saved as it was given', async () => {
@@ -276,6 +290,7 @@ describe('time-off balances and half days', () => {
         /^Factorial accepted the change of leave 1, but its answer does not show the leave\. Read it with get_leave before you report the change or try again\./
       );
       expect(updated).not.toContain('updated');
+      expect(updated.split('\n\n')[0]).toContain(' Before this, the leave was already approved.');
     }
   );
 
