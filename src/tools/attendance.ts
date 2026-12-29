@@ -59,6 +59,7 @@ import {
   enumerateDates,
   formatPlanPreview,
   hours,
+  keptTime,
   notWorkedYet,
   parseHHMM,
   planFingerprint,
@@ -183,7 +184,7 @@ const boundShift = (shift: Shift): string => `${shift.employee_id} ${shiftRecord
 async function requestedShift(
   shiftId: Id,
   employeeId: Id
-): Promise<{ line: string; bound: string; date?: string }> {
+): Promise<{ line: string; bound: string; now?: Shift }> {
   let shift: Shift;
   try {
     shift = await getShift(shiftId);
@@ -199,7 +200,7 @@ async function requestedShift(
       `, and it belongs to ${owner} (${shift.employee_id}), NOT to the person this ` +
       'request is for. Check the shift ID before you confirm';
   }
-  return { line: `${line}.`, bound: boundShift(shift), date: shift.date ?? undefined };
+  return { line: `${line}.`, bound: boundShift(shift), now: shift };
 }
 
 /** What a shift can hold beside its day and its times, as the tool's parameters name it */
@@ -652,8 +653,8 @@ export function registerAttendanceTool(server: McpServer) {
               moved &&
               notWorkedYet(await clockOf(employeeId, arrived), arrived, {
                 date: date ?? existing.date,
-                clock_in: clock_in ?? existing.clock_in,
-                clock_out: clock_out ?? existing.clock_out,
+                clock_in: clock_in ?? keptTime(existing.clock_in, existing.date, date),
+                clock_out: clock_out ?? keptTime(existing.clock_out, existing.date, date),
               });
             const ahead = early ? `\n\n${early}` : '';
             const gate = requireTargetConfirmation({
@@ -1031,15 +1032,19 @@ export function registerAttendanceTool(server: McpServer) {
               ? await requestedShift(args.attendance_shift_id, employeeId)
               : { line: '', bound: '' };
             const there = await requestAlreadyThere(input);
-            const day = args.date ?? shiftNow.date;
+            const day = args.date ?? shiftNow.now?.date;
+            const changed = requestType === 'update_shift' ? shiftNow.now : undefined;
             const early =
               day &&
               (args.date || args.clock_in || args.clock_out) &&
               requestType !== 'delete_shift'
                 ? notWorkedYet(await clockOf(employeeId, arrived), arrived, {
                     date: day,
-                    clock_in: args.clock_in,
-                    clock_out: args.clock_out,
+                    // What an update leaves out stays as it is in the shift
+                    clock_in:
+                      args.clock_in ?? keptTime(changed?.clock_in, changed?.date, args.date),
+                    clock_out:
+                      args.clock_out ?? keptTime(changed?.clock_out, changed?.date, args.date),
                   })
                 : '';
             const gate = requireTargetConfirmation({

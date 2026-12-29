@@ -688,6 +688,22 @@ const aheadOf = (now: string, unsure?: boolean): string =>
     ? `Perhaps not worked yet: the zone of the person's location is not known, and it is ${now}`
     : `Not worked yet: it is ${now}`;
 
+/**
+ * A time that a change leaves as it is in its shift, or nothing when it cannot
+ * be read. When the change moves the shift to another day, a time with a day of
+ * its own would hold it on the old one.
+ */
+export function keptTime(
+  time: string | null | undefined,
+  from: string | null | undefined,
+  to: string | undefined
+): string | undefined {
+  const clock = clockOfRecord(time ?? '');
+  if (HHMM.test(clock)) return clock;
+  if (!clock.includes('T') || Number.isNaN(Date.parse(clock))) return undefined;
+  return to === undefined || to === from ? clock : clock.slice(11, 16);
+}
+
 /** What to say of a shift that is written before it is over; empty when it is not known to be */
 export function notWorkedYet(
   clock: { today: string; time: string; zone: string; fallback?: boolean },

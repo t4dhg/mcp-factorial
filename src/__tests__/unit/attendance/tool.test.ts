@@ -373,6 +373,67 @@ describe('factorial_attendance tool', () => {
       };
       const moved = { ...ask, ...update, date: '2027-01-16' };
       expect((await call(moved)).content[0].text).toContain(AHEAD);
+      // The start that is not asked for stays, so this one ends the next morning
+      Object.assign(held, { clock_in: '22:00', clock_out: '23:00' });
+      const longer = { ...ask, ...update, clock_out: '06:00' };
+      expect((await call(longer)).content[0].text).toContain(AHEAD);
+      // And so does the end
+      Object.assign(held, { clock_in: '08:00', clock_out: '12:00' });
+      const later = { ...ask, ...update, clock_in: '09:00' };
+      expect((await call(later)).content[0].text).toContain(AHEAD);
+      Object.assign(held, { clock_in: '08:00', clock_out: '09:30' });
+      expect((await call(later)).content[0].text).not.toMatch(/worked yet/);
+      const says = async (args: object) =>
+        /worked yet/.test((await call({ ...ask, ...args })).content[0].text);
+      // The times and the day that are asked for come before those of the shift
+      Object.assign(held, { clock_in: '22:00', clock_out: '23:00' });
+      expect(await says({ ...update, clock_in: '08:00', clock_out: '09:00' })).toBe(false);
+      expect(await says({ ...update, date: '2027-01-14' })).toBe(false);
+      // A new shift takes nothing from the one that is named beside it
+      Object.assign(held, { clock_in: '08:00', clock_out: '18:00' });
+      const made = { attendance_shift_id: 9, date: '2027-01-15', clock_in: '08:00' };
+      expect(await says({ ...made, request_type: 'create_shift' })).toBe(false);
+      expect(await says(made)).toBe(false);
+      expect(await says({ ...made, request_type: 'update_shift' })).toBe(true);
+      // A stored time with its own day does not hold the shift back on it
+      Object.assign(held, {
+        clock_in: '2027-01-15T08:00:00+01:00',
+        clock_out: '2027-01-15T09:00:00+01:00',
+      });
+      expect(await says({ ...update, date: '2027-01-16' })).toBe(true);
+      const change = { action: 'update', id: 9, employee_id: undefined, reason: undefined };
+      expect(await says({ ...change, date: '2027-01-16' })).toBe(true);
+      expect(await says({ ...change, date: '2027-01-14' })).toBe(false);
+      // On its own day it counts as the moment that it is
+      held.clock_out = '2027-01-15T18:00:00+01:00';
+      expect(await says({ ...update, clock_in: '08:30' })).toBe(true);
+      expect(await says({ ...change, clock_in: '08:30' })).toBe(true);
+      // Also when the day is given again, though its own clock says another hour than that of here
+      const sameDay = { date: '2027-01-15', clock_in: '07:00' };
+      for (const [clock_out, ahead] of [
+        ['2027-01-15T12:30:00+03:00', false],
+        ['2027-01-15T09:00:00-02:00', true],
+      ]) {
+        Object.assign(held, { clock_out });
+        for (const which of [update, change]) {
+          expect(await says({ ...which, clock_in: '07:00' })).toBe(ahead);
+          expect(await says({ ...which, ...sameDay })).toBe(ahead);
+        }
+      }
+      // Moved to today, with seconds that say nothing
+      Object.assign(held, { date: '2027-01-14', clock_in: '08:00:00', clock_out: '18:00:00' });
+      expect(await says({ ...update, date: '2027-01-15' })).toBe(true);
+      expect(await says({ ...change, date: '2027-01-15' })).toBe(true);
+      held.date = '2027-01-15';
+      // A placeholder day is no day
+      held.clock_in = held.clock_out = '2000-01-01T09:00:00Z';
+      expect(await says({ ...update, date: '2027-01-16' })).toBe(true);
+      // One that cannot be read leaves the rest to tell
+      Object.assign(held, { clock_in: '9:00', clock_out: '9:30' });
+      expect(await says({ ...update, clock_in: '11:00' })).toBe(true);
+      expect(await says({ ...change, clock_in: '11:00' })).toBe(true);
+      expect(await says({ ...update, date: '2027-01-16' })).toBe(true);
+      Object.assign(held, { clock_in: '08:00', clock_out: '18:00' });
       const noted = { ...ask, ...update, observations: 'x' };
       expect((await call(noted)).content[0].text).not.toMatch(/worked yet/);
       const early = await again();
