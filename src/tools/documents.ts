@@ -4,11 +4,13 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
+import { buildPaginationParams, formatPaginationInfo, sliceForPagination } from '../pagination.js';
 import { textResponse, formatToolError } from '../tool-utils.js';
 import {
   listFolders,
   getFolder,
   listDocuments,
+  listEmployeeDocuments,
   getDocument,
   downloadEmployeePayslips,
   downloadEmployeeDocument,
@@ -68,7 +70,7 @@ export function registerDocumentsTool(server: McpServer) {
           case 'list': {
             const result = await listDocuments({
               folder_id: args.folder_id,
-              employee_ids: args.employee_id ? [args.employee_id] : undefined,
+              employee_id: args.employee_id,
               page: args.page,
               limit: args.limit,
             });
@@ -80,7 +82,7 @@ export function registerDocumentsTool(server: McpServer) {
               mime_type: d.content_type,
             }));
             return textResponse(
-              `Found ${result.data.length} documents:\n\n${JSON.stringify(summary, null, 2)}`
+              `Found ${result.data.length} documents (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
             );
           }
 
@@ -92,7 +94,11 @@ export function registerDocumentsTool(server: McpServer) {
 
           case 'get_by_employee': {
             if (!args.employee_id) return textResponse('Error: employee_id is required');
-            const result = await listDocuments({ employee_ids: [args.employee_id] });
+            const result = await listDocuments({
+              employee_id: args.employee_id,
+              page: args.page,
+              limit: args.limit,
+            });
             const summary = result.data.map(d => ({
               id: d.id,
               name: d.filename,
@@ -100,7 +106,7 @@ export function registerDocumentsTool(server: McpServer) {
               mime_type: d.content_type,
             }));
             return textResponse(
-              `Found ${result.data.length} documents for employee ${args.employee_id}:\n\n${JSON.stringify(summary, null, 2)}`
+              `Found ${result.data.length} documents for employee ${args.employee_id} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
             );
           }
 
@@ -110,25 +116,26 @@ export function registerDocumentsTool(server: McpServer) {
             if (employees.length === 0) {
               return textResponse(`No employees found matching "${args.employee_name}"`);
             }
-            const allDocs: unknown[] = [];
-            for (const emp of employees.slice(0, 5)) {
-              const result = await listDocuments({ employee_ids: [emp.id] });
-              let docs = result.data;
-              if (args.document_pattern) {
-                const pattern = args.document_pattern.toLowerCase();
-                docs = docs.filter(d => d.filename.toLowerCase().includes(pattern));
-              }
-              allDocs.push(
-                ...docs.map(d => ({
-                  id: d.id,
-                  name: d.filename,
-                  employee: emp.full_name,
-                  folder_id: d.folder_id,
-                }))
-              );
-            }
+            const names = new Map(employees.map(e => [String(e.id), e.full_name]));
+            const pattern = args.document_pattern?.toLowerCase();
+            const documents = await listEmployeeDocuments([...names.keys()]);
+            const result = sliceForPagination(
+              pattern === undefined
+                ? documents
+                : documents.filter(d => d.filename.toLowerCase().includes(pattern)),
+              buildPaginationParams(args)
+            );
+            const summary = result.data.map(d => ({
+              id: d.id,
+              name: d.filename,
+              employee: names.get(String(d.employee_id)),
+              employee_id: d.employee_id,
+              folder_id: d.folder_id,
+            }));
+            // Two people can share a name: say how many were looked at.
+            const people = `${employees.length} ${employees.length === 1 ? 'employee matches' : 'employees match'} "${args.employee_name}".`;
             return textResponse(
-              `Found ${allDocs.length} documents:\n\n${JSON.stringify(allDocs, null, 2)}`
+              `${people} Found ${result.data.length} documents (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
             );
           }
 

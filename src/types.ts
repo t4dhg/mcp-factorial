@@ -102,7 +102,7 @@ export interface DailyTimesOptions {
  */
 export interface ListDocumentsOptions {
   folder_id?: number;
-  employee_ids?: Array<number | string>; // Filter by employee IDs
+  employee_id?: number;
   page?: number;
   limit?: number;
 }

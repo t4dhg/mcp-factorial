@@ -8,7 +8,12 @@ import { debug, getApiVersion, getRequestSettings } from '../config.js';
 import { getUserLogin, LOGIN_COMMAND, LoginRequiredError } from '../auth/mode.js';
 import { getUserAccessToken } from '../auth/user-token.js';
 import { isOAuth2Configured, getOAuth2AccessToken, OAUTH_ENV_ORIGIN } from '../oauth.js';
-import { buildPaginationParams, paginateResponse, type PaginatedResponse } from '../pagination.js';
+import {
+  buildPaginationParams,
+  paginateResponse,
+  sliceForPagination,
+  type PaginatedResponse,
+} from '../pagination.js';
 import type { Folder, Document } from '../schemas.js';
 import { validateId, resolveSafeOutputPath, writeWithoutOverwriting } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
@@ -31,48 +36,69 @@ export async function getFolder(id: number): Promise<Folder> {
   return fetchOne<Folder>(endpointWithId(ENDPOINTS.folders, id));
 }
 
+/** Employees named in one request, so that its address stays short */
+const EMPLOYEES_PER_REQUEST = 50;
+
 /**
- * List documents with optional filtering by folder
+ * Every document of these employees, whatever the number of pages.
+ *
+ * The owner is checked on each record as well as asked for: a filter Factorial
+ * did not apply must not show one person's documents as another's.
+ */
+export async function listEmployeeDocuments(
+  employeeIds: ReadonlyArray<number | string>
+): Promise<Document[]> {
+  const ids = [...new Set(employeeIds.map(String))];
+  const documents: Document[] = [];
+  for (let i = 0; i < ids.length; i += EMPLOYEES_PER_REQUEST) {
+    // Checked per request: if the filter was ignored, every request returns
+    // everything, and checking against all of `ids` would repeat documents.
+    const asked = new Set(ids.slice(i, i + EMPLOYEES_PER_REQUEST));
+    const answer = await fetchList<Document>(ENDPOINTS.documents, {
+      params: { employee_ids: [...asked] },
+    });
+    documents.push(
+      ...answer.filter(d => d.employee_id != null && asked.has(String(d.employee_id)))
+    );
+  }
+  return documents;
+}
+
+/**
+ * List documents, optionally those of one folder, one employee or both
+ *
+ * With a filter every page is read and each record is checked, so the total is
+ * the total of the filter. Without one only the page asked for is read.
  */
 export async function listDocuments(
   options?: ListDocumentsOptions
 ): Promise<PaginatedResponse<Document>> {
   const params = buildPaginationParams(options);
+  const { folder_id: folderId, employee_id: employeeId } = options ?? {};
+  if (folderId !== undefined) validateId(folderId, 'folder');
+  if (employeeId !== undefined) validateId(employeeId, 'employee');
 
-  const queryParams: Record<string, string | number | undefined> = {
-    page: params.page,
-    limit: params.limit,
-  };
-
-  if (options?.folder_id) queryParams.folder_id = options.folder_id;
-
-  // Handle employee_ids array parameter
-  // Factorial API expects: employee_ids[]=123&employee_ids[]=456
-  if (options?.employee_ids && options.employee_ids.length > 0) {
-    // We'll need to build the query string manually for array parameters
-    const employeeIdsParam = options.employee_ids.map(id => `employee_ids[]=${id}`).join('&');
-    const baseParams = new URLSearchParams(queryParams as Record<string, string>).toString();
-    const fullParams = baseParams ? `${baseParams}&${employeeIdsParam}` : employeeIdsParam;
-
-    // Make request with custom query string
-    const page = await fetchPage<Document>(`${ENDPOINTS.documents}?${fullParams}`);
-
-    debug(`listDocuments returned ${page.data.length} documents`, {
-      sampleDocument: page.data[0],
-      missingNames: page.data.filter(d => !d.filename).length,
+  if (folderId === undefined && employeeId === undefined) {
+    const page = await fetchPage<Document>(ENDPOINTS.documents, {
+      params: { page: params.page, limit: params.limit },
     });
-
+    debug(`listDocuments returned ${page.data.length} documents`);
     return paginateResponse(page.data, params.page, params.limit, page.meta?.total);
   }
 
-  const page = await fetchPage<Document>(ENDPOINTS.documents, { params: queryParams });
-
-  debug(`listDocuments returned ${page.data.length} documents`, {
-    sampleDocument: page.data[0],
-    missingNames: page.data.filter(d => !d.filename).length,
+  const documents = await fetchList<Document>(ENDPOINTS.documents, {
+    params: {
+      folder_id: folderId,
+      employee_ids: employeeId === undefined ? undefined : [employeeId],
+    },
   });
-
-  return paginateResponse(page.data, params.page, params.limit, page.meta?.total);
+  const matching = documents.filter(
+    d =>
+      (folderId === undefined || String(d.folder_id) === String(folderId)) &&
+      (employeeId === undefined || String(d.employee_id) === String(employeeId))
+  );
+  debug(`listDocuments kept ${matching.length} of ${documents.length} documents`);
+  return sliceForPagination(matching, params);
 }
 
 /**
@@ -84,7 +110,7 @@ export async function listDocuments(
  * API does not send for single records; the fallback was masking that bug.)
  *
  * IMPORTANT: Due to Factorial API limitations, this function may not find employee-specific
- * documents that were returned by listDocuments({ employee_ids: [...] }). This is because
+ * documents that were returned by listDocuments({ employee_id }). This is because
  * the fallback query cannot access all employee documents. For download operations,
  * prefer using the document object directly (from listDocuments) rather than re-fetching by ID.
  *

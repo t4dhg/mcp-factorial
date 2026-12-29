@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`factorial_payroll` `list_tax_ids` works.** Factorial refuses this list without a country. The new optional `country` (`pt`, `de` or `it`, the countries it has) chooses one; without it all three are read.
 - **`factorial_training` `list_enrollments` uses the path that exists.** It asked for `/trainings/memberships`, which answers 404.
 - The lists of payroll, training and projects say which page they are and how many records there are in total, so a first page no longer reads as the whole list.
+- **Document lists no longer stop short without saying so.** `factorial_documents` `get_by_employee` ignored `page` and `limit` and returned the first 100 documents as if they were all; `search` looked at the first five matching employees and the first 100 documents of each. Both now cover everything, honour `page` and `limit`, and give the total. `search` also says how many employees matched and gives each document's `employee_id`, because two people can share a name. `list` gives its page and total too, and checks the folder and the employee of every record.
+- With `DEBUG=true`, listing documents no longer writes a sample document record to the log.
 
 ## [13.0.2] - 2026-11-21
 

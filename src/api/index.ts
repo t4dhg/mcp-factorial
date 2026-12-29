@@ -83,6 +83,7 @@ export {
   listFolders,
   getFolder,
   listDocuments,
+  listEmployeeDocuments,
   getDocument,
   getDocumentDownloadUrls,
   downloadDocument,

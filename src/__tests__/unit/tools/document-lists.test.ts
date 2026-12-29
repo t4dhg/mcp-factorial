@@ -1,0 +1,125 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import {
+  callText,
+  connect,
+  inventEmployees,
+  listedIds,
+  standInFetch,
+  type StandInRequest,
+} from '../../helpers/stand-in.js';
+import { registerDocumentsTool } from '../../../tools/documents.js';
+import { clearCache } from '../../../api.js';
+
+const document = (id: number, employee: number | null, folder: string) => ({
+  id: String(id),
+  filename: id % 2 === 0 ? `Contract ${id}.pdf` : `Payslip ${id}.pdf`,
+  content_type: 'application/pdf',
+  employee_id: employee === null ? null : String(employee),
+  folder_id: folder,
+});
+const range = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => String(from + i));
+
+describe('factorial_documents lists', () => {
+  let requests: StandInRequest[];
+
+  beforeEach(() => {
+    clearCache();
+    requests = [];
+    vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
+    // The stand-in applies no filter, so each answer shows what the server checks.
+    vi.stubGlobal(
+      'fetch',
+      standInFetch(
+        {
+          '/employees/employees': inventEmployees(60),
+          '/documents/documents': [
+            ...Array.from({ length: 150 }, (_, i) => document(i + 1, 1, '10')),
+            // One document for each of the employees 2 to 60, in another folder.
+            ...Array.from({ length: 59 }, (_, i) => document(i + 151, i + 2, '11')),
+            document(210, null, '11'),
+          ],
+        },
+        requests
+      )
+    );
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  const call = async (args: Record<string, unknown>) =>
+    callText(await connect(registerDocumentsTool), 'factorial_documents', args);
+
+  it('get_by_employee says how many documents there are and returns the next page', async () => {
+    const first = await call({ action: 'get_by_employee', employee_id: 1 });
+    expect(listedIds(first)).toEqual(range(1, 100));
+    expect(first).toContain('Page 1 of 2 (150 total items) - More pages available');
+    expect(listedIds(await call({ action: 'get_by_employee', employee_id: 1, page: 2 }))).toEqual(
+      range(101, 150)
+    );
+  });
+
+  it('get_by_employee returns nobody else’s documents', async () => {
+    expect(listedIds(await call({ action: 'get_by_employee', employee_id: 3 }))).toEqual(['152']);
+    expect(requests.every(r => r.query.getAll('employee_ids[]').join() === '3')).toBe(true);
+  });
+
+  it('list applies the folder and the employee together', async () => {
+    const both = { action: 'list', folder_id: 11, employee_id: 3 };
+    expect(listedIds(await call(both))).toEqual(['152']);
+    expect(requests[0].query.get('folder_id')).toBe('11');
+    expect(listedIds(await call({ action: 'list', folder_id: 11 }))).toEqual(range(151, 210));
+  });
+
+  it('list without a filter reads one page and gives the total', async () => {
+    const text = await call({ action: 'list', limit: 20, page: 2 });
+    expect(listedIds(text)).toEqual(range(21, 40));
+    expect(text).toContain('Page 2 of 11 (210 total items)');
+    expect(requests).toHaveLength(1);
+  });
+
+  it.each([{ employee_id: 0 }, { folder_id: 0 }])('list refuses %o', async filter => {
+    expect(await call({ action: 'list', ...filter })).toMatch(/Invalid .* ID/);
+    expect(requests).toEqual([]);
+  });
+
+  it('search looks at everybody whose name matches', async () => {
+    const text = await call({ action: 'search', employee_name: 'Person', page: 3 });
+    expect(listedIds(text)).toEqual(range(201, 209));
+    expect(text).toContain('60 employees match "Person"');
+    expect(text).toContain('(209 total items)');
+  });
+
+  it('search applies the pattern before it counts', async () => {
+    const text = await call({
+      action: 'search',
+      employee_name: 'Person 60',
+      document_pattern: 'PAYSLIP',
+    });
+    expect(listedIds(text)).toEqual(['209']);
+    expect(text).toContain('"employee": "Person 60"');
+    expect(text).toContain('"employee_id": "60"');
+    expect(
+      listedIds(
+        await call({
+          action: 'search',
+          employee_name: 'Person 60',
+          document_pattern: 'contract',
+        })
+      )
+    ).toEqual([]);
+  });
+
+  it('writes no document record to the debug log', async () => {
+    vi.stubEnv('DEBUG', 'true');
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await call({ action: 'list' });
+    await call({ action: 'get_by_employee', employee_id: 3 });
+    const lines = JSON.stringify(log.mock.calls);
+    log.mockRestore();
+    expect(lines).toContain('documents');
+    expect(lines).not.toContain('.pdf');
+  });
+});
