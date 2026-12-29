@@ -89,6 +89,31 @@ function routingNote(rows: Array<ReturnType<typeof leaveRow>>, callerKnown: bool
   return `\n\n${parts.join(' ')}`;
 }
 
+/**
+ * Say what became of a leave, from the record Factorial answers with.
+ *
+ * The request was accepted by the time this runs, so an answer that does not
+ * show the decision is reported as unknown: calling it a failure would invite a
+ * second try. A leave that needs another approval comes back still pending.
+ */
+function describeDecision(
+  decision: 'approve' | 'reject',
+  leave: Partial<Leave> | null | undefined,
+  overridden: boolean
+): string {
+  const done = decision === 'approve' ? 'approved' : 'rejected';
+  const record = `\n\n${JSON.stringify(leave ?? null, null, 2)}`;
+  if (leave?.approved === (decision === 'approve')) {
+    return `Leave ${done}${overridden ? " on its approver's behalf" : ''}:${record}`;
+  }
+  const sent = `Factorial accepted the request to ${decision} the leave${overridden ? " on the approver's behalf" : ''}, but`;
+  if (leave?.approved === null) {
+    const why = decision === 'approve' ? ' Another approval may be needed.' : '';
+    return `${sent} the leave is still pending in its answer.${why} Do not report it as ${done}.${record}`;
+  }
+  return `${sent} its answer does not show the leave as ${done}. Read the leave with get_leave before you report it or try again.${record}`;
+}
+
 export function registerTimeOffTool(server: McpServer) {
   server.registerTool(
     'factorial_time_off',
@@ -335,9 +360,7 @@ export function registerTimeOffTool(server: McpServer) {
               if (!gate.proceed) return textResponse(gate.message);
             }
             const leave = await approveLeave(args.id, undefined, check.override);
-            return textResponse(
-              `Leave approved${check.override ? " on its approver's behalf" : ''}:\n\n${JSON.stringify(leave, null, 2)}`
-            );
+            return textResponse(describeDecision('approve', leave, Boolean(check.override)));
           }
 
           case 'reject': {
@@ -367,9 +390,7 @@ export function registerTimeOffTool(server: McpServer) {
               if (check.needsConfirmation) return textResponse(check.message);
             }
             const leave = await rejectLeave(args.id, undefined, routing.override);
-            return textResponse(
-              `Leave rejected${routing.override ? " on its approver's behalf" : ''}:\n\n${JSON.stringify(leave, null, 2)}`
-            );
+            return textResponse(describeDecision('reject', leave, Boolean(routing.override)));
           }
         }
       } catch (error) {

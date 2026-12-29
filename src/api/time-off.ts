@@ -25,7 +25,7 @@ import {
 import { parseArray, parseData } from '../schemas/shared.js';
 import { AuditAction, auditedOperation } from '../audit.js';
 import { validateId } from '../utils.js';
-import { ENDPOINTS, endpointWithId, endpointWithAction } from '../endpoints.js';
+import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import type { ListLeavesOptions, ListAllowancesOptions } from '../types.js';
 
 /**
@@ -219,11 +219,7 @@ export async function approveLeave(
     'leave',
     id,
     async () => {
-      const leave = await postAction<Leave>(
-        endpointWithAction(ENDPOINTS.leaves, id, 'approve'),
-        input || {}
-      );
-      return leave;
+      return postAction<Leave>(ENDPOINTS.approveLeave, { ...input, id: String(id) });
     },
     overrideChanges(override)
   );
@@ -246,11 +242,7 @@ export async function rejectLeave(
     'leave',
     id,
     async () => {
-      const leave = await postAction<Leave>(
-        endpointWithAction(ENDPOINTS.leaves, id, 'reject'),
-        input || {}
-      );
-      return leave;
+      return postAction<Leave>(ENDPOINTS.rejectLeave, { ...input, id: String(id) });
     },
     overrideChanges(override)
   );

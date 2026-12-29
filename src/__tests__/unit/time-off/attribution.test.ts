@@ -73,7 +73,10 @@ const posts = () => requests.filter(r => r.method === 'POST');
 
 function routeFetch() {
   mockFetch.mockImplementation(
-    async (input: string, init?: { method?: string; headers?: Record<string, string> }) => {
+    async (
+      input: string,
+      init?: { method?: string; body?: string; headers?: Record<string, string> }
+    ) => {
       const url = new URL(input);
       const method = init?.method ?? 'GET';
       const path = url.pathname;
@@ -94,10 +97,11 @@ function routeFetch() {
         return found ? ok(found) : notFound;
       }
       if (path.endsWith('/employees/employees')) return list(employees);
-      const decision = /\/timeoff\/leaves\/(\d+)\/(approve|reject)$/.exec(path);
+      const decision = /\/timeoff\/leaves\/(approve|reject)$/.exec(path);
       if (decision && method === 'POST') {
-        const found = leaves.find(l => l.id === decision[1]);
-        return found ? ok({ ...found, approved: decision[2] === 'approve' }) : notFound;
+        const { id } = JSON.parse(init?.body ?? '{}') as { id?: string };
+        const found = leaves.find(l => l.id === id);
+        return found ? ok({ ...found, approved: decision[1] === 'approve' }) : notFound;
       }
       const single = /\/timeoff\/leaves\/(\d+)$/.exec(path);
       if (single) {

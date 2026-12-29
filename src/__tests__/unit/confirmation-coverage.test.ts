@@ -244,14 +244,19 @@ describe('Approver check across leave decisions', () => {
   });
 
   it('exposes approveLeave and rejectLeave as the only leave decision calls in the API layer', () => {
-    const source = readFileSync(path.join(apiDir, 'time-off.ts'), 'utf8');
-    const decisionFunctions = [...source.matchAll(/export async function (\w+)\(/g)]
-      .map(match => match[1])
-      .filter(name => {
-        const start = source.indexOf(`export async function ${name}(`);
-        const next = source.indexOf('\nexport ', start + 1);
-        const body = source.slice(start, next === -1 ? source.length : next);
-        return /'(approve|reject)\w*'/.test(body) && body.includes('postAction');
+    // Any API file, and any way of writing the request: the endpoint constants,
+    // the path itself, or an action name passed to a path helper.
+    const decision = /ENDPOINTS\.(approve|reject)|['"`/](approve|reject)\w*['"`]/;
+    const decisionFunctions = readdirSync(apiDir)
+      .filter(file => file.endsWith('.ts'))
+      .flatMap(file => {
+        const source = readFileSync(path.join(apiDir, file), 'utf8');
+        return [...source.matchAll(/export (?:async )?function (\w+)/g)]
+          .filter(({ index }) => {
+            const next = source.indexOf('\nexport ', index + 1);
+            return decision.test(source.slice(index, next === -1 ? source.length : next));
+          })
+          .map(match => match[1]);
       })
       .sort();
     expect(decisionFunctions).toEqual([...LEAVE_DECISION_CALLS].sort());

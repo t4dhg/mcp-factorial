@@ -24,6 +24,8 @@ export const ENDPOINTS = {
 
   // Time Off endpoints
   leaves: '/timeoff/leaves',
+  approveLeave: '/timeoff/leaves/approve',
+  rejectLeave: '/timeoff/leaves/reject',
   leaveTypes: '/timeoff/leave-types',
   allowances: '/timeoff/allowances',
 
@@ -82,7 +84,7 @@ export function endpointWithId(endpoint: string, id: number): string {
 }
 
 /**
- * Helper to build an action endpoint path (e.g., /leaves/:id/approve)
+ * Helper to build an action endpoint path (e.g., /work_areas/:id/archive)
  */
 export function endpointWithAction(endpoint: string, id: number, action: string): string {
   return `${endpoint}/${id}/${action}`;

@@ -21,6 +21,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The lists of payroll, training and projects say which page they are and how many records there are in total, so a first page no longer reads as the whole list.
 - **Document lists no longer stop short without saying so.** `factorial_documents` `get_by_employee` ignored `page` and `limit` and returned the first 100 documents as if they were all; `search` looked at the first five matching employees and the first 100 documents of each. Both now cover everything, honour `page` and `limit`, and give the total. `search` also says how many employees matched and gives each document's `employee_id`, because two people can share a name. `list` gives its page and total too, and checks the folder and the employee of every record.
 - With `DEBUG=true`, listing documents no longer writes a sample document record to the log.
+- **`factorial_time_off` `approve` and `reject` use the documented requests.** They posted to `/timeoff/leaves/{id}/approve` and `/reject`, which the Factorial reference does not list. They now post to `/timeoff/leaves/approve` and `/timeoff/leaves/reject` with the leave's `id` in the body. The approver check and the confirmations are unchanged. Checked against the reference, not yet against a live account.
+- `approve` and `reject` say "Leave approved" and "Leave rejected" only when Factorial's answer shows it. A leave that somebody else also has to approve is reported as still pending, and an answer that does not show the outcome is reported as such, with the advice to read the leave before trying again.
 
 ## [13.0.2] - 2026-11-21
 

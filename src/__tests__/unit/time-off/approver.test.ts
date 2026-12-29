@@ -62,21 +62,31 @@ const leave = (id: string, employee_id: string, approved: boolean | null) => ({
  */
 let employees: Array<ReturnType<typeof person>>;
 let leaves: Array<ReturnType<typeof leave>>;
-let requests: Array<{ method: string; path: string; search: URLSearchParams }>;
+let requests: Array<{
+  method: string;
+  path: string;
+  search: URLSearchParams;
+  body?: Record<string, unknown>;
+}>;
 /** When false the mock ignores include_pending, as an API that dropped the parameter would */
 let honourPendingFilter: boolean;
 /** When true the single-employee endpoint answers 404, forcing the list fallback */
 let directEmployeeMissing: boolean;
 
 const posts = () => requests.filter(r => r.method === 'POST');
+const decisions = () => posts().map(r => [r.path.split('/resources')[1], r.body]);
+let needsAnotherApproval = false;
+/** What Factorial answers to a decision, when it is not the leave itself */
+let decisionAnswer: unknown;
 const gets = (path: string) => requests.filter(r => r.method === 'GET' && r.path.endsWith(path));
 
 function routeFetch() {
-  mockFetch.mockImplementation(async (input: string, init?: { method?: string }) => {
+  mockFetch.mockImplementation(async (input: string, init?: { method?: string; body?: string }) => {
     const url = new URL(input);
     const method = init?.method ?? 'GET';
     const path = url.pathname;
-    requests.push({ method, path, search: url.searchParams });
+    const body = init?.body ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
+    requests.push({ method, path, search: url.searchParams, body });
     const ok = (json: unknown) => ({
       ok: true,
       status: 200,
@@ -95,10 +105,12 @@ function routeFetch() {
     }
     if (path.endsWith('/employees/employees')) return list(employees);
 
-    const decision = /\/timeoff\/leaves\/(\d+)\/(approve|reject)$/.exec(path);
+    const decision = /\/timeoff\/leaves\/(approve|reject)$/.exec(path);
     if (decision && method === 'POST') {
-      const found = leaves.find(l => l.id === decision[1]);
-      return found ? ok({ ...found, approved: decision[2] === 'approve' }) : notFound;
+      if (decisionAnswer !== undefined) return ok(decisionAnswer);
+      const found = leaves.find(l => l.id === body?.id);
+      const approved = decision[1] === 'approve' ? (needsAnotherApproval ? null : true) : false;
+      return found ? ok({ ...found, approved }) : notFound;
     }
     const single = /\/timeoff\/leaves\/(\d+)$/.exec(path);
     if (single) {
@@ -147,6 +159,8 @@ beforeEach(() => {
   ];
   requests = [];
   honourPendingFilter = true;
+  needsAnotherApproval = false;
+  decisionAnswer = undefined;
   directEmployeeMissing = false;
   mockFetch.mockReset();
   routeFetch();
@@ -275,7 +289,39 @@ describe('approve', () => {
 
     expect(result.isError).toBeUndefined();
     expect(result.content[0].text).toContain('Leave approved');
-    expect(posts().map(r => r.path.split('/resources')[1])).toEqual(['/timeoff/leaves/11/approve']);
+    expect(decisions()).toEqual([['/timeoff/leaves/approve', { id: '11' }]]);
+  });
+
+  it('does not call a leave approved while somebody else still has to approve it', async () => {
+    needsAnotherApproval = true;
+    const { handler } = capture();
+    const text = (await handler({ action: 'approve', id: 11 })).content[0].text;
+
+    expect(decisions()).toEqual([['/timeoff/leaves/approve', { id: '11' }]]);
+    expect(text).not.toContain('Leave approved');
+    expect(text).toContain('the leave is still pending');
+  });
+
+  it.each([
+    ['approve', null],
+    ['approve', {}],
+    ['approve', { id: '11', approved: false }],
+    ['approve', { id: '11', approved: 'true' }],
+    ['reject', null],
+    ['reject', {}],
+    ['reject', { id: '11', approved: true }],
+  ])('does not claim an outcome when %s is answered with %j', async (action, answer) => {
+    decisionAnswer = answer;
+    const { handler } = capture();
+    const result = await handler({ action, id: 11, confirm: true });
+    const text = result.content[0].text;
+
+    expect(decisions()).toHaveLength(1);
+    expect(result.isError).toBeUndefined();
+    expect(text).toContain(`accepted the request to ${action} the leave, but`);
+    expect(text).toContain('get_leave before you report it or try again');
+    expect(text).not.toMatch(/^Leave (approved|rejected)/);
+    expect(text).not.toContain('pending');
   });
 
   it('refuses a leave routed to someone else and names the approver', async () => {
@@ -378,7 +424,7 @@ describe('approver override', () => {
     const done = await handler({ ...args, confirmation_token: token });
     expect(done.isError).toBeUndefined();
     expect(done.content[0].text).toContain('Leave approved');
-    expect(posts().map(r => r.path.split('/resources')[1])).toEqual(['/timeoff/leaves/12/approve']);
+    expect(decisions()).toEqual([['/timeoff/leaves/approve', { id: '12' }]]);
 
     const entries = auditLogger.getLogsByEntity('leave', 12);
     expect(entries).toHaveLength(1);
@@ -476,7 +522,7 @@ describe('reject', () => {
     const { handler } = capture();
     const result = await handler({ action: 'reject', id: 11, confirm: true });
     expect(result.content[0].text).toContain('Leave rejected');
-    expect(posts().map(r => r.path.split('/resources')[1])).toEqual(['/timeoff/leaves/11/reject']);
+    expect(decisions()).toEqual([['/timeoff/leaves/reject', { id: '11' }]]);
   });
 
   it('rejects on another approver’s behalf through the token, and audits it', async () => {
@@ -491,7 +537,7 @@ describe('reject', () => {
     expect(posts()).toHaveLength(0);
 
     await handler({ ...args, confirmation_token: token });
-    expect(posts().map(r => r.path.split('/resources')[1])).toEqual(['/timeoff/leaves/12/reject']);
+    expect(decisions()).toEqual([['/timeoff/leaves/reject', { id: '12' }]]);
     expect(auditLogger.getLogsByEntity('leave', 12)[0]).toMatchObject({
       action: 'REJECT',
       changes: { approver_override: { from: '5', to: '2' } },
