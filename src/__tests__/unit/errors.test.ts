@@ -128,6 +128,14 @@ describe('Error Classes', () => {
       expect(error.message).toContain('returned no explanation');
       expect(error.message).toContain('signed off');
     });
+
+    it.each(['company', 'user'] as const)('hints at signed-off hours for hours only: %s', kind => {
+      const about = (endpoint: string) =>
+        new AuthorizationError(endpoint, undefined, undefined, kind).message;
+      expect(about('/attendance/shifts/7')).toContain('signed off');
+      expect(about('/employees/employees/7')).not.toContain('signed off');
+      expect(about('/employees/employees/7')).toContain('the scope for this resource.');
+    });
   });
 
   describe('NotFoundError', () => {
@@ -163,6 +171,10 @@ describe('Error Classes', () => {
       const error = new RateLimitError('/api/teams', 60);
 
       expect(error.message).toContain('wait 60 seconds');
+      expect(error.message).not.toContain('Factorial said');
+      expect(new RateLimitError('/x', 60, undefined, 'Daily quota used').message).toBe(
+        'Rate limit exceeded. Please wait 60 seconds before trying again. Factorial said: Daily quota used.'
+      );
       expect(error.retryAfter).toBe(60);
       expect(error.isRetryable).toBe(true);
     });

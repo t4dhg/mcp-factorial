@@ -448,7 +448,9 @@ describe('API Client', () => {
           json: async () => ({ data: documents }),
         });
 
-        await expect(getDocument(999)).rejects.toThrow('Document with ID 999 not found');
+        await expect(getDocument(999)).rejects.toThrow(
+          /^Document with ID 999 not found[^]*get_by_employee[^]*download_payslips[^]*from Factorial itself/
+        );
       });
     });
   });

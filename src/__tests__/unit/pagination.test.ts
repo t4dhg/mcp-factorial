@@ -218,6 +218,17 @@ describe('Pagination Module', () => {
       expect(info).toContain('More pages available');
     });
 
+    it('says that a page is past the last one, and only then', () => {
+      const info = (page: number, total?: number) =>
+        formatPaginationInfo(paginateResponse([], page, 50, total).meta);
+      expect(info(4, 150)).toBe(
+        'Page 4 of 3 (150 total items) - This page is past the last one, so it is empty although there are items'
+      );
+      for (const other of [info(3, 150), info(1, 0), info(2, 0), info(4)]) {
+        expect(other).not.toContain('past');
+      }
+    });
+
     it('should format without total pages', () => {
       const meta = {
         page: 1,

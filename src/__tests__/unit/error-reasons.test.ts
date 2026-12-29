@@ -15,14 +15,17 @@ afterEach(() => {
 });
 const message = async () => ((await listTeams().catch((e: unknown) => e)) as Error).message;
 
-it.each([401, 403, 404, 409, 418, 500])('%i repeats the reason Factorial gave', async status => {
-  for (const body of [{ errors: ['Record 7 is archived'] }, { error: 'Record 7 is archived' }]) {
-    answer = () => Response.json(body, { status });
-    expect(await message()).toContain('Record 7 is archived');
+it.each([401, 403, 404, 409, 418, 429, 500])(
+  '%i repeats the reason Factorial gave',
+  async status => {
+    for (const body of [{ errors: ['Record 7 is archived'] }, { error: 'Record 7 is archived' }]) {
+      answer = () => Response.json(body, { status });
+      expect(await message()).toContain('Record 7 is archived');
+    }
   }
-});
+);
 
-it.each([401, 403, 404, 409, 418, 500])('%i repeats no page and no record', async status => {
+it.each([401, 403, 404, 409, 418, 429, 500])('%i repeats no page and no record', async status => {
   for (const body of [`<html>${'x'.repeat(5000)}</html>`, '{"email":"person@example.com"}']) {
     answer = () => new Response(body, { status });
     const text = await message();
@@ -31,7 +34,7 @@ it.each([401, 403, 404, 409, 418, 500])('%i repeats no page and no record', asyn
   }
 });
 
-it.each([400, 401, 403, 404, 409, 422, 500])('%i keeps a long reason short', async status => {
+it.each([400, 401, 403, 404, 409, 422, 429, 500])('%i keeps a long reason short', async status => {
   answer = () => Response.json({ errors: ['x'.repeat(5000)] }, { status });
   const text = await message();
   expect(text).toContain('xxx');

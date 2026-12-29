@@ -160,7 +160,8 @@ const wordsOf = (text: string): string[] =>
  * The employees whose name or email has every word of the query, in any order
  * and with or without accents: "garcia ana" finds Ana García. A search that
  * misses somebody reads as "there is no such person", and one that finds
- * somebody else has a model act on the wrong one. So the part of an email that
+ * somebody else has a model act on the wrong one. So those who have a
+ * word that begins with each word of the query come first, and the part of an email that
  * colleagues share, after the @, counts only for a word that has an @ too.
  */
 function matching(employees: Employee[], query: string): Employee[] {
@@ -173,15 +174,25 @@ function matching(employees: Employee[], query: string): Employee[] {
   if ([...words, ...addresses].join('').length < 2) {
     throw new Error('Search query must have at least 2 characters that are letters or digits.');
   }
-  return employees.filter(({ full_name, preferred_name, first_name, last_name, email }) => {
-    const address = plain(email ?? '');
-    const text = [full_name, preferred_name, first_name, last_name, address.split('@')[0]]
-      .flatMap(part => wordsOf(part ?? ''))
-      .join(' ');
+  const partsOf = ({ full_name, preferred_name, first_name, last_name, email }: Employee) =>
+    [full_name, preferred_name, first_name, last_name, plain(email ?? '').split('@')[0]].flatMap(
+      part => wordsOf(part ?? '')
+    );
+  const found = employees.filter(employee => {
+    const text = partsOf(employee).join(' ');
+    const address = plain(employee.email ?? '');
     return (
       words.every(word => text.includes(word)) && addresses.every(part => address.includes(part))
     );
   });
+  // For "ana" Ana, then Anabel, then Susana: the first row is the one that gets taken
+  const rank = (employee: Employee): number => {
+    const parts = partsOf(employee);
+    if (words.every(word => parts.includes(word))) return 0;
+    return words.every(word => parts.some(part => part.startsWith(word))) ? 1 : 2;
+  };
+  const ranks = new Map(found.map(employee => [employee, rank(employee)]));
+  return found.sort((a, b) => ranks.get(a)! - ranks.get(b)!);
 }
 
 /**

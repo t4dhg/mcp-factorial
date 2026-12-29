@@ -59,7 +59,9 @@ describe('list_leaves', () => {
       })
     ).content[0].text;
 
-    expect(text).toContain('1 pending or unapproved');
+    expect(text).toContain('\n\n1 pending: 2026-02-04');
+    expect(text).not.toContain('rejected');
+    expect(text).not.toContain('On this page only');
     expect(text).toContain('2026-02-04');
     expect(text).toContain('do not block attendance writes');
   });
@@ -83,6 +85,56 @@ describe('list_leaves', () => {
       })
     ).content[0].text;
 
-    expect(text).not.toContain('pending or unapproved');
+    expect(text).not.toMatch(/\d+ (pending|rejected)|do not block/);
+  });
+
+  it('does not call a rejected leave pending, and says that it counts one page', async () => {
+    mockFetch.mockImplementation((url: string | URL) =>
+      Promise.resolve(
+        Response.json(
+          String(url).includes('/timeoff/leaves')
+            ? {
+                data: [leave('1', true), leave('2', false), leave('3', null)],
+                meta: { has_next_page: true, total: 300, limit: 100 },
+              }
+            : { data: [] }
+        )
+      )
+    );
+
+    const { text } = (await captureHandler()({ action: 'list_leaves' })).content[0];
+    expect(text).toMatch(/On this page only, 1 pending: [\d-]+\. 1 rejected: [\d-]+\. These/);
+  });
+
+  const pageOf = (data: unknown[], page = 1) => {
+    mockFetch.mockImplementation((url: string | URL) =>
+      Promise.resolve(
+        Response.json(
+          String(url).includes('/timeoff/leaves')
+            ? { data, meta: { has_next_page: false, total: 100 * (page - 1) + data.length } }
+            : { data: [] }
+        )
+      )
+    );
+    return captureHandler()({ action: 'list_leaves', page }).then(({ content }) => content[0].text);
+  };
+
+  it('gives the days of each kind, and leaves a cancelled leave out', async () => {
+    const text = await pageOf([
+      { ...leave('1', null), finish_on: '2026-02-06' },
+      { ...leave('2', false), start_on: '2026-03-01', finish_on: '2026-03-01' },
+      { ...leave('3', null), deleted_at: '2026-01-01' },
+    ]);
+    expect(text).toContain(
+      '\n\n1 pending: 2026-02-04 to 2026-02-06. 1 rejected: 2026-03-01. These'
+    );
+  });
+
+  it('counts rejected leaves also when none is pending', async () => {
+    expect(await pageOf([leave('1', false)])).toContain('\n\n1 rejected: 2026-02-04. These');
+  });
+
+  it('says that the last page is only one of them', async () => {
+    expect(await pageOf([leave('1', null)], 2)).toContain('On this page only, 1 pending');
   });
 });

@@ -158,6 +158,10 @@ export function formatPaginationInfo(meta: PaginationMeta): string {
     parts.push('- More pages available');
   }
 
+  if (meta.totalPages && meta.page > meta.totalPages) {
+    parts.push('- This page is past the last one, so it is empty although there are items');
+  }
+
   return parts.join(' ');
 }
 

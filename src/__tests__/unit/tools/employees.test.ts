@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { clearCache } from '../../../api.js';
+import { clearCache, searchEmployees } from '../../../api.js';
 import { registerEmployeesTool } from '../../../tools/employees.js';
 import { registerEmployeeResources } from '../../../resources/employees.js';
 import {
@@ -196,10 +196,44 @@ describe('factorial_employees search', () => {
     const text = await search('person');
     expect(listedIds(text)).toHaveLength(100);
     expect(text).toContain('Found 100 employees matching "person" (Page 1 of 3 (300 total items)');
-    expect(listedIds(await search('person', { limit: 10, page: 2 }))).toEqual(range(11, 20));
+    // The 11 people with another name are found by their address, and come last
+    expect(listedIds(await search('person', { limit: 10, page: 2 }))).toEqual(range(22, 31));
+    expect(listedIds(await search('person', { limit: 11, page: 28 }))).toEqual(['9', '10', '11']);
     const after = await search('person', { page: 5 });
     expect(after).toContain('(300 total items)');
     expect(after).not.toContain('No employees');
+    expect(after).toContain('This page is past the last one, so it is empty although there are');
+  });
+
+  it('puts first the person with that very name, then those whose name begins so', async () => {
+    const [base] = inventEmployees(1);
+    const people = [
+      ['1', 'Susana Mar', null],
+      ['2', 'Joan Anaya', null],
+      ['3', 'Diana Sol', null],
+      ['4', 'Berta Vidal', 'Ana'],
+      ['5', 'Ana Puig', null],
+      ['6', 'Anabel Diana', null],
+    ].map(([id, full_name, preferred_name]) => {
+      const [first_name, last_name] = full_name!.split(' ');
+      return { ...base, id: id!, full_name, first_name, last_name, preferred_name, email: null };
+    });
+    vi.stubGlobal('fetch', standInFetch({ '/employees/employees': people }, []));
+    clearCache();
+    const order = async (query: string) => (await searchEmployees(query)).map(({ id }) => id);
+    expect(await order('ana')).toEqual(['4', '5', '2', '6', '1', '3']);
+    // 'Ana Puig' has one word whole and the other at the beginning, like 'Anabel Pu'
+    people.unshift({ ...people[5], id: '7', full_name: 'Anabel Pu', last_name: 'Pu' });
+    clearCache();
+    expect(await order('ana pu')).toEqual(['7', '5']);
+    // Every word counts: 'Diana Sol' has only one of them at the beginning
+    expect(await order('ana di')).toEqual(['6', '3']);
+  });
+
+  it('puts first the people who have a word that begins like the query', async () => {
+    // 'Joan Nadal' has "an" inside, 'Ana' and 'Ann' begin with it
+    expect(listedIds(await search('an'))).toEqual(['1', '3', '8']);
+    expect(listedIds(await search('na', { limit: 1 }))).toEqual(['8']);
   });
 
   it.each([
@@ -269,8 +303,8 @@ describe('factorial_employees search', () => {
   });
 
   it('applies the team as well, and list takes a query too', async () => {
-    expect(listedIds(await search('person', { team_id: 7 }))).toEqual(['8', '150']);
-    expect(listedIds(await search('person', { action: 'list', team_id: 7 }))).toEqual(['8', '150']);
+    expect(listedIds(await search('person', { team_id: 7 }))).toEqual(['150', '8']);
+    expect(listedIds(await search('person', { action: 'list', team_id: 7 }))).toEqual(['150', '8']);
     const nobody = await search('ana', { team_id: 7 });
     expect(nobody).toContain('No employees found matching "ana" with team_id 7');
     expect(nobody).toContain('Note: 1 member of this team is not in the employee list');

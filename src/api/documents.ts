@@ -164,8 +164,9 @@ export async function getDocument(id: number): Promise<Document> {
       `Document with ID ${id} not found.\n\n` +
         'This may happen when trying to access employee-specific documents. ' +
         'The Factorial API has limitations retrieving individual documents by ID.\n\n' +
-        'Workaround: Use list_documents with employee_ids filter to get document metadata, ' +
-        'then use download_payslips or download action with the document ID from that list.'
+        'Workaround: find it with get_by_employee and the employee ID, and save that ' +
+        "person's payslips with download_payslips, which does not read them one by one. " +
+        'Another document that cannot be read by its ID has to be saved from Factorial itself.'
     );
   }
 
@@ -268,15 +269,20 @@ export async function getDocumentDownloadUrls(
       );
     }
 
-    if (response.status === 429) {
-      throw new RateLimitError(ENDPOINTS.documentDownloadUrls, retryAfterSeconds(response));
-    }
-
     let message: string | undefined;
     try {
       message = extractApiMessage(await response.json());
     } catch {
       // Not JSON, for example the page of a proxy: the status says enough.
+    }
+
+    if (response.status === 429) {
+      throw new RateLimitError(
+        ENDPOINTS.documentDownloadUrls,
+        retryAfterSeconds(response),
+        undefined,
+        message
+      );
     }
 
     if (message?.includes('not found')) {

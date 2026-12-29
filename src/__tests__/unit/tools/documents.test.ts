@@ -245,6 +245,17 @@ describe('factorial_documents downloads', () => {
       expect(posts()).toBe(3);
     });
 
+    it('gives the reason when it still refuses', async () => {
+      links = () =>
+        Response.json(
+          { errors: ['Daily quota used'] },
+          { status: 429, headers: { 'Retry-After': '999' } }
+        );
+      expect(await call({ action: 'download', id: 201 })).toContain(
+        'Please wait 999 seconds before trying again. Factorial said: Daily quota used.'
+      );
+    });
+
     it('refreshes a login token that is refused after a wait', async () => {
       logIn();
       const answer = links;

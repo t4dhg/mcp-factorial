@@ -39,7 +39,7 @@ export function registerTeamsTool(server: McpServer) {
               id: t.id,
               name: t.name,
               lead_ids: t.lead_ids,
-              employee_count: t.employee_ids?.length || 0,
+              employee_count: t.employee_ids?.length ?? null,
             }));
             return textResponse(
               `Found ${result.data.length} teams (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`

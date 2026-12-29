@@ -115,18 +115,27 @@ export class AuthorizationError extends HttpError {
     const reason = apiMessage
       ? `Factorial said: ${quote(apiMessage)}.`
       : 'It returned no explanation.';
-    const causes =
-      credential === 'user'
-        ? 'Common causes: your permission group in Factorial does not allow this, the OAuth ' +
-          'application you logged in through does not have the scope for this resource, or the ' +
-          'attendance period for the date is signed off (an audit marks such days signed_off).'
-        : 'Common causes: the attendance ' +
-          'period for the date is signed off (an audit marks such days signed_off), or the API ' +
-          'key does not have write scope for this resource.';
-    super(403, endpoint, `Factorial refused this request (HTTP 403). ${reason} ${causes}`, {
-      isRetryable: false,
-      context,
-    });
+    const causes = [
+      ...(credential === 'user'
+        ? [
+            'your permission group in Factorial does not allow this',
+            'the OAuth application you logged in through does not have the scope for this resource',
+          ]
+        : ['the API key does not have the scope for this resource']),
+      // Only hours are closed with the period; elsewhere the hint would mislead
+      ...(endpoint.includes('/attendance/')
+        ? ['the attendance period for the date is signed off (an audit marks such days signed_off)']
+        : []),
+    ];
+    super(
+      403,
+      endpoint,
+      `Factorial refused this request (HTTP 403). ${reason} Common causes: ${causes.join('; ')}.`,
+      {
+        isRetryable: false,
+        context,
+      }
+    );
     this.name = 'AuthorizationError';
   }
 }
@@ -155,12 +164,17 @@ export class NotFoundError extends HttpError {
 export class RateLimitError extends HttpError {
   public readonly retryAfter?: number;
 
-  constructor(endpoint: string, retryAfter?: number, context?: Record<string, unknown>) {
+  constructor(
+    endpoint: string,
+    retryAfter?: number,
+    context?: Record<string, unknown>,
+    reason?: string
+  ) {
     const message = retryAfter
       ? `Rate limit exceeded. Please wait ${retryAfter} seconds before trying again.`
       : 'Rate limit exceeded. Please wait a moment before trying again.';
 
-    super(429, endpoint, message, {
+    super(429, endpoint, withReason(message, reason), {
       isRetryable: true,
       context,
     });

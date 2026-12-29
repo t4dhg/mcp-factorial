@@ -270,7 +270,7 @@ async function handleResponse<T>(
         raw: errorData,
       });
     case 429:
-      throw new RateLimitError(endpoint, retryAfterSeconds(response));
+      throw new RateLimitError(endpoint, retryAfterSeconds(response), undefined, reason);
     default:
       if (response.status >= 500) {
         throw new ServerError(response.status, endpoint, reason);

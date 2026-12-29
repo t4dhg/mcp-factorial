@@ -304,14 +304,21 @@ export function registerTimeOffTool(server: McpServer) {
             const summary = result.data.map(l =>
               leaveRow(l, routeLeave(l, directory, callerId), directory)
             );
-            const pending = result.data.filter(l => l.approved !== true && l.deleted_at === null);
+            const daysOf = (leaves: Leave[]) =>
+              leaves
+                .map(l => `${l.start_on}${l.finish_on !== l.start_on ? ` to ${l.finish_on}` : ''}`)
+                .join(', ');
+            const open = result.data.filter(l => l.approved !== true && l.deleted_at === null);
+            const pending = open.filter(l => l.approved === null);
+            const rejected = open.filter(l => l.approved === false);
+            const counts = [
+              pending.length > 0 && `${pending.length} pending: ${daysOf(pending)}.`,
+              rejected.length > 0 && `${rejected.length} rejected: ${daysOf(rejected)}.`,
+            ].filter(Boolean);
+            const partial = result.meta.page > 1 || result.meta.hasNextPage;
             const pendingNote =
-              pending.length > 0
-                ? `\n\n${pending.length} pending or unapproved: ${pending
-                    .map(
-                      l => `${l.start_on}${l.finish_on !== l.start_on ? ` to ${l.finish_on}` : ''}`
-                    )
-                    .join(', ')}. These do not block attendance writes and are not counted as ` +
+              counts.length > 0
+                ? `\n\n${partial ? 'On this page only, ' : ''}${counts.join(' ')} These do not block attendance writes and are not counted as ` +
                   'leave by gaps, audit or the planner. A pending record on a date that already ' +
                   'has approved leave is usually a duplicate worth cleaning up.'
                 : '';

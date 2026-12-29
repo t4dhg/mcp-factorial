@@ -683,10 +683,10 @@ You need to set up OAuth2 credentials. See [OAuth2 Setup](#oauth2-setup-required
 
 The Factorial API's individual document endpoint (`GET /documents/{id}`) has limitations accessing employee-specific documents. This happens because:
 
-1. `list_documents` with `employee_ids` filter correctly returns all employee documents
-2. `get_document` by ID cannot access those same documents individually
+1. `get_by_employee` (or `list` with `employee_id`) lists the documents of an employee, up to 100 a page
+2. `get` with a document ID cannot always read those same documents one by one
 
-**Workaround**: Use `download_payslips` action instead of `download` action. The `download_payslips` action uses the document metadata from the list operation directly, bypassing the problematic individual GET endpoint:
+**Workaround for payslips**: Use `download_payslips` action instead of `download` action. The `download_payslips` action uses the document metadata from the list operation directly, bypassing the problematic individual GET endpoint:
 
 ```typescript
 // This works - uses document list internally
@@ -735,7 +735,7 @@ The FactorialHR API has some design patterns that differ from typical REST APIs.
 | Endpoint                       | Quirk                                               | Workaround                                     |
 | ------------------------------ | --------------------------------------------------- | ---------------------------------------------- |
 | `GET /employees/{id}`          | May return 404 for valid employees                  | Server falls back to listing all and filtering |
-| `GET /documents/{id}`          | May return 404 for employee-specific documents      | Use `download_payslips` which bypasses this    |
+| `GET /documents/{id}`          | May return 404 for employee-specific documents      | `download_payslips` saves payslips without it  |
 | `GET /contracts?employee_id=X` | Filtering unreliable                                | Server fetches all and filters client-side     |
 | Empty results                  | Returns `{"errors": null}` instead of `{"data": []} | Server handles both formats                    |
 | Document download URLs         | Requires OAuth2 (API key does not work)             | Configure OAuth2 credentials for downloads     |
