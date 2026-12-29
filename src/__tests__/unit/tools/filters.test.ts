@@ -132,7 +132,8 @@ describe.each(lists)('%s %s', (tool, action, argument, field, path, parameter) =
 
   it('sends the filter under the name Factorial documents', async () => {
     await call({ [argument]: 5 });
-    expect(requests.map(r => r.query.getAll(parameter))).toEqual([['5'], ['5']]);
+    expect(requests.map(r => r.query.get('page'))).toEqual([null, '1', '2']);
+    expect(requests.map(r => r.query.getAll(parameter))).toEqual([['5'], ['5'], ['5']]);
   });
 
   it('says how many there are when it returns a part of them', async () => {

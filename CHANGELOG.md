@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Long lists are read whole.** When a list had more than 100 records, the first request went out without a page number and the next ones with it. Factorial gives leaves and contract versions in another order without a page number, so some records came twice and as many were never read. A missing contract could give somebody the wrong job. Every page is now read in the same order.
 - **`factorial_employees` `list` returns the page that was asked for.** Without a team or location filter it returned every employee from the requested page to the end, whatever `limit` said: `limit: 20` in a company of 300 returned 300 people. It now returns at most `limit` people (100 at most, the default) and says how many there are in total and whether more pages follow. What to do: ask for the next `page` if you relied on receiving everyone in one answer.
 - **`factorial_employees` `list` applies `team_id`.** The parameter was accepted and ignored, so a question about one team was answered with the first page of the whole company. It now returns the members of that team, says so when a member is not in the employee list the credential can read, and is an error when the team does not exist or Factorial does not return its members.
 - **Document downloads use the current API version.** `download` and `download_payslips` asked for their links on API version `2025-01-01`, which Factorial already refuses for a share of requests (`410 Gone`) and [retires on 15 January 2027](https://apidoc.factorialhr.com/changelog/versions-older-than-2026-07-01-are-retired-on-15-january-2027). They now use the current version, or the one `FACTORIAL_API_VERSION` names. What to do: upgrade before that date if you download documents. A login's token goes to the address the login was issued for, following `FACTORIAL_BASE_URL`; a token from the `FACTORIAL_OAUTH_*` variables still goes only to `api.factorialhr.com`, which issued it.
@@ -24,6 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`factorial_time_off` `approve` and `reject` use the documented requests.** They posted to `/timeoff/leaves/{id}/approve` and `/reject`, which the Factorial reference does not list. They now post to `/timeoff/leaves/approve` and `/timeoff/leaves/reject` with the leave's `id` in the body. The approver check and the confirmations are unchanged. Checked against the reference, not yet against a live account.
 - `approve` and `reject` say "Leave approved" and "Leave rejected" only when Factorial's answer shows it. A leave that somebody else also has to approve is reported as still pending, and an answer that does not show the outcome is reported as such, with the advice to read the leave before trying again.
 - **`factorial_training` `unenroll` uses the request that exists.** It sent a `DELETE` to a path that answers 404. It now asks for the removal of that one enrollment, after the same confirmation as before, and is an error when Factorial does not list it among the removed ones. Checked against the reference, not yet against a live account. `enroll` still does not work.
+
+### Documentation
+
 
 ## [13.0.2] - 2026-11-21
 

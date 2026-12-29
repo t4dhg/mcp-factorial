@@ -2,7 +2,8 @@
  * A stand-in Factorial for tests that go through the MCP protocol.
  *
  * `standInFetch` answers list endpoints the way Factorial does: at most 100
- * records a page, honouring `page` and `limit`, with a `meta` block. Every
+ * records a page, honouring `page` and `limit`, with a `meta` block, and in
+ * another order when the request has no `page`. Every
  * record is invented. `connect` gives a real MCP client talking to a server
  * that has only the given registrations on it, so a test sees the text a model
  * would read.
@@ -50,8 +51,12 @@ export function standInFetch(records: Records, requests: StandInRequest[] = []) 
     if (all) {
       const limit = Math.min(Number(url.searchParams.get('limit') ?? 100), 100);
       const page = Number(url.searchParams.get('page') ?? 1);
+      // Like Factorial on some lists: without `page` the order is another one.
+      // Kept to lists of several pages, where it decides which records are read.
+      const ordered =
+        url.searchParams.has('page') || all.length <= limit ? all : [...all].reverse();
       return json({
-        data: all.slice((page - 1) * limit, page * limit),
+        data: ordered.slice((page - 1) * limit, page * limit),
         meta: {
           has_next_page: page * limit < all.length,
           has_previous_page: page > 1,

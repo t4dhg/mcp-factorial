@@ -142,8 +142,8 @@ describe('factorial_documents downloads', () => {
     expect(text).not.toContain('could not be downloaded');
     expect(saved().sort()).toEqual(['document-201.pdf', 'document-202.pdf']);
     const reads = requests.filter(r => r.path === '/documents/documents');
-    expect(reads).toHaveLength(2);
-    expect(reads.map(r => r.query.getAll('employee_ids[]'))).toEqual([['5'], ['5']]);
+    expect(reads.map(r => r.query.get('page'))).toEqual([null, '1', '2']);
+    expect(reads.map(r => r.query.getAll('employee_ids[]'))).toEqual([['5'], ['5'], ['5']]);
   });
 
   it('reports a payslip without an owner instead of saving or dropping it', async () => {

@@ -479,19 +479,31 @@ export async function fetchPage<T>(
  * every page; a caller-supplied `page` is where the read starts and a
  * caller-supplied `limit` is kept. A response without `meta` is taken as
  * complete, which is what endpoints marked `paginateable: false` also say.
+ *
+ * A list of several pages is read with `page` on every request, the first page
+ * included. Without `page`, leaves and contract versions come in another order
+ * (found 2026-12-29).
  */
 export async function fetchList<T>(endpoint: string, options?: RequestOptions): Promise<T[]> {
   const params = options?.params ?? {};
   const startPage = typeof params.page === 'number' && params.page > 0 ? params.page : 1;
   const all: T[] = [];
   let page = startPage;
+  // The first request goes out exactly as the caller built it, so an endpoint
+  // that does not page never sees `page`.
+  let numbered = params.page !== undefined;
   for (;;) {
-    // The first request goes out exactly as the caller built it; only the
-    // follow-up pages add `page`, so endpoints that ignore it never see it.
     const response = await factorialRequest<ApiListResponse<T>>(
       endpoint,
-      page === startPage ? options : { ...options, params: { ...params, page } }
+      numbered ? { ...options, params: { ...params, page } } : options
     );
+    if (!numbered && response?.meta?.has_next_page === true) {
+      // More than one page: start again with the page number. Some lists have
+      // another order without it, and a first page in one order followed by
+      // the rest in the other repeats some records and never reads others.
+      numbered = true;
+      continue;
+    }
     const batch = response?.data ?? [];
     all.push(...batch);
     const more = response?.meta?.has_next_page === true && batch.length > 0;

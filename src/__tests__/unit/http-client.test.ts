@@ -491,6 +491,8 @@ describe('HTTP Client', () => {
         }),
       });
       mockFetch
+        // Without a page number the order is another one: these must not be kept.
+        .mockResolvedValueOnce(page(120, 100, true))
         .mockResolvedValueOnce(page(0, 100, true))
         .mockResolvedValueOnce(page(100, 100, true))
         .mockResolvedValueOnce(page(200, 49, false));
@@ -499,17 +501,31 @@ describe('HTTP Client', () => {
         params: { employee_ids: [2], start_on: '2026-01-01', end_on: '2026-09-06' },
       });
 
-      expect(result).toHaveLength(249);
-      expect(result[0].id).toBe(0);
-      expect(result[248].id).toBe(248);
-      expect(mockFetch).toHaveBeenCalledTimes(3);
+      expect(result.map(r => r.id)).toEqual(Array.from({ length: 249 }, (_, i) => i));
+      expect(mockFetch).toHaveBeenCalledTimes(4);
       const urls = mockFetch.mock.calls.map(([url]) => new URL(url as string));
-      expect(urls[0].searchParams.has('page')).toBe(false);
-      expect(urls[1].searchParams.get('page')).toBe('2');
-      expect(urls[2].searchParams.get('page')).toBe('3');
+      expect(urls.map(u => u.searchParams.get('page'))).toEqual([null, '1', '2', '3']);
       // The filter parameters travel with every page
       expect(urls[2].searchParams.getAll('employee_ids[]')).toEqual(['2']);
       expect(urls[2].searchParams.get('end_on')).toBe('2026-09-06');
+    });
+
+    it('keeps the page a caller starts from', async () => {
+      mockFetch
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({ data: [{ id: 2 }], meta: { has_next_page: true } }),
+        })
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({ data: [{ id: 3 }], meta: { has_next_page: false } }),
+        });
+      const result = await fetchList<{ id: number }>('/teams/teams', { params: { page: 2 } });
+      expect(result.map(r => r.id)).toEqual([2, 3]);
+      const pages = mockFetch.mock.calls.map(([url]) => new URL(url as string));
+      expect(pages.map(u => u.searchParams.get('page'))).toEqual(['2', '3']);
     });
 
     it('stops after one request when the endpoint is not paginateable', async () => {

@@ -525,7 +525,8 @@ describe('factorial_attendance tool', () => {
     const perDayCalls = mockFetch.mock.calls.filter(([url]) =>
       /worked_times|estimated_times/.test(url as string)
     );
-    expect(perDayCalls).toHaveLength(6);
+    // Each list: once without a page number, then its three pages.
+    expect(perDayCalls).toHaveLength(8);
   });
 
   it('audit names the days the API returned nothing for instead of calling them not workable', async () => {
