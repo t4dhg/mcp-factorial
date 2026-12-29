@@ -34,6 +34,8 @@ What may need a change in how you use the server. Each point is described furthe
 
 - `factorial_attendance` `gaps`, `audit` and the previews of `log_range` and `log_days` name the leave that was asked for and not decided yet, and the shifts without a clock-out. They called those days missing hours without a word about either.
 - When the answer to a creation holds no new record, such as `{}`, nobody knows whether it was made, and the answer says that and to look at the list first. It said "created, but", or "created". A new leave has its own message, as before.
+- An error of the form `{"title": ..., "detail": ...}`, and a list of refused fields inside another one, are told in words, with every field and ID that they name. The first said only "Validation failed", and the second was raw JSON.
+- An error leaves out the API key, a token or a secret also when Factorial repeats it in one of the usual encodings: for an address, for JSON or in base64.
 - `factorial_teams` `list` takes `employee_id` and gives only the teams that this person is in. It took one request for each team to find out.
 - Some descriptions now say that Factorial does not document a request, so that its answer is checked: creating an employee without a contract, one family situation, the members and leads of a team, and the description of a work area.
 - The README no longer tells you to use an action that does not exist (`list_teams`), to find the members of teams in their list, or to avoid parameters that the server never had.

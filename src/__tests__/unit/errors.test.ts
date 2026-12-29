@@ -445,7 +445,7 @@ describe('Error Utility Functions', () => {
 
   describe('formatValidationErrors', () => {
     it.each([
-      [['Name is taken', { code: 3 }], 'Validation failed: Name is taken, {"code":3}'],
+      [['Name is taken', { code: 3 }], 'Validation failed: Name is taken, code: 3'],
       ['Name is taken', 'Validation failed: Name is taken'],
       [{ name: 'is taken' }, 'Validation failed: name: is taken'],
     ])('reads errors given as %j', (errors, text) => {

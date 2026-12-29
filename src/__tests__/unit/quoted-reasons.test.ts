@@ -88,3 +88,38 @@ it('leaves an ordinary word that happens to be sent as a key', () => {
   neverQuote('name');
   expect(quote('The name is taken')).toBe('The name is taken');
 });
+
+it('takes out a secret in every form it can come back in', () => {
+  // Has a character of each kind that one of the forms writes another way
+  const secret = 'aB3+x/9 q"ñ~Zk?=7&';
+  neverQuote(secret);
+  const base64 = (text: string) => Buffer.from(text).toString('base64');
+  const forms = [
+    secret,
+    JSON.stringify(secret),
+    encodeURIComponent(secret),
+    encodeURIComponent(secret).replace(/%../g, code => code.toLowerCase()),
+    new URLSearchParams({ secret }).toString(),
+    encodeURI(secret),
+    encodeURIComponent(encodeURIComponent(secret)),
+    ...['', 'a', 'ab', 'abc', 'Bearer ', 'client:'].flatMap(before =>
+      ['', 'a', 'ab'].flatMap(after => [
+        base64(before + secret + after),
+        Buffer.from(before + secret + after).toString('base64url'),
+      ])
+    ),
+  ];
+  for (const form of forms) {
+    const said = quote(`Key ${form} refused`);
+    expect(said).toContain('[credential]');
+    // What is left is what stood around it
+    const left = said.replace(/^Key |\[credential\]| refused$|secret=/g, '');
+    expect(left.length).toBeLessThan(18);
+  }
+});
+
+it('takes out the whole of a secret that holds another one', () => {
+  neverQuote('inner-secret');
+  neverQuote('outer-inner-secret-outer');
+  expect(quote('outer-inner-secret-outer')).toBe('[credential]');
+});

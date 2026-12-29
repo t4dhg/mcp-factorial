@@ -50,19 +50,50 @@ const LONGEST_REASON = 500;
 /** The longest list of refused fields, each of which says what to correct */
 const LONGEST_FIELD_LIST = 5000;
 
-/** Every key, token and secret that this process has sent */
+/** Every key, token and secret that this process has sent, in each form it can come back in */
 const sent = new Set<string>();
+
+/** A shorter text is no real secret, and would blank out ordinary words */
+const SHORTEST_SECRET = 8;
+
+/**
+ * A text inside something written in base64. What it looks like depends on how
+ * many bytes stand before it, and its ends share a character with their neighbours.
+ */
+function inBase64(secret: string): string[] {
+  return [0, 1, 2].map(before => {
+    const bytes = Buffer.concat([Buffer.alloc(before), Buffer.from(secret)]);
+    const whole = bytes.length - (bytes.length % 3);
+    const rest = Math.floor(((bytes.length - whole) * 8) / 6);
+    return bytes.toString('base64').slice([0, 2, 3][before], (whole / 3) * 4 + rest);
+  });
+}
 
 /** Keep a key, token or secret out of every reason quoted from now on */
 export function neverQuote(secret: string): void {
-  // A shorter one is no real secret, and would blank out ordinary words
-  if (secret.length >= 8) sent.add(secret);
+  if (secret.length < SHORTEST_SECRET || sent.has(secret)) return;
+  const inAddress = encodeURIComponent(secret);
+  const base64 = inBase64(secret);
+  const forms = [
+    secret,
+    JSON.stringify(secret).slice(1, -1),
+    inAddress,
+    inAddress.replace(/%[0-9A-F]{2}/g, code => code.toLowerCase()),
+    new URLSearchParams({ '': secret }).toString().slice(1),
+    encodeURI(secret),
+    encodeURIComponent(inAddress),
+    ...base64,
+    ...base64.map(text => text.replaceAll('+', '-').replaceAll('/', '_')),
+  ];
+  for (const form of forms) if (form.length >= SHORTEST_SECRET) sent.add(form);
 }
 
 /** What Factorial said, short enough to quote, without a credential it repeated */
 export function quote(reason: string, longest = LONGEST_REASON): string {
   let told = reason;
-  for (const secret of sent) told = told.replaceAll(secret, '[credential]');
+  // The longest first: one can be a part of another
+  const longestFirst = [...sent].sort((a, b) => b.length - a.length);
+  for (const secret of longestFirst) told = told.replaceAll(secret, '[credential]');
   const line = plainLine(told).replace(/\s+/g, ' ').replace(/\.$/, '');
   return line.length > longest ? `${line.slice(0, longest)}...` : line;
 }
@@ -429,6 +460,66 @@ export class ConfirmationExpiredError extends FactorialError {
   }
 }
 
+const textOf = (value: unknown): string | undefined =>
+  typeof value === 'string' && value !== '' ? value : undefined;
+
+/**
+ * The sentence of one error that is written as an object, with the field it is
+ * about. A title alone is none: it can be the name of a refused field, or a record.
+ */
+export function sentenceIn(error: unknown): string | undefined {
+  if (error === null || typeof error !== 'object') return undefined;
+  const { message, error: said, title, detail, field, source } = error as Record<string, unknown>;
+  const detailed = textOf(detail) && [textOf(title), detail].filter(Boolean).join(': ');
+  const sentence = textOf(message) ?? textOf(said) ?? detailed;
+  const about = textOf(field) ?? textOf((source as { pointer?: unknown } | null)?.pointer);
+  return sentence && about ? `${about}: ${sentence}` : sentence;
+}
+
+/** The same for one error in a list, when the sentence holds all that the error says */
+function wholeSentenceIn(error: unknown): string | undefined {
+  if (error === null || typeof error !== 'object') return undefined;
+  const { status, source, field, ...rest } = error as Record<string, unknown>;
+  const about = [
+    ...(field === undefined ? [] : [field]),
+    ...(source === undefined
+      ? []
+      : Object.entries((source ?? { none: null }) as Record<string, unknown>).flat()),
+  ];
+  const whole =
+    ['message', 'error', 'detail', 'detail,title'].includes(Object.keys(rest).sort().join()) &&
+    [...Object.values(rest), ...about].every(textOf) &&
+    // One field, or one source that is only a pointer
+    (source === undefined
+      ? about.length < 2
+      : field === undefined && about.length === 2 && about[0] === 'pointer') &&
+    // The HTTP status, which the message says already
+    (status === undefined || /^"?[45]\d{2}"?$/.test(JSON.stringify(status)));
+  return whole ? sentenceIn(error) : undefined;
+}
+
+/** How deep a list of refused fields is followed; Factorial's have one or two levels */
+const DEEPEST_FIELD = 5;
+
+/** What an answer says about the refused fields: by field, in a list, or as a text */
+function refusalsIn(errors: unknown, depth = 0): string {
+  if (typeof errors === 'string') return quote(errors);
+  if (errors === null || typeof errors !== 'object' || depth === DEEPEST_FIELD) {
+    return quote(JSON.stringify(errors));
+  }
+  if (Array.isArray(errors)) {
+    return errors
+      .map(error => {
+        const sentence = wholeSentenceIn(error);
+        return sentence ? quote(sentence) : refusalsIn(error, depth + 1);
+      })
+      .join(', ');
+  }
+  return Object.entries(errors)
+    .map(([field, value]) => `${field}: ${refusalsIn(value, depth + 1)}`)
+    .join('; ');
+}
+
 /**
  * Format validation errors from API response into a human-readable message
  */
@@ -441,21 +532,7 @@ export function formatValidationErrors(
   if (!errorData) return unnamed;
 
   const { errors } = errorData;
-  if (errors) {
-    // By field, or a plain list or text, which has no field to name
-    const text = (value: unknown): string =>
-      [value]
-        .flat()
-        .map(part => quote(typeof part === 'string' ? part : JSON.stringify(part)))
-        .join(', ');
-    const messages =
-      typeof errors === 'object' && !Array.isArray(errors)
-        ? Object.entries(errors)
-            .map(([field, value]) => `${field}: ${text(value)}`)
-            .join('; ')
-        : text(errors);
-    return `Validation failed: ${messages}`;
-  }
+  if (errors) return `Validation failed: ${refusalsIn(errors)}`;
 
   return errorData.message ? quote(errorData.message) : unnamed;
 }

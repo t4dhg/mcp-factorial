@@ -25,6 +25,7 @@ import {
   HttpError,
   RedirectError,
   quote,
+  sentenceIn,
   withReason,
   UnprocessableEntityError,
   FactorialError,
@@ -147,22 +148,26 @@ function parseErrorBody(errorText: string): unknown {
 }
 
 /**
- * Pull a quotable sentence out of an error body. Factorial uses three shapes:
+ * Pull a quotable sentence out of an error body. Factorial uses these shapes:
  * `{errors: {errors: [...]}}` for DTO validation, `{errors: [...]}` for missing
- * resources, and `{message: "..."}` elsewhere.
+ * resources, and `{message: "..."}` elsewhere. `{title, detail}` is what the
+ * standard for errors of an API asks for (RFC 9457). A title alone is no reason,
+ * and neither is a detail beside an ID: a record can have them.
  */
 export function extractApiMessage(body: unknown): string | undefined {
   if (body === null || typeof body !== 'object') return undefined;
-  const record = body as { errors?: unknown; message?: unknown; error?: unknown };
+  const record = body as { errors?: unknown; message?: unknown; error?: unknown; detail?: unknown };
   if (typeof record.message === 'string' && record.message !== '') return record.message;
   if (typeof record.error === 'string' && record.error !== '') return record.error;
   const errors = record.errors;
-  if (Array.isArray(errors) && typeof errors[0] === 'string') return errors[0];
+  if (Array.isArray(errors) && errors.length > 0) {
+    return typeof errors[0] === 'string' ? errors[0] : sentenceIn(errors[0]);
+  }
   if (errors !== null && typeof errors === 'object') {
     const nested = (errors as { errors?: unknown }).errors;
     if (Array.isArray(nested) && typeof nested[0] === 'string') return nested[0];
   }
-  return undefined;
+  return 'id' in record || 'uuid' in record ? undefined : sentenceIn(record);
 }
 
 /** The reason in the body of an error, which may be a short text and not JSON */
