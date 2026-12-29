@@ -5,7 +5,9 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
+import { aboutTarget } from './targets.js';
 import { textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
+import { quotedValue } from '../utils.js';
 import { createdResponse, requireChange, updatedResponse } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
@@ -131,7 +133,11 @@ export function registerAtsTool(server: McpServer) {
             // Outside people can see it from that moment
             if (args.status === 'published' || args.status === 'unlisted') {
               const check = checkConfirmation('create_public_job_posting', args.confirm);
-              if (check.needsConfirmation) return textResponse(check.message);
+              if (check.needsConfirmation) {
+                return textResponse(
+                  `Job posting to create, visible to people outside: ${quotedValue(args.title)}, ${args.status}.${args.description ? ` Description: ${quotedValue(args.description)}.` : ''}\n\n${check.message}`
+                );
+              }
             }
             const record = await createJobPosting({ ...asked, title: args.title });
             return createdResponse({ what: 'Job posting', record, asked });
@@ -143,7 +149,20 @@ export function registerAtsTool(server: McpServer) {
             requireChange(asked);
             if (args.status === 'unlisted') {
               const check = checkConfirmation('create_public_job_posting', args.confirm);
-              if (check.needsConfirmation) return textResponse(check.message);
+              if (check.needsConfirmation) {
+                return textResponse(
+                  await aboutTarget(
+                    'create_public_job_posting',
+                    args.id,
+                    check.message,
+                    'Asked: status unlisted, so that anybody with its link can see it.' +
+                      (args.title !== undefined ? ` New title: ${quotedValue(args.title)}.` : '') +
+                      (args.description !== undefined
+                        ? ` New description: ${quotedValue(args.description)}.`
+                        : '')
+                  )
+                );
+              }
             }
             const record = await updateJobPosting(args.id, asked);
             return updatedResponse({ what: 'Job posting', record, asked });
@@ -152,7 +171,9 @@ export function registerAtsTool(server: McpServer) {
           case 'delete_posting': {
             if (!args.id) return textResponse('Error: id is required');
             const check = checkConfirmation('delete_job_posting', args.confirm);
-            if (check.needsConfirmation) return textResponse(check.message);
+            if (check.needsConfirmation) {
+              return textResponse(await aboutTarget('delete_job_posting', args.id, check.message));
+            }
             await deleteJobPosting(args.id);
             return textResponse(`Job posting ${args.id} deleted successfully.`);
           }
@@ -228,7 +249,9 @@ export function registerAtsTool(server: McpServer) {
           case 'delete_candidate': {
             if (!args.id) return textResponse('Error: id is required');
             const check = checkConfirmation('delete_candidate', args.confirm);
-            if (check.needsConfirmation) return textResponse(check.message);
+            if (check.needsConfirmation) {
+              return textResponse(await aboutTarget('delete_candidate', args.id, check.message));
+            }
             await deleteCandidate(args.id);
             return textResponse(`Candidate ${args.id} deleted successfully.`);
           }
@@ -284,7 +307,9 @@ export function registerAtsTool(server: McpServer) {
           case 'delete_application': {
             if (!args.id) return textResponse('Error: id is required');
             const check = checkConfirmation('delete_application', args.confirm);
-            if (check.needsConfirmation) return textResponse(check.message);
+            if (check.needsConfirmation) {
+              return textResponse(await aboutTarget('delete_application', args.id, check.message));
+            }
             await deleteApplication(args.id);
             return textResponse(`Application ${args.id} deleted successfully.`);
           }

@@ -264,7 +264,9 @@ describe('the actions of the record tools', () => {
     expect(first.text).toContain('confirm');
     expect(first.isError).toBe(false);
     expect(first.text).not.toMatch(/success|removed\./);
-    expect(sent()).toEqual([]);
+    // It reads what it asks about, and writes nothing
+    expect(sent().filter(request => !request.startsWith('GET '))).toEqual([]);
+    requests.length = 0;
     const second = await call(tool, { action, id: 7, confirm: true });
     expect(second.isError).toBe(false);
     expect(sent()).toEqual([detail]);

@@ -5,6 +5,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
+import { aboutTarget } from './targets.js';
 import { textResponse, formatToolError } from '../tool-utils.js';
 import { createdResponse, requireChange, updatedResponse } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
@@ -104,7 +105,9 @@ export function registerLocationsTool(server: McpServer) {
           case 'delete': {
             if (!args.id) return textResponse('Error: id is required');
             const check = checkConfirmation('delete_location', args.confirm);
-            if (check.needsConfirmation) return textResponse(check.message);
+            if (check.needsConfirmation) {
+              return textResponse(await aboutTarget('delete_location', args.id, check.message));
+            }
             await deleteLocation(args.id);
             return textResponse(`Location ${args.id} deleted successfully.`);
           }

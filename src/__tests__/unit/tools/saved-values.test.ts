@@ -261,9 +261,11 @@ describe('dates', () => {
 
 describe('a posting people outside can see', () => {
   it('is made unlisted by an update only when confirmed', async () => {
+    answers = [{ id: '8', title: 'Pilot', status: 'draft' }];
+    const question = await ats('update_posting', { id: 8, status: 'unlisted' });
+    expect(question).toMatch(/^Job posting 8: "Pilot", now draft\.\nAsked: status unlisted/);
+    expect(requests.filter(({ method }) => method !== 'GET')).toEqual([]);
     answers = [{ id: '8', title: 'Pilot', status: 'unlisted' }];
-    expect(await ats('update_posting', { id: 8, status: 'unlisted' })).toContain('confirm');
-    expect(requests).toEqual([]);
     expect(await ats('update_posting', { id: 8, status: 'unlisted', confirm: true })).toMatch(
       /^Job posting updated:/
     );
@@ -271,7 +273,9 @@ describe('a posting people outside can see', () => {
 
   it.each(['published', 'unlisted'])('is created as %s only when confirmed', async status => {
     answers = [{ id: '1', title: 'Pilot', status }];
-    expect(await ats('create_posting', { title: 'Pilot', status })).toContain('confirm');
+    expect(await ats('create_posting', { title: 'Pilot', status })).toMatch(
+      new RegExp(`^Job posting to create, .*: "Pilot", ${status}\\.`)
+    );
     expect(requests).toEqual([]);
     expect(await ats('create_posting', { title: 'Pilot', status, confirm: true })).toMatch(
       /^Job posting created:/

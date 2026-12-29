@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The question before a termination, a deletion, a removal, a cancellation, a rejection or a public job posting names what it is about: the person, the project, the days, the title. It gave only a general warning, so a wrong ID could not be seen. The record is read at that moment, for up to 15 seconds, after the check of the approver when it is a rejection. One that cannot be read is said to be so, and can still be confirmed. For a task it names only the project, and says that the name of the task is not read.
 - A document that arrives empty although Factorial lists a size is a failed download, and one of another size than listed is named, with its file, as perhaps not complete. Both were reported as downloaded.
 - `factorial_contracts` says that `salary_amount` is in cents, and `get_with_employee` gives the amount in whole units too. Only the README said so, and pay read a hundred times too high. Its description says which actions give pay.
 - A document that arrives empty although Factorial lists a size is a failed download, and one of another size than listed is named as perhaps not complete. Both were reported as downloaded.

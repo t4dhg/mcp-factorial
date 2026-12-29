@@ -5,6 +5,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
+import { aboutTarget } from './targets.js';
 import { textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { createdResponse, requireChange, updatedResponse } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
@@ -108,7 +109,9 @@ export function registerTrainingTool(server: McpServer) {
           case 'delete': {
             if (!args.id) return textResponse('Error: id is required');
             const check = checkConfirmation('delete_training', args.confirm);
-            if (check.needsConfirmation) return textResponse(check.message);
+            if (check.needsConfirmation) {
+              return textResponse(await aboutTarget('delete_training', args.id, check.message));
+            }
             await deleteTraining(args.id);
             return textResponse(`Training ${args.id} deleted successfully.`);
           }
@@ -182,7 +185,9 @@ export function registerTrainingTool(server: McpServer) {
           case 'delete_session': {
             if (!args.id) return textResponse('Error: id is required');
             const check = checkConfirmation('delete_session', args.confirm);
-            if (check.needsConfirmation) return textResponse(check.message);
+            if (check.needsConfirmation) {
+              return textResponse(await aboutTarget('delete_session', args.id, check.message));
+            }
             await deleteTrainingSession(args.id);
             return textResponse(`Session ${args.id} deleted successfully.`);
           }
@@ -212,7 +217,9 @@ export function registerTrainingTool(server: McpServer) {
           case 'unenroll': {
             if (!args.id) return textResponse('Error: id (enrollment_id) is required');
             const check = checkConfirmation('remove_enrollment', args.confirm);
-            if (check.needsConfirmation) return textResponse(check.message);
+            if (check.needsConfirmation) {
+              return textResponse(await aboutTarget('remove_enrollment', args.id, check.message));
+            }
             await unenrollFromTraining(args.id);
             return textResponse(`Enrollment ${args.id} removed.`);
           }

@@ -11,6 +11,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
+import { aboutTarget } from './targets.js';
 import { requireChange } from './saved.js';
 import { textResponse, refusalResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { formatPaginationInfo } from '../pagination.js';
@@ -411,7 +412,9 @@ export function registerTimeOffTool(server: McpServer) {
           case 'cancel': {
             if (!args.id) return textResponse('Error: id is required');
             const check = checkConfirmation('cancel_leave', args.confirm);
-            if (check.needsConfirmation) return textResponse(check.message);
+            if (check.needsConfirmation) {
+              return textResponse(await aboutTarget('cancel_leave', args.id, check.message));
+            }
             await cancelLeave(args.id);
             return textResponse(`Leave ${args.id} cancelled successfully.`);
           }
@@ -471,7 +474,9 @@ export function registerTimeOffTool(server: McpServer) {
               return refusalResponse(TOKEN_OF_AN_OVERRIDE);
             } else {
               const check = checkConfirmation('reject_leave', args.confirm);
-              if (check.needsConfirmation) return textResponse(check.message);
+              if (check.needsConfirmation) {
+                return textResponse(await aboutTarget('reject_leave', args.id, check.message));
+              }
             }
             const leave = await rejectLeave(args.id, undefined, routing.override);
             return textResponse(

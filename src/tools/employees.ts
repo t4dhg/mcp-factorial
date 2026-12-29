@@ -5,6 +5,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
+import { aboutTarget } from './targets.js';
 import { textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { createdResponse, requireChange, updatedResponse } from './saved.js';
 import { isCalendarDate } from '../utils.js';
@@ -160,7 +161,16 @@ export function registerEmployeesTool(server: McpServer) {
               );
             }
             const check = checkConfirmation('terminate_employee', args.confirm);
-            if (check.needsConfirmation) return textResponse(check.message);
+            if (check.needsConfirmation) {
+              return textResponse(
+                await aboutTarget(
+                  'terminate_employee',
+                  args.id,
+                  check.message,
+                  `Asked: end the employment on ${args.terminated_on}.`
+                )
+              );
+            }
             const employee = await terminateEmployee(
               args.id,
               args.terminated_on,

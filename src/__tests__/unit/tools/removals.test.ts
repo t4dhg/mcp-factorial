@@ -79,11 +79,11 @@ describe('removals of factorial_projects', () => {
     expect(requests).toEqual([{ path, method: 'POST', body }]);
   });
 
-  it.each(removals)('$action sends nothing before it is confirmed', async ({ action, said }) => {
+  it.each(removals)('$action removes nothing before it is confirmed', async ({ action, said }) => {
     const text = await projects({ action, id: 6 });
     expect(text).toContain('confirm');
     expect(text).not.toContain(said);
-    expect(requests).toEqual([]);
+    expect(requests.filter(({ method }) => method !== 'GET')).toEqual([]);
   });
 
   it.each(removals)('$action is an error unless the answer shows it', async removal => {

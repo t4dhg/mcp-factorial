@@ -70,6 +70,7 @@ import {
   resolveEmployeeName,
   resolveTargetEmployeeId,
 } from '../attendance/identity.js';
+import { aboutTarget } from './targets.js';
 import { payloadFingerprint, requireTargetConfirmation } from '../attendance/gate.js';
 
 const RETRY_NOTE =
@@ -592,7 +593,9 @@ export function registerAttendanceTool(server: McpServer) {
           case 'delete': {
             if (!args.id) return textResponse('Error: id is required');
             const check = checkConfirmation('delete_shift', args.confirm);
-            if (check.needsConfirmation) return textResponse(check.message);
+            if (check.needsConfirmation) {
+              return textResponse(await aboutTarget('delete_shift', args.id, check.message));
+            }
             const existing = await getShift(args.id);
             const employeeId = Number(existing.employee_id);
             const name = await resolveEmployeeName(employeeId);
