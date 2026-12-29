@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`factorial://org-chart` holds everybody.** When somebody is recorded as their own manager, or several people as each other's, they and everyone under them were missing from the chart. One of them is now at the top of it.
 - **`FACTORIAL_MAX_RETRIES=0` no longer stops every read.** With `0`, or with text that is not a number, no request was sent and each read failed with "Request failed after all retries". `0` now means one attempt. A `FACTORIAL_MAX_RETRIES` or `FACTORIAL_TIMEOUT_MS` that is not a usable number leaves the default in place.
 - **Long lists are read whole.** When a list had more than 100 records, the first request went out without a page number and the next ones with it. Factorial gives leaves and contract versions in another order without a page number, so some records came twice and as many were never read. A missing contract could give somebody the wrong job. Every page is now read in the same order.
 - **`factorial_employees` `terminate` uses the documented request.** It sent `terminated_on` in an update, which has no such field in the Factorial reference, left out the reason, and said "Employee terminated" whatever the answer. It now posts to `/employees/employees/terminate` with the date and the reason, and says so only when the answer shows that person with that date. A date that does not exist is refused before anything is sent. The confirmation is unchanged. Checked against the reference, not against a live account.

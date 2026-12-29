@@ -9,6 +9,55 @@
 import { ResourceTemplate, type McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { debug } from '../config.js';
 import { getEmployee, listAllEmployees } from '../api/index.js';
+import type { Employee } from '../schemas.js';
+
+interface OrgNode {
+  id: string;
+  name: string | null;
+  email: string | null;
+  manager_id: string | null;
+  reports: OrgNode[];
+}
+
+/**
+ * Who reports to whom, with every employee in it exactly once.
+ *
+ * A chain of managers can end in a loop: somebody who is their own manager, or
+ * two people who manage each other. Nobody in it, or under it, hangs from the
+ * top, so one person of each loop is put there. Their `manager_id` still says
+ * what Factorial has.
+ */
+export function buildOrgChart(
+  employees: Array<Pick<Employee, 'id' | 'full_name' | 'email' | 'manager_id'>>
+): OrgNode[] {
+  const nodes = new Map<string, OrgNode>(
+    employees.map(({ id, full_name: name, email, manager_id }) => [
+      id,
+      { id, name, email, manager_id, reports: [] },
+    ])
+  );
+  const top = new Set<OrgNode>();
+  /** Everybody whose chain of managers is known to end at a root */
+  const placed = new Set<OrgNode>();
+  for (const start of nodes.values()) {
+    const chain = new Set<OrgNode>();
+    let node = start;
+    while (!placed.has(node)) {
+      chain.add(node);
+      const manager = nodes.get(node.manager_id ?? '');
+      if (!manager || chain.has(manager)) {
+        top.add(node);
+        break;
+      }
+      node = manager;
+    }
+    for (const member of chain) placed.add(member);
+  }
+  for (const node of nodes.values()) {
+    if (!top.has(node)) nodes.get(node.manager_id ?? '')?.reports.push(node);
+  }
+  return [...nodes.values()].filter(node => top.has(node));
+}
 
 export function registerEmployeeResources(server: McpServer) {
   // Organization chart resource
@@ -22,44 +71,12 @@ export function registerEmployeeResources(server: McpServer) {
     async () => {
       const employees = await listAllEmployees();
 
-      interface OrgNode {
-        id: string;
-        name: string | null;
-        email: string | null;
-        manager_id: string | null;
-        reports: OrgNode[];
-      }
-
-      const buildOrgChart = (): OrgNode[] => {
-        const employeeMap = new Map<string, OrgNode>();
-        employees.forEach(e => {
-          employeeMap.set(e.id, {
-            id: e.id,
-            name: e.full_name,
-            email: e.email,
-            manager_id: e.manager_id,
-            reports: [],
-          });
-        });
-
-        const roots: OrgNode[] = [];
-        employeeMap.forEach(node => {
-          if (node.manager_id && employeeMap.has(node.manager_id)) {
-            employeeMap.get(node.manager_id)!.reports.push(node);
-          } else {
-            roots.push(node);
-          }
-        });
-
-        return roots;
-      };
-
       return {
         contents: [
           {
             uri: 'factorial://org-chart',
             mimeType: 'application/json',
-            text: JSON.stringify(buildOrgChart(), null, 2),
+            text: JSON.stringify(buildOrgChart(employees), null, 2),
           },
         ],
       };

@@ -1,0 +1,94 @@
+import { describe, expect, it } from 'vitest';
+import { buildOrgChart } from '../../resources/employees.js';
+
+type Node = ReturnType<typeof buildOrgChart>[number];
+
+/** `{ 2: '1' }`: employee 2 reports to employee 1 */
+const chart = (managers: Record<string, string | null>) =>
+  buildOrgChart(
+    Object.entries(managers).map(([id, manager_id]) => ({
+      id,
+      full_name: `Person ${id}`,
+      email: `person${id}@example.com`,
+      manager_id,
+    }))
+  );
+/** Lists and not an object, so that the order counts */
+const shape = (nodes: Node[]): unknown => nodes.map(node => [node.id, shape(node.reports)]);
+
+describe('buildOrgChart', () => {
+  it.each([
+    [
+      'a plain hierarchy',
+      { 1: null, 2: '1', 3: '2', 4: '1' },
+      [
+        [
+          '1',
+          [
+            ['2', [['3', []]]],
+            ['4', []],
+          ],
+        ],
+      ],
+    ],
+    [
+      'reports listed before their manager',
+      { 1: '3', 2: '1', 3: null },
+      [['3', [['1', [['2', []]]]]]],
+    ],
+    [
+      'several at the top, in the order of the list',
+      { 1: '2', 3: null, 2: '9' },
+      [
+        ['2', [['1', []]]],
+        ['3', []],
+      ],
+    ],
+    ['a manager who is not in the list', { 1: '9', 2: '1' }, [['1', [['2', []]]]]],
+    [
+      'somebody who is their own manager',
+      { 1: '1', 2: '1', 3: null },
+      [
+        ['1', [['2', []]]],
+        ['3', []],
+      ],
+    ],
+    ['two people who manage each other', { 1: '2', 2: '1', 3: '1' }, [['2', [['1', [['3', []]]]]]]],
+    [
+      'a loop that is found from below',
+      { 1: '2', 2: '3', 3: '4', 4: '2', 5: '4' },
+      [
+        [
+          '4',
+          [
+            ['3', [['2', [['1', []]]]]],
+            ['5', []],
+          ],
+        ],
+      ],
+    ],
+  ])('holds everybody once with %s', (_, managers, expected) => {
+    expect(shape(chart(managers))).toEqual(expected);
+  });
+
+  it('keeps the manager Factorial has for the one at the top of a longer loop', () => {
+    expect(chart({ 1: '2', 2: '1' })[0]).toMatchObject({ id: '2', manager_id: '1' });
+  });
+
+  it('keeps the manager Factorial has for the one at the top of a loop', () => {
+    expect(chart({ 1: '1' })).toEqual([
+      { id: '1', name: 'Person 1', email: 'person1@example.com', manager_id: '1', reports: [] },
+    ]);
+  });
+
+  it('holds everybody once in a long chain that ends in a loop', () => {
+    let nodes = chart(
+      Object.fromEntries(
+        Array.from({ length: 2000 }, (_, i) => [String(i + 1), String(Math.min(i + 2, 2000))])
+      )
+    );
+    let people = 0;
+    for (; nodes.length === 1; nodes = nodes[0].reports) people++;
+    expect([people, nodes]).toEqual([2000, []]);
+  });
+});
