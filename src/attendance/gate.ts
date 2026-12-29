@@ -125,7 +125,7 @@ export function requireTargetConfirmation(request: GateRequest): GateResult {
       request,
       'The plan changed between the preview and this call (someone wrote in the meantime, the ' +
         'arguments differ, ' +
-        (request.operation === 'create_shift'
+        (request.operation === 'create_shift' || request.operation === 'create_edit_request'
           ? 'what is there could be read only one of the two times, '
           : '') +
         'or the credential the write would use changed). The old token has ' +

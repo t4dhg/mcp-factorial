@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A confirmation token for changing or deleting a shift, or for deciding a leave on another approver's behalf, is refused when anything that the preview showed of it changed since. The new plan is shown instead.
+- The preview of an edit timesheet request says what the shift holds now, and warns when it belongs to somebody else.
+- The preview of a leave decision for another approver shows the leave type, the half day, the hours, the note, and whether the leave was cancelled. The preview of a change to a shift shows its day, its times and every detail of it that the tool can set. The preview of a live clock-in or clock-out says that the moment recorded is that of the confirming call.
 - `factorial_attendance` `list` with `half_day` works: Factorial takes only true or false there, and the name of a half that was sent made every such list fail.
 - What is read for one employee holds no record of another one, also when Factorial does not apply the filter: shifts, leave, expected and worked hours, signed-off days and edit timesheet requests.
 - Every list names the filters that were applied, as in `Found 0 documents with folder_id 4`, so an empty answer does not read as if there were none at all.

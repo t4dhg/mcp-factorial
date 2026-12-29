@@ -93,6 +93,10 @@ export function resolveOutputDir(outputDir: string): string {
  */
 export const MISLEADING_CHARACTERS = /[\p{Cc}\p{Cs}\p{Bidi_Control}\u2028\u2029]/gu;
 
+/** A value in a line that a person reads: text stays between its quotes, on its line, in its order */
+export const quotedValue = (value: unknown): string =>
+  JSON.stringify(typeof value === 'string' ? value.replace(MISLEADING_CHARACTERS, ' ') : value);
+
 /**
  * Build a safe output path for a file downloaded from the Factorial API
  *

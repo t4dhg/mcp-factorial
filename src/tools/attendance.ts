@@ -43,7 +43,9 @@ import {
   CreateShiftInputSchema,
   UpdateShiftInputSchema,
   CreateEditTimesheetRequestInputSchema,
+  type Shift,
 } from '../schemas.js';
+import { quotedValue } from '../utils.js';
 import { clockOf } from '../attendance/zone.js';
 import {
   declaredMoment,
@@ -107,6 +109,56 @@ function shiftLine(shift: {
   return `${shift.date} ${shift.clock_in ?? '?'}-${shift.clock_out ?? 'open'}`;
 }
 
+/**
+ * A shift as a preview shows it: the day, the times and every detail that this
+ * tool can set, so that none is overwritten that the person confirming has not seen.
+ */
+function shiftRecord(shift: Shift): string {
+  const details = {
+    reference_date: shift.reference_date === shift.date ? null : shift.reference_date,
+    observations: shift.observations,
+    location_type: shift.location_type,
+    workplace_id: shift.workplace_id,
+    half_day: shift.half_day,
+    workable: shift.workable === false ? false : null,
+  };
+  const given = Object.entries(details)
+    .filter(([, value]) => value !== null)
+    .map(([field, value]) => `${field}=${quotedValue(value)}`);
+  return shiftLine(shift) + (given.length > 0 ? ` (${given.join(', ')})` : '');
+}
+
+/** What the token is bound to: whose shift it is, and all that the preview showed */
+const boundShift = (shift: Shift): string => `${shift.employee_id} ${shiftRecord(shift)}`;
+
+/**
+ * The shift that an edit request names, as a line of its preview. The request
+ * carries both a person and a shift, and Factorial's reference does not say that
+ * it checks that they go together. `bound` is what the token confirms: the
+ * reason of a failed read can differ from one call to the next.
+ */
+async function requestedShift(
+  shiftId: number,
+  employeeId: number
+): Promise<{ line: string; bound: string }> {
+  let shift: Shift;
+  try {
+    shift = await getShift(shiftId);
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    const bound = `\nShift ${shiftId} could not be read, so whose it is was not checked`;
+    return { line: `${bound}: ${reason}`, bound };
+  }
+  let line = `\nShift ${shiftId} is now ${shiftRecord(shift)}`;
+  if (Number(shift.employee_id) !== employeeId) {
+    const owner = await resolveEmployeeName(Number(shift.employee_id)).catch(() => 'employee');
+    line +=
+      `, and it belongs to ${owner} (${shift.employee_id}), NOT to the person this ` +
+      'request is for. Check the shift ID before you confirm';
+  }
+  return { line: `${line}.`, bound: boundShift(shift) };
+}
+
 /** What a shift can hold beside its day and its times, as the tool's parameters name it */
 interface ShiftDetails {
   reference_date?: string;
@@ -131,7 +183,7 @@ const shiftDetails = (args: ShiftDetails) => ({
 function detailLines(details: ShiftDetails): string {
   return Object.entries(details)
     .filter(([, value]) => value !== undefined)
-    .map(([field, value]) => `\n  ${field}: ${JSON.stringify(value)}`)
+    .map(([field, value]) => `\n  ${field}: ${quotedValue(value)}`)
     .join('');
 }
 
@@ -524,8 +576,9 @@ export function registerAttendanceTool(server: McpServer) {
             const gate = requireTargetConfirmation({
               operation: 'update_shift',
               employeeId,
-              fingerprint: payloadFingerprint({ id: args.id, input }),
-              preview: `Update shift ${args.id} of ${name} (${employeeId}), currently ${shiftLine(existing)}: ${changes}`,
+              // With the shift as the preview showed it: one that changed since is shown first
+              fingerprint: payloadFingerprint({ id: args.id, input, shown: boundShift(existing) }),
+              preview: `Update shift ${args.id} of ${name} (${employeeId}), currently ${shiftRecord(existing)}: ${changes}`,
               token: args.confirmation_token,
             });
             if (!gate.proceed) return textResponse(gate.message);
@@ -546,8 +599,8 @@ export function registerAttendanceTool(server: McpServer) {
             const gate = requireTargetConfirmation({
               operation: 'delete_shift',
               employeeId,
-              fingerprint: payloadFingerprint({ id: args.id }),
-              preview: `Delete shift ${args.id} of ${name} (${employeeId}), ${shiftLine(existing)}`,
+              fingerprint: payloadFingerprint({ id: args.id, shown: boundShift(existing) }),
+              preview: `Delete shift ${args.id} of ${name} (${employeeId}), ${shiftRecord(existing)}`,
               token: args.confirmation_token,
             });
             if (!gate.proceed) return textResponse(gate.message);
@@ -657,7 +710,7 @@ export function registerAttendanceTool(server: McpServer) {
                 closes: openShift ? { id: openShift.id, start: startOf(openShift) } : null,
               }),
               preview:
-                `${verb} ${name} (${employeeId}) ${declared ? moment : `now (${moment})`}` +
+                `${verb} ${name} (${employeeId}) ${declared ? moment : `now (${moment}); what is recorded is the moment of the confirming call`}` +
                 (openShift
                   ? `, closing shift ${openShift.id}, open since ${startOf(openShift).replace('T', ' ')}` +
                     (severalOpen
@@ -853,15 +906,18 @@ export function registerAttendanceTool(server: McpServer) {
             const refused = refusalOf(CreateEditTimesheetRequestInputSchema.safeParse(input));
             if (refused) return textResponse(refused);
             const name = await resolveEmployeeName(employeeId);
+            const shiftNow = args.attendance_shift_id
+              ? await requestedShift(args.attendance_shift_id, employeeId)
+              : { line: '', bound: '' };
             const gate = requireTargetConfirmation({
               operation: 'create_edit_request',
               employeeId,
-              fingerprint: payloadFingerprint(input),
+              fingerprint: payloadFingerprint({ input, shift: shiftNow.bound }),
               preview:
                 `File an edit timesheet request for ${name} (${employeeId}): ${requestType}` +
                 (args.date ? ` on ${args.date}` : '') +
                 (args.attendance_shift_id ? ` for shift ${args.attendance_shift_id}` : '') +
-                ` ${args.clock_in ?? '?'}-${args.clock_out ?? '?'}\n` +
+                ` ${args.clock_in ?? '?'}-${args.clock_out ?? '?'}${shiftNow.line}\n` +
                 `Reason: ${args.reason}\n` +
                 (args.observations === undefined
                   ? ''

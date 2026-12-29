@@ -61,6 +61,15 @@ function leaveRow(leave: Leave, routing: LeaveRouting, directory: Map<string, Em
   };
 }
 
+/**
+ * The preview was of a decision for somebody else, and since then the caller
+ * became the approver. The leave may have changed as well.
+ */
+const TOKEN_OF_AN_OVERRIDE =
+  'You are the approver of this leave, so there is no override for this confirmation_token to ' +
+  'confirm. Nothing was written. Read the leave with get_leave, because it can have changed since ' +
+  'the preview, and decide it without confirmation_token, override_approver and override_reason.';
+
 const requests = (n: number) => (n === 1 ? 'request is' : 'requests are');
 
 /** Say which of the pending rows await the caller and which belong to someone else */
@@ -426,6 +435,8 @@ export function registerTimeOffTool(server: McpServer) {
                 previewOperation: 'approve',
               });
               if (!gate.proceed) return textResponse(gate.message);
+            } else if (args.confirmation_token) {
+              return refusalResponse(TOKEN_OF_AN_OVERRIDE);
             }
             const leave = await approveLeave(args.id, undefined, check.override);
             return textResponse(
@@ -456,6 +467,8 @@ export function registerTimeOffTool(server: McpServer) {
                 previewOperation: 'reject',
               });
               if (!gate.proceed) return textResponse(gate.message);
+            } else if (args.confirmation_token) {
+              return refusalResponse(TOKEN_OF_AN_OVERRIDE);
             } else {
               const check = checkConfirmation('reject_leave', args.confirm);
               if (check.needsConfirmation) return textResponse(check.message);

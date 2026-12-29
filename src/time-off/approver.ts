@@ -32,6 +32,7 @@ import {
   writeActor,
 } from '../auth/mode.js';
 import type { Employee, Leave } from '../schemas.js';
+import { quotedValue } from '../utils.js';
 
 /** The approver fields added to a leave in list_leaves and get_leave */
 export interface LeaveRouting {
@@ -255,8 +256,18 @@ export async function checkLeaveApprover(
   }
 
   const verb = action === 'approve' ? 'Approve' : 'Reject';
+  const what = [
+    leave.leave_type_name ?? `leave type ${leave.leave_type_id}`,
+    leave.half_day && `half day (${leave.half_day})`,
+    leave.start_time && `from ${leave.start_time}`,
+    leave.hours_amount_in_cents && `${leave.hours_amount_in_cents / 100} hours`,
+    leave.description && `note ${quotedValue(leave.description)}`,
+    leave.deleted_at && `CANCELLED on ${leave.deleted_at.slice(0, 10)}`,
+  ]
+    .filter(Boolean)
+    .join(', ');
   const preview =
-    `${verb} ${subject}, ` +
+    `${verb} ${subject} (${what}), ` +
     (approverLabel
       ? `on behalf of its approver ${approverLabel}.`
       : 'which has no time-off approver on record.') +
@@ -284,6 +295,8 @@ export async function checkLeaveApprover(
         approved: leave.approved,
         start_on: leave.start_on,
         finish_on: leave.finish_on,
+        leave_type_id: leave.leave_type_id,
+        what,
       }),
     },
   };
