@@ -6,13 +6,12 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
 import { textResponse, formatToolError } from '../tool-utils.js';
-import { requireChange, updatedResponse } from './saved.js';
+import { createdResponse, requireChange, updatedResponse } from './saved.js';
 import { isCalendarDate } from '../utils.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listEmployees,
   getEmployee,
-  searchEmployees,
   createEmployee,
   updateEmployee,
   terminateEmployee,
@@ -29,9 +28,18 @@ export function registerEmployeesTool(server: McpServer) {
           .enum(['list', 'get', 'search', 'create', 'update', 'terminate'])
           .describe('Action'),
         id: z.number().optional().describe('Employee ID (for get/update/terminate)'),
-        query: z.string().optional().describe('Search query (for search)'),
-        team_id: z.number().optional().describe('Filter by team ID (for list)'),
-        location_id: z.number().optional().describe('Filter by location ID (for list)'),
+        query: z
+          .string()
+          .optional()
+          .describe(
+            'Words of a name, in any order, with or without accents, or an email or a part of one. ' +
+              'The domain counts only with its @ (search, list)'
+          ),
+        team_id: z.number().optional().describe('Only this team (list, search)'),
+        location_id: z
+          .number()
+          .optional()
+          .describe('Location ID. list and search show only the people there'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page (max 100)'),
         first_name: z.string().optional().describe('First name'),
@@ -43,7 +51,7 @@ export function registerEmployeesTool(server: McpServer) {
         manager_id: z
           .number()
           .optional()
-          .describe('Manager ID. list shows only the people of that manager'),
+          .describe('Manager ID. list and search show only the people of that manager'),
         terminated_on: z.string().optional().describe('Termination date (YYYY-MM-DD)'),
         termination_reason: z.string().optional().describe('Reason for termination'),
         confirm: z.boolean().optional().describe('Confirm high-risk operation'),
@@ -52,8 +60,13 @@ export function registerEmployeesTool(server: McpServer) {
     async args => {
       try {
         switch (args.action) {
-          case 'list': {
+          case 'list':
+          case 'search': {
+            if (args.action === 'search' && !args.query) {
+              return textResponse('Error: query is required for search action');
+            }
             const result = await listEmployees({
+              query: args.query || undefined,
               team_id: args.team_id,
               location_id: args.location_id,
               manager_id: args.manager_id,
@@ -63,6 +76,8 @@ export function registerEmployeesTool(server: McpServer) {
             const summary = result.data.map(e => ({
               id: e.id,
               name: e.full_name,
+              // Somebody can be found by a name that the full one does not have
+              ...(args.query && e.preferred_name && { preferred_name: e.preferred_name }),
               email: e.email,
               identifier: e.identifier || null,
               location_id: e.location_id,
@@ -74,8 +89,19 @@ export function registerEmployeesTool(server: McpServer) {
               hidden > 0
                 ? `Note: ${hidden} member${hidden === 1 ? '' : 's'} of this team ${hidden === 1 ? 'is' : 'are'} not in the employee list this server can read, so this answer is not the whole team.\n\n`
                 : '';
+            const { team_id, location_id, manager_id } = args;
+            const filters = Object.entries({ team_id, location_id, manager_id })
+              .filter(([, id]) => id !== undefined)
+              .map(([name, id]) => `${name} ${id}`)
+              .join(' and ');
+            const matching =
+              (args.query ? ` matching "${args.query}"` : '') + (filters && ` with ${filters}`);
+            if (args.query && result.meta.total === 0) {
+              const elsewhere = filters && `. Without ${filters} there may be somebody.`;
+              return textResponse(`${note}No employees found${matching}${elsewhere}`);
+            }
             return textResponse(
-              `${note}Found ${result.data.length} employees (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `${note}Found ${result.data.length} employees${matching} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
             );
           }
 
@@ -85,40 +111,30 @@ export function registerEmployeesTool(server: McpServer) {
             return textResponse(`Employee details:\n\n${JSON.stringify(employee, null, 2)}`);
           }
 
-          case 'search': {
-            if (!args.query) return textResponse('Error: query is required for search action');
-            const employees = await searchEmployees(args.query);
-            if (employees.length === 0) {
-              return textResponse(`No employees found matching "${args.query}"`);
-            }
-            const summary = employees.map(e => ({
-              id: e.id,
-              name: e.full_name,
-              email: e.email,
-              identifier: e.identifier,
-            }));
-            return textResponse(
-              `Found ${employees.length} employees matching "${args.query}":\n\n${JSON.stringify(summary, null, 2)}`
-            );
-          }
-
           case 'create': {
             if (!args.first_name || !args.last_name || !args.email) {
               return textResponse(
                 'Error: first_name, last_name, and email are required for create'
               );
             }
-            const employee = await createEmployee({
+            const required = {
               first_name: args.first_name,
               last_name: args.last_name,
               email: args.email,
+            };
+            const optional = {
               birthday_on: args.birthday_on,
               gender: args.gender,
               nationality: args.nationality,
               manager_id: args.manager_id,
               location_id: args.location_id,
+            };
+            const record = await createEmployee({ ...required, ...optional });
+            return createdResponse({
+              what: 'Employee',
+              record,
+              asked: { ...required, ...optional },
             });
-            return textResponse(`Employee created:\n\n${JSON.stringify(employee, null, 2)}`);
           }
 
           case 'update': {

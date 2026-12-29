@@ -140,9 +140,9 @@ export const TAKEN_ARGUMENTS: Record<string, Record<string, readonly string[]>> 
     download: ['id', 'output_dir'],
   },
   factorial_employees: {
-    list: ['limit', 'location_id', 'manager_id', 'page', 'team_id'],
+    list: ['limit', 'location_id', 'manager_id', 'page', 'query', 'team_id'],
     get: ['id'],
-    search: ['query'],
+    search: ['limit', 'location_id', 'manager_id', 'page', 'query', 'team_id'],
     create: [
       'birthday_on',
       'email',

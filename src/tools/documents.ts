@@ -66,7 +66,9 @@ export function registerDocumentsTool(server: McpServer) {
         employee_name: z
           .string()
           .optional()
-          .describe('Part of the name or email of the employee (for search)'),
+          .describe(
+            'Words of the name of the employee, or the email, whose part after the @ counts only with the @ (for search)'
+          ),
         document_pattern: z.string().optional().describe('Document name pattern (for search)'),
         output_dir: z
           .string()

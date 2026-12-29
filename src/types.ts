@@ -39,6 +39,8 @@ export type HalfDay = 'beggining_of_day' | 'end_of_day';
  * Options for listing employees
  */
 export interface ListEmployeesOptions {
+  /** Words of a name or an email */
+  query?: string;
   team_id?: number;
   location_id?: number;
   manager_id?: number;

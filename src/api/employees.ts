@@ -24,7 +24,8 @@ export interface EmployeePage extends PaginatedResponse<Employee> {
 }
 
 /**
- * List one page of employees, optionally of one team or location.
+ * List one page of employees, optionally of one team, location or manager, or
+ * whose name or email matches a query.
  *
  * The whole list is read (from the cache when it is there), filtered and
  * sliced here, so `page` and `limit` count the people who match and the total
@@ -32,6 +33,7 @@ export interface EmployeePage extends PaginatedResponse<Employee> {
  * employee. Callers that need everyone use `listAllEmployees`.
  */
 export async function listEmployees(options?: ListEmployeesOptions): Promise<EmployeePage> {
+  if (options?.query !== undefined) matching([], options.query);
   let employees = await listAllEmployees();
   let unlistedTeamMembers = 0;
 
@@ -46,6 +48,7 @@ export async function listEmployees(options?: ListEmployeesOptions): Promise<Emp
     employees = employees.filter(e => members.has(e.id));
     unlistedTeamMembers = members.size - employees.length;
   }
+  if (options?.query !== undefined) employees = matching(employees, options.query);
   if (options?.manager_id !== undefined) {
     const managerId = String(options.manager_id);
     employees = employees.filter(e => e.manager_id === managerId);
@@ -128,29 +131,70 @@ export async function listAllEmployees(): Promise<Employee[]> {
   );
 }
 
+/** Letters that are not a plain letter and an accent, but are typed as one */
+const TYPED_AS: Record<string, string> = {
+  ł: 'l',
+  ø: 'o',
+  đ: 'd',
+  ð: 'd',
+  ı: 'i',
+  ß: 'ss',
+  æ: 'ae',
+  œ: 'oe',
+  þ: 'th',
+  ё: 'е', // both Cyrillic
+};
+
+/** Text to compare: without upper case or the accents of Latin and Greek letters */
+const plain = (text: string): string =>
+  text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/(?<=[\p{Script=Latin}\p{Script=Greek}])[\u0300-\u036f]+/gu, '')
+    .normalize('NFC')
+    .replace(/[łøđðıßæœþё]/g, letter => TYPED_AS[letter]);
+
+/** The words of a name: a hyphen, a dot or a comma ends one, an apostrophe does not */
+const wordsOf = (text: string): string[] =>
+  plain(text)
+    .replace(/['’‘ʼ´`]/g, '')
+    .split(/[^\p{L}\p{M}\p{N}]+/u)
+    .filter(Boolean);
+
+/**
+ * The employees whose name or email has every word of the query, in any order
+ * and with or without accents: "garcia ana" finds Ana García. A search that
+ * misses somebody reads as "there is no such person", and one that finds
+ * somebody else has a model act on the wrong one. So the part of an email that
+ * colleagues share, after the @, counts only for a word that has an @ too.
+ */
+function matching(employees: Employee[], query: string): Employee[] {
+  const terms = plain(query).split(/\s+/);
+  // An address can come as copied: <person@example.com>, or with a full stop after it
+  const addresses = terms
+    .filter(term => term.includes('@'))
+    .map(term => term.replace(/^[^@\p{L}\p{N}]*(mailto:)?|[^@\p{L}\p{N}]+$/gu, ''));
+  const words = wordsOf(terms.filter(term => !term.includes('@')).join(' '));
+  if ([...words, ...addresses].join('').length < 2) {
+    throw new Error('Search query must have at least 2 characters that are letters or digits.');
+  }
+  return employees.filter(({ full_name, preferred_name, first_name, last_name, email }) => {
+    const address = plain(email ?? '');
+    const text = [full_name, preferred_name, first_name, last_name, address.split('@')[0]]
+      .flatMap(part => wordsOf(part ?? ''))
+      .join(' ');
+    return (
+      words.every(word => text.includes(word)) && addresses.every(part => address.includes(part))
+    );
+  });
+}
+
 /**
  * Search employees by name or email
  */
 export async function searchEmployees(query: string): Promise<Employee[]> {
-  if (!query || query.trim().length < 2) {
-    throw new Error('Search query must be at least 2 characters long.');
-  }
-
-  const allEmployees = await cached(
-    'employees:all',
-    () => fetchList<Employee>(ENDPOINTS.employees),
-    CACHE_TTL.employees
-  );
-
-  const lowerQuery = query.toLowerCase().trim();
-
-  return allEmployees.filter(
-    emp =>
-      emp.full_name?.toLowerCase().includes(lowerQuery) ||
-      emp.email?.toLowerCase().includes(lowerQuery) ||
-      emp.first_name?.toLowerCase().includes(lowerQuery) ||
-      emp.last_name?.toLowerCase().includes(lowerQuery)
-  );
+  matching([], query); // Refuses a query that is too short before anything is read
+  return matching(await listAllEmployees(), query);
 }
 
 /**

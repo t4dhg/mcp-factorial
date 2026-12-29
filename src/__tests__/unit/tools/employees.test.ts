@@ -142,3 +142,183 @@ describe('factorial_employees list, for a company of 300', () => {
     );
   });
 });
+
+describe('factorial_employees search', () => {
+  let requests: StandInRequest[];
+
+  beforeEach(() => {
+    clearCache();
+    requests = [];
+    vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
+    const people = inventEmployees(300);
+    Object.assign(people[0], {
+      full_name: 'Ana  García López',
+      preferred_name: 'Nita',
+      active: false,
+    });
+    Object.assign(people[1], { full_name: 'José Núñez'.normalize('NFD') });
+    Object.assign(people[2], { full_name: null, first_name: 'Ann', last_name: 'Three' });
+    Object.assign(people[3], { full_name: 'Łukasz O’Brien-Sørensen' });
+    Object.assign(people[4], { full_name: 'かく', email: 'person5@garcia-group.example' });
+    Object.assign(people[5], { full_name: 'がく' });
+    Object.assign(people[8], { full_name: 'Артём Семёнов' });
+    Object.assign(people[9], { full_name: 'ΓΙΩΡΓΟΣ Παπαδόπουλος' });
+    Object.assign(people[10], { full_name: 'Nguyễn Thị Hường' });
+    Object.assign(people[6], { full_name: 'Андреи' });
+    Object.assign(people[7], { full_name: 'Андрей', first_name: 'Joan', last_name: 'Nadal' });
+    vi.stubGlobal(
+      'fetch',
+      standInFetch(
+        {
+          '/employees/employees': people,
+          '/teams/teams': [
+            { id: '7', name: 'Support', employee_ids: ['8', '150', '999'], lead_ids: [] },
+          ],
+        },
+        requests
+      )
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  const search = async (query: string, more: Record<string, unknown> = {}) =>
+    callText(await connect(registerEmployeesTool), 'factorial_employees', {
+      action: 'search',
+      query,
+      ...more,
+    });
+
+  it('gives a page of the people that match, and how many there are', async () => {
+    const text = await search('person');
+    expect(listedIds(text)).toHaveLength(100);
+    expect(text).toContain('Found 100 employees matching "person" (Page 1 of 3 (300 total items)');
+    expect(listedIds(await search('person', { limit: 10, page: 2 }))).toEqual(range(11, 20));
+    const after = await search('person', { page: 5 });
+    expect(after).toContain('(300 total items)');
+    expect(after).not.toContain('No employees');
+  });
+
+  it.each([
+    ['garcia ana', '1'],
+    ['GARCÍA', '1'],
+    ['nita garcia', '1'],
+    ['jose nunez', '2'],
+    ['Núñez', '2'],
+    ['three ann', '3'],
+    ['  García,   Ana ', '1'],
+    ['person300@example', '300'],
+    ['ann person3@example.com', '3'],
+    ['lukasz', '4'],
+    ["o'brien sorensen", '4'],
+    ['obrien', '4'],
+    ['brien-sorensen', '4'],
+    ['かく', '5'],
+    ['@garcia-group', '5'],
+    ['Андреи', '7'],
+    ['Андрей', '8'],
+    ['Артем Семенов', '9'],
+    ['Семёнов', '9'],
+    ['Γιώργος παπαδοπουλος', '10'],
+    ['nguyen thi huong', '11'],
+    ['Ann Three <person3@example.com>', '3'],
+    ['(mailto:person3@example.com),', '3'],
+    ['person3@example.com.', '3'],
+  ])('finds one person by %s', async (query, id) => {
+    expect(listedIds(await search(query))).toEqual([id]);
+  });
+
+  it('does not join the end of one name to the start of the next', async () => {
+    expect(listedIds(await search('joan nadal'))).toEqual(['8']);
+    expect(await search('joannadal')).toContain('No employees found');
+  });
+
+  it('shows the preferred name that somebody was found by', async () => {
+    expect(await search('nita')).toContain('"preferred_name": "Nita"');
+    expect(await search('person300@example')).not.toContain('preferred_name');
+    expect(await search('', { action: 'list', limit: 1 })).not.toContain('preferred_name');
+  });
+
+  it('needs every word', async () => {
+    expect(await search('ana nunez')).toBe('No employees found matching "ana nunez"');
+  });
+
+  it('does not find a person by the domain of their company', async () => {
+    expect(listedIds(await search('garcia'))).toEqual(['1']);
+    expect(await search('person5 garcia')).toContain('No employees found');
+    expect(await search('person300 example')).toContain('No employees found');
+  });
+
+  it('names the filters that narrowed the search', async () => {
+    const narrowed = await search('ana', { manager_id: 99, location_id: 2 });
+    expect(narrowed).toBe(
+      'No employees found matching "ana" with location_id 2 and manager_id 99. ' +
+        'Without location_id 2 and manager_id 99 there may be somebody.'
+    );
+    expect(await search('person', { manager_id: 1, limit: 1 })).toContain(
+      'Found 1 employees matching "person" with manager_id 1 ('
+    );
+  });
+
+  it('list takes an empty query as none', async () => {
+    expect(await search('', { action: 'list', limit: 1 })).toContain('(300 total items)');
+    expect(await search('')).toContain('query is required');
+  });
+
+  it('applies the team as well, and list takes a query too', async () => {
+    expect(listedIds(await search('person', { team_id: 7 }))).toEqual(['8', '150']);
+    expect(listedIds(await search('person', { action: 'list', team_id: 7 }))).toEqual(['8', '150']);
+    const nobody = await search('ana', { team_id: 7 });
+    expect(nobody).toContain('No employees found matching "ana" with team_id 7');
+    expect(nobody).toContain('Note: 1 member of this team is not in the employee list');
+  });
+
+  it('says who is no longer active', async () => {
+    expect(await search('garcia')).toContain('"active": false');
+  });
+
+  it.each(['a', '  a ', '´', '- , .', 'é'])('refuses "%s" before reading anybody', async query => {
+    expect(await search(query)).toContain('at least 2 characters');
+    expect(requests).toEqual([]);
+  });
+});
+
+describe('factorial_employees create', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it('sends every field, and names what the answer does not show', async () => {
+    vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
+    const given = {
+      first_name: 'Ana',
+      last_name: 'Example',
+      email: 'ana@example.com',
+      birthday_on: '1990-01-02',
+      gender: 'female',
+      nationality: 'es',
+      manager_id: 3,
+      location_id: 4,
+    };
+    const stored = { ...given, manager_id: '3', location_id: '4' };
+    let sent: unknown;
+    let answer: object = { id: '9', ...stored };
+    vi.stubGlobal('fetch', (_: string, init: RequestInit) => {
+      sent = JSON.parse(init.body as string);
+      return Promise.resolve(Response.json(answer));
+    });
+    const create = async () =>
+      callText(await connect(registerEmployeesTool), 'factorial_employees', {
+        action: 'create',
+        ...given,
+      });
+    expect(await create()).toMatch(/^Employee created:/);
+    expect(sent).toEqual(stored);
+    answer = { ...answer, email: 'other@example.com', manager_id: null };
+    expect(await create()).toContain('does not show the value given for: email, manager_id.');
+  });
+});
