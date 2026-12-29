@@ -34,6 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Half-day leaves use Factorial's values.** `create` and `update` sent `start`, `finish` or `all_day`, which Factorial does not document. `start` and `finish` are now sent as `beggining_of_day` and `end_of_day`, spelt as Factorial spells them, and `all_day` as no half day. When the leave comes back without the half day that was asked for, the answer says so. Checked against the reference and the values on existing leaves; no leave was created to test it.
 - **Resources are listed with a bad key or when Factorial cannot be reached.** The employee directory failed the whole list, so the attendance guide and the other resources disappeared with it. The directory is now left out of the list, and reading the organization chart or calling a tool says what is wrong.
 
+### Added
+
+- Every tool tells the client whether it writes (`readOnlyHint` and `destructiveHint`), so that a client can ask before a tool that does. `factorial_documents` counts as writing because its downloads save files.
+
 ### Documentation
 
 - README, `llms.txt`, the package description and `factorial_discover` gave three different totals (124, 117 and "80+"). The server has 14 tools: 13 category tools with 112 actions, and `factorial_discover`. The lists of actions, resources and prompts now match the server, and a test compares them. Four resources and three prompts that do not exist are gone from the lists, and the 88% saving, measured on version 8.0.0, is no longer claimed.

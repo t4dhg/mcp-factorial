@@ -46,6 +46,15 @@ export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
   'factorial_payroll',
 ]);
 
+/** What a client is told about a tool, so that it can ask before one that writes */
+function annotationsFor(name: string): { readOnlyHint: boolean; destructiveHint?: boolean } {
+  // Only reads Factorial, but its downloads write files on this computer.
+  if (name === 'factorial_documents' && READ_ONLY_TOOLS.has(name))
+    return { readOnlyHint: false, destructiveHint: false };
+  if (READ_ONLY_TOOLS.has(name)) return { readOnlyHint: true };
+  return { readOnlyHint: false, destructiveHint: true };
+}
+
 /**
  * What a confirmation step says about attribution: empty when the write will
  * be the logged-in user's.
@@ -102,8 +111,8 @@ interface ToolRegistrar {
 
 /**
  * Make every tool registered on `server` from now on carry the attribution
- * rule in its description and the attribution notice in its results. Call it
- * before the first registerTool.
+ * rule in its description and the attribution notice in its results, and tell
+ * the client whether it writes. Call it before the first registerTool.
  */
 export function installAttribution(server: ToolRegistrar): void {
   const register = server.registerTool.bind(server) as (...registration: unknown[]) => unknown;
@@ -111,6 +120,7 @@ export function installAttribution(server: ToolRegistrar): void {
     const described = READ_ONLY_TOOLS.has(name)
       ? config
       : { ...config, description: `${config.description ?? ''} ${ATTRIBUTION_RULE}`.trim() };
-    return register(name, described, withAttribution(handler));
+    const annotated = { ...described, annotations: annotationsFor(name) };
+    return register(name, annotated, withAttribution(handler));
   };
 }
