@@ -25,7 +25,7 @@ export const ENTRY_TIME_NOTE =
   'updated_at and in_source/out_source with the moment and channel of entry; those are set by ' +
   'Factorial, are visible in its activity log, and cannot be set or changed through the API.';
 
-/** A working segment on one day, in company local wall-clock time */
+/** A working segment on one day, in wall-clock time at the person's location */
 export interface Segment {
   clock_in: string;
   clock_out: string;
@@ -250,7 +250,7 @@ const PREVIEW_SKIP_DAYS_MAX = 10;
 export function parseHHMM(value: string): number {
   const match = HHMM.exec(value);
   if (!match) {
-    throw new Error(`Time "${value}" must be HH:MM in 24-hour company local time`);
+    throw new Error(`Time "${value}" must be HH:MM in 24-hour time`);
   }
   return Number(match[1]) * 60 + Number(match[2]);
 }
@@ -282,7 +282,7 @@ function assertDate(value: string): void {
 }
 
 /**
- * Turn a company-local day and wall-clock time into a Date in the zone the
+ * Turn a local day and wall-clock time into a Date in the zone the
  * server runs in, which is the zone `formatLocalIso` stamps an offset from.
  *
  * This exists so a person who forgot to clock can say when they actually

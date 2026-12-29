@@ -71,7 +71,7 @@ export function parseSegmentsArg(text: string): Segment[] {
       .map(part => {
         if (!SEGMENT.test(part)) {
           throw new Error(
-            `Segment "${part}" must be HH:MM-HH:MM in 24-hour company local time, ` +
+            `Segment "${part}" must be HH:MM-HH:MM in 24-hour time, ` +
               'for example "09:00-14:00, 15:00-18:00"'
           );
         }
@@ -262,7 +262,7 @@ const PROMPT_BODIES = new Map<string, string>([
 
 export const REGISTRO_HORARIO_GUIDE = `# Registro horario with factorial_attendance
 
-This guide is for the model driving the tool. Every step below is a call to the \`factorial_attendance\` tool with an \`action\`. Times are HH:MM in company local time. Dates are YYYY-MM-DD.
+This guide is for the model driving the tool. Every step below is a call to the \`factorial_attendance\` tool with an \`action\`. Times are HH:MM on the clock at the person's location. Dates are YYYY-MM-DD.
 
 ## What the data means
 
@@ -429,9 +429,7 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
         'pattern, through a preview the person confirms. Defaults to the current month up to today ' +
         'and to you (the logged-in user, or FACTORIAL_EMPLOYEE_ID).',
       argsSchema: {
-        segments: z
-          .string()
-          .describe('Daily pattern in company local time, e.g. "09:00-14:00, 15:00-18:00"'),
+        segments: z.string().describe('Daily pattern, e.g. "09:00-14:00, 15:00-18:00"'),
         start_on: z
           .string()
           .optional()
@@ -539,9 +537,7 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
         'tracked yet. Made for a daily routine (Claude Code /schedule or a cron running claude -p). ' +
         'Does nothing on weekends, bank holidays, leave, or when a shift is open or today is complete.',
       argsSchema: {
-        segments: z
-          .string()
-          .describe('Daily pattern in company local time, e.g. "09:00-14:00, 15:00-18:00"'),
+        segments: z.string().describe('Daily pattern, e.g. "09:00-14:00, 15:00-18:00"'),
         employee_id: z
           .string()
           .optional()

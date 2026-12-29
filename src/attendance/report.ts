@@ -94,7 +94,7 @@ export function formatAudit(input: AuditReportInput): string {
     `${signedOff > 0 ? `; ${signedOff} signed off and closed for writing` : ''}.\n` +
     `${formatCoverage(coverage)}\n` +
     'Expected comes from the contract pattern; day type and bank holidays from the company ' +
-    'calendar in Factorial; leave from approved timeoff records. Times are HH:MM company local. ' +
+    "calendar in Factorial; leave from approved timeoff records. Times are HH:MM at the person's location. " +
     `A day within ${toleranceMinutes} minute${toleranceMinutes === 1 ? '' : 's'} of its expected total counts as complete.`;
   if (format === 'json') {
     return `${header}\n\nMachine-readable ledger:\n${JSON.stringify(ledger)}`;

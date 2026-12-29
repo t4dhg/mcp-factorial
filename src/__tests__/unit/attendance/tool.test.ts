@@ -923,6 +923,19 @@ describe('tool descriptions', () => {
     expect(description).toContain('no_contract_data');
   });
 
+  it('names every action that takes a range or a clock time', () => {
+    const { description, inputSchema } = captureConfig();
+    for (const field of ['start_on', 'end_on'] as const) {
+      expect(inputSchema[field].description).toContain('(list, gaps, audit, log_range)');
+    }
+    for (const field of ['clock_in', 'clock_out'] as const) {
+      expect(inputSchema[field].description).toContain('create_edit_request');
+      expect(inputSchema[field].description).toContain('create and update also take ISO 8601');
+    }
+    expect(description).toContain("the clock at the person's location");
+    expect(description).not.toMatch(/company.local/i);
+  });
+
   it('says jitter preserves each segment length, and points at variation_minutes', () => {
     const { inputSchema } = captureConfig();
     const jitter = inputSchema.jitter_minutes.description ?? '';

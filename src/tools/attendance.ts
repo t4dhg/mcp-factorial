@@ -107,34 +107,27 @@ export function registerAttendanceTool(server: McpServer) {
     {
       title: 'FactorialHR Attendance',
       description:
-        'Attendance (registro horario): list/get/create/update/delete shift records, clock_in, ' +
-        'clock_out and status for live clocking, gaps and audit to find days that do not match ' +
-        'the contract, log_range / log_days to enter many days at once, and list_edit_requests / ' +
-        'create_edit_request for days whose timesheet has already been signed off. ' +
-        'Without date and time, clock_in and clock_out record the current moment; given both, ' +
-        'they record the declared moment instead, for someone who forgot to clock and knows when ' +
-        'they started or stopped. A declared moment in the future is refused before anything is ' +
-        'written, and clock_out with a declared moment is refused if nothing is open or if it would ' +
-        'close a shift before it started. ' +
-        'Bulk writes, writes for another employee and edit requests preview first: the call ' +
-        'returns a plan and a confirmation_token, and nothing is written until the identical ' +
-        'call is repeated with that token within 15 minutes. ' +
-        'audit, gaps and every preview begin with a Data read line saying how much of the window ' +
-        'was actually read; audit reports a day Factorial returned nothing for as ' +
-        'no_contract_data, and log_range never writes such a day (log_days, which takes explicit ' +
-        'dates, will). Times are HH:MM in company local time, applied by Factorial; the ' +
-        'server never converts.\n\n' +
-        'Declared time versus entry time: a shift carries two independent sets of timestamps. ' +
-        'The declared working time is date, clock_in, clock_out and, for a shift that crosses ' +
-        'midnight, reference_date; these are inputs, and they are what the attendance sheet and ' +
-        'the hour totals show. Separately, Factorial sets created_at, updated_at, in_source and ' +
-        'out_source on the server to record when and how the record was entered; they are ' +
-        'read-only through this API and no action here can set or change them. For example, a ' +
-        'record written on 2026-09-07 for 2024-01-02 09:59 comes back with date: 2024-01-02, ' +
-        'clock_in: 09:59, created_at of 2026-09-07 and in_source: api; that is the correct and ' +
-        'only correct outcome. Both facts are true at once: a backfilled record shows the real ' +
-        "working day on the attendance sheet while Factorial's activity log shows it was entered " +
-        'later through the API.',
+        'Attendance (registro horario): list, get, create, update and delete shift records; ' +
+        'clock_in, clock_out and status for live clocking; gaps and audit to find days that do not ' +
+        'match the contract; log_range and log_days to enter many days at once; list_edit_requests ' +
+        'and create_edit_request for days whose timesheet is already signed off.\n\n' +
+        'clock_in and clock_out record the current moment or, given date and time, the declared one. ' +
+        'A declared moment in the future is refused before anything is written, and so is a declared ' +
+        'clock_out if nothing is open or if it would close a shift before it started.\n\n' +
+        'Bulk writes, writes for another employee and edit requests preview first: the call returns a ' +
+        'plan and a confirmation_token, and nothing is written until the identical call is repeated ' +
+        'with that token within 15 minutes.\n\n' +
+        'audit, gaps and the log_range and log_days previews have a Data read line saying how much of ' +
+        'the window was actually read. audit reports a day up to today that Factorial returned nothing ' +
+        'for as no_contract_data: log_range never writes such a day, log_days (explicit dates) can.\n\n' +
+        "Times are HH:MM on the clock at the person's location, as Factorial shows them; the server " +
+        'never converts them.\n\n' +
+        'Declared time versus entry time: date, clock_in, clock_out and, for an overnight shift, ' +
+        'reference_date are the declared working time, which the attendance sheet and the totals ' +
+        'show. Factorial sets created_at, updated_at, in_source and out_source on the server to ' +
+        'record when and how the record was entered; they are read-only through this API and no ' +
+        'action here can set or change them. A record entered later for a past day correctly shows ' +
+        'both dates.',
       inputSchema: {
         action: z
           .enum([
@@ -162,11 +155,16 @@ export function registerAttendanceTool(server: McpServer) {
         employee_ids: inputArray(z.number())
           .optional()
           .describe(
-            'Employee IDs (list). Defaults to you (the logged-in user, or FACTORIAL_EMPLOYEE_ID); ' +
-              'pass [] for the whole company'
+            'Employee IDs (list, list_edit_requests). Defaults to you; pass [] for the whole company'
           ),
-        start_on: z.string().optional().describe('Start date YYYY-MM-DD (list, gaps, log_range)'),
-        end_on: z.string().optional().describe('End date YYYY-MM-DD (list, gaps, log_range)'),
+        start_on: z
+          .string()
+          .optional()
+          .describe('Start date YYYY-MM-DD (list, gaps, audit, log_range)'),
+        end_on: z
+          .string()
+          .optional()
+          .describe('End date YYYY-MM-DD (list, gaps, audit, log_range)'),
         ids: inputArray(z.number()).optional().describe('Shift IDs (list)'),
         updated_at: z.string().optional().describe('Shifts updated at this date (list)'),
         workable: z.boolean().optional().describe('Filter or set the workable flag'),
@@ -174,59 +172,52 @@ export function registerAttendanceTool(server: McpServer) {
           .enum(HALF_DAY_VALUES)
           .optional()
           .describe(
-            'Half day marker. "beggining_of_day" is Factorial\'s own spelling of the value and ' +
-              'must be sent exactly as it is; do not correct it.'
+            'Half day marker. "beggining_of_day" is Factorial\'s own spelling; do not correct it'
           ),
         date: z
           .string()
           .optional()
           .describe(
-            'Shift date YYYY-MM-DD (create, update). For clock_in/clock_out, the declared day; ' +
-              'give it together with time to record a declared moment instead of the current one'
+            'YYYY-MM-DD: the shift date (create, update, create_edit_request) or, with time, the declared day (clock_in, clock_out)'
           ),
         time: z
           .string()
           .optional()
           .describe(
-            'clock_in/clock_out: the declared time HH:MM in company local time. Without date and ' +
-              'time the action records the current moment; with them it records the declared moment. ' +
-              'Use this when the person forgot to clock and knows when they started or stopped'
+            'HH:MM: the declared time (clock_in, clock_out), with date, for someone who forgot to clock'
           ),
         reference_date: z
           .string()
           .optional()
           .describe(
-            'The day an overnight shift is attributed to (create, update). It must equal date ' +
-              'unless the shift crosses midnight. This is not when the record was entered; that ' +
-              'is created_at, which Factorial sets and is read-only.'
+            'The day an overnight shift is attributed to (create, update). Must equal date unless the shift crosses midnight; it is not when the record was entered'
           ),
         clock_in: z
           .union([hhmm, isoWithOffset])
           .optional()
-          .describe('Clock in: HH:MM company local, or ISO 8601 with offset (create, update)'),
+          .describe(
+            'HH:MM (create, update, create_edit_request); create and update also take ISO 8601 with offset'
+          ),
         clock_out: z
           .union([hhmm, isoWithOffset])
           .optional()
-          .describe('Clock out: HH:MM company local, or ISO 8601 with offset (create, update)'),
+          .describe(
+            'HH:MM (create, update, create_edit_request); create and update also take ISO 8601 with offset'
+          ),
         observations: z.string().optional().describe('Free-text note stored on the record(s)'),
-        location_type: z
-          .enum(LOCATION_TYPES)
-          .optional()
-          .describe('office | business_trip | work_from_home'),
+        location_type: z.enum(LOCATION_TYPES).optional().describe('Where the work was done'),
         workplace_id: z.number().optional().describe('Workplace (location) ID'),
         segments: inputArray(SegmentInputSchema)
           .optional()
-          .describe(
-            'Daily pattern for log_range, e.g. [{clock_in:"09:00",clock_out:"14:00"},{clock_in:"15:00",clock_out:"18:00"}]'
-          ),
+          .describe('Daily pattern (log_range): [{clock_in:"09:00",clock_out:"14:00"}, ...]'),
         days: inputArray(DayInputSchema)
           .optional()
-          .describe('Explicit days for log_days: [{date:"2026-03-02",segments:[...]}, ...]'),
+          .describe('Days to write (log_days): [{date:"2026-03-02",segments:[...]}, ...]'),
         skip_leave: z
           .boolean()
           .optional()
           .default(true)
-          .describe('Skip days covered by approved leave (default true)'),
+          .describe('Skip days covered by approved leave'),
         jitter_minutes: z
           .number()
           .int()
@@ -235,23 +226,14 @@ export function registerAttendanceTool(server: McpServer) {
           .optional()
           .default(0)
           .describe(
-            'log_range/log_days: shift each segment by up to this many minutes, normally keeping ' +
-              'its length (only a segment that would otherwise run into its neighbour or past ' +
-              'midnight is shortened instead), so a month of entries does not all read 09:00 ' +
-              'exactly. Recommended 5 to 10 when reconstructing approximate hours. It varies ' +
-              'segments within a day; for the start time to drift from day to day use ' +
-              'variation_minutes. Deterministic per record, so the preview lists the exact times ' +
-              'that will be written.'
+            'log_range/log_days: move each segment on its own by up to this many minutes, normally keeping its length (it is shortened only where it would run into its neighbour or past midnight). 5 to 10 suits approximate hours. The preview shows the exact times (over 62 records, the first 20 and last 10). To move whole days use variation_minutes'
           ),
         format: z
           .enum(['summary', 'table', 'json'])
           .optional()
           .default('summary')
           .describe(
-            'audit: "summary" (default) lists only the days that need attention, "table" lists ' +
-              'every day, "json" returns the full ledger. expected counts bank holidays and ' +
-              'leave at full contract minutes; the header also gives the workday expected ' +
-              'total, which is the number tracked hours should meet.'
+            'audit: "summary" lists the days that need attention, "table" every day, "json" the full ledger. expected counts bank holidays and leave at full contract minutes; workday expected is what tracked hours should meet'
           ),
         tolerance_minutes: z
           .number()
@@ -261,9 +243,7 @@ export function registerAttendanceTool(server: McpServer) {
           .optional()
           .default(15)
           .describe(
-            'gaps/audit: a day within this many minutes of the expected total counts as complete ' +
-              '(default 15). Real clocks are never exact, so a day a few minutes over is normal ' +
-              'and needs no correction.'
+            'gaps/audit: a day within this many minutes of the expected total counts as complete. A few minutes over is normal and needs no correction'
           ),
         statuses: inputArray(
           z.enum([
@@ -282,14 +262,12 @@ export function registerAttendanceTool(server: McpServer) {
         )
           .optional()
           .describe(
-            'audit: list only days with these statuses. Default lists everything needing attention: ' +
-              'missing, short, over, half_day_leave and no_contract_data'
+            'audit: list only days with these statuses. Default: missing, short, over, half_day_leave and no_contract_data'
           ),
         exclude_dates: inputArray(z.string())
           .optional()
           .describe(
-            'log_range: dates (YYYY-MM-DD) inside the range to leave alone, for days that were not worked. ' +
-              'The preview lists them so the omission is visible before confirming'
+            'log_range: dates (YYYY-MM-DD) in the range that were not worked. The preview lists them'
           ),
         variation_minutes: z
           .number()
@@ -299,9 +277,7 @@ export function registerAttendanceTool(server: McpServer) {
           .optional()
           .default(0)
           .describe(
-            'log_range/log_days: shift each whole day by up to this many minutes, the segments moving ' +
-              'together, so the start time drifts from day to day. This is the variation jitter_minutes ' +
-              'cannot produce, since jitter varies segments within a day. Deterministic per day'
+            'log_range/log_days: move each whole day by up to this many minutes, its segments together. The preview shows the exact times, as for jitter_minutes'
           ),
         fields: z
           .enum(['full', 'compact'])
@@ -317,26 +293,16 @@ export function registerAttendanceTool(server: McpServer) {
           .string()
           .optional()
           .describe(
-            'Token from a previous preview, to execute a gated write. Valid for 15 minutes and ' +
-              'bound to exactly the plan that was previewed; if anything changed in between it ' +
-              'is refused and a fresh preview is returned.'
+            'Token from the preview of this same call. If what would be written differs, it is refused and a new preview is returned'
           ),
         page: z
           .number()
           .optional()
           .default(1)
           .describe(
-            'Page number (list, client-side). The API returns every record in range in one ' +
-              'response, so paging only slices output that has already been read.'
+            'Page number (list). Every record in range is read; paging only slices the output'
           ),
-        limit: z
-          .number()
-          .optional()
-          .default(100)
-          .describe(
-            'Items per page (list, client-side). The API returns every record in range in one ' +
-              'response, so this only slices output that has already been read.'
-          ),
+        limit: z.number().optional().default(100).describe('Items per page (list)'),
         confirm: z.boolean().optional().describe('Confirm delete'),
         reason: z
           .string()
@@ -346,16 +312,12 @@ export function registerAttendanceTool(server: McpServer) {
           .enum(['create_shift', 'delete_shift', 'update_shift'])
           .optional()
           .describe(
-            'What the edit request asks for (create_edit_request, default create_shift). ' +
-              'create_shift requires date; update_shift and delete_shift require attendance_shift_id'
+            'What to ask for (create_edit_request), create_shift when left out. create_shift requires date; the other two require attendance_shift_id'
           ),
         attendance_shift_id: z
           .number()
           .optional()
-          .describe(
-            'The shift this edit request refers to (create_edit_request). Required for ' +
-              'update_shift and delete_shift, since without it the request names no shift'
-          ),
+          .describe('The shift the request refers to (create_edit_request)'),
       },
     },
     async args => {
@@ -407,7 +369,7 @@ export function registerAttendanceTool(server: McpServer) {
             );
             return textResponse(
               `Found ${result.meta.total} shift${result.meta.total === 1 ? '' : 's'} ${scope} (${formatPaginationInfo(result.meta)}; paging is ` +
-                `client-side, the API returned everything in range). Times are HH:MM company local.\n\n` +
+                `client-side, the API returned everything in range). Times are HH:MM at the person's location.\n\n` +
                 JSON.stringify(summary, null, 2)
             );
           }
@@ -590,7 +552,7 @@ export function registerAttendanceTool(server: McpServer) {
             });
             if (!gate.proceed) return textResponse(gate.message);
 
-            // A declared moment is a company-local wall-clock time (bare
+            // A declared moment is a wall-clock time at the person's location (bare
             // HH:MM), never an absolute instant: it goes through the same
             // create/update shift endpoints the create/update actions use,
             // which Factorial applies as it is. The clock_in/
@@ -653,7 +615,7 @@ export function registerAttendanceTool(server: McpServer) {
                   : shift.clock_in;
                 lines.push(
                   `${name} (${employeeId}) is clocked in since ${time} on ${shift.date} (shift ${shift.id}). ` +
-                    'The API reports this time with a Z suffix but lists the same shift in company local HH:MM; treat it as company local.'
+                    "The API reports this time with a Z suffix, but it is the time on the clock at the person's location, not UTC."
                 );
               }
             }

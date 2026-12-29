@@ -10,10 +10,10 @@
 import { z } from 'zod';
 import { dateString, resourceId, inputArray } from './shared.js';
 
-/** "HH:MM", 24-hour, company local wall-clock time */
+/** "HH:MM", 24-hour, on the clock at the person's location */
 export const hhmm = z
   .string()
-  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be HH:MM in 24-hour company local time');
+  .regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Time must be HH:MM in 24-hour time');
 
 /** ISO 8601 date-time with an explicit offset, e.g. 2026-09-05T09:12:00+02:00 */
 export const isoWithOffset = z
@@ -210,7 +210,7 @@ export type CreateEditTimesheetRequestInput = z.infer<typeof CreateEditTimesheet
 // Write Input Schemas
 // ============================================================================
 
-/** Either HH:MM (company local) or ISO 8601 with an explicit offset */
+/** Either HH:MM or ISO 8601 with an explicit offset */
 const shiftTime = z.union([hhmm, isoWithOffset]);
 
 /**

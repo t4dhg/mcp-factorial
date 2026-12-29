@@ -55,6 +55,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation
 
+- **The attendance tool is described in fewer words.** Its entry in the tool list is about a fifth smaller, with the same rules. `start_on` and `end_on` now name `audit`, and `clock_in` and `clock_out` name edit requests. Times are described as the clock at the person's location, no longer as "company local time": Factorial gives a time zone to a location and not to a company.
 - README, `llms.txt`, the package description and `factorial_discover` gave three different totals (124, 117 and "80+"). The server has 14 tools: 13 category tools with 112 actions, and `factorial_discover`. The lists of actions, resources and prompts now match the server, and a test compares them. Four resources and three prompts that do not exist are gone from the lists, and the 88% saving, measured on version 8.0.0, is no longer claimed.
 - README and `llms.txt` said that every list takes `page` and `limit`, and that Factorial's answers are validated; some short lists come whole, and only tool inputs are validated throughout. The package description no longer says payroll can be written.
 
