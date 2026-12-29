@@ -33,6 +33,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- Creating a team, a location, a work area, a project, a training, a job posting, a candidate, an application or a time record, and assigning a person to a project, say when Factorial already had one with the same name, title or email, or for the same people. A second one was made without a word, also when the first request had an unknown result and was sent again. This reads the list first, for at most five seconds, and never stops the creation. Two requests sent at the same moment do not see each other.
 - `factorial_attendance` `list` with `fields: "compact"` says whose each shift is when the list is not of one person. The organization chart and the employee directory say who is not active: people who have left looked like the others.
 - The previews of `log_range` and `log_days` name an existing shift that has no start, or one of the day before whose times cannot be read, because the records may overlap it. They left it out. And `gaps` counts only the days that were asked for, also if Factorial sends others.
 - `factorial_time_off` `list_leaves` checks each leave against `start_on` and `finish_on`, over every page, so the total and the pages count only those. It trusted Factorial, which ignores a parameter that it does not know. A date that is not a real day written YYYY-MM-DD is still sent, and the answer says that it was not checked.

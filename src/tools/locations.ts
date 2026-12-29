@@ -3,11 +3,12 @@
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { recordAlreadyThere } from '../already-there.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError } from '../tool-utils.js';
-import { createdResponse, requireChange, updateNoted } from './saved.js';
+import { createdResponse, noted, requireChange, updateNoted } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listLocations,
@@ -80,8 +81,9 @@ export function registerLocationsTool(server: McpServer) {
               phone_number: args.phone_number,
               timezone: args.timezone,
             };
-            const record = await createLocation({ ...asked, name: args.name });
-            return createdResponse({ what: 'Location', record, asked });
+            const note = await recordAlreadyThere('location', asked);
+            const record = await noted(createLocation({ ...asked, name: args.name }), () => note);
+            return createdResponse({ what: 'Location', record, asked, note });
           }
 
           case 'update': {

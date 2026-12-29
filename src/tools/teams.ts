@@ -3,12 +3,13 @@
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { recordAlreadyThere } from '../already-there.js';
 import * as z from 'zod';
 import { inputArray } from '../schemas/shared.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
-import { createdResponse, requireChange, updateNoted } from './saved.js';
+import { createdResponse, noted, requireChange, updateNoted } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import { listTeams, getTeam, createTeam, updateTeam, deleteTeam } from '../api/index.js';
 
@@ -80,8 +81,9 @@ export function registerTeamsTool(server: McpServer) {
               lead_ids: args.lead_ids,
               employee_ids: args.employee_ids,
             };
-            const record = await createTeam({ ...asked, name: args.name });
-            return createdResponse({ what: 'Team', record, asked });
+            const note = await recordAlreadyThere('team', asked);
+            const record = await noted(createTeam({ ...asked, name: args.name }), () => note);
+            return createdResponse({ what: 'Team', record, asked, note });
           }
 
           case 'update': {

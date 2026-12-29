@@ -3,12 +3,13 @@
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { recordAlreadyThere } from '../already-there.js';
 import * as z from 'zod';
 import { ownEmployeeHint } from '../attendance/identity.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
-import { createdResponse, requireChange, updateNoted } from './saved.js';
+import { createdResponse, noted, requireChange, updateNoted } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listTrainings,
@@ -96,8 +97,9 @@ export function registerTrainingTool(server: McpServer) {
           case 'create': {
             if (!args.name) return textResponse('Error: name is required');
             const asked = { name: args.name, description: args.description };
-            const record = await createTraining({ ...asked, name: args.name });
-            return createdResponse({ what: 'Training', record, asked });
+            const note = await recordAlreadyThere('training', asked);
+            const record = await noted(createTraining({ ...asked, name: args.name }), () => note);
+            return createdResponse({ what: 'Training', record, asked, note });
           }
 
           case 'update': {

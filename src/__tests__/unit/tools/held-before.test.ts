@@ -41,6 +41,7 @@ beforeEach(() => {
     if (method === 'GET') {
       if (slow.test(path)) await new Promise(() => {});
       if (unreadable.test(path)) return Response.json({}, { status: 403 });
+      if (path.endsWith('/time_records')) return Response.json({ data: [] });
       return Response.json(records[path] ?? {}, { status: records[path] ? 200 : 404 });
     }
     const sent = JSON.parse(init.body as string) as object;

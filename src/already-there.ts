@@ -1,5 +1,6 @@
 /**
- * What a new shift or leave would lie on top of, and who a new employee may be
+ * What a new shift or leave would lie on top of, who a new employee may be, and
+ * which record a new one may repeat
  *
  * Nothing says that Factorial refuses a second record for the same time, and a
  * request that was sent twice looks like two requests. So each of these creates
@@ -10,6 +11,7 @@
 import { dayBefore } from './attendance/planner.js';
 import { listEditTimesheetRequests, listOpenShifts, listShiftsInRange } from './api/attendance.js';
 import { searchSamePerson } from './api/employees.js';
+import { listSameRecords, type RecordKind } from './api/same-records.js';
 import { HALF_DAYS, listLeavesInRange } from './api/time-off.js';
 import type {
   CreateEditTimesheetRequestInput,
@@ -274,4 +276,43 @@ export async function employeeAlreadyThere(
   ];
   if (parts.length === 0) return '';
   return `${parts.join(' ')} If that is the same person, they may now be in Factorial more than once: tell the user.`;
+}
+
+const ALIKE: Record<RecordKind, string> = {
+  team: 'with this name',
+  location: 'with this name',
+  'work area': 'with this name at this location',
+  project: 'with this name',
+  training: 'with this name',
+  'job posting': 'with this title',
+  candidate: 'with this email',
+  'project worker': 'for this person on this project',
+  application: 'of this candidate for this job posting',
+  'time record': 'of this project worker for this shift',
+};
+
+/**
+ * One line on the records that a new one may repeat, or nothing. After a
+ * request whose result is not known, sending it again would make a second one.
+ */
+export async function recordAlreadyThere(
+  kind: RecordKind,
+  wanted: Record<string, unknown>
+): Promise<string> {
+  let found: Awaited<ReturnType<typeof listSameRecords>>;
+  try {
+    found = await inTime(listSameRecords(kind, wanted, ONCE), READ_LIMIT_MS);
+  } catch {
+    return `Whether there was already a ${kind} ${ALIKE[kind]} could not be read: look at the list.`;
+  }
+  if (found.length === 0) return '';
+  const one = found.length === 1;
+  const more = found.length - 5;
+  const line = ({ id, name, state }: (typeof found)[number]) =>
+    `${kind} ${plainLine(id)}${name ? `, ${quotedValue(name)}` : ''}${state ? `, ${plainLine(state)}` : ''}`;
+  return (
+    `There ${one ? `was already one ${ALIKE[kind]}` : `were already ${found.length} ${ALIKE[kind]}`}: ` +
+    `${found.slice(0, 5).map(line).join('; ')}${more > 0 ? `; and ${more} more` : ''}. ` +
+    'If this was meant to be the same, there may now be one too many, unless the answer has the same ID: tell the user.'
+  );
 }

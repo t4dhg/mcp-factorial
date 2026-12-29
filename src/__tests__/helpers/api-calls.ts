@@ -13,6 +13,7 @@ import * as jobCatalog from '../../api/job-catalog.js';
 import * as locations from '../../api/locations.js';
 import * as payroll from '../../api/payroll.js';
 import * as projects from '../../api/projects.js';
+import * as sameRecords from '../../api/same-records.js';
 import * as shared from '../../api/shared.js';
 import * as teams from '../../api/teams.js';
 import * as timeOff from '../../api/time-off.js';
@@ -30,6 +31,7 @@ export const api = {
   ...locations,
   ...payroll,
   ...projects,
+  ...sameRecords,
   ...shared,
   ...teams,
   ...timeOff,
@@ -200,6 +202,18 @@ export const CALLS: Record<string, () => Promise<unknown>> = {
   searchEmployees: () => api.searchEmployees('Ann'),
   searchSamePerson: () =>
     api.searchSamePerson({ first_name: 'Ann', last_name: 'Example', email: 'ann@example.com' }),
+  listSameRecords: () =>
+    Promise.all([
+      ...(['team', 'location', 'project', 'training'] as const).map(kind =>
+        api.listSameRecords(kind, { name: 'Example' })
+      ),
+      api.listSameRecords('work area', { name: 'Example', location_id: 7 }),
+      api.listSameRecords('job posting', { title: 'Example' }),
+      api.listSameRecords('candidate', { email: 'ann@example.com' }),
+      api.listSameRecords('project worker', { project_id: 7, employee_id: 7 }),
+      api.listSameRecords('application', { ats_job_posting_id: 7, ats_candidate_id: 7 }),
+      api.listSameRecords('time record', { project_worker_id: 7, attendance_shift_id: 7 }),
+    ]),
   listAllEmployees: () => api.listAllEmployees(),
   getEmployee: () => api.getEmployee(7),
   createEmployee: () => api.createEmployee(employee),

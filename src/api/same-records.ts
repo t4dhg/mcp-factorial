@@ -1,0 +1,105 @@
+/**
+ * Records that are already there, for a creation that may be a repeated one
+ */
+
+import { ENDPOINTS } from '../endpoints.js';
+import { fetchList, type QueryParamValue, type RequestOptions } from '../http-client.js';
+import { withField } from './filtered-list.js';
+
+interface Kind {
+  endpoint: string;
+  /** Compared as text: capitals and spaces at the ends or in a row do not count */
+  text?: string;
+  /** Compared as IDs; the query parameter that narrows the list to one, where there is one */
+  ids?: Record<string, { param: string; takes: 'one' | 'many' }>;
+  /** Shown with the record */
+  shown?: string;
+}
+
+const many = (param: string) => ({ param, takes: 'many' }) as const;
+
+/** What makes two records of a kind look like one that was sent twice */
+const KINDS = {
+  team: { endpoint: ENDPOINTS.teams, text: 'name' },
+  location: { endpoint: ENDPOINTS.locations, text: 'name' },
+  'work area': {
+    endpoint: ENDPOINTS.workAreas,
+    text: 'name',
+    ids: { location_id: many('location_ids') },
+  },
+  project: { endpoint: ENDPOINTS.projects, text: 'name' },
+  training: { endpoint: ENDPOINTS.trainings, text: 'name' },
+  'job posting': { endpoint: ENDPOINTS.jobPostings, text: 'title' },
+  // The emails[] filter is not sent: whether Factorial compares capitals is not known
+  candidate: { endpoint: ENDPOINTS.candidates, text: 'email', shown: 'full_name' },
+  'project worker': {
+    endpoint: ENDPOINTS.projectWorkers,
+    ids: { project_id: many('project_ids'), employee_id: many('employee_ids') },
+  },
+  application: {
+    endpoint: ENDPOINTS.applications,
+    ids: {
+      ats_job_posting_id: { param: 'ats_job_posting_id', takes: 'one' },
+      ats_candidate_id: many('ats_candidate_ids'),
+    },
+  },
+  'time record': {
+    endpoint: ENDPOINTS.timeRecords,
+    ids: {
+      project_worker_id: many('project_worker_ids'),
+      attendance_shift_id: many('attendance_shift_ids'),
+    },
+  },
+} satisfies Record<string, Kind>;
+
+export type RecordKind = keyof typeof KINDS;
+
+export interface SameRecord {
+  id: string;
+  /** Its name, title or person; empty for a record that has only IDs */
+  name: string;
+  /** What Factorial says of its state, unless it is active; empty when nothing */
+  state: string;
+}
+
+const sameText = (value: unknown): string =>
+  typeof value === 'string' ? value.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase() : '';
+
+function stateOf(record: Record<string, unknown>): string {
+  if (record.archived_at) return 'archived';
+  if (record.assigned === false) return 'not assigned now';
+  return typeof record.status === 'string' && record.status !== 'active' ? record.status : '';
+}
+
+/**
+ * The records of a kind that have the same text and the same IDs as a new one.
+ * Read from Factorial, not from the cache: it may have been made a moment ago.
+ */
+export async function listSameRecords(
+  kind: RecordKind,
+  wanted: Record<string, unknown>,
+  options?: RequestOptions
+): Promise<SameRecord[]> {
+  const { endpoint, text, ids = {}, shown = text }: Kind = KINDS[kind];
+  const params: Record<string, QueryParamValue> = {};
+  for (const [field, { param, takes }] of Object.entries(ids)) {
+    const id = String(wanted[field]);
+    params[param] = takes === 'many' ? [id] : id;
+  }
+  const records = await fetchList<Record<string, unknown>>(endpoint, { ...options, params });
+  const fields = [...Object.keys(ids), ...(text ? [text] : [])];
+  // A field that no record has would make every comparison say "none"
+  fields.forEach(field => withField(records, field));
+  return records
+    .filter(
+      record =>
+        Object.keys(ids).every(field => String(record[field]) === String(wanted[field])) &&
+        (!text ||
+          (sameText(wanted[text]) !== '' && sameText(record[text]) === sameText(wanted[text])))
+    )
+    .map(record => ({
+      id: String(record.id),
+      name: shown && typeof record[shown] === 'string' ? record[shown] : '',
+      state: stateOf(record),
+    }));
+}

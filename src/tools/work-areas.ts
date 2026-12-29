@@ -3,10 +3,11 @@
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { recordAlreadyThere } from '../already-there.js';
 import { formatPaginationInfo } from '../pagination.js';
 import * as z from 'zod';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
-import { createdResponse, requireChange, updateNoted } from './saved.js';
+import { createdResponse, noted, requireChange, updateNoted } from './saved.js';
 import {
   listWorkAreas,
   getWorkArea,
@@ -72,12 +73,16 @@ export function registerWorkAreasTool(server: McpServer) {
               name: args.name,
               description: args.description,
             };
-            const record = await createWorkArea({
-              ...asked,
-              location_id: args.location_id,
-              name: args.name,
-            });
-            return createdResponse({ what: 'Work area', record, asked });
+            const note = await recordAlreadyThere('work area', asked);
+            const record = await noted(
+              createWorkArea({
+                ...asked,
+                location_id: args.location_id,
+                name: args.name,
+              }),
+              () => note
+            );
+            return createdResponse({ what: 'Work area', record, asked, note });
           }
 
           case 'update': {

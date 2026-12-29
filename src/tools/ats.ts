@@ -3,12 +3,13 @@
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { recordAlreadyThere } from '../already-there.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { quotedValue } from '../utils.js';
-import { createdResponse, requireChange, updateNoted } from './saved.js';
+import { createdResponse, noted, requireChange, updateNoted } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listJobPostings,
@@ -139,8 +140,12 @@ export function registerAtsTool(server: McpServer) {
                 );
               }
             }
-            const record = await createJobPosting({ ...asked, title: args.title });
-            return createdResponse({ what: 'Job posting', record, asked });
+            const note = await recordAlreadyThere('job posting', { title: args.title });
+            const record = await noted(
+              createJobPosting({ ...asked, title: args.title }),
+              () => note
+            );
+            return createdResponse({ what: 'Job posting', record, asked, note });
           }
 
           case 'update_posting': {
@@ -222,15 +227,20 @@ export function registerAtsTool(server: McpServer) {
               email: args.email,
               phone: args.phone,
             };
-            const record = await createCandidate({
-              ...asked,
-              first_name: args.first_name,
-              last_name: args.last_name,
-            });
+            const note = await recordAlreadyThere('candidate', asked);
+            const record = await noted(
+              createCandidate({
+                ...asked,
+                first_name: args.first_name,
+                last_name: args.last_name,
+              }),
+              () => note
+            );
             return createdResponse({
               what: 'Candidate',
               record,
               asked,
+              note,
               recordField: { phone: 'phone_number' },
             });
           }
@@ -291,14 +301,22 @@ export function registerAtsTool(server: McpServer) {
               return textResponse('Error: job_posting_id and candidate_id are required');
             }
             const asked = { job_posting_id: args.job_posting_id, candidate_id: args.candidate_id };
-            const record = await createApplication({
-              job_posting_id: args.job_posting_id,
-              candidate_id: args.candidate_id,
+            const note = await recordAlreadyThere('application', {
+              ats_job_posting_id: args.job_posting_id,
+              ats_candidate_id: args.candidate_id,
             });
+            const record = await noted(
+              createApplication({
+                job_posting_id: args.job_posting_id,
+                candidate_id: args.candidate_id,
+              }),
+              () => note
+            );
             return createdResponse({
               what: 'Application',
               record,
               asked,
+              note,
               recordField: {
                 job_posting_id: 'ats_job_posting_id',
                 candidate_id: 'ats_candidate_id',

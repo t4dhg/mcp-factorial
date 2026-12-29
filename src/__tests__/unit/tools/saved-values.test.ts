@@ -38,6 +38,10 @@ beforeEach(() => {
     if (updating && (init.method ?? 'GET') === 'GET') {
       return Promise.resolve(Response.json(held ?? {}, { status: held ? 200 : 403 }));
     }
+    // The list that a creation looks at for the same record
+    if (!updating && (init.method ?? 'GET') === 'GET' && !/\/\d+$/.test(path)) {
+      return Promise.resolve(Response.json({ data: [] }));
+    }
     requests.push({
       path,
       method: init.method ?? 'GET',

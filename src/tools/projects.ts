@@ -3,6 +3,7 @@
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { recordAlreadyThere } from '../already-there.js';
 import * as z from 'zod';
 import { ownEmployeeHint } from '../attendance/identity.js';
 import { checkConfirmation } from './shared.js';
@@ -175,17 +176,22 @@ export function registerProjectsTool(server: McpServer) {
               ends_on: args.ends_on,
               status,
             };
-            const record = await createProject({
-              name: args.name,
-              description: args.description,
-              start_date: args.starts_on,
-              due_date: args.ends_on,
-              status,
-            });
+            const note = await recordAlreadyThere('project', asked);
+            const record = await noted(
+              createProject({
+                name: args.name,
+                description: args.description,
+                start_date: args.starts_on,
+                due_date: args.ends_on,
+                status,
+              }),
+              () => note
+            );
             return createdResponse({
               what: 'Project',
               record,
               asked,
+              note,
               recordField: { starts_on: 'start_date', ends_on: 'due_date' },
             });
           }
@@ -336,11 +342,10 @@ export function registerProjectsTool(server: McpServer) {
                 `Error: project_id and employee_id are required.${ownEmployeeHint(args.employee_id)}`
               );
             }
-            const worker = await assignProjectWorker({
-              project_id: args.project_id,
-              employee_id: args.employee_id,
-            });
-            return textResponse(`Worker assigned:\n\n${asJson(worker)}`);
+            const wanted = { project_id: args.project_id, employee_id: args.employee_id };
+            const note = await recordAlreadyThere('project worker', wanted);
+            const worker = await noted(assignProjectWorker(wanted), () => note);
+            return textResponse(`Worker assigned${note ? `. ${note}` : ':'}\n\n${asJson(worker)}`);
           }
 
           case 'remove_worker': {
@@ -410,7 +415,11 @@ export function registerProjectsTool(server: McpServer) {
               date: args.date,
               description: args.description,
             };
-            const note = await otherPersonNote(args.project_worker_id, args.attendance_shift_id);
+            const notes = await Promise.all([
+              otherPersonNote(args.project_worker_id, args.attendance_shift_id),
+              recordAlreadyThere('time record', asked),
+            ]);
+            const note = notes.filter(Boolean).join(' ');
             const record = await noted(
               createTimeRecord({ ...asked, project_worker_id: args.project_worker_id }),
               () => note
