@@ -131,10 +131,10 @@ export async function listPendingLeaves(
 /**
  * Get a specific leave by ID
  */
-export async function getLeave(id: number): Promise<Leave> {
+export async function getLeave(id: number, options?: RequestOptions): Promise<Leave> {
   validateId(id, 'leave');
 
-  const leave = await fetchOne<unknown>(endpointWithId(ENDPOINTS.leaves, id));
+  const leave = await fetchOne<unknown>(endpointWithId(ENDPOINTS.leaves, id), options);
   return parseData('Leave', LeaveSchema, leave);
 }
 
@@ -228,9 +228,9 @@ function leaveBody(input: UpdateLeaveInput): Record<string, unknown> {
   return half === undefined ? rest : { ...rest, half_day: HALF_DAYS[half] };
 }
 
-/** Whether a leave covers the part of the day that was asked for */
+/** Whether a leave shows the part of the day that was asked for: without the field it shows nothing */
 export function hasHalfDay(leave: Leave, asked: UpdateLeaveInput['half_day']): boolean {
-  return asked === undefined || (leave.half_day ?? null) === HALF_DAYS[asked];
+  return asked === undefined || leave.half_day === HALF_DAYS[asked];
 }
 
 /**

@@ -95,7 +95,11 @@ export const MISLEADING_CHARACTERS = /[\p{Cc}\p{Cs}\p{Bidi_Control}\u2028\u2029]
 
 /** A value in a line that a person reads: text stays between its quotes, on its line, in its order */
 export const quotedValue = (value: unknown): string =>
-  JSON.stringify(typeof value === 'string' ? value.replace(MISLEADING_CHARACTERS, ' ') : value);
+  (
+    JSON.stringify(value, (_, inside: unknown) =>
+      typeof inside === 'string' ? inside.replace(MISLEADING_CHARACTERS, ' ') : inside
+    ) ?? 'undefined'
+  ).replace(MISLEADING_CHARACTERS, ' '); // The names of fields
 
 /**
  * Build a safe output path for a file downloaded from the Factorial API
@@ -200,4 +204,17 @@ export function isCalendarDate(value: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const time = Date.parse(`${value}T00:00:00Z`);
   return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value;
+}
+
+/** The result of a read, or an error when it takes longer than `longest` milliseconds */
+export async function inTime<T>(read: Promise<T>, longest: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('Factorial took too long.')), longest);
+  });
+  try {
+    return await Promise.race([read, late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }

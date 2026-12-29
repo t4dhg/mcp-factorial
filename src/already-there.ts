@@ -10,6 +10,7 @@
 import { dayBefore } from './attendance/planner.js';
 import { listShiftsInRange } from './api/attendance.js';
 import { HALF_DAYS, listLeavesInRange } from './api/time-off.js';
+import { inTime } from './utils.js';
 import type { Leave, Shift } from './schemas.js';
 
 const DAY = 24 * 60;
@@ -115,19 +116,6 @@ export function leavesOnTop(leaves: Leave[], wanted: NewLeave): Leave[] {
 /** For all of it: a write waits for this answer and can do without it */
 const READ_LIMIT_MS = 5000;
 
-/** What the read gives, or an error when it takes longer than a write should wait */
-async function inTime<T>(read: Promise<T>): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const limit = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error('Too slow')), READ_LIMIT_MS);
-  });
-  try {
-    return await Promise.race([read, limit]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
 const ONCE = { timeout: READ_LIMIT_MS, noRetry: true };
 
 async function described<T>(
@@ -137,7 +125,7 @@ async function described<T>(
 ): Promise<string> {
   let found: OnTop<T>;
   try {
-    found = await inTime(read());
+    found = await inTime(read(), READ_LIMIT_MS);
   } catch {
     return `Whether there is already a ${what} at that time could not be read: look at the list of ${what}s.`;
   }

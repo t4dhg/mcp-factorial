@@ -162,7 +162,7 @@ it('names the leaves that share a day with a new one', async () => {
     leave('7', '2026-03-04', '2026-03-04', { employee_id: '3' })
   );
   expect((await createLeave()).split('\n\n')[0]).toBe(
-    'Leave created. There are already 2 leaves at that time: ' +
+    'Leave created for "Person 2" (employee 2). There are already 2 leaves at that time: ' +
       'leave 1, 2026-02-20 to 2026-03-03, approved; ' +
       'leave 2, 2026-03-05 to 2026-03-05, half a day (end_of_day), pending. ' +
       'The new one does not replace them.'
@@ -170,7 +170,7 @@ it('names the leaves that share a day with a new one', async () => {
 });
 
 it('says so when the same leave is created a second time', async () => {
-  expect(await createLeave()).toMatch(/^Leave created:/);
+  expect(await createLeave()).toMatch(/^Leave created for "Person 2" \(employee 2\):/);
   expect(await createLeave()).toContain('There is already a leave at that time: leave 90,');
 });
 

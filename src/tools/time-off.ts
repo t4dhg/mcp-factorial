@@ -12,7 +12,8 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget } from './targets.js';
-import { requireChange } from './saved.js';
+import { notShown, requireChange } from './saved.js';
+import { inTime, quotedValue } from '../utils.js';
 import { textResponse, refusalResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
@@ -135,11 +136,51 @@ function unusedReason(reason: string | undefined, override: object | undefined):
     : 'override_reason was not recorded: you are the approver of this leave, so there was nothing to override.\n\n';
 }
 
-/** Says so when the record does not have the half day that was asked for */
-function halfDayNote(leave: Leave, asked: 'all_day' | 'start' | 'finish' | undefined): string {
-  return hasHalfDay(leave, asked)
+/**
+ * How long a write waits for a read that only makes its answer clearer. A
+ * client gives up after about a minute, and then nobody learns what was saved.
+ */
+const EXTRA_READ_MS = 5_000;
+
+/** Whose leave it is, for the answer to a write, which must not fail for a name */
+async function personOf(employeeId: unknown, name?: string | null): Promise<string> {
+  const id = Number(employeeId);
+  if (!Number.isSafeInteger(id) || id <= 0) return 'an employee whom the answer does not name';
+  const known = name ?? (await inTime(resolveEmployeeName(id), EXTRA_READ_MS).catch(() => null));
+  return known ? `${quotedValue(known)} (employee ${id})` : `employee ${id}`;
+}
+
+type LeaveValues = Pick<
+  Parameters<typeof createLeave>[0],
+  'start_on' | 'finish_on' | 'half_day' | 'description'
+> & { employee_id?: number; leave_type_id?: number };
+
+/** Which of the values given the answer to a write does not show */
+function unsavedNote(leave: Leave, { half_day, ...asked }: Partial<LeaveValues>): string {
+  const missing: string[] = notShown({ record: leave, asked });
+  if (!hasHalfDay(leave, half_day)) {
+    const shown = leave.half_day === undefined ? 'no half_day' : quotedValue(leave.half_day);
+    missing.push(`half_day (${half_day}: the answer has ${shown})`);
+  }
+  return missing.length === 0
     ? ''
-    : `, but not with half_day ${asked}: Factorial answers with ${JSON.stringify(leave.half_day ?? null)}`;
+    : `, but Factorial's answer does not show the value given for ${missing.join(', ')}: read the leave again`;
+}
+
+/** What an update changed, so that a wrong one is seen */
+function changesSince(before: Leave | null, after: Leave): string {
+  if (!before) return 'What it was before could not be read.';
+  const [old, now] = [before, after] as Array<Record<string, unknown>>;
+  const changed = Object.keys(now)
+    .filter(field => field !== 'updated_at')
+    .filter(field => JSON.stringify(old[field] ?? null) !== JSON.stringify(now[field] ?? null))
+    .map(field => {
+      const was = field in old ? quotedValue(old[field]) : 'not shown';
+      return `${quotedValue(field).slice(1, -1)} was ${was}, now ${quotedValue(now[field])}`;
+    });
+  return changed.length === 0
+    ? 'Nothing in the answer differs from what it was before.'
+    : `Changed: ${changed.join('; ')}.`;
 }
 
 /** How to read a balance: Factorial mixes units, and an unlimited allowance has no amount left */
@@ -396,8 +437,28 @@ export function registerTimeOffTool(server: McpServer) {
               half_day: args.half_day,
               description: args.description,
             });
+            const { employee_id, leave_type_id, start_on, finish_on, half_day, description } = args;
+            // The type promises a record, and an answer can come without one
+            if (!(leave as Leave | undefined)?.id) {
+              return textResponse(
+                `Factorial accepted the new leave for ${await personOf(employee_id)}, but its answer does not show it. ` +
+                  `Do not create it again: look at the list of leaves.${there ? ` ${there}` : ''}\n\n${JSON.stringify(leave ?? null, null, 2)}`
+              );
+            }
+            const unsaved = unsavedNote(leave, {
+              employee_id,
+              leave_type_id,
+              start_on,
+              finish_on,
+              half_day,
+              description,
+            });
+            const person = await personOf(
+              leave.employee_id ?? employee_id,
+              leave.employee_full_name
+            );
             return textResponse(
-              `Leave created${halfDayNote(leave, args.half_day)}${there ? `. ${there}` : ':'}\n\n${JSON.stringify(leave, null, 2)}`
+              `Leave created for ${person}${unsaved}${there ? `. ${there}` : unsaved ? '.' : ':'}\n\n${JSON.stringify(leave, null, 2)}`
             );
           }
 
@@ -410,9 +471,27 @@ export function registerTimeOffTool(server: McpServer) {
               description: args.description,
             };
             requireChange(changes);
+            // Only for the answer: a leave that cannot be read is changed all the same
+            const before = await inTime(
+              getLeave(args.id, { timeout: EXTRA_READ_MS, noRetry: true }),
+              EXTRA_READ_MS
+            ).catch(() => null);
             const leave = await updateLeave(args.id, changes);
+            if (String((leave as Leave | undefined)?.id) !== String(args.id)) {
+              return textResponse(
+                `Factorial accepted the change of leave ${args.id}, but its answer does not show the leave. ` +
+                  `Read it with get_leave before you report the change or try again.\n\n${JSON.stringify(leave ?? null, null, 2)}`
+              );
+            }
+            const employeeId = leave.employee_id ?? before?.employee_id;
+            // The name from before belongs to the employee from before
+            const samePerson = String(employeeId) === String(before?.employee_id);
+            const person = await personOf(
+              employeeId,
+              leave.employee_full_name ?? (samePerson ? before?.employee_full_name : null)
+            );
             return textResponse(
-              `Leave updated${halfDayNote(leave, args.half_day)}:\n\n${JSON.stringify(leave, null, 2)}`
+              `Leave ${args.id} of ${person} updated${unsavedNote(leave, changes)}. ${changesSince(before, leave)}\n\n${JSON.stringify(leave, null, 2)}`
             );
           }
 

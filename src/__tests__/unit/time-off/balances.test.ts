@@ -9,6 +9,7 @@ import {
 import { registerTimeOffTool } from '../../../tools/time-off.js';
 import { registerTimeOffPrompts } from '../../../prompts/time-off.js';
 import { clearCache } from '../../../api.js';
+import { clearResolvedNames } from '../../../attendance/identity.js';
 
 const stat = (employee: number, allowance: string, available: string) => ({
   id: `${employee}/${allowance}/2026-06-15`,
@@ -49,6 +50,7 @@ describe('time-off balances and half days', () => {
 
   beforeEach(() => {
     clearCache();
+    clearResolvedNames();
     requests = [];
     answeredHalf = sent => sent ?? null;
     company = {
@@ -78,7 +80,8 @@ describe('time-off balances and half days', () => {
       const response = await read(url, init);
       if ((init?.method ?? 'GET') === 'GET') return response;
       const body = requests.at(-1)?.body as Record<string, unknown>;
-      return Response.json(leave(30, 2, '2026-06-15', { half_day: answeredHalf(body.half_day) }));
+      const id = init?.method === 'POST' ? 30 : 1;
+      return Response.json(leave(id, 2, '2026-06-15', { half_day: answeredHalf(body.half_day) }));
     });
   });
   afterEach(() => {
@@ -189,9 +192,13 @@ describe('time-off balances and half days', () => {
     ['finish', 'end_of_day'],
     ['all_day', null],
   ])('sends half_day %s as Factorial knows it', async (half_day, expected) => {
-    expect(await call({ ...create, half_day })).toMatch(/^Leave created:/);
+    expect(await call({ ...create, half_day })).toMatch(
+      /^Leave created for "Person 2" \(employee 2\):/
+    );
     expect(sentHalf()).toBe(expected);
-    expect(await call({ action: 'update', id: 1, half_day })).toMatch(/^Leave updated:/);
+    expect(await call({ action: 'update', id: 1, half_day })).toMatch(
+      /^Leave 1 of "Person 2" \(employee 2\) updated\. /
+    );
     expect(sentHalf()).toBe(expected);
   });
 
@@ -209,11 +216,178 @@ describe('time-off balances and half days', () => {
   it('says so when the leave does not have the half day asked for', async () => {
     answeredHalf = () => null;
     expect(await call({ ...create, half_day: 'start' })).toContain(
-      'Leave created, but not with half_day start: Factorial answers with null'
+      'Leave created for "Person 2" (employee 2), but Factorial\'s answer does not show the value given for half_day (start: the answer has null): read the leave again.'
     );
     answeredHalf = () => 'end_of_day';
     expect(await call({ action: 'update', id: 1, half_day: 'all_day' })).toContain(
-      'Leave updated, but not with half_day all_day: Factorial answers with "end_of_day"'
+      'updated, but Factorial\'s answer does not show the value given for half_day (all_day: the answer has "end_of_day"): read the leave again.'
     );
+  });
+
+  const move = { action: 'update', id: 1, start_on: '2026-06-15', finish_on: '2026-06-15' };
+
+  it('names what an update changed, with the values from before', async () => {
+    company['/timeoff/leaves'][0].description = 'Trip\nto Porto';
+    const [heading] = (await call(move)).split('\n');
+    expect(heading).toBe(
+      'Leave 1 of "Person 2" (employee 2) updated. Changed: start_on was "2026-01-10", now "2026-06-15"; ' +
+        'finish_on was "2026-01-10", now "2026-06-15"; description was "Trip to Porto", now null.'
+    );
+    Object.assign(company['/timeoff/leaves'][0], leave(1, 2, '2026-06-15', { approved: null }));
+    expect(await call(move)).toContain('updated. Changed: approved was null, now true.');
+    company['/timeoff/leaves'][0].approved = true;
+    expect(await call(move)).toContain(
+      'updated. Nothing in the answer differs from what it was before.'
+    );
+  });
+
+  it('says which day was not saved as it was given', async () => {
+    const saved = "Factorial's answer does not show the value given for";
+    expect(await call({ ...create, start_on: '2026-02-30' })).toContain(
+      `Leave created for "Person 2" (employee 2), but ${saved} start_on: read the leave again`
+    );
+    expect(await call({ ...move, finish_on: '2026-06-31' })).toContain(
+      `updated, but ${saved} finish_on: read the leave again. Changed:`
+    );
+    expect(await call({ ...create, leave_type_id: 9 })).toContain(`${saved} leave_type_id`);
+    expect(await call({ ...move, description: 'Trip' })).toContain(`${saved} description`);
+  });
+
+  /** The same company, with another answer to a write */
+  const answerWrites = (answered: unknown) => {
+    const before = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'GET') return before(url, init);
+      if (answered === undefined) return new Response(null, { status: 204 });
+      return Response.json(answered);
+    });
+  };
+
+  it.each([[undefined], [null], [{}], [{ errors: null }]])(
+    'is no error, and no success, when the answer holds no leave: %j',
+    async answered => {
+      answerWrites(answered);
+      const created = await call(create);
+      expect(created).toMatch(
+        /^Factorial accepted the new leave for "Person 2" \(employee 2\), but its answer does not show it\. Do not create it again: look at the list of leaves\./
+      );
+      const updated = await call(move);
+      expect(updated).toMatch(
+        /^Factorial accepted the change of leave 1, but its answer does not show the leave\. Read it with get_leave before you report the change or try again\./
+      );
+      expect(updated).not.toContain('updated');
+    }
+  );
+
+  it('does not take another leave in the answer for the one to change', async () => {
+    answerWrites(leave(5, 3, '2026-06-15'));
+    expect(await call(move)).toMatch(/^Factorial accepted the change of leave 1, but its answer/);
+  });
+
+  it('names whoever the answer names, and that it is not who was asked for', async () => {
+    answerWrites(leave(5, 3, '2026-06-01'));
+    expect(await call(create)).toContain(
+      `Leave created for "Person 3" (employee 3), but Factorial's answer does not show the value given for employee_id`
+    );
+  });
+
+  it('finds the person when the answer names nobody', async () => {
+    const { employee_id: _, ...unnamed } = leave(1, 2, '2026-06-15');
+    answerWrites(unnamed);
+    expect(await call(create)).toContain('Leave created for "Person 2" (employee 2), but');
+    expect(await call(move)).toContain('Leave 1 of "Person 2" (employee 2) updated');
+    company['/timeoff/leaves'] = [];
+    expect(await call(move)).toContain('Leave 1 of an employee whom the answer does not name');
+  });
+
+  it('keeps the text of Factorial on its line', async () => {
+    const hostile = 'A\nB\u202eC';
+    answerWrites({
+      ...leave(1, 2, '2026-06-15'),
+      employee_full_name: hostile,
+      description: hostile,
+      [`x${hostile}`]: 1,
+    });
+    const [heading] = (await call(move)).split('\n\n');
+    expect(heading).toContain('Leave 1 of "A B C" (employee 2)');
+    expect(heading).toContain('now "A B C"');
+    expect(heading).toContain('xA B C was not shown, now 1');
+    expect(heading).not.toMatch(/[\n\u202e]/);
+  });
+
+  it('does not give the name from before to another employee', async () => {
+    const { employee_full_name: _, ...unnamed } = leave(1, 3, '2026-06-15');
+    company['/timeoff/leaves'][0].employee_full_name = 'Name From Before';
+    answerWrites(unnamed);
+    expect(await call(move)).toContain('Leave 1 of "Person 3" (employee 3) updated');
+    answerWrites({ ...unnamed, employee_id: '2' });
+    expect(await call(move)).toContain('Leave 1 of "Name From Before" (employee 2) updated');
+  });
+
+  it('does not take a missing half_day for a whole day', async () => {
+    answerWrites({ id: '1' });
+    expect(await call({ action: 'update', id: 1, half_day: 'all_day' })).toContain(
+      'does not show the value given for half_day (all_day: the answer has no half_day)'
+    );
+  });
+
+  it('keeps text inside a value on its line too', async () => {
+    answerWrites({ ...leave(1, 2, '2026-06-15'), extra: { 'a\u202eb': ['A\u2028B\nC'] } });
+    const [heading] = (await call(move)).split('\n\n');
+    expect(heading).toContain('extra was not shown, now {"a b":["A B C"]}');
+  });
+
+  it('names every field that changed, but not the time of the change', async () => {
+    const old = company['/timeoff/leaves'][0];
+    answerWrites({
+      ...old,
+      leave_type_id: '9',
+      half_day: 'end_of_day',
+      hours_amount_in_cents: 400,
+      updated_at: '2026-06-01',
+    });
+    const text = await call({ ...move, start_on: old.start_on, finish_on: old.finish_on });
+    expect(text).toContain('leave_type_id was "');
+    expect(text).toContain('half_day was null, now "end_of_day"');
+    expect(text).toContain('hours_amount_in_cents was ');
+    expect(text.split('\n')[0]).not.toContain('updated_at');
+  });
+
+  it('asks for the leave once', async () => {
+    let reads = 0;
+    const before = globalThis.fetch;
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') !== 'GET' || !url.includes('/leaves/')) return before(url, init);
+      reads++;
+      return new Response('', { status: 503 });
+    });
+    expect(await call(move)).toContain('What it was before could not be read.');
+    expect(reads).toBe(1);
+  });
+
+  it('changes a leave that cannot be read before', async () => {
+    company['/timeoff/leaves'] = [];
+    expect(await call(move)).toContain(
+      'Leave 1 of "Person 2" (employee 2) updated. What it was before could not be read.'
+    );
+  });
+
+  it('does not keep the answer of a write waiting for the leave or the name', async () => {
+    vi.useFakeTimers();
+    try {
+      const answer = globalThis.fetch;
+      vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+        if ((init?.method ?? 'GET') === 'GET') return new Promise(() => undefined);
+        const record = (await (await answer(url, init)).json()) as object;
+        return Response.json({ ...record, employee_id: '3', employee_full_name: null });
+      });
+      const updating = call(move);
+      await vi.advanceTimersByTimeAsync(10_000);
+      expect(await updating).toContain(
+        'Leave 1 of employee 3 updated. What it was before could not be read.'
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -24,7 +24,7 @@ import {
   getTrainingSession,
 } from '../api/index.js';
 import { cache } from '../cache.js';
-import { MISLEADING_CHARACTERS, quotedValue } from '../utils.js';
+import { inTime, MISLEADING_CHARACTERS, quotedValue } from '../utils.js';
 import type { OperationName } from '../write-safety.js';
 
 type Fact = string | false | null | undefined;
@@ -56,18 +56,6 @@ const freshPosting = (id: number) => {
 const LONGEST_WAIT_MS = 15_000;
 /** The same for a name behind the record: without it, the rest is still worth showing */
 const NAME_WAIT_MS = 5_000;
-
-async function inTime<T>(read: Promise<T>, longest: number): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const late = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error('Factorial took too long.')), longest);
-  });
-  try {
-    return await Promise.race([read, late]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 /** A record that the target points to, by name, or by its ID alone when it cannot be read */
 async function named(
