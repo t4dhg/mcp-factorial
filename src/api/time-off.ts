@@ -34,7 +34,7 @@ import {
 } from '../schemas.js';
 import { parseArray, parseData } from '../schemas/shared.js';
 import { AuditAction, auditedOperation } from '../audit.js';
-import { validateId } from '../utils.js';
+import { inTime, validateId } from '../utils.js';
 import { ofEmployees } from './filtered-list.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import type { ListLeavesOptions } from '../types.js';
@@ -148,6 +148,34 @@ export async function listLeaveTypes(): Promise<LeaveType[]> {
     () => fetchList<LeaveType>(ENDPOINTS.leaveTypes),
     CACHE_TTL.leaves
   );
+}
+
+type LeaveOfType = Pick<Leave, 'leave_type_id' | 'leave_type_name'>;
+
+/** How long an answer waits for the names of the leave types, which it can do without */
+const TYPE_NAMES_WAIT_MS = 5_000;
+
+/**
+ * What the type of each of these leaves is called, or null when that cannot be
+ * read. A leave has a field for it, which Factorial leaves empty (verified live
+ * on 2026-07-01), so the name comes from the list of types. Leaves that are
+ * still being read are waited for at the same time as the types.
+ */
+export async function getLeaveTypeNames(
+  leaves: LeaveOfType[] | Promise<LeaveOfType[]>
+): Promise<Array<string | null>> {
+  const [types, read] = await Promise.all([
+    inTime(listLeaveTypes(), TYPE_NAMES_WAIT_MS).catch((): unknown[] => []),
+    leaves,
+  ]);
+  // Not checked by a schema: a type in another shape must not stop the answer
+  const names = new Map(
+    (types as Array<Partial<LeaveType> | null>).map(type => [String(type?.id), type?.name])
+  );
+  return read.map(leave => {
+    const name: unknown = leave.leave_type_name || names.get(String(leave.leave_type_id));
+    return typeof name === 'string' && name !== '' ? name : null;
+  });
 }
 
 /**

@@ -251,7 +251,8 @@ export function registerAttendanceTool(server: McpServer) {
       title: 'FactorialHR Attendance',
       description:
         'Attendance (registro horario): list, get, create, update and delete shift records; ' +
-        'clock_in, clock_out and status for live clocking; gaps and audit to find days that do not ' +
+        'clock_in and clock_out for live clocking; status says whether somebody is clocked in, and ' +
+        'who you are to this server; gaps and audit to find days that do not ' +
         'match the contract; log_range and log_days to enter many days at once; list_edit_requests ' +
         'and create_edit_request for days whose timesheet is already signed off.\n\n' +
         'clock_in and clock_out record the current moment or, given date and time, the declared one. ' +

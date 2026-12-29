@@ -231,7 +231,7 @@ describe('a leave decided for another approver', () => {
 
   it.each([
     ['day', { finish_on: '2026-04-20' }, '2026-04-01 to 2026-04-20'],
-    ['half day', { half_day: null }, '(Holidays)'],
+    ['half day', { half_day: null }, '("Holidays")'],
     ['leave type', { leave_type_id: '99', leave_type_name: null }, 'leave type 99'],
     ['start', { start_time: '10:00' }, 'from 10:00'],
     ['length', { hours_amount_in_cents: 450 }, '4.5 hours'],
@@ -239,7 +239,7 @@ describe('a leave decided for another approver', () => {
     ['state', { deleted_at: '2026-03-30T08:00:00Z' }, 'CANCELLED on 2026-03-30'],
   ])('another %s after the preview is shown before it is sent', async (_name, change, shown) => {
     const { preview, answer } = await decided(() => Object.assign(leave, change));
-    expect(preview).toContain('(Holidays, half day (beggining_of_day))');
+    expect(preview).toContain('("Holidays", half day (beggining_of_day))');
     expect(answer).toContain('The plan changed');
     expect(answer).toContain(shown);
     expect(writes).toEqual([]);

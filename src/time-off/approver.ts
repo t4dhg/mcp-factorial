@@ -22,7 +22,7 @@
  */
 
 import { getEmployee, listAllEmployees } from '../api/employees.js';
-import { getLeave, type ApproverOverride } from '../api/time-off.js';
+import { getLeave, getLeaveTypeNames, type ApproverOverride } from '../api/time-off.js';
 import { getConfiguredEmployeeId, resolveEmployeeName } from '../attendance/identity.js';
 import { payloadFingerprint } from '../attendance/gate.js';
 import {
@@ -271,9 +271,11 @@ export async function checkLeaveApprover(
   }
 
   const verb = action === 'approve' ? 'Approve' : 'Reject';
-  const what = [
-    (leave.leave_type_name && plainLine(leave.leave_type_name)) ||
-      `leave type ${leave.leave_type_id}`,
+  const [typeName] = await getLeaveTypeNames([leave]);
+  const type = typeName
+    ? quotedValue(plainLine(typeName).slice(0, 200))
+    : `leave type ${leave.leave_type_id}`;
+  const details = [
     leave.half_day && `half day (${plainLine(leave.half_day)})`,
     leave.start_time && `from ${plainLine(leave.start_time)}`,
     leave.hours_amount_in_cents && `${leave.hours_amount_in_cents / 100} hours`,
@@ -283,9 +285,10 @@ export async function checkLeaveApprover(
     leave.approved === false && 'ALREADY REJECTED',
   ]
     .filter(Boolean)
-    .join(', ');
+    .map(detail => `, ${detail}`)
+    .join('');
   const preview =
-    `${verb} ${subject} (${what}), ` +
+    `${verb} ${subject} (${type}${details}), ` +
     (approverLabel
       ? `on behalf of its approver ${approverLabel}.`
       : 'which has no time-off approver on record.') +
@@ -315,7 +318,8 @@ export async function checkLeaveApprover(
         start_on: leave.start_on,
         finish_on: leave.finish_on,
         leave_type_id: leave.leave_type_id,
-        what,
+        // Not the name of the type: whether it could be read is not part of the plan
+        details,
       }),
     },
   };

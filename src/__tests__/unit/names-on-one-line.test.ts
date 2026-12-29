@@ -118,7 +118,7 @@ it('keeps the name on its line for attendance and for a decision on a leave', as
     callText(client, 'factorial_time_off', { action: 'approve', id: 1, ...more });
   expect(await ask({})).toContain(`leave 1 of ${plain('One')} (employee 1), 2026-06-15`);
   expect(await ask({ override_approver: true, override_reason: 'Asked to' })).toContain(
-    `(${plain('Holiday')})`
+    `("${plain('Holiday')}")`
   );
 });
 

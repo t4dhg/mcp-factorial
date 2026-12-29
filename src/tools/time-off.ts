@@ -28,6 +28,7 @@ import {
   getLeave,
   listLeaveTypes,
   getLeaveType,
+  getLeaveTypeNames,
   listAllowances,
   listAllowanceBalances,
   hasHalfDay,
@@ -53,13 +54,19 @@ import {
 import type { Employee, Leave } from '../schemas.js';
 
 /** One list row: the leave's own fields, then who decides it */
-function leaveRow(leave: Leave, routing: LeaveRouting, directory: Map<string, Employee>) {
+function leaveRow(
+  leave: Leave,
+  typeName: string | null,
+  routing: LeaveRouting,
+  directory: Map<string, Employee>
+) {
   return {
     id: leave.id,
     employee_id: leave.employee_id,
     employee_name:
       leave.employee_full_name ?? directory.get(String(leave.employee_id))?.full_name ?? null,
     leave_type_id: leave.leave_type_id,
+    leave_type_name: typeName,
     start_on: leave.start_on,
     finish_on: leave.finish_on,
     half_day: leave.half_day,
@@ -350,8 +357,9 @@ export function registerTimeOffTool(server: McpServer) {
               const leaves = pendingForMe.filter(
                 l => !args.leave_type_id || String(l.leave_type_id) === String(args.leave_type_id)
               );
-              const rows = leaves.map(l =>
-                leaveRow(l, routeLeave(l, directory, callerId), directory)
+              const typeNames = await getLeaveTypeNames(leaves);
+              const rows = leaves.map((l, i) =>
+                leaveRow(l, typeNames[i], routeLeave(l, directory, callerId), directory)
               );
               return textResponse(
                 `Found ${rows.length} pending ${rows.length === 1 ? 'leave' : 'leaves'} routed to ` +
@@ -368,8 +376,9 @@ export function registerTimeOffTool(server: McpServer) {
               limit: args.limit,
             });
             const directory = await loadEmployeeDirectory();
-            const summary = result.data.map(l =>
-              leaveRow(l, routeLeave(l, directory, callerId), directory)
+            const typeNames = await getLeaveTypeNames(result.data);
+            const summary = result.data.map((l, i) =>
+              leaveRow(l, typeNames[i], routeLeave(l, directory, callerId), directory)
             );
             const daysOf = (leaves: Leave[]) =>
               leaves
@@ -398,7 +407,10 @@ export function registerTimeOffTool(server: McpServer) {
             if (!args.id) return textResponse('Error: id is required');
             const leave = await getLeave(args.id);
             const routing = await routeSingleLeave(leave);
-            return textResponse(`Leave details:\n\n${asJson({ ...leave, ...routing })}`);
+            const [leave_type_name] = await getLeaveTypeNames([leave]);
+            return textResponse(
+              `Leave details:\n\n${asJson({ ...leave, leave_type_name, ...routing })}`
+            );
           }
 
           case 'list_types': {

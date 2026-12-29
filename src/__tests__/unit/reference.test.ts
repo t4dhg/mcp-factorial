@@ -268,6 +268,7 @@ const CALLS: Record<string, () => Promise<unknown>> = {
   listPendingLeaves: () => api.listPendingLeaves([7], '2026-03-02', '2026-03-03'),
   getLeave: () => api.getLeave(7),
   listLeaveTypes: () => api.listLeaveTypes(),
+  getLeaveTypeNames: () => api.getLeaveTypeNames([{ leave_type_id: '1', leave_type_name: null }]),
   getLeaveType: () => api.getLeaveType(7),
   listAllowances: () => api.listAllowances(page),
   listAllowanceBalances: () => api.listAllowanceBalances(7),

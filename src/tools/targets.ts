@@ -22,6 +22,7 @@ import {
   getTraining,
   getTrainingEnrollment,
   getTrainingSession,
+  getLeaveTypeNames,
 } from '../api/index.js';
 import { cache } from '../cache.js';
 import { inTime, MISLEADING_CHARACTERS, quotedValue } from '../utils.js';
@@ -79,14 +80,16 @@ const minutes = (n: number | null | undefined): Fact =>
   n ? `${plural(n, 'minute')} recorded` : null;
 
 async function leave(id: number): Promise<Fact[]> {
-  const record = await getLeave(id);
+  const reading = getLeave(id);
+  const [typeName] = await getLeaveTypeNames(reading.then(record => [record]));
+  const record = await reading;
   const { start_on, finish_on } = record;
   return [
     record.employee_full_name
       ? `employee ${quoted(record.employee_full_name)} (ID ${record.employee_id})`
       : await employee(record.employee_id),
     start_on === finish_on ? start_on : `${start_on} to ${finish_on}`,
-    quoted(record.leave_type_name),
+    typeName ? quoted(typeName) : `leave type ${record.leave_type_id}`,
     record.half_day && `half day (${record.half_day})`,
     record.start_time && `from ${record.start_time}`,
     record.hours_amount_in_cents ? `${record.hours_amount_in_cents / 100} hours` : null,
