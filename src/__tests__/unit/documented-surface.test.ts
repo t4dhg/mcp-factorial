@@ -139,3 +139,77 @@ it('CONTRIBUTING.md shows files and folders that exist, and every folder of src'
     .map(e => `${e.name}/`);
   expect(shown.filter(n => n.endsWith('/')).sort()).toEqual(folders.sort());
 });
+
+describe('the settings', () => {
+  /** Where a computer keeps its configuration; not settings of this server */
+  const OF_THE_SYSTEM = ['APPDATA', 'HOME', 'USERPROFILE', 'XDG_CONFIG_HOME'];
+
+  /** Every variable the source reads, in the environment or by a name given to a helper */
+  const readBySource = (): string[] => {
+    const files = readdirSync(path.join(root, 'src'), { recursive: true, encoding: 'utf8' });
+    const code = files
+      .filter(file => file.endsWith('.ts') && !file.includes('__tests__'))
+      .map(file => read(path.join('src', file)))
+      .join('\n');
+    const names = code.matchAll(/process\.env\.([A-Z_]+)|'(FACTORIAL_[A-Z_]+)'/g);
+    return [...new Set([...names].map(match => match[1] ?? match[2]))]
+      .filter(name => !OF_THE_SYSTEM.includes(name))
+      .sort();
+  };
+
+  const declared = () =>
+    (
+      JSON.parse(read('server.json')) as {
+        packages: Array<{
+          environmentVariables: Array<{
+            name: string;
+            isRequired: boolean;
+            isSecret: boolean;
+            default?: string;
+            choices?: string[];
+          }>;
+        }>;
+      }
+    ).packages[0].environmentVariables;
+
+  it('are the ones in README.md and in server.json', () => {
+    const table = section(read('README.md'), '## Configuration Options');
+    const documented = [...table.matchAll(/^\| `([A-Z_]+)`/gm)].map(match => match[1]).sort();
+    const settings = readBySource();
+    expect(settings).toContain('FACTORIAL_TIMEOUT_MS');
+    expect(documented).toEqual(settings);
+    expect(
+      declared()
+        .map(({ name }) => name)
+        .sort()
+    ).toEqual(settings);
+  });
+
+  it('have in server.json the defaults that README.md gives', () => {
+    const table = section(read('README.md'), '## Configuration Options');
+    const given = declared().filter(setting => setting.default !== undefined);
+    expect(given.map(({ name }) => name).sort()).toEqual([
+      'DEBUG',
+      'FACTORIAL_ALLOW_COMPANY_KEY_APPROVALS',
+      'FACTORIAL_AUTH_MODE',
+      'FACTORIAL_MAX_RETRIES',
+      'FACTORIAL_TIMEOUT_MS',
+    ]);
+    for (const setting of given) {
+      const row = table.split('\n').find(line => line.startsWith(`| \`${setting.name}\``));
+      expect(row?.split('|').at(-2)?.trim(), setting.name).toBe(`\`${setting.default}\``);
+    }
+    const mode = declared().find(({ name }) => name === 'FACTORIAL_AUTH_MODE');
+    expect(mode?.choices).toEqual(['auto', 'oauth', 'api_key']);
+  });
+
+  it('are secret where they hold a credential, and none is required, because a login is enough', () => {
+    const secret = declared().filter(({ isSecret }) => isSecret);
+    expect(secret.map(({ name }) => name).sort()).toEqual([
+      'FACTORIAL_API_KEY',
+      'FACTORIAL_OAUTH_CLIENT_SECRET',
+      'FACTORIAL_OAUTH_REFRESH_TOKEN',
+    ]);
+    expect(declared().filter(({ isRequired }) => isRequired)).toEqual([]);
+  });
+});

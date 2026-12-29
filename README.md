@@ -432,7 +432,7 @@ FACTORIAL_OAUTH_REFRESH_TOKEN=your-refresh-token
 
 | Environment Variable                    | Description                                                                                                                            | Default                                           |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `FACTORIAL_API_KEY`                     | Your FactorialHR API key. Optional once you have logged in; reads then see only what you may                                           | Required                                          |
+| `FACTORIAL_API_KEY`                     | Your FactorialHR API key. Optional once you have logged in; reads then see only what you may                                           | -                                                 |
 | `FACTORIAL_API_VERSION`                 | API version                                                                                                                            | `2026-07-01`                                      |
 | `FACTORIAL_EMPLOYEE_ID`                 | Your employee id: who you are for leave approvals; default target and ungated identity for attendance. Ignored once you have logged in | -                                                 |
 | `FACTORIAL_AUTH_MODE`                   | `auto`, `oauth` or `api_key`: which credential writes use (see [user login](#acting-as-yourself-user-login))                           | `auto`                                            |
@@ -440,12 +440,17 @@ FACTORIAL_OAUTH_REFRESH_TOKEN=your-refresh-token
 | `FACTORIAL_OAUTH_REDIRECT_URI`          | Redirect URI registered on the OAuth application, for `login`                                                                          | `https://t4dhg.github.io/mcp-factorial/callback/` |
 | `FACTORIAL_OAUTH_SCOPES`                | Space-separated scopes to request at `login`; unset leaves the choice to the application                                               | -                                                 |
 | `FACTORIAL_TOKEN_FILE`                  | Where the login is stored                                                                                                              | `~/.config/mcp-factorial/login.json`              |
+| `FACTORIAL_BASE_URL`                    | Base URL of the API, for a demo environment: `https`, or `http` on your own machine. Not read from a `.env` file that was only found   | Constructed from the version                      |
+| `FACTORIAL_OAUTH_AUTHORIZE_URL`         | OAuth address where login sends the browser, under the same rules as `FACTORIAL_BASE_URL`                                              | Factorial's own                                   |
+| `FACTORIAL_OAUTH_TOKEN_URL`             | OAuth address where tokens are issued and renewed, under the same rules as `FACTORIAL_BASE_URL`                                        | Factorial's own                                   |
+| `FACTORIAL_OAUTH_REVOKE_URL`            | OAuth address where logout ends the login, under the same rules as `FACTORIAL_BASE_URL`                                                | Factorial's own                                   |
 | `FACTORIAL_TIMEOUT_MS`                  | Request timeout (ms)                                                                                                                   | `30000`                                           |
 | `FACTORIAL_MAX_RETRIES`                 | Attempts for a read, counting the first; `0` is one attempt too                                                                        | `3`                                               |
+| `ENV_FILE_PATH`                         | A `.env` file to read the settings from. Without it the server looks for one in the start directory, then in the home directory        | -                                                 |
 | `DEBUG`                                 | Enable debug logging                                                                                                                   | `false`                                           |
 | `FACTORIAL_OAUTH_CLIENT_ID`             | OAuth application client id, for `login` and for downloads                                                                             | -                                                 |
-| `FACTORIAL_OAUTH_CLIENT_SECRET`         | OAuth application client secret; only for a confidential application                                                                   | -                                                 |
-| `FACTORIAL_OAUTH_REFRESH_TOKEN`         | OAuth2 refresh token (older route for downloads; not needed once you have logged in)                                                   | -                                                 |
+| `FACTORIAL_OAUTH_CLIENT_SECRET`         | OAuth application client secret, for a confidential application and for downloads with a refresh token                                 | -                                                 |
+| `FACTORIAL_OAUTH_REFRESH_TOKEN`         | OAuth2 refresh token (older route for downloads, with the client id and secret; not needed once you have logged in)                    | -                                                 |
 
 ## Safety & Security
 

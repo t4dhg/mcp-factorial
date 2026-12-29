@@ -22,33 +22,131 @@
       "environmentVariables": [
         {
           "name": "FACTORIAL_API_KEY",
-          "description": "API key from FactorialHR (Settings > API Keys)",
-          "isRequired": true,
+          "description": "API key from FactorialHR (Settings > API Keys). Not needed once you have logged in",
+          "isRequired": false,
           "isSecret": true
         },
         {
           "name": "FACTORIAL_API_VERSION",
-          "description": "API version (default: 2026-07-01)",
+          "description": "API version",
+          "isRequired": false,
+          "isSecret": false,
+          "placeholder": "2026-07-01"
+        },
+        {
+          "name": "FACTORIAL_EMPLOYEE_ID",
+          "description": "Your own employee id: who you are for leave approvals and attendance. Ignored once you have logged in",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "FACTORIAL_AUTH_MODE",
+          "description": "Which credential writes use: the login when there is one, only the login, or only the API key",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "auto",
+          "choices": ["auto", "oauth", "api_key"]
+        },
+        {
+          "name": "FACTORIAL_ALLOW_COMPANY_KEY_APPROVALS",
+          "description": "Lets leaves be approved and rejected under a company API key, recorded under the key's account",
+          "isRequired": false,
+          "isSecret": false,
+          "default": "false",
+          "format": "boolean"
+        },
+        {
+          "name": "FACTORIAL_OAUTH_CLIENT_ID",
+          "description": "OAuth application client id, for login and for document downloads",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "FACTORIAL_OAUTH_CLIENT_SECRET",
+          "description": "OAuth application client secret, for a confidential application and for downloads with a refresh token",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "FACTORIAL_OAUTH_REFRESH_TOKEN",
+          "description": "OAuth2 refresh token for downloads, with the client id and secret. Not needed once you have logged in",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "FACTORIAL_OAUTH_REDIRECT_URI",
+          "description": "Redirect URI registered on the OAuth application, for login",
+          "isRequired": false,
+          "isSecret": false,
+          "placeholder": "https://t4dhg.github.io/mcp-factorial/callback/"
+        },
+        {
+          "name": "FACTORIAL_OAUTH_SCOPES",
+          "description": "Space-separated scopes to request at login. The application decides when not set",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "FACTORIAL_TOKEN_FILE",
+          "description": "Where the login is stored",
+          "isRequired": false,
+          "isSecret": false,
+          "format": "filepath"
+        },
+        {
+          "name": "FACTORIAL_BASE_URL",
+          "description": "Base URL of the API, https, or http on your own machine, for a demo environment. Constructed from the API version when not set",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "FACTORIAL_OAUTH_AUTHORIZE_URL",
+          "description": "OAuth address where login sends the browser, https, or http on your own machine. Factorial's own when not set",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "FACTORIAL_OAUTH_TOKEN_URL",
+          "description": "OAuth address where tokens are issued and renewed, https, or http on your own machine. Factorial's own when not set",
+          "isRequired": false,
+          "isSecret": false
+        },
+        {
+          "name": "FACTORIAL_OAUTH_REVOKE_URL",
+          "description": "OAuth address where logout ends the login, https, or http on your own machine. Factorial's own when not set",
           "isRequired": false,
           "isSecret": false
         },
         {
           "name": "FACTORIAL_TIMEOUT_MS",
-          "description": "Request timeout in milliseconds (default: 30000)",
+          "description": "Request timeout in milliseconds",
           "isRequired": false,
-          "isSecret": false
+          "isSecret": false,
+          "default": "30000",
+          "format": "number"
         },
         {
           "name": "FACTORIAL_MAX_RETRIES",
-          "description": "Maximum retry attempts (default: 3)",
+          "description": "Attempts for a read, counting the first",
           "isRequired": false,
-          "isSecret": false
+          "isSecret": false,
+          "default": "3",
+          "format": "number"
+        },
+        {
+          "name": "ENV_FILE_PATH",
+          "description": "A .env file to read the settings from, instead of looking for one",
+          "isRequired": false,
+          "isSecret": false,
+          "format": "filepath"
         },
         {
           "name": "DEBUG",
-          "description": "Enable debug logging (default: false)",
+          "description": "Enable debug logging",
           "isRequired": false,
-          "isSecret": false
+          "isSecret": false,
+          "default": "false",
+          "format": "boolean"
         }
       ]
     }
