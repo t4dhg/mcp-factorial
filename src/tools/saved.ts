@@ -178,6 +178,17 @@ export async function updateNoted(
   return updatedResponse({ ...save, record, note: replacedBy(before, save, record) });
 }
 
+/**
+ * The error of an update of which the answer shows no value that was asked for.
+ * It may show another change, so it does not say that nothing was updated.
+ */
+export function notUpdated(what: string, missing: string[], note: string): Error {
+  return new Error(
+    `The update of ${what} is not confirmed: Factorial's answer does not show the new value of ` +
+      `${missing.join(', ')}. Read the record again to see what was saved. ${note}`
+  );
+}
+
 /** The answer to an update: an error when nothing shows that it happened */
 export function updatedResponse(save: Save): ToolResult {
   const missing = notShown(save);

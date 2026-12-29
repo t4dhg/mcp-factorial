@@ -53,7 +53,7 @@ describe('factorial_employees terminate', () => {
   });
 
   it('uses the documented request, with the reason', async () => {
-    answer = person({ terminated_on: '2026-03-31' });
+    answer = person({ terminated_on: '2026-03-31', termination_reason: 'End of project' });
     expect(await terminate({ termination_reason: 'End of project' })).toMatch(
       /^Employee terminated\. It was: "Test Person", "test.person@example.com"\.\n\n/
     );
@@ -66,9 +66,28 @@ describe('factorial_employees terminate', () => {
     ]);
   });
 
+  it('asks with the reason, and only when there is one', async () => {
+    const asked = await terminate({ confirm: undefined, termination_reason: 'End\nof "project"' });
+    expect(asked).toContain(
+      'Asked: end the employment on 2026-03-31, with the reason "End of \\"project\\"".\n'
+    );
+    expect(await terminate({ confirm: undefined })).toContain(
+      'Asked: end the employment on 2026-03-31.\n'
+    );
+    expect(requests).toEqual([]);
+  });
+
+  it.each([null, undefined, 'Other'])('says so when the reason is saved as %s', async saved => {
+    answer = person({ terminated_on: '2026-03-31', termination_reason: saved });
+    const text = await terminate({ termination_reason: 'End of project' });
+    expect(text).toMatch(/^Employee terminated\. Factorial's answer does not show the reason/);
+    expect(text).toContain('do not send it again');
+    expect(text).toContain('It was: "Test Person"');
+  });
+
   it('sends no reason when none was given', async () => {
     answer = person({ terminated_on: '2026-03-31' });
-    await terminate();
+    expect(await terminate()).not.toContain('does not show');
     expect(requests[0].body).toEqual({ id: '5', terminated_on: '2026-03-31' });
   });
 

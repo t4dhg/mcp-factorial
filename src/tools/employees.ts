@@ -8,9 +8,9 @@ import { oneAtATime } from './one-at-a-time.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
-import { createdResponse, requireChange, updateNoted } from './saved.js';
+import { createdResponse, notShown, requireChange, updateNoted } from './saved.js';
 import { employeeAlreadyThere } from '../already-there.js';
-import { isCalendarDate } from '../utils.js';
+import { isCalendarDate, quotedValue } from '../utils.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listEmployees,
@@ -188,7 +188,10 @@ export function registerEmployeesTool(server: McpServer) {
                   'terminate_employee',
                   args.id,
                   check.message,
-                  `Asked: end the employment on ${args.terminated_on}.`
+                  `Asked: end the employment on ${args.terminated_on}` +
+                    (args.termination_reason
+                      ? `, with the reason ${quotedValue(args.termination_reason)}.`
+                      : '.')
                 )
               );
             }
@@ -198,7 +201,17 @@ export function registerEmployeesTool(server: McpServer) {
               args.terminated_on,
               args.termination_reason
             );
-            return textResponse(`Employee terminated. ${was}\n\n${asJson(employee)}`);
+            const reason = args.termination_reason
+              ? notShown({
+                  record: employee,
+                  asked: { termination_reason: args.termination_reason },
+                })
+              : [];
+            const unsaved =
+              reason.length > 0
+                ? " Factorial's answer does not show the reason that was given. The end of the employment is recorded all the same: do not send it again."
+                : '';
+            return textResponse(`Employee terminated.${unsaved} ${was}\n\n${asJson(employee)}`);
           }
         }
       } catch (error) {

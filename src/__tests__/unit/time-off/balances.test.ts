@@ -392,9 +392,17 @@ describe('time-off balances and half days', () => {
       'Leave created for "Person 2" (employee 2), but Factorial\'s answer does not show the value given for half_day (start: the answer has null): read the leave again.'
     );
     answeredHalf = () => 'end_of_day';
-    expect(await call({ action: 'update', id: 1, half_day: 'all_day' })).toContain(
+    const update = { action: 'update', id: 1, half_day: 'all_day' };
+    expect(await call({ ...update, start_on: '2026-06-15' })).toContain(
       'updated, but Factorial\'s answer does not show the value given for half_day (all_day: the answer has "end_of_day"): read the leave again.'
     );
+    const none = await call(update);
+    expect(none).toMatch(
+      /^Error: The update of leave 1 of "Person 2" \(employee 2\) is not confirmed: .* new value of half_day \(all_day: the answer has "end_of_day"\)\. Read the record again/
+    );
+    // What else the answer shows is said, and does not make the first sentence false
+    expect(none).toContain('Changed: start_on was "2026-01-10", now "2026-06-15"');
+    expect(none).toMatch(/Before this, the leave was already approved\.$/);
   });
 
   const move = { action: 'update', id: 1, start_on: '2026-06-15', finish_on: '2026-06-15' };
@@ -518,7 +526,7 @@ describe('time-off balances and half days', () => {
   it('does not take a missing half_day for a whole day', async () => {
     answerWrites({ id: '1' });
     expect(await call({ action: 'update', id: 1, half_day: 'all_day' })).toContain(
-      'does not show the value given for half_day (all_day: the answer has no half_day)'
+      'does not show the new value of half_day (all_day: the answer has no half_day)'
     );
   });
 

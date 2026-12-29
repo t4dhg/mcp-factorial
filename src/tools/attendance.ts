@@ -15,7 +15,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { idParam, inputArray } from '../schemas/shared.js';
 import { checkConfirmation } from './shared.js';
-import { noted, notShown, readBefore } from './saved.js';
+import { noted, notShown, notUpdated, readBefore } from './saved.js';
 import {
   asJson,
   textResponse,
@@ -669,6 +669,13 @@ export function registerAttendanceTool(server: McpServer) {
             // One's own shift is changed without a preview, so this is where it is seen
             const before = `Before: ${shiftRecord(existing)}.`;
             const shift = await noted(updateShift(args.id, input), () => before);
+            // A time with an offset cannot be compared, so it does not show that anything was saved
+            const compared = Object.values(input).filter(
+              value => value !== undefined && !isoWithOffset.safeParse(value).success
+            );
+            const missing = unsaved(shift, input);
+            if (missing.length > 0 && missing.length === compared.length)
+              throw notUpdated(`shift ${args.id}`, missing, before);
             return textResponse(
               `Shift updated: ${shiftLine(shift)}.${unsavedNote(shift, input)} ${before}${ahead}\n\n` +
                 `${asJson(shift)}\n\n${ENTRY_TIME_NOTE}`

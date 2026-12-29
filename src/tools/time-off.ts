@@ -13,7 +13,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, forgetQuestion, whatItWas } from './targets.js';
-import { notShown, requireChange } from './saved.js';
+import { notShown, notUpdated, requireChange } from './saved.js';
 import {
   inTime,
   isCalendarDate,
@@ -208,15 +208,20 @@ type LeaveValues = Pick<
 > & { employee_id?: Id; leave_type_id?: Id };
 
 /** Which of the values given the answer to a write does not show */
-function unsavedNote(leave: Leave, { half_day, ...asked }: Partial<LeaveValues>): string {
+function unsavedNote(leave: Leave, values: Partial<LeaveValues>): string {
+  const missing = unsaved(leave, values);
+  return missing.length === 0
+    ? ''
+    : `, but Factorial's answer does not show the value given for ${missing.join(', ')}: read the leave again`;
+}
+
+function unsaved(leave: Leave, { half_day, ...asked }: Partial<LeaveValues>): string[] {
   const missing: string[] = notShown({ record: leave, asked });
   if (!hasHalfDay(leave, half_day)) {
     const shown = leave.half_day === undefined ? 'no half_day' : quotedValue(leave.half_day);
     missing.push(`half_day (${half_day}: the answer has ${shown})`);
   }
-  return missing.length === 0
-    ? ''
-    : `, but Factorial's answer does not show the value given for ${missing.join(', ')}: read the leave again`;
+  return missing;
 }
 
 /** What an update changed, so that a wrong one is seen */
@@ -615,6 +620,12 @@ export function registerTimeOffTool(server: McpServer) {
               employeeId,
               leave.employee_full_name ?? (samePerson ? before?.employee_full_name : null)
             );
+            const given = Object.values(changes).filter(value => value !== undefined).length;
+            const missing = unsaved(leave, changes);
+            if (missing.length === given) {
+              const since = [changesSince(before, leave), state].filter(Boolean).join(' ');
+              throw notUpdated(`leave ${args.id} of ${person}`, missing, since);
+            }
             return textResponse(
               `Leave ${args.id} of ${person} updated${unsavedNote(leave, changes)}. ${changesSince(before, leave)}${state ? ` ${state}` : ''}\n\n${asJson(leave)}`
             );

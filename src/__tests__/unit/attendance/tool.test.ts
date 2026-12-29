@@ -283,11 +283,13 @@ describe('factorial_attendance tool', () => {
     it('are named by an update of the times or the day, and by no other', async () => {
       const update = async (args: object) => {
         const record = { ...shift, id: '9', clock_in: '08:00', clock_out: '09:00' };
-        mockFetch.mockImplementation(async (input: string) => ({
+        mockFetch.mockImplementation(async (input: string, init?: { body?: string }) => ({
           ok: true,
           status: 200,
           json: async () =>
-            new URL(input).pathname.endsWith('/employees/employees/2') ? EMPLOYEE : record,
+            new URL(input).pathname.endsWith('/employees/employees/2')
+              ? EMPLOYEE
+              : { ...record, ...JSON.parse(init?.body ?? '{}') },
           text: async () => '',
         }));
         return (await call({ action: 'update', id: 9, ...args })).content[0].text;
@@ -301,6 +303,37 @@ describe('factorial_attendance tool', () => {
       const own = await update({ clock_out: '17:00' });
       expect(own).toContain('Shift updated');
       expect(own).toContain(AHEAD);
+    });
+
+    it('are not said to be updated when the answer shows none of what was asked', async () => {
+      vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '2');
+      const update = async (args: object, saved: object = {}) => {
+        const record = { ...shift, id: '9', clock_in: '08:00', clock_out: '09:00', ...saved };
+        mockFetch.mockImplementation(async (input: string) => ({
+          ok: true,
+          status: 200,
+          json: async () =>
+            new URL(input).pathname.endsWith('/employees/employees/2') ? EMPLOYEE : record,
+          text: async () => '',
+        }));
+        return call({ action: 'update', id: 9, ...args });
+      };
+      const none = await update({ clock_in: '07:00', clock_out: '08:30' });
+      expect(none.isError).toBe(true);
+      expect(none.content[0].text).toMatch(
+        /^Error: The update of shift 9 is not confirmed: .* new value of clock_in, clock_out\. Read the record again .* Before: 2027-01-15 08:00-09:00/
+      );
+      const one = await update({ clock_in: '08:00', clock_out: '08:30' });
+      expect(one.isError).toBeFalsy();
+      expect(one.content[0].text).toContain('does not show the value given for: clock_out.');
+      const offset = '2026-08-31T07:00:00+02:00';
+      const beside = await update({ clock_in: offset, observations: 'a note' });
+      expect(beside.content[0].text).toMatch(/^Error: .* new value of observations\. /);
+      // Alone, there is nothing to compare
+      expect((await update({ clock_in: offset })).content[0].text).toMatch(/^Shift updated/);
+      const all = await update({ clock_out: '09:00' });
+      expect(all.content[0].text).toMatch(/^Shift updated/);
+      expect(all.content[0].text).not.toContain('does not show');
     });
 
     it('are named for a moment with its offset, which leaves no doubt', async () => {
