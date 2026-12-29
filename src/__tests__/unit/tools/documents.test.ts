@@ -1,0 +1,384 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { callText, connect, standInFetch, type StandInRequest } from '../../helpers/stand-in.js';
+
+import { writeStoredLogin } from '../../../auth/token-store.js';
+import { clearOAuth2Cache } from '../../../oauth.js';
+import { registerDocumentsTool } from '../../../tools/documents.js';
+import { clearCache } from '../../../api.js';
+
+const PAYSLIPS = '10';
+const document = (id: number, folder: string, employee: string | null) => ({
+  id: String(id),
+  filename: `document-${id}.pdf`,
+  content_type: 'application/pdf',
+  folder_id: folder,
+  employee_id: employee,
+});
+
+describe('factorial_documents downloads', () => {
+  let directory: string;
+  let requests: StandInRequest[];
+  let sent: Array<{ url: string; init?: RequestInit }>;
+  /** Answers to the request for download links, by document id */
+  let links: (ids: string[]) => Response;
+  let company: Parameters<typeof standInFetch>[0];
+  /** What the host of the signed links answers */
+  let file: (url: string, init?: RequestInit) => Promise<Response>;
+  /** The access tokens the login has been refreshed to */
+  let refreshed: number;
+
+  const logIn = () =>
+    writeStoredLogin({
+      version: 1,
+      client_id: 'client-1',
+      access_token: 'login-token-0',
+      refresh_token: 'refresh-0',
+      expires_at: Date.now() + 30 * 60 * 1000,
+      scope: null,
+      employee_id: '5',
+      employee_name: 'Test Person',
+      email: null,
+      obtained_at: '2026-01-01T00:00:00.000Z',
+      api_origin: 'https://factorial.example.com',
+    });
+
+  beforeEach(() => {
+    clearCache();
+    directory = mkdtempSync(join(tmpdir(), 'mcp-factorial-documents-'));
+    requests = [];
+    sent = [];
+    refreshed = 0;
+    clearOAuth2Cache();
+    file = url => Promise.resolve(new Response(`contents of ${url.split('/').pop()}`));
+    // The bare array the reference documents, not a `data` envelope.
+    links = ids =>
+      Response.json(ids.map(id => ({ id, url: `https://files.example.com/signed/${id}` })));
+    vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
+    vi.stubEnv('FACTORIAL_BASE_URL', 'https://factorial.example.com/api/2026-07-01/resources');
+
+    vi.stubEnv('FACTORIAL_TOKEN_FILE', join(directory, 'config', 'login.json'));
+    logIn();
+
+    company = {
+      '/documents/folders': [
+        { id: PAYSLIPS, name: 'Payslips' },
+        { id: '11', name: 'Contracts' },
+      ],
+      // 120 other documents come first, so the payslips are on the second page.
+      '/documents/documents': [
+        ...Array.from({ length: 120 }, (_, i) => document(i + 1, '11', '5')),
+        document(201, PAYSLIPS, '5'),
+        document(202, PAYSLIPS, '5'),
+        document(203, PAYSLIPS, '6'),
+      ],
+    };
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      sent.push({ url, init });
+      if (url.startsWith('https://files.example.com/')) {
+        return file(url, init);
+      }
+      if (url.endsWith('/oauth/token')) {
+        refreshed += 1;
+        return Promise.resolve(
+          Response.json({
+            access_token: `${url.startsWith('https://api.') ? 'env' : 'login'}-token-${refreshed}`,
+            refresh_token: `refresh-${refreshed}`,
+            token_type: 'Bearer',
+            expires_in: 3600,
+            created_at: Math.floor(Date.now() / 1000),
+          })
+        );
+      }
+      if (init?.method === 'POST') {
+        return Promise.resolve(links((JSON.parse(init.body as string) as { ids: string[] }).ids));
+      }
+      return standInFetch(company, requests)(url, init);
+    });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    rmSync(directory, { recursive: true, force: true });
+  });
+
+  const saved = () => readdirSync(directory).filter(name => name !== 'config');
+
+  const call = async (args: Record<string, unknown>) =>
+    callText(await connect(registerDocumentsTool), 'factorial_documents', {
+      output_dir: directory,
+      ...args,
+    });
+
+  it('asks the configured API version for the link and saves the file', async () => {
+    const text = await call({ action: 'download', id: 201 });
+
+    const post = sent.filter(s => s.init?.method === 'POST');
+    expect(post).toHaveLength(1);
+    expect(post[0].url).toBe(
+      'https://factorial.example.com/api/2026-07-01/resources/documents/download_urls/bulk_create'
+    );
+    expect(JSON.parse(post[0].init?.body as string)).toEqual({ ids: ['201'] });
+    expect((post[0].init?.headers as Record<string, string>).Authorization).toBe(
+      'Bearer login-token-0'
+    );
+    expect(text).toBe(`Downloaded document to: ${join(directory, 'document-201.pdf')}`);
+    expect(readFileSync(join(directory, 'document-201.pdf'), 'utf8')).toBe('contents of 201');
+  });
+
+  it('sends no credential to the host of the signed link', async () => {
+    await call({ action: 'download', id: 201 });
+    const file = sent.filter(s => s.url.startsWith('https://files.example.com/'));
+    expect(file).toHaveLength(1);
+    expect(file[0].init?.headers).toBeUndefined();
+  });
+
+  it('downloads every payslip of the person, past the first page, and nobody else’s', async () => {
+    const text = await call({ action: 'download_payslips', employee_id: 5 });
+    expect(text).toContain('Downloaded 2 payslips');
+    expect(text).not.toContain('could not be downloaded');
+    expect(saved().sort()).toEqual(['document-201.pdf', 'document-202.pdf']);
+    const reads = requests.filter(r => r.path === '/documents/documents');
+    expect(reads).toHaveLength(2);
+    expect(reads.map(r => r.query.getAll('employee_ids[]'))).toEqual([['5'], ['5']]);
+  });
+
+  it('reports a payslip without an owner instead of saving or dropping it', async () => {
+    company['/documents/documents'].push(document(204, PAYSLIPS, null));
+    const text = await call({ action: 'download_payslips', employee_id: 5 });
+    expect(text).toContain('Downloaded 2 payslips');
+    expect(text).toContain('document 204: not saved');
+    expect(saved()).not.toContain('document-204.pdf');
+  });
+
+  it('names the payslip that failed when the others were saved', async () => {
+    links = ids =>
+      ids[0] === '202'
+        ? Response.json({ errors: ['Document not available'] }, { status: 422 })
+        : Response.json(ids.map(id => ({ id, url: `https://files.example.com/signed/${id}` })));
+    const text = await call({ action: 'download_payslips', employee_id: 5 });
+    expect(text).toContain('Downloaded 1 payslips');
+    expect(text).toContain('1 payslip(s) could not be downloaded');
+    expect(text).toContain('document 202: ');
+    expect(text).toContain('Document not available');
+  });
+
+  it('writes nothing when Factorial returns a link for another document', async () => {
+    links = () => Response.json([{ id: '999', url: 'https://files.example.com/signed/999' }]);
+    expect(await call({ action: 'download', id: 201 })).toContain(
+      'No download URL returned for document 201'
+    );
+    expect(saved()).toEqual([]);
+  });
+
+  it('repeats what Factorial said, whatever shape the error has', async () => {
+    links = () => Response.json({ errors: { errors: ['Ids is not valid'] } }, { status: 400 });
+    const text = await call({ action: 'download', id: 201 });
+    expect(text).toContain('Failed to get download URLs: HTTP 400, Ids is not valid');
+    expect(text).not.toContain('{');
+  });
+
+  it.each([
+    ['Nómina', 'a folder called Nómina'],
+    ['Nómina'.normalize('NFD'), 'an accent stored as two characters'],
+    ['Nóminas ', 'the plural, with a space after it'],
+    ['nomina', 'no accent'],
+    ['nominas', 'the plural without an accent'],
+    ['Payslip', 'the singular'],
+    ['Nóminas 2025', 'a year after the name'],
+  ])('finds the payslips in %s: %s', async name => {
+    company['/documents/folders'] = [{ id: PAYSLIPS, name }];
+    expect(await call({ action: 'download_payslips', employee_id: 5 })).toContain(
+      'Downloaded 2 payslips'
+    );
+  });
+
+  it('looks in every payslip folder and in the folders inside them', async () => {
+    company['/documents/folders'].push(
+      { id: '14', name: 'January', parent_folder_id: '13' },
+      { id: '13', name: '2025', parent_folder_id: PAYSLIPS },
+      { id: '12', name: 'Nóminas', parent_folder_id: null }
+    );
+    company['/documents/documents'].push(document(205, '12', '5'), document(206, '14', '5'));
+    const text = await call({ action: 'download_payslips', employee_id: 5 });
+    expect(text).toContain('Downloaded 4 payslips');
+    expect(saved()).toEqual(expect.arrayContaining(['document-205.pdf', 'document-206.pdf']));
+  });
+
+  it('does not call documents without an owner the payslips of this person', async () => {
+    company['/documents/documents'] = [document(204, PAYSLIPS, null)];
+    const text = await call({ action: 'download_payslips', employee_id: 5 });
+    expect(text).toContain('No payslips found for employee 5');
+    expect(text).toContain('204');
+    expect(text).not.toContain('failed');
+    expect(saved()).toEqual([]);
+  });
+
+  it('refreshes a login token Factorial refuses, once', async () => {
+    const answer = links;
+    let refusals = 1;
+    links = ids => (refusals-- > 0 ? new Response('{}', { status: 401 }) : answer(ids));
+    expect(await call({ action: 'download', id: 201 })).toContain('Downloaded document');
+    const used = sent
+      .filter(s => s.url.endsWith('/bulk_create'))
+      .map(s => (s.init?.headers as Record<string, string>).Authorization);
+    expect(used).toEqual(['Bearer login-token-0', 'Bearer login-token-1']);
+  });
+
+  it('asks for a new login when the fresh token is refused too', async () => {
+    links = () => new Response('{}', { status: 401 });
+    const text = await call({ action: 'download', id: 201 });
+    expect(text).toContain('mcp-factorial login');
+    expect(text).not.toContain('refresh token');
+    expect(sent.filter(s => s.url.endsWith('/bulk_create'))).toHaveLength(2);
+  });
+
+  it('sends a token from the environment only to the host that issued it', async () => {
+    rmSync(join(directory, 'config'), { recursive: true });
+    vi.stubEnv('FACTORIAL_OAUTH_CLIENT_ID', 'client-2');
+    vi.stubEnv('FACTORIAL_OAUTH_CLIENT_SECRET', 'placeholder');
+    vi.stubEnv('FACTORIAL_OAUTH_REFRESH_TOKEN', 'placeholder');
+    await call({ action: 'download', id: 201 });
+    const carrying = sent.filter(s => JSON.stringify(s.init?.headers ?? {}).includes('env-token'));
+    expect(carrying.map(s => s.url)).toEqual([
+      'https://api.factorialhr.com/api/2026-07-01/resources/documents/download_urls/bulk_create',
+    ]);
+  });
+
+  it.each([
+    'http://files.example.com/a?sig=placeholder',
+    'http://127.0.0.1/a?sig=placeholder',
+    '/a?sig=placeholder',
+  ])('does not follow or repeat the link %s', async url => {
+    links = () => Response.json([{ id: '201', url }]);
+    const text = await call({ action: 'download', id: 201 });
+    expect(text).toContain('its link is not https');
+    expect(text).not.toContain('placeholder');
+    expect(sent.filter(s => s.url === url)).toEqual([]);
+    expect(saved()).toEqual([]);
+  });
+
+  it('gives up on a link or a file that never arrives', async () => {
+    vi.stubEnv('FACTORIAL_TIMEOUT_MS', '50');
+    const never = (_: string, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(init.signal?.reason as Error));
+      });
+    file = never;
+    expect(await call({ action: 'download', id: 201 })).toContain('did not arrive within 50 ms');
+    const respond = fetch;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      url.endsWith('/bulk_create') ? never(url, init) : respond(url, init)
+    );
+    expect(await call({ action: 'download', id: 201 })).toMatch(/^Error/);
+    expect(saved()).toEqual([]);
+  }, 5000);
+
+  it('says so when the answer is not the documented list of links', async () => {
+    links = () => Response.json({ data: [] });
+    expect(await call({ action: 'download', id: 201 })).toContain('unexpected form');
+  });
+
+  it('follows a redirect of the link over https only', async () => {
+    const asked: string[] = [];
+    const redirect = (to: string) => (url: string, init?: RequestInit) => {
+      asked.push(url);
+      // Left to itself, fetch would follow the redirect to any address.
+      expect(init?.redirect).toBe('manual');
+      return Promise.resolve(
+        url.includes('/signed/')
+          ? new Response(null, { status: 302, headers: { location: to } })
+          : new Response('moved contents')
+      );
+    };
+    file = redirect('http://files.example.com/plain?sig=placeholder');
+    const refused = await call({ action: 'download', id: 201 });
+    expect(refused).toContain('its link is not https');
+    expect(refused).not.toContain('placeholder');
+    expect(asked).toEqual(['https://files.example.com/signed/201']);
+    expect(saved()).toEqual([]);
+
+    file = redirect('/moved');
+    await call({ action: 'download', id: 201 });
+    expect(readFileSync(join(directory, 'document-201.pdf'), 'utf8')).toBe('moved contents');
+  });
+
+  it('gives up on a link that redirects for ever', async () => {
+    file = () =>
+      Promise.resolve(new Response(null, { status: 302, headers: { location: '/signed/201' } }));
+    expect(await call({ action: 'download', id: 201 })).toContain('redirected too many times');
+  });
+
+  it('does not save the error page of an expired link', async () => {
+    file = () => Promise.resolve(new Response('Request has expired', { status: 403 }));
+    const text = await call({ action: 'download_payslips', employee_id: 5 });
+    expect(text).toContain('document 201: The file of document 201 could not be fetched: HTTP 403');
+    expect(saved()).toEqual([]);
+  });
+
+  it('does not repeat the link when the file cannot be fetched', async () => {
+    file = url => Promise.reject(new TypeError(`fetch failed for ${url}`));
+    const text = await call({ action: 'download', id: 201 });
+    expect(text).toContain('The file of document 201 could not be fetched.');
+    expect(text).not.toContain('files.example.com');
+  });
+
+  it.each([
+    ['a page', () => new Response('<html>placeholder</html>', { status: 502 }), 'HTTP 502'],
+    ['broken JSON', () => new Response('[{"id":"201","url":"placeholder'), 'unexpected form'],
+  ])('does not repeat an answer that is %s', async (_, answer, expected) => {
+    links = answer;
+    const text = await call({ action: 'download', id: 201 });
+    expect(text).toContain(expected);
+    expect(text).not.toContain('placeholder');
+  });
+
+  it('says what to do when Factorial refuses a token from the environment', async () => {
+    rmSync(join(directory, 'config'), { recursive: true });
+    vi.stubEnv('FACTORIAL_OAUTH_CLIENT_ID', 'client-2');
+    vi.stubEnv('FACTORIAL_OAUTH_CLIENT_SECRET', 'placeholder');
+    vi.stubEnv('FACTORIAL_OAUTH_REFRESH_TOKEN', 'placeholder');
+    links = () => new Response('{}', { status: 401 });
+    expect(await call({ action: 'download', id: 201 })).toContain('get a new refresh token');
+    expect(sent.filter(s => s.url.endsWith('/bulk_create'))).toHaveLength(1);
+  });
+
+  it('finds a payslip folder made since the folders were last listed', async () => {
+    await call({ action: 'list_folders' });
+    company['/documents/folders'].push({ id: '13', name: '2025', parent_folder_id: PAYSLIPS });
+    company['/documents/documents'].push(document(205, '13', '5'));
+    expect(await call({ action: 'download_payslips', employee_id: 5 })).toContain(
+      'Downloaded 3 payslips'
+    );
+  });
+
+  it.each(['the environment', 'a login'])(
+    'does not repeat an unreadable token answer, with a token from %s',
+    async source => {
+      if (source === 'the environment') {
+        rmSync(join(directory, 'config'), { recursive: true });
+        vi.stubEnv('FACTORIAL_OAUTH_CLIENT_ID', 'client-2');
+        vi.stubEnv('FACTORIAL_OAUTH_CLIENT_SECRET', 'placeholder');
+        vi.stubEnv('FACTORIAL_OAUTH_REFRESH_TOKEN', 'placeholder');
+      } else {
+        // Refused, so that the login is refreshed.
+        links = () => new Response('{}', { status: 401 });
+      }
+      const respond = fetch;
+      let limited = false;
+      vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+        if (!url.endsWith('/oauth/token')) return respond(url, init);
+        limited = init?.signal instanceof AbortSignal;
+        return Promise.resolve(new Response('{"access_token":SECRETVALUE'));
+      });
+      const text = await call({ action: 'download', id: 201 });
+      expect(text).toMatch(/^Error/);
+      expect(text).toContain('access token');
+      expect(text).not.toContain('SECRET');
+      expect(limited).toBe(true);
+    }
+  );
+});

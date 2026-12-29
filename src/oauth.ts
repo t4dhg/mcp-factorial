@@ -14,12 +14,16 @@
  * Access tokens last one hour.
  */
 
-import { debug } from './config.js';
+import { debug, getRequestSettings } from './config.js';
 import { getUserLogin } from './auth/mode.js';
 import { getUserAccessToken } from './auth/user-token.js';
 
-// OAuth2 endpoints
-const OAUTH_TOKEN_URL = 'https://api.factorialhr.com/oauth/token';
+/**
+ * Who issues the tokens of the older route, and so the only host they are sent
+ * to: FACTORIAL_BASE_URL does not move them. A login records its own hosts.
+ */
+export const OAUTH_ENV_ORIGIN = 'https://api.factorialhr.com';
+const OAUTH_TOKEN_URL = `${OAUTH_ENV_ORIGIN}/oauth/token`;
 
 /**
  * OAuth2 configuration
@@ -136,6 +140,7 @@ async function refreshAccessToken(config: OAuth2Config): Promise<CachedToken> {
       'Content-Type': 'application/x-www-form-urlencoded',
     },
     body: params.toString(),
+    signal: AbortSignal.timeout(getRequestSettings().timeout),
   });
 
   if (!response.ok) {
@@ -161,7 +166,11 @@ async function refreshAccessToken(config: OAuth2Config): Promise<CachedToken> {
     throw new Error(errorMessage);
   }
 
-  const tokenData = (await response.json()) as TokenResponse;
+  // An error of the JSON parser would quote the body, which holds the tokens.
+  const tokenData = (await response.json().catch(() => undefined)) as TokenResponse | undefined;
+  if (!tokenData?.access_token) {
+    throw new Error('Factorial answered the token request without a readable access token.');
+  }
 
   const newToken: CachedToken = {
     accessToken: tokenData.access_token,

@@ -144,7 +144,8 @@ export async function requestToken(params: Record<string, string>): Promise<Toke
     );
   }
 
-  const data = (await response.json()) as TokenResponse;
+  // An error of the JSON parser would quote the body, which holds the tokens.
+  const data = (await response.json().catch(() => undefined)) as TokenResponse | undefined;
   if (typeof data?.access_token !== 'string' || data.access_token === '') {
     throw new FactorialError('Factorial answered the token request without an access token.');
   }

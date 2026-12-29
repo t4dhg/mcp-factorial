@@ -2,10 +2,12 @@
  * Document API endpoints: Folders, Documents, Downloads
  */
 
-import { fetchList, fetchOne, fetchPage } from '../http-client.js';
+import { extractApiMessage, fetchList, fetchOne, fetchPage } from '../http-client.js';
 import { cached, CACHE_TTL } from '../cache.js';
-import { debug } from '../config.js';
-import { isOAuth2Configured, getOAuth2AccessToken } from '../oauth.js';
+import { debug, getApiVersion, getRequestSettings } from '../config.js';
+import { getUserLogin, LOGIN_COMMAND, LoginRequiredError } from '../auth/mode.js';
+import { getUserAccessToken } from '../auth/user-token.js';
+import { isOAuth2Configured, getOAuth2AccessToken, OAUTH_ENV_ORIGIN } from '../oauth.js';
 import { buildPaginationParams, paginateResponse, type PaginatedResponse } from '../pagination.js';
 import type { Folder, Document } from '../schemas.js';
 import { validateId, resolveSafeOutputPath, writeWithoutOverwriting } from '../utils.js';
@@ -128,18 +130,14 @@ export async function getDocument(id: number): Promise<Document> {
   return document;
 }
 
-/**
- * Response from the download-urls/bulk-create endpoint
- */
+/** A document and the temporary link its contents can be fetched from */
 interface DownloadUrlResponse {
-  // The download-urls endpoint is pinned to API 2025-01-01, which still
-  // serialises identifiers as numbers. Compare with String().
-  document_id: number | string;
+  id: string;
   url: string;
 }
 
 /**
- * Get download URLs for documents using the bulk-create endpoint
+ * Get download URLs for documents using the download_urls/bulk_create endpoint
  *
  * IMPORTANT: This endpoint requires OAuth2 authentication. API key authentication
  * does not work for document downloads - this is a Factorial API limitation.
@@ -168,39 +166,42 @@ export async function getDocumentDownloadUrls(
     );
   }
 
-  // Get OAuth2 access token
-  const accessToken = await getOAuth2AccessToken();
-
-  // The download-urls endpoint uses API version 2025-01-01, which predates the
-  // string-identifier migration and expects numeric ids on the wire, as this
-  // server sent before 2026-07-01 became the default. This request bypasses
-  // factorialRequest, so stringifyIdentifiers does not apply here.
-  const downloadUrlsEndpoint =
-    'https://api.factorialhr.com/api/2025-01-01/resources/documents/download-urls/bulk-create';
-  const wireDocumentIds = documentIds.map(Number);
+  // This request does not go through factorialRequest, which would choose the
+  // API key when there is no login. A login's token goes to the configured
+  // address, which getOAuth2AccessToken checks against the one it was issued
+  // for; a token of the older route goes only to the host that issued it.
+  const { baseUrl, timeout } = getRequestSettings();
+  const hasLogin = getUserLogin() !== undefined;
+  const resources = hasLogin ? baseUrl : `${OAUTH_ENV_ORIGIN}/api/${getApiVersion()}/resources`;
 
   debug('Requesting document download URLs with OAuth2', { documentIds });
 
-  const response = await fetch(downloadUrlsEndpoint, {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${accessToken}`,
-      'Content-Type': 'application/json',
-      Accept: 'application/json',
-    },
-    body: JSON.stringify({ document_ids: wireDocumentIds }),
-  });
+  const request = (accessToken: string): Promise<Response> =>
+    fetch(`${resources}${ENDPOINTS.documentDownloadUrls}`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ ids: documentIds }),
+      signal: AbortSignal.timeout(timeout),
+    });
+
+  const accessToken = await getOAuth2AccessToken();
+  let response = await request(accessToken);
+  // As for every other request: one more try with a fresh token.
+  if (response.status === 401 && hasLogin) {
+    response = await request(await getUserAccessToken({ rejected: accessToken }));
+  }
 
   if (!response.ok) {
-    const errorText = await response.text();
-    let errorData: { errors?: string[] } | null = null;
-    try {
-      errorData = JSON.parse(errorText) as { errors?: string[] };
-    } catch {
-      // Ignore parse errors
+    if (response.status === 401 && hasLogin) {
+      throw new LoginRequiredError(
+        'Factorial rejected your login (HTTP 401), and a freshly refreshed token as well. ' +
+          `Run \`${LOGIN_COMMAND}\` in a terminal to log in again, then try again.`
+      );
     }
-
-    // Handle specific errors
     if (response.status === 401) {
       throw new Error(
         'OAuth2 authentication failed. The access token may have expired or been revoked.\n' +
@@ -208,18 +209,72 @@ export async function getDocumentDownloadUrls(
       );
     }
 
-    if (errorData?.errors?.some(e => e.includes('not found'))) {
+    let message: string | undefined;
+    try {
+      message = extractApiMessage(await response.json());
+    } catch {
+      // Not JSON, for example the page of a proxy: the status says enough.
+    }
+
+    if (message?.includes('not found')) {
       throw new Error(
         `Documents not found or not accessible. Document IDs: ${documentIds.join(', ')}`
       );
     }
 
-    throw new Error(`Failed to get download URLs: ${response.status} ${errorText}`);
+    throw new Error(
+      `Failed to get download URLs: HTTP ${response.status}` + (message ? `, ${message}` : '')
+    );
   }
 
-  const data = (await response.json()) as { data: DownloadUrlResponse[] };
-  debug('Document download URLs retrieved successfully', { count: data.data.length });
-  return data.data;
+  // The reference documents a bare array, not the `data` envelope of the lists.
+  // An error of the JSON parser would quote the body, which holds the links.
+  const links = (await response.json().catch(() => undefined)) as DownloadUrlResponse[] | undefined;
+  if (!Array.isArray(links)) {
+    throw new Error('Factorial answered the request for a download link in an unexpected form.');
+  }
+  debug('Document download URLs retrieved successfully', { count: links.length });
+  return links;
+}
+
+const isHttps = (link: string): boolean =>
+  URL.canParse(link) && new URL(link).protocol === 'https:';
+
+const MAX_REDIRECTS = 5;
+
+/**
+ * Fetch the contents behind a signed link
+ *
+ * Whoever holds the link can read the file, so the link and every redirect it
+ * leads to are followed only over https, and no error repeats them.
+ */
+async function fetchSignedFile(link: string, id: string): Promise<Buffer> {
+  const { timeout } = getRequestSettings();
+  const signal = AbortSignal.timeout(timeout);
+  let next = link;
+  let failure = 'was redirected too many times';
+
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    if (!isHttps(next)) {
+      failure = 'was not fetched, because its link is not https';
+      break;
+    }
+    try {
+      const response = await fetch(next, { signal, redirect: 'manual' });
+      const location = response.headers.get('location');
+      if (response.status >= 300 && response.status < 400 && location) {
+        next = URL.canParse(location, next) ? new URL(location, next).href : '';
+        continue;
+      }
+      if (response.ok) return Buffer.from(await response.arrayBuffer());
+      failure = `could not be fetched: HTTP ${response.status}`;
+    } catch {
+      // The error of a failed fetch can name the link, so it is not passed on.
+      failure = signal.aborted ? `did not arrive within ${timeout} ms` : 'could not be fetched';
+    }
+    break;
+  }
+  throw new Error(`The file of document ${id} ${failure}.`);
 }
 
 /**
@@ -239,7 +294,7 @@ export async function downloadDocument(
 
   // Get the signed download URL
   const downloadUrls = await getDocumentDownloadUrls([id]);
-  const urlInfo = downloadUrls.find(u => String(u.document_id) === id);
+  const urlInfo = downloadUrls.find(u => String(u.id) === String(id));
 
   if (!urlInfo?.url) {
     throw new Error(`No download URL returned for document ${id}`);
@@ -261,12 +316,7 @@ export async function downloadDocument(
   );
 
   // Download the file from the signed URL
-  const response = await fetch(urlInfo.url);
-  if (!response.ok) {
-    throw new Error(`Failed to download document: ${response.status} ${response.statusText}`);
-  }
-
-  const buffer = Buffer.from(await response.arrayBuffer());
+  const buffer = await fetchSignedFile(urlInfo.url, id);
 
   // Never overwrite. The document name is tenant-controlled, so a download can
   // otherwise land on an existing file the caller cares about, and two documents
@@ -293,6 +343,25 @@ export interface PayslipDownloadResult {
   failures: string[];
 }
 
+/** Nómina, nominas, Payslips..., on its own or among other words: "Nóminas 2025" */
+const PAYSLIP_FOLDER = /(?<!\p{L})(?:n[oó]minas?|payslips?)(?!\p{L})/iu;
+
+/** The ids of the payslip folders and of every folder inside them */
+function payslipFolderIds(folders: Folder[]): Set<string> {
+  // An accent can be stored as one character or two, which compare as different.
+  const ids = new Set(
+    folders.filter(f => PAYSLIP_FOLDER.test(f.name.normalize('NFC'))).map(f => String(f.id))
+  );
+  let before: number;
+  do {
+    before = ids.size;
+    for (const f of folders) {
+      if (f.parent_folder_id != null && ids.has(String(f.parent_folder_id))) ids.add(String(f.id));
+    }
+  } while (ids.size > before);
+  return ids;
+}
+
 /**
  * Download all payslips for an employee
  * @param employeeId - The employee ID
@@ -303,30 +372,43 @@ export async function downloadEmployeePayslips(
   employeeId: number,
   outputDir: string
 ): Promise<PayslipDownloadResult> {
-  // Find the Nómina (payslip) folder
-  const folders = await listFolders();
-  const payslipFolder = folders.find(
-    f =>
-      f.name.toLowerCase() === 'nómina' ||
-      f.name.toLowerCase() === 'nomina' ||
-      f.name.toLowerCase() === 'payslips'
-  );
+  // Read fresh: a folder made since the last read would be left out in silence.
+  const payslipFolders = payslipFolderIds(await fetchList<Folder>(ENDPOINTS.folders));
 
-  if (!payslipFolder) {
+  if (payslipFolders.size === 0) {
     throw new Error('Could not find payslip folder (Nómina) in Factorial');
   }
 
-  // Get all documents for this employee in the payslip folder
-  const allDocs = await listDocuments({ employee_ids: [employeeId] });
-  const payslipDocs = allDocs.data.filter(d => d.folder_id === payslipFolder.id);
+  // Every page: one page is 100 documents, and the payslips can come after it.
+  // The owner is checked here too, so that a filter Factorial did not apply
+  // cannot save somebody else's payslips.
+  const allDocs = await fetchList<Document>(ENDPOINTS.documents, {
+    params: { employee_ids: [employeeId] },
+  });
+  const inPayslipFolders = allDocs.filter(
+    d => d.folder_id !== null && payslipFolders.has(String(d.folder_id))
+  );
+  const payslipDocs = inPayslipFolders.filter(
+    d => d.employee_id != null && String(d.employee_id) === String(employeeId)
+  );
+  const ownerUnknown = inPayslipFolders.filter(d => d.employee_id == null);
 
-  if (payslipDocs.length === 0) {
+  if (payslipDocs.length === 0 && ownerUnknown.length === 0) {
     throw new Error(`No payslips found for employee ${employeeId}`);
+  }
+  if (payslipDocs.length === 0) {
+    throw new Error(
+      `No payslips found for employee ${employeeId}. ${ownerUnknown.length} document(s) in the ` +
+        'payslip folders name no employee, so they were not saved: ' +
+        ownerUnknown.map(d => d.id).join(', ')
+    );
   }
 
   // Download each payslip - pass the document object to avoid re-fetching metadata
   const results: Array<{ path: string; document: Document }> = [];
-  const failures: string[] = [];
+  const failures = ownerUnknown.map(
+    d => `document ${d.id}: not saved, because Factorial does not say which employee it belongs to`
+  );
 
   for (const doc of payslipDocs) {
     try {

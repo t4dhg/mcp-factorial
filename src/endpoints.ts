@@ -40,6 +40,7 @@ export const ENDPOINTS = {
   // Document endpoints
   folders: '/documents/folders',
   documents: '/documents/documents',
+  documentDownloadUrls: '/documents/download_urls/bulk_create',
 
   // Job Catalog endpoints
   jobRoles: '/job_catalog/roles',

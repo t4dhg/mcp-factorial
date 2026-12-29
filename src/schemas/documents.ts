@@ -29,7 +29,7 @@ export type Folder = z.infer<typeof FolderSchema>;
  * Note that the API exposes the file name as `filename`, the MIME type as
  * `content_type` and the size as `file_size`. It has no `name`, `mime_type`,
  * `size_bytes` or `file_url` fields; the download URL is obtained separately
- * through the download-urls endpoint.
+ * through the download_urls endpoint.
  */
 export const DocumentSchema = z.object({
   id: resourceId,
