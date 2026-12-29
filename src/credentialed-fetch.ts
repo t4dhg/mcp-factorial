@@ -2,9 +2,22 @@
  * The one way out for a request that carries a key, a token or a secret.
  */
 
-import { RedirectError } from './errors.js';
+import { neverQuote, RedirectError } from './errors.js';
 
 const MAX_REDIRECTS = 5;
+
+/** The fields of a token request that hold a secret */
+const SECRET_FIELDS = ['client_secret', 'refresh_token', 'code', 'code_verifier', 'token'];
+
+/** An answer may repeat what was sent, and an error quotes the answer */
+function keepOutOfErrors({ headers, body }: RequestInit): void {
+  const given = new Headers(headers);
+  neverQuote(given.get('x-api-key') ?? '');
+  neverQuote(given.get('authorization')?.replace(/^Bearer /, '') ?? '');
+  if (typeof body !== 'string' || !given.get('content-type')?.includes('urlencoded')) return;
+  const form = new URLSearchParams(body);
+  for (const field of SECRET_FIELDS) neverQuote(form.get(field) ?? '');
+}
 
 /**
  * fetch, without letting a redirect choose where a credential goes.
@@ -18,6 +31,7 @@ export async function credentialedFetch(
   address: string,
   init: RequestInit = {}
 ): Promise<Response> {
+  keepOutOfErrors(init);
   let url = address;
   for (let redirects = 0; ; redirects++) {
     const response = await fetch(url, { ...init, redirect: 'manual' });

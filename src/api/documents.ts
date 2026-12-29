@@ -5,7 +5,7 @@
 import { credentialedFetch } from '../credentialed-fetch.js';
 import {
   assertSendable,
-  extractApiMessage,
+  reasonInText,
   fetchList,
   fetchOne,
   fetchPage,
@@ -269,12 +269,8 @@ export async function getDocumentDownloadUrls(
       );
     }
 
-    let message: string | undefined;
-    try {
-      message = extractApiMessage(await response.json());
-    } catch {
-      // Not JSON, for example the page of a proxy: the status says enough.
-    }
+    // The status says enough when the text never arrives
+    const message = reasonInText(await response.text().catch(() => ''));
 
     if (response.status === 429) {
       throw new RateLimitError(

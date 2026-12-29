@@ -50,9 +50,20 @@ const LONGEST_REASON = 500;
 /** The longest list of refused fields, each of which says what to correct */
 const LONGEST_FIELD_LIST = 5000;
 
-/** What Factorial said, short enough to quote */
+/** Every key, token and secret that this process has sent */
+const sent = new Set<string>();
+
+/** Keep a key, token or secret out of every reason quoted from now on */
+export function neverQuote(secret: string): void {
+  // A shorter one is no real secret, and would blank out ordinary words
+  if (secret.length >= 8) sent.add(secret);
+}
+
+/** What Factorial said, short enough to quote, without a credential it repeated */
 export function quote(reason: string, longest = LONGEST_REASON): string {
-  const line = plainLine(reason).replace(/\s+/g, ' ').replace(/\.$/, '');
+  let told = reason;
+  for (const secret of sent) told = told.replaceAll(secret, '[credential]');
+  const line = plainLine(told).replace(/\s+/g, ' ').replace(/\.$/, '');
   return line.length > longest ? `${line.slice(0, longest)}...` : line;
 }
 
@@ -422,9 +433,12 @@ export class ConfirmationExpiredError extends FactorialError {
  * Format validation errors from API response into a human-readable message
  */
 export function formatValidationErrors(
-  errorData: { errors?: unknown; message?: string } | null
+  errorData: { errors?: unknown; message?: string } | null,
+  /** What the answer says when it has neither */
+  reason?: string
 ): string {
-  if (!errorData) return 'Validation failed';
+  const unnamed = reason ? `Validation failed: ${quote(reason)}` : 'Validation failed';
+  if (!errorData) return unnamed;
 
   const { errors } = errorData;
   if (errors) {
@@ -443,5 +457,5 @@ export function formatValidationErrors(
     return `Validation failed: ${messages}`;
   }
 
-  return errorData.message ? quote(errorData.message) : 'Validation failed';
+  return errorData.message ? quote(errorData.message) : unnamed;
 }

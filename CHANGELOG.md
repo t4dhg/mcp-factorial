@@ -25,12 +25,14 @@ What may need a change in how you use the server. Each point is described furthe
 ### Security
 
 - A name, description or reason that somebody typed in Factorial stays on its line in prompts, in the list of resources, in the texts of `factorial_attendance` and of leave decisions, and in an error that quotes Factorial, without line breaks, control characters or marks that turn the direction of the text. Records given as JSON keep it as it is, except `timeoff_manager_name`, which this server adds. In a prompt, an employee's name with a line break read as an instruction to the model.
+- An error no longer repeats a key, a token or a secret (of 8 characters or more) that this server sent, when Factorial's reason contains it. It says `[credential]` in its place.
 - **A redirect no longer takes the API key, a token or the body of a request to another host.** Node's `fetch` sends the `x-api-key` header, and the body of a POST after a 307 or 308, on to whatever host a redirect names. Now a redirect is followed only on the same scheme, host and port, a write follows it only when it keeps its method and body, and the error names the address that was refused.
 - **A `.env` file the server found by itself supplies only `FACTORIAL_*` settings, `DEBUG` and `TZ`.** It could set any variable of the process, and `NODE_TLS_REJECT_UNAUTHORIZED=0` switched off the check of certificates. A file named by `ENV_FILE_PATH` works as before.
 - An error quotes the reason Factorial gave, up to 500 characters, or up to 5,000 for a list of refused fields, and no longer a whole page or a whole record.
 
 ### Fixed
 
+- An answer such as `{"error": "..."}` or a short text with status 400 or 422 is quoted. It said only "Validation failed". A short text about a download link is quoted as well.
 - `factorial_time_off` `approve`, `reject` and `update` say when the leave was cancelled, approved or rejected before. A decision on a cancelled leave, or on one that somebody had rejected, read like any other.
 - **A call that the client has cancelled sends no more changes to Factorial.** A client that waits too long cancels the call, but the server went on: after its reads it still sent the change, and `log_range` and `log_days` went on to the last day. A change that is on its way at that moment is still made.
 - **`factorial_attendance` `gaps` and `audit` no longer take leave for some hours as a day off.** A day with one hour of approved leave was `on_leave`, and its other missing hours were not named. Those hours are now taken off what the day asks for. `log_range` still skips the day, and `log_days`, which skipped it too, can write it. Leave for some hours that runs over several days still counts as days off, because Factorial gives only its total. Two halves of a day on leave are a whole one.

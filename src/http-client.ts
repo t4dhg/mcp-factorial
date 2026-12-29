@@ -24,6 +24,7 @@ import {
   ConflictError,
   HttpError,
   RedirectError,
+  quote,
   withReason,
   UnprocessableEntityError,
   FactorialError,
@@ -164,6 +165,15 @@ export function extractApiMessage(body: unknown): string | undefined {
   return undefined;
 }
 
+/** The reason in the body of an error, which may be a short text and not JSON */
+export function reasonInText(body: string): string | undefined {
+  const text = body.trim();
+  // A page of a proxy or a whole record is no reason
+  return (
+    extractApiMessage(parseErrorBody(text)) ?? (/^[^<{[]{1,200}$/.test(text) ? text : undefined)
+  );
+}
+
 /**
  * The credential one request carries.
  *
@@ -246,21 +256,19 @@ async function handleResponse<T>(
     errors?: Record<string, string[]>;
     message?: string;
   } | null;
-  // A short text is a reason too; a page of a proxy or a whole record is not
-  const plain = /^[^<{[]{1,200}$/.test(errorText.trim()) ? errorText.trim() : undefined;
-  const reason = extractApiMessage(errorData) ?? plain;
+  const reason = reasonInText(errorText);
 
   // The text can quote what was sent or a stored value. The caller gets it in
   // the error; the log gets the names of the fields it is about.
   debug(`API error (${response.status})`, {
     endpoint,
     method,
-    fields: Object.keys(validationBody?.errors ?? {}),
+    fields: Object.keys(validationBody?.errors ?? {}).map(field => quote(field)),
   });
 
   switch (response.status) {
     case 400:
-      throw new ValidationError(endpoint, formatValidationErrors(validationBody), {
+      throw new ValidationError(endpoint, formatValidationErrors(validationBody, reason), {
         raw: errorData,
       });
     case 401:
@@ -272,7 +280,7 @@ async function handleResponse<T>(
     case 409:
       throw new ConflictError(endpoint, reason ?? 'Resource conflict');
     case 422:
-      throw new UnprocessableEntityError(endpoint, formatValidationErrors(validationBody), {
+      throw new UnprocessableEntityError(endpoint, formatValidationErrors(validationBody, reason), {
         raw: errorData,
       });
     case 429:
