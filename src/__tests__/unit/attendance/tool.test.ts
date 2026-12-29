@@ -233,6 +233,174 @@ describe('factorial_attendance tool', () => {
     expect(posts()).toEqual([]);
   });
 
+  describe('hours that have not come yet', () => {
+    // The location cannot be read here, so it is the clock of the machine and a doubt
+    const AHEAD = 'location is not known, and it is 2027-01-15 10:00 in ';
+    const mine = { date: '2027-01-15', clock_in: '09:00', clock_out: '17:00' };
+    const shift = { ...shiftsFixture.data[0], employee_id: '2', date: '2027-01-15' };
+
+    it('are named after a write of the caller, and in the preview for somebody else', async () => {
+      vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '2');
+      routeFetch({});
+      const own = (await call({ action: 'create', ...mine })).content[0].text;
+      expect(own).toContain('Shift created for');
+      expect(own).toContain(AHEAD);
+      expect(posts()).toHaveLength(1);
+
+      const other = { action: 'create', employee_id: 3, ...mine };
+      const preview = (await call(other)).content[0].text;
+      expect(preview).toContain(AHEAD);
+      // The token holds when the hours have come since
+      vi.setSystemTime(new Date('2027-01-15T17:00:00Z'));
+      const token = TOKEN.exec(preview)?.[1];
+      routeFetch({ onPost: body => ({ ...shift, ...body }) });
+      // More than the life of a token has passed, so a new one is asked for, without the remark
+      const late = (await call({ ...other, confirmation_token: token })).content[0].text;
+      expect(late).toMatch(TOKEN);
+      expect(late).not.toMatch(/worked yet/);
+    });
+
+    it('do not make a token worth nothing when they come', async () => {
+      const other = { action: 'create', employee_id: 3, ...mine, clock_out: '10:05' };
+      routeFetch({});
+      const preview = (await call(other)).content[0].text;
+      expect(preview).toContain(AHEAD);
+      vi.setSystemTime(new Date('2027-01-15T10:06:00Z'));
+      const confirmation_token = TOKEN.exec(preview)?.[1];
+      const done = (await call({ ...other, confirmation_token })).content[0].text;
+      expect(done).toContain('Shift created for');
+      expect(done).not.toMatch(/worked yet/);
+    });
+
+    it('are not named for hours that are over', async () => {
+      routeFetch({});
+      const text = (await call({ action: 'create', employee_id: 3, ...mine, clock_out: '10:00' }))
+        .content[0].text;
+      expect(text).toMatch(TOKEN);
+      expect(text).not.toMatch(/worked yet/);
+    });
+
+    it('are named by an update of the times or the day, and by no other', async () => {
+      const update = async (args: object) => {
+        const record = { ...shift, id: '9', clock_in: '08:00', clock_out: '09:00' };
+        mockFetch.mockImplementation(async (input: string) => ({
+          ok: true,
+          status: 200,
+          json: async () =>
+            new URL(input).pathname.endsWith('/employees/employees/2') ? EMPLOYEE : record,
+          text: async () => '',
+        }));
+        return (await call({ action: 'update', id: 9, ...args })).content[0].text;
+      };
+      expect(await update({ clock_out: '17:00' })).toContain(AHEAD);
+      expect(await update({ date: '2027-01-16' })).toContain(AHEAD);
+      expect(await update({ clock_in: '09:30' })).toContain(AHEAD); // Now ends the next morning
+      expect(await update({ clock_out: '09:30' })).not.toMatch(/worked yet/);
+      expect(await update({ observations: 'a note' })).not.toMatch(/worked yet/);
+      vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '2');
+      const own = await update({ clock_out: '17:00' });
+      expect(own).toContain('Shift updated');
+      expect(own).toContain(AHEAD);
+    });
+
+    it('are named for a moment with its offset, which leaves no doubt', async () => {
+      routeFetch({});
+      const at = (clock_out: string) =>
+        call({ action: 'create', employee_id: 3, date: '2027-01-15', clock_out });
+      const text = async (time: string) => (await at(time)).content[0].text;
+      expect(await text('2027-01-15T11:01:00+01:00')).toContain('Not worked yet: it is 2027-01-15');
+      expect(await text('2027-01-15T11:00:00+01:00')).not.toMatch(/worked yet/);
+    });
+
+    it('do not make the token of an update worth nothing when they come', async () => {
+      const record = { ...shift, id: '9', employee_id: '3', clock_in: '08:00', clock_out: '09:00' };
+      mockFetch.mockImplementation(async (input: string, init?: { body?: string }) => ({
+        ok: true,
+        status: 200,
+        json: async () =>
+          new URL(input).pathname.includes('/employees/employees')
+            ? { ...EMPLOYEE, id: '3' }
+            : { ...record, ...JSON.parse(init?.body ?? '{}') },
+        text: async () => '',
+      }));
+      const args = { action: 'update', id: 9, clock_out: '10:05' };
+      const preview = (await call(args)).content[0].text;
+      expect(preview).toContain(AHEAD);
+      vi.setSystemTime(new Date('2027-01-15T10:06:00Z'));
+      const confirmation_token = TOKEN.exec(preview)?.[1];
+      const done = (await call({ ...args, confirmation_token })).content[0].text;
+      expect(done).toContain('Shift updated');
+      expect(done).not.toMatch(/worked yet/);
+    });
+
+    it('are named by a request that somebody is asked to approve', async () => {
+      const preview = async (args: object) => {
+        routeFetch({});
+        const ask = { action: 'create_edit_request', employee_id: 2, reason: 'Forgot' };
+        return (await call({ ...ask, ...mine, ...args })).content[0].text;
+      };
+      expect(await preview({})).toContain(AHEAD);
+      expect(await preview({ clock_out: '10:00' })).not.toMatch(/worked yet/);
+      expect(await preview({ request_type: 'delete_shift', attendance_shift_id: 9 })).not.toMatch(
+        /worked yet/
+      );
+    });
+
+    it('are named by a request that gives no day, by the day of its shift', async () => {
+      const held = { ...shift, id: '9', employee_id: '2', date: '2027-01-15' };
+      const ask = { action: 'create_edit_request', employee_id: 2, reason: 'Forgot' };
+      const update = { request_type: 'update_shift', attendance_shift_id: 9 };
+      const mock = (posted: object) =>
+        mockFetch.mockImplementation(async (input: string, init?: { method?: string }) => {
+          const path = new URL(input).pathname;
+          const list = { data: [], meta: { has_next_page: false } };
+          const answer = path.endsWith('/shifts/9')
+            ? held
+            : path.includes('/employees/employees')
+              ? EMPLOYEE
+              : init?.method === 'POST'
+                ? posted
+                : list;
+          return { ok: true, status: 200, json: async () => answer, text: async () => '' };
+        });
+      mock({ id: '50', employee_id: '2', request_type: 'update_shift' });
+      const args = { ...ask, ...update, clock_out: '10:05' };
+      const preview = (await call(args)).content[0].text;
+      expect(preview).toContain(AHEAD);
+      const again = async () => {
+        const confirmation_token = TOKEN.exec((await call(args)).content[0].text)?.[1];
+        return (await call({ ...args, confirmation_token })).content[0].text;
+      };
+      const moved = { ...ask, ...update, date: '2027-01-16' };
+      expect((await call(moved)).content[0].text).toContain(AHEAD);
+      const noted = { ...ask, ...update, observations: 'x' };
+      expect((await call(noted)).content[0].text).not.toMatch(/worked yet/);
+      const early = await again();
+      expect(early).toContain('Edit request 50 filed');
+      expect(early).toContain(AHEAD);
+      // The token still holds when the hours have come
+      vi.setSystemTime(new Date('2027-01-15T10:00:00Z'));
+      const confirmation_token = TOKEN.exec((await call(args)).content[0].text)?.[1];
+      vi.setSystemTime(new Date('2027-01-15T10:06:00Z'));
+      const late = (await call({ ...args, confirmation_token })).content[0].text;
+      expect(late).toContain('Edit request 50 filed');
+      expect(late).not.toMatch(/worked yet/);
+    });
+
+    it('are why gaps and audit say that today is not over, and only for a window with today', async () => {
+      routeFetch({});
+      const said = 'Today, 2027-01-15, is not over: it is 10:00 in ';
+      for (const action of ['gaps', 'audit']) {
+        const text = async (start_on: string, end_on: string) =>
+          (await call({ action, employee_id: 2, start_on, end_on })).content[0].text;
+        expect(await text('2027-01-15', '2027-01-15')).toContain(said);
+        expect(await text('2027-01-01', '2027-01-31')).toContain(said);
+        expect(await text('2027-01-01', '2027-01-14')).not.toContain('is not over');
+        expect(await text('2027-01-16', '2027-01-31')).not.toContain('is not over');
+      }
+    });
+  });
+
   it('leaves a shift that does not count as work out of the total of a day', async () => {
     const times = { clock_in: '15:00', clock_out: '16:00', workable: false };
     const date = { date: '2026-12-29', reference_date: '2026-12-29' };

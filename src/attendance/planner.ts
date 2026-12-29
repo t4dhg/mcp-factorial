@@ -111,6 +111,8 @@ export interface FactsCoverage {
   not_known?: string;
   /** What can still change these days, see stillOpen */
   still_open?: string;
+  /** Set when today is one of the days: it is compared as if it were over */
+  not_over?: string;
   /** Set when "today" is the computer's day, not the day at the person's location */
   clock_fallback?: string;
 }
@@ -118,6 +120,8 @@ export interface FactsCoverage {
 export interface PlanFacts {
   /** Today's date, YYYY-MM-DD, at the employee's location when its zone is known */
   today: string;
+  /** The time there, HH:MM */
+  time?: string;
   /** Whose clock `today` was read from, for the message about a future day */
   zone?: string;
   /** Per-date facts; a date missing from the map has no contract data */
@@ -195,7 +199,8 @@ export function formatCoverage(coverage: FactsCoverage): string {
   const clockWarning = coverage.clock_fallback ? ` ${coverage.clock_fallback}` : '';
   const open = coverage.still_open ? ` ${coverage.still_open}` : '';
   const notKnownHere = coverage.not_known ? ` ${coverage.not_known}` : '';
-  const warnings = `${notKnownHere}${reviewsWarning}${clockWarning}${open}`;
+  const notOver = coverage.not_over ? ` ${coverage.not_over}` : '';
+  const warnings = `${notKnownHere}${reviewsWarning}${clockWarning}${notOver}${open}`;
   if (coverage.first_uncovered === null) return `${base}${warnings}`;
   return (
     `${base} Days without contract data (${coverage.first_uncovered} to ${coverage.last_uncovered}) ` +
@@ -269,6 +274,8 @@ export interface BackfillPlan {
    * or does not count as work.
    */
   alongside: Array<{ date: string; existing: string[]; minutes: number | null }>;
+  /** The records that end after now, and the sentence that says so; empty when all of it is past */
+  ahead: { records: PlannedWrite[]; now: string };
   /** Written days that approved leave covers, or a part of them */
   onLeave: Array<{ date: string; cover: LeaveCover; hours: string[] }>;
   totals: { days: number; records: number; minutes: number };
@@ -672,6 +679,46 @@ const minutesOf = (shifts: ExistingShift[]): number | null =>
     return sum + end - parseHHMM(shift.clock_in);
   }, 0);
 
+const ASK_IF_MEANT =
+  'A shift is a record of hours that were worked. Ask the person whether this is meant.';
+
+/** How sure it is: on the clock of another zone the shift can be over */
+const aheadOf = (now: string, unsure?: boolean): string =>
+  unsure
+    ? `Perhaps not worked yet: the zone of the person's location is not known, and it is ${now}`
+    : `Not worked yet: it is ${now}`;
+
+/** What to say of a shift that is written before it is over; empty when it is not known to be */
+export function notWorkedYet(
+  clock: { today: string; time: string; zone: string; fallback?: boolean },
+  /** The same moment as the clock, for a time that is given with its offset */
+  now: Date,
+  shift: { date: string; clock_in?: string | null; clock_out?: string | null }
+): string {
+  const [start, end] = [shift.clock_in, shift.clock_out].map(t => (t ? clockOfRecord(t) : ''));
+  const last = end || start;
+  const isMoment = last.includes('T');
+  let ahead: boolean;
+  if (isMoment) {
+    ahead = Date.parse(last) > now.getTime();
+  } else if (last === '') {
+    // Without a time, only a day that has not begun is known to be ahead
+    ahead = shift.date > clock.today;
+  } else {
+    if (!HHMM.test(last)) return '';
+    const began = start.includes('T') ? start.slice(11, 16) : start;
+    const nextDay = HHMM.test(began) && end !== '' && end < began;
+    const day = nextDay ? dayAfter(shift.date) : shift.date;
+    ahead = `${day} ${last}` > `${clock.today} ${clock.time}`;
+  }
+  if (!ahead) return '';
+  const when = aheadOf(
+    `${clock.today} ${clock.time} in ${clock.zone}`,
+    clock.fallback && !isMoment
+  );
+  return `${when}, and this shift ${end ? 'ends' : 'starts'} later. ${ASK_IF_MEANT}`;
+}
+
 export function dayBefore(date: string): string {
   const day = new Date(`${date}T00:00:00Z`);
   day.setUTCDate(day.getUTCDate() - 1);
@@ -904,10 +951,17 @@ export function buildBackfillPlan(request: PlanRequest, facts: PlanFacts): Backf
     return cover ? [{ date, cover, hours: facts.leaveHours?.get(date) ?? [] }] : [];
   });
 
+  const { today, time = '24:00', zone = 'the zone of the machine running the server' } = facts;
+
   return {
     writes,
     alongside,
     onLeave,
+    // A later day is skipped above. Not in the fingerprint: with time, this only gets shorter
+    ahead: {
+      records: writes.filter(write => write.date === today && write.clock_out > time),
+      now: aheadOf(`${today} ${time} in ${zone}`, facts.coverage?.clock_fallback !== undefined),
+    },
     skippedDays,
     skippedSegments,
     openBefore: facts.shifts.filter(
@@ -1220,6 +1274,14 @@ export function formatPlanPreview(
           (minutes === null ? '' : `; ${hours(minutes)} in all with the new records`)
       );
     }
+  }
+
+  if (plan.ahead.records.length > 0) {
+    lines.push('');
+    lines.push(
+      `  ${plan.ahead.now}, and these records end later: ` +
+        `${plan.ahead.records.map(w => `${w.date} ${w.clock_in}-${w.clock_out}`).join(', ')}. ${ASK_IF_MEANT}`
+    );
   }
 
   if (plan.onLeave.length > 0) {

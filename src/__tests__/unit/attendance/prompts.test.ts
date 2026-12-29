@@ -391,6 +391,16 @@ describe('attendance prompts', () => {
     expect(out).toMatch(/an explicit employee_id was given/);
   });
 
+  it('today prompt and the guide write nothing when the preview names hours to come', async () => {
+    routeFetch();
+    const rule =
+      /If the preview says that records end after now, write nothing and report it: those hours were not worked yet\. Otherwise/;
+    expect(
+      text(await prompts.get('attendance_today')!.handler({ segments: '09:00-13:00' }))
+    ).toMatch(rule);
+    expect(REGISTRO_HORARIO_GUIDE).toMatch(rule);
+  });
+
   it('today prompt says that a break on record is not work', async () => {
     const pause = { date: '2026-12-28', clock_in: '09:00', clock_out: '09:30', workable: false };
     routeFetch([{ ...shiftsFixture.data[0], ...pause }]);

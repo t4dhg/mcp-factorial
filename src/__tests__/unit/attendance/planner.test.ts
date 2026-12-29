@@ -14,6 +14,7 @@ import {
   formatPlanPreview,
   intervalsOverlap,
   parseHHMM,
+  notWorkedYet,
   planFingerprint,
   validateSegments,
   type FactsCoverage,
@@ -1592,6 +1593,106 @@ describe('noun agreement in rendered counts (pluralisation sweep)', () => {
     );
     expect(text).toContain('1 further day not listed');
     expect(text).not.toContain('1 further days not listed');
+  });
+});
+
+describe('notWorkedYet', () => {
+  const clock = { today: '2026-12-30', time: '12:00', zone: 'Zone/Placeholder' };
+  const today = { date: '2026-12-30' };
+  const NOW = new Date('2026-12-30T11:00:00Z'); // 12:00 there
+  it.each([
+    ['ends later today', { ...today, clock_in: '09:00', clock_out: '12:01' }, 'ends'],
+    ['starts later today', { ...today, clock_in: '12:01' }, 'starts'],
+    ['ends tomorrow morning', { ...today, clock_in: '11:00', clock_out: '06:00' }, 'ends'],
+    [
+      'began yesterday and ends later today',
+      { date: '2026-12-29', clock_in: '22:00', clock_out: '12:01' },
+      'ends',
+    ],
+    [
+      'ends at a moment to come',
+      { ...today, clock_in: '09:00', clock_out: '2026-12-30T08:01:00-03:00' },
+      'ends',
+    ],
+    [
+      'ends after midnight, with a start that has its offset',
+      { ...today, clock_in: '2026-12-30T22:00:00+01:00', clock_out: '06:00' },
+      'ends',
+    ],
+    ['starts at a moment to come', { ...today, clock_in: '2026-12-30T12:01:00+01:00' }, 'starts'],
+    ['is on a day to come', { date: '2027-03-01', clock_in: '09:00', clock_out: '10:00' }, 'ends'],
+    ['has a day to come and no time', { date: '2026-12-31' }, 'starts'],
+    [
+      'has its times as Factorial can give them',
+      { ...today, clock_in: '09:00:00', clock_out: '2000-01-01T12:01:00Z' },
+      'ends',
+    ],
+  ])('is said of a shift that %s', (_, shift, verb) => {
+    expect(notWorkedYet(clock, NOW, shift)).toBe(
+      `Not worked yet: it is 2026-12-30 12:00 in Zone/Placeholder, and this shift ${verb} later. ` +
+        'A shift is a record of hours that were worked. Ask the person whether this is meant.'
+    );
+  });
+
+  it.each([
+    ['ends now', { ...today, clock_in: '09:00', clock_out: '12:00' }],
+    ['ends at this moment', { ...today, clock_out: '2026-12-30T20:00:00+09:00' }],
+    ['starts now', { ...today, clock_in: '12:00', clock_out: null }],
+    ['is today without a time', today],
+    ['ended this morning', { date: '2026-12-29', clock_in: '22:00', clock_out: '06:00' }],
+    ['was yesterday', { date: '2026-12-29', clock_in: '13:00', clock_out: '23:59' }],
+    ['has a time that cannot be read', { ...today, clock_in: '09:00', clock_out: '25:00' }],
+  ])('is not said of a shift that %s', (_, shift) => {
+    expect(notWorkedYet(clock, NOW, shift)).toBe('');
+  });
+});
+
+describe('the clock of the server in place of that of the person', () => {
+  const clock = { today: '2026-12-30', time: '12:00', zone: 'Zone/A', fallback: true };
+  const now = new Date('2026-12-30T12:00:00Z');
+  const shift = (clock_out: string) => ({ date: '2026-12-30', clock_in: '09:00', clock_out });
+
+  it('makes the remark on a shift a doubt, unless its time has an offset', () => {
+    expect(notWorkedYet(clock, now, shift('13:00'))).toMatch(
+      /^Perhaps not worked yet: the zone of the person's location is not known, and it is 2026/
+    );
+    expect(notWorkedYet(clock, now, shift('2026-12-30T13:00:00Z'))).toMatch(/^Not worked yet/);
+  });
+
+  it('makes the remark on a plan a doubt', () => {
+    const coverage = { ...measureCoverage([], new Map(), 0, 0, 0, null, '2026-12-30') };
+    const plan = (more: object) =>
+      buildBackfillPlan(
+        rangeRequest(),
+        decemberFacts({ today: '2026-12-30', time: '12:00', coverage: { ...coverage, ...more } })
+      ).ahead.now;
+    expect(plan({ clock_fallback: 'Not known.' })).toMatch(/^Perhaps not worked yet/);
+    expect(plan({})).toMatch(/^Not worked yet/);
+  });
+});
+
+describe('a plan for a day that is not over', () => {
+  const facts = (time?: string) => decemberFacts({ today: '2026-12-30', time, zone: 'Zone/A' });
+  const plan = (time?: string, segments = [morning, afternoon]) =>
+    buildBackfillPlan(rangeRequest({ segments }), facts(time));
+  const range = { start: '2026-12-21', end: '2026-12-31' };
+  const text = (time?: string) =>
+    formatPlanPreview(plan(time), { id: 2, name: 'Placeholder Person' }, range, rangeRequest());
+
+  it('names the records that end later, and only those', () => {
+    expect(text('13:00').split('\n')).toContain(
+      '  Not worked yet: it is 2026-12-30 13:00 in Zone/A, and these records end later: ' +
+        '2026-12-30 14:00-18:00. A shift is a record of hours that were worked. ' +
+        'Ask the person whether this is meant.'
+    );
+    expect(plan('12:59').ahead.records).toHaveLength(2);
+    expect(text('18:00')).not.toContain('Not worked yet');
+    expect(text()).not.toContain('Not worked yet');
+  });
+
+  it('keeps its token while the time passes', () => {
+    const token = (time: string) => planFingerprint(2, plan(time).writes, undefined, plan(time));
+    expect(token('09:00')).toBe(token('17:00'));
   });
 });
 

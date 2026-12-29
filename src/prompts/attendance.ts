@@ -235,7 +235,7 @@ const TODAY_PROCEDURE = [
   '3. If the status is no_contract_data, write nothing and report that Factorial has no contract data for today.',
   '4. If the status is half_day_leave, write nothing and report it; the worked half needs a person to say which half it was. Do the same if the day shows leave for some hours (as in leave:90min): a person says which hours were worked.',
   '5. If the status is short (some hours already tracked, not enough), write nothing and report the partial day; a person decides how to complete it.',
-  '6. If the status is missing, no leave is shown and no shift is on record, preview the write with log_days. Then, in this same session, repeat the identical call adding the confirmation_token from the preview. This unattended confirmation is allowed only when the employee is the configured identity (FACTORIAL_EMPLOYEE_ID).',
+  '6. If the status is missing, no leave is shown and no shift is on record, preview the write with log_days. If the preview says that records end after now, write nothing and report it: those hours were not worked yet. Otherwise, in this same session, repeat the identical call adding the confirmation_token from the preview. This unattended confirmation is allowed only when the employee is the configured identity (FACTORIAL_EMPLOYEE_ID).',
   '7. If the status is missing but a shift is already on record for today, write nothing and report the partial day; a person decides how to complete it.',
   '8. Verify with audit and report in one line what was written or why nothing was.',
 ].join('\n');
@@ -319,9 +319,9 @@ Example report, which is the shape to copy:
 
 1. \`status\` to see whether the employee is clocked in. If a shift is open, do not write; report it.
 2. \`audit\` with \`start_on\` and \`end_on\` both set to today. If the status for today is \`complete\`, \`weekend\`, \`bank_holiday\`, \`on_leave\` or \`not_workable\`, there is nothing to do; report in one line.
-3. If today is \`missing\` and shows no leave, \`log_days\` with \`days: [{"date": today, "segments": [...]}]\`, the person's stated pattern, and \`jitter_minutes\`. Then repeat the same call with the returned \`confirmation_token\` in the same session, only if the target is the configured identity (\`FACTORIAL_EMPLOYEE_ID\`). For anyone else, stop and ask.
+3. If today is \`missing\` and shows no leave, \`log_days\` with \`days: [{"date": today, "segments": [...]}]\`, the person's stated pattern, and \`jitter_minutes\`. If the preview says that records end after now, write nothing and report it: those hours were not worked yet. Otherwise repeat the same call with the returned \`confirmation_token\` in the same session, only if the target is the configured identity (\`FACTORIAL_EMPLOYEE_ID\`). For anyone else, stop and ask.
 4. If today shows leave for a part of the day (\`half_day_leave\`, or \`leave:90min\`), write nothing: a person says which hours were worked. If today is \`short\` rather than \`missing\` (some hours are already on record, just not enough), write nothing; a person decides how to complete a partial day.
-5. Report in one line what was written or why nothing was.
+5. Report in one line what was written or why nothing was. Run the routine a little after the working day ends, because the jitter can move the end of a record by some minutes.
 
 MCP has no scheduler. To run this daily, schedule it in the client: in Claude Code, \`/schedule\` creates a routine that invokes the \`attendance_today\` prompt, and \`/loop\` repeats it while a session is open; any cron can run \`claude -p\` with the prompt as its input.
 

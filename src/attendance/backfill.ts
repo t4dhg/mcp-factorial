@@ -130,6 +130,7 @@ export async function gatherFacts(
 
   return {
     today: clock.today,
+    time: clock.time,
     zone: clock.zone,
     days,
     shifts: onTheClock.filter((s): s is typeof s & { clock_in: string } => s.clock_in !== null),
@@ -149,6 +150,12 @@ export async function gatherFacts(
       ),
       ...(unknown && { not_known: unknown }),
       ...(open && { still_open: open }),
+      ...(clock.today >= startOn &&
+        clock.today <= endOn && {
+          not_over:
+            `Today, ${clock.today}, is not over: it is ${clock.time} in ${clock.zone}. ` +
+            'What it still lacks may be hours that have not come yet.',
+        }),
       ...(clock.fallback && {
         clock_fallback:
           "The time zone of the person's location is not known, so today is taken as " +

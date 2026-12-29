@@ -59,6 +59,7 @@ import {
   enumerateDates,
   formatPlanPreview,
   hours,
+  notWorkedYet,
   parseHHMM,
   planFingerprint,
 } from '../attendance/planner.js';
@@ -179,7 +180,7 @@ const boundShift = (shift: Shift): string => `${shift.employee_id} ${shiftRecord
 async function requestedShift(
   shiftId: Id,
   employeeId: Id
-): Promise<{ line: string; bound: string }> {
+): Promise<{ line: string; bound: string; date?: string }> {
   let shift: Shift;
   try {
     shift = await getShift(shiftId);
@@ -195,7 +196,7 @@ async function requestedShift(
       `, and it belongs to ${owner} (${shift.employee_id}), NOT to the person this ` +
       'request is for. Check the shift ID before you confirm';
   }
-  return { line: `${line}.`, bound: boundShift(shift) };
+  return { line: `${line}.`, bound: boundShift(shift), date: shift.date ?? undefined };
 }
 
 /** What a shift can hold beside its day and its times, as the tool's parameters name it */
@@ -597,8 +598,14 @@ export function registerAttendanceTool(server: McpServer) {
             };
             const refused = refusalOf(CreateShiftInputSchema.safeParse(input));
             if (refused) return textResponse(refused);
-            const there = await shiftAlreadyThere({ ...input, date: args.date });
-            const note = there && `\n\n${there}`;
+            const [there, clock] = await Promise.all([
+              shiftAlreadyThere({ ...input, date: args.date }),
+              clockOf(employeeId, arrived),
+            ]);
+            // Not in the fingerprint: it can only stop being true
+            const note = [notWorkedYet(clock, arrived, { ...input, date: args.date }), there]
+              .map(text => text && `\n\n${text}`)
+              .join('');
             const gate = requireTargetConfirmation({
               operation: 'create_shift',
               employeeId,
@@ -634,12 +641,22 @@ export function registerAttendanceTool(server: McpServer) {
             if (!changes) return textResponse('Error: nothing to update');
             const refused = refusalOf(UpdateShiftInputSchema.safeParse(input));
             if (refused) return textResponse(refused);
+            const { date, clock_in, clock_out } = input;
+            const moved = date ?? clock_in ?? clock_out;
+            const early =
+              moved &&
+              notWorkedYet(await clockOf(employeeId, arrived), arrived, {
+                date: date ?? existing.date,
+                clock_in: clock_in ?? existing.clock_in,
+                clock_out: clock_out ?? existing.clock_out,
+              });
+            const ahead = early ? `\n\n${early}` : '';
             const gate = requireTargetConfirmation({
               operation: 'update_shift',
               employeeId,
               // With the shift as the preview showed it: one that changed since is shown first
               fingerprint: payloadFingerprint({ id: args.id, input, shown: boundShift(existing) }),
-              preview: `Update shift ${args.id} of ${name} (${employeeId}), currently ${shiftRecord(existing)}: ${changes}`,
+              preview: `Update shift ${args.id} of ${name} (${employeeId}), currently ${shiftRecord(existing)}: ${changes}${ahead}`,
               token: args.confirmation_token,
             });
             if (!gate.proceed) return textResponse(gate.message);
@@ -647,7 +664,7 @@ export function registerAttendanceTool(server: McpServer) {
             const before = `Before: ${shiftRecord(existing)}.`;
             const shift = await noted(updateShift(args.id, input), () => before);
             return textResponse(
-              `Shift updated: ${shiftLine(shift)}.${unsavedNote(shift, input)} ${before}\n\n` +
+              `Shift updated: ${shiftLine(shift)}.${unsavedNote(shift, input)} ${before}${ahead}\n\n` +
                 `${asJson(shift)}\n\n${ENTRY_TIME_NOTE}`
             );
           }
@@ -1005,10 +1022,21 @@ export function registerAttendanceTool(server: McpServer) {
             const refused = refusalOf(CreateEditTimesheetRequestInputSchema.safeParse(input));
             if (refused) return textResponse(refused);
             const name = await resolveEmployeeName(employeeId);
-            const shiftNow = args.attendance_shift_id
+            const shiftNow: Awaited<ReturnType<typeof requestedShift>> = args.attendance_shift_id
               ? await requestedShift(args.attendance_shift_id, employeeId)
               : { line: '', bound: '' };
             const there = await requestAlreadyThere(input);
+            const day = args.date ?? shiftNow.date;
+            const early =
+              day &&
+              (args.date || args.clock_in || args.clock_out) &&
+              requestType !== 'delete_shift'
+                ? notWorkedYet(await clockOf(employeeId, arrived), arrived, {
+                    date: day,
+                    clock_in: args.clock_in,
+                    clock_out: args.clock_out,
+                  })
+                : '';
             const gate = requireTargetConfirmation({
               operation: 'create_edit_request',
               employeeId,
@@ -1028,6 +1056,7 @@ export function registerAttendanceTool(server: McpServer) {
                   ? ''
                   : `Observations: ${JSON.stringify(args.observations)}\n`) +
                 'A person approves this request in Factorial and is notified of it.' +
+                (early && `\n${early}`) +
                 (there && `\n${there}`),
               token: args.confirmation_token,
               always: true,
@@ -1036,7 +1065,7 @@ export function registerAttendanceTool(server: McpServer) {
             const created = await createEditTimesheetRequest(input);
             return textResponse(
               `Edit request ${created.id} filed for ${name} (${employeeId}). ` +
-                `It takes effect only once someone approves it in Factorial.${unsavedNote(created, input)}${there && `\n\n${there}`}\n\n` +
+                `It takes effect only once someone approves it in Factorial.${unsavedNote(created, input)}${early && `\n\n${early}`}${there && `\n\n${there}`}\n\n` +
                 asJson(created)
             );
           }
