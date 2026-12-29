@@ -29,6 +29,9 @@ import { getTeam } from './teams.js';
 export interface EmployeePage extends PaginatedResponse<Employee> {
   /** Members of the requested team who are not in the employee list we can read */
   unlistedTeamMembers: number;
+  /** Of all who match, not only of this page: how many are not active, and of how many it is not said */
+  notActive: number;
+  activeUnknown: number;
 }
 
 /**
@@ -71,6 +74,8 @@ export async function listEmployees(options?: ListEmployeesOptions): Promise<Emp
   return {
     ...sliceForPagination(employees, buildPaginationParams(options)),
     unlistedTeamMembers,
+    notActive: employees.filter(e => e.active === false).length,
+    activeUnknown: employees.filter(e => typeof e.active !== 'boolean').length,
   };
 }
 

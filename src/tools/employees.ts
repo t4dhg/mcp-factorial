@@ -96,6 +96,15 @@ export function registerEmployeesTool(server: McpServer) {
               hidden > 0
                 ? `Note: ${hidden} member${hidden === 1 ? '' : 's'} of this team ${hidden === 1 ? 'is' : 'are'} not in the employee list this server can read, so this answer is not the whole team.\n\n`
                 : '';
+            // The total holds everybody who has left, and reads as how many work here
+            const total = result.meta.total;
+            const active =
+              (result.notActive > 0
+                ? `Not active, such as somebody who has left: ${result.notActive} of the ${total} found in all.\n\n`
+                : '') +
+              (result.activeUnknown > 0
+                ? `Factorial does not say of ${result.activeUnknown} of the ${total} found in all whether they are active.\n\n`
+                : '');
             const { team_id, location_id, manager_id } = args;
             const filters = narrowedBy({ team_id, location_id, manager_id });
             const matching = (args.query ? ` matching "${args.query}"` : '') + filters;
@@ -105,7 +114,7 @@ export function registerEmployeesTool(server: McpServer) {
               return textResponse(`${note}No employees found${matching}${elsewhere}`);
             }
             return textResponse(
-              `${note}Found ${result.data.length} employees${matching} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
+              `${note}${active}Found ${result.data.length} employees${matching} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
             );
           }
 

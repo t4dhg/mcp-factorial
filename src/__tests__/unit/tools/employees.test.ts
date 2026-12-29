@@ -313,6 +313,33 @@ describe('factorial_employees search', () => {
     );
   });
 
+  it('says how many of all who were found are not active, not only of the page', async () => {
+    const list = (more: Record<string, unknown>) => search('', { action: 'list', ...more });
+    const one = 'Not active, such as somebody who has left: 1 of the 300 found in all.';
+    // Person 1 is on the first page only, and counts on each
+    expect(await list({ limit: 1 })).toContain(one);
+    expect(await list({ limit: 1, page: 2 })).toContain(one);
+    // Person 1 has no manager, so nobody of these is inactive
+    const narrowed = await list({ manager_id: 1, limit: 1 });
+    expect(narrowed).toContain('(299 total items)');
+    expect(narrowed).not.toMatch(/not active|whether they are active/i);
+  });
+
+  it('says of how many it is not known whether they are active', async () => {
+    const people = inventEmployees(5);
+    Object.assign(people[0], { active: false });
+    Object.assign(people[1], { active: false });
+    Object.assign(people[2], { active: null });
+    delete people[3].active;
+    vi.stubGlobal('fetch', standInFetch({ '/employees/employees': people }));
+    clearCache();
+    const text = await search('', { action: 'list', limit: 1 });
+    expect(text).toContain('Not active, such as somebody who has left: 2 of the 5 found in all.');
+    expect(text).toContain(
+      'Factorial does not say of 2 of the 5 found in all whether they are active.'
+    );
+  });
+
   it('list takes an empty query as none', async () => {
     expect(await search('', { action: 'list', limit: 1 })).toContain('(300 total items)');
     expect(await search('')).toContain('query is required');
