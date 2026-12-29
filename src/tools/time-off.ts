@@ -14,7 +14,7 @@ import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, forgetQuestion, whatItWas } from './targets.js';
 import { notShown, requireChange } from './saved.js';
-import { inTime, quotedValue } from '../utils.js';
+import { inTime, isCalendarDate, quotedValue } from '../utils.js';
 import {
   asJson,
   textResponse,
@@ -227,6 +227,22 @@ export function balanceNote(balances: AllowanceBalance[]): string {
     : `${BALANCE_NOTE} ${damaged} of them came with a value that cannot be read, named in not_readable: it is unknown, not 0.`;
 }
 
+/** What to say first when a date given for a list cannot be used to check it */
+function datesNotChecked(start_on?: string, finish_on?: string): string {
+  const unread = Object.entries({ start_on, finish_on })
+    .filter(([, day]) => day && !isCalendarDate(day))
+    .map(([name]) => name);
+  if (unread.length > 0) {
+    return (
+      `Not a day that exists, YYYY-MM-DD: ${unread.join(', ')}. It was sent to Factorial as it is, ` +
+      'and this list was not checked against it, so leaves can be missing or outside it.\n\n'
+    );
+  }
+  return start_on && finish_on && start_on > finish_on
+    ? `start_on ${start_on} is after finish_on ${finish_on}: were they meant the other way round? A leave listed here covers both days.\n\n`
+    : '';
+}
+
 export function registerTimeOffTool(server: McpServer) {
   server.registerTool(
     'factorial_time_off',
@@ -336,6 +352,7 @@ export function registerTimeOffTool(server: McpServer) {
               start_on: args.start_on,
               finish_on: args.finish_on,
             };
+            const unread = datesNotChecked(args.start_on, args.finish_on);
 
             if (args.pending_for_me) {
               if (callerId === undefined) {
@@ -373,7 +390,7 @@ export function registerTimeOffTool(server: McpServer) {
                 leaveRow(l, typeNames[i], routeLeave(l, directory, callerId), directory)
               );
               return textResponse(
-                `Found ${rows.length} pending ${rows.length === 1 ? 'leave' : 'leaves'} routed to ` +
+                `${unread}Found ${rows.length} pending ${rows.length === 1 ? 'leave' : 'leaves'} routed to ` +
                   `you, ${me}${narrowedBy(asked)} (every page read):\n\n${asJson(rows)}`
               );
             }
@@ -410,7 +427,7 @@ export function registerTimeOffTool(server: McpServer) {
                   'has approved leave is usually a duplicate worth cleaning up.'
                 : '';
             return textResponse(
-              `Found ${result.data.length} leaves${narrowedBy(asked)} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}${pendingNote}${routingNote(summary, callerId !== undefined)}`
+              `${unread}Found ${result.data.length} leaves${narrowedBy(asked)} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}${pendingNote}${routingNote(summary, callerId !== undefined)}`
             );
           }
 

@@ -34,10 +34,24 @@ import {
 } from '../schemas.js';
 import { parseArray, parseData } from '../schemas/shared.js';
 import { AuditAction, auditedOperation } from '../audit.js';
-import { inTime, validateId } from '../utils.js';
+import { inTime, isCalendarDate, validateId } from '../utils.js';
 import { ofEmployees } from './filtered-list.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import type { ListLeavesOptions } from '../types.js';
+
+/**
+ * The leaves that have a day in the window. Factorial applies `from` and `to`;
+ * they are applied again because a parameter it stopped knowing would be
+ * ignored without an error. What is not a day, YYYY-MM-DD, cannot be compared
+ * as text and would leave out the wrong leaves, so it is only sent.
+ */
+function inWindow(leaves: Leave[], from?: string, to?: string): Leave[] {
+  const [first, last] = [from, to].map(day => (day && isCalendarDate(day) ? day : undefined));
+  return leaves.filter(
+    ({ start_on, finish_on }) =>
+      (!first || finish_on.slice(0, 10) >= first) && (!last || start_on.slice(0, 10) <= last)
+  );
+}
 
 /**
  * List leaves with optional filtering
@@ -55,8 +69,9 @@ export async function listLeaves(
   const { employee_ids, from, to, leave_type_id } = options;
   if (leave_type_id !== undefined) validateId(leave_type_id, 'leave type');
 
-  // Every page, so that the filter can be applied here as well
-  if (leave_type_id !== undefined || (employee_ids && employee_ids.length > 0)) {
+  const narrowed = [employee_ids?.length, from, to, leave_type_id].some(Boolean);
+  if (narrowed) {
+    // Every page, so that the filters can be applied here as well, and counted
     const leaves = await fetchList<unknown>(ENDPOINTS.leaves, {
       params: {
         employee_ids,
@@ -66,7 +81,11 @@ export async function listLeaves(
       },
     });
     return sliceForPagination(
-      ofEmployees(parseArray('Leave', LeaveSchema, leaves), employee_ids).filter(
+      inWindow(
+        ofEmployees(parseArray('Leave', LeaveSchema, leaves), employee_ids),
+        from,
+        to
+      ).filter(
         leave => leave_type_id === undefined || leave.leave_type_id === String(leave_type_id)
       ),
       params
@@ -74,14 +93,8 @@ export async function listLeaves(
   }
 
   const page = await fetchPage<unknown>(ENDPOINTS.leaves, {
-    params: {
-      from,
-      to,
-      page: params.page,
-      limit: params.limit,
-    },
+    params: { page: params.page, limit: params.limit },
   });
-
   return paginateResponse(
     parseArray('Leave', LeaveSchema, page.data),
     params.page,
@@ -107,7 +120,7 @@ export async function listLeavesInRange(
     ...options,
     params: { employee_ids: employeeIds, from, to },
   });
-  return ofEmployees(parseArray('Leave', LeaveSchema, leaves), employeeIds);
+  return inWindow(ofEmployees(parseArray('Leave', LeaveSchema, leaves), employeeIds), from, to);
 }
 
 /**
@@ -124,9 +137,11 @@ export async function listPendingLeaves(
   const leaves = await fetchList<unknown>(ENDPOINTS.leaves, {
     params: { employee_ids: employeeIds, include_pending: true, from, to },
   });
-  return ofEmployees(parseArray('Leave', LeaveSchema, leaves), employeeIds).filter(
-    leave => leave.approved === null && leave.deleted_at === null
-  );
+  return inWindow(
+    ofEmployees(parseArray('Leave', LeaveSchema, leaves), employeeIds),
+    from,
+    to
+  ).filter(leave => leave.approved === null && leave.deleted_at === null);
 }
 
 /**

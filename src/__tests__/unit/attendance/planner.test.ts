@@ -568,6 +568,18 @@ describe('buildBackfillPlan for explicit days', () => {
   });
 });
 
+it('calls a bank holiday so also when there is leave on it', () => {
+  const day = { day_type: 'bank_holiday', expected_minutes: 0, tracked_minutes: 0 };
+  const facts = {
+    today: '2026-12-31',
+    days: new Map([['2026-12-25', day]]),
+    shifts: [],
+    leaves: new Map([['2026-12-25', 'full' as const]]),
+    reviews: new Set<string>(),
+  };
+  expect(computeLedger(['2026-12-25'], facts)[0].status).toBe('bank_holiday');
+});
+
 describe('planFingerprint', () => {
   const writes = [
     { date: '2026-12-28', clock_in: '09:00', clock_out: '13:00' },

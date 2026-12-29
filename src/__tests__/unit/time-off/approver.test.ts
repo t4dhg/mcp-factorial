@@ -429,6 +429,15 @@ describe('approve', () => {
     expect(result.content[0].text).toContain('Placeholder Caller (employee 2)');
   });
 
+  it('refuses when neither the caller nor an approver is known', async () => {
+    vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '');
+    const { handler } = capture();
+    for (const action of ['approve', 'reject']) {
+      expect((await handler({ action, id: 13, confirm: true })).isError).toBe(true);
+    }
+    expect(posts()).toHaveLength(0);
+  });
+
   it('checks the approver afresh rather than from a cached employee', async () => {
     const { handler } = capture();
     await handler({ action: 'get_leave', id: 11 });

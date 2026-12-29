@@ -7,6 +7,7 @@ import { registerLocationsTool } from '../../../tools/locations.js';
 import { registerProjectsTool } from '../../../tools/projects.js';
 import { registerTeamsTool } from '../../../tools/teams.js';
 import { registerTrainingTool } from '../../../tools/training.js';
+import { shows } from '../../../tools/saved.js';
 import { registerWorkAreasTool } from '../../../tools/work-areas.js';
 
 type Json = Record<string, unknown>;
@@ -530,4 +531,9 @@ describe('an update that cannot do anything', () => {
     );
     expect(requests).toEqual([]);
   });
+});
+
+it('takes an answer without an ID for no record', () => {
+  expect(shows({ id: '1', name: 'Team' }, 'name', 'Team')).toBe(true);
+  expect(shows({ name: 'Team' }, 'name', 'Team')).toBe(false);
 });

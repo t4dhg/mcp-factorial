@@ -98,6 +98,12 @@ describe('factorial_documents lists', () => {
     ]);
   });
 
+  it('list_folders gives the folders of every page', async () => {
+    const folders = range(1, 130).map(id => ({ id, name: `Folder ${id}`, parent_folder_id: null }));
+    vi.stubGlobal('fetch', standInFetch({ '/documents/folders': folders }));
+    expect(listedIds(await call({ action: 'list_folders' }))).toEqual(range(1, 130));
+  });
+
   it('list without a filter reads one page and gives the total', async () => {
     const text = await call({ action: 'list', limit: 20, page: 2 });
     expect(listedIds(text)).toEqual(range(21, 40));

@@ -743,10 +743,10 @@ describe('factorial_attendance tool', () => {
       ...leavesFixture.data[0],
       id: String(1000 + i),
       employee_id: '2',
-      start_on: '2026-01-05',
-      finish_on: '2026-01-05',
+      start_on: '2026-12-28',
+      finish_on: '2026-12-28',
       half_day: null,
-      approved: true,
+      approved: false,
       deleted_at: null,
     }));
     const december = {

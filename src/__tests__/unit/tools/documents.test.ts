@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { callText, connect, standInFetch, type StandInRequest } from '../../helpers/stand-in.js';
@@ -127,6 +127,12 @@ describe('factorial_documents downloads', () => {
     );
     expect(text).toBe(`Downloaded document to: ${join(directory, 'document-201.pdf')}`);
     expect(readFileSync(join(directory, 'document-201.pdf'), 'utf8')).toBe('contents of 201');
+  });
+
+  it('makes a folder that only its owner can open', async () => {
+    const output_dir = join(directory, 'new', 'folder');
+    expect(await call({ action: 'download', id: 201, output_dir })).toContain('Downloaded');
+    if (process.platform !== 'win32') expect(statSync(output_dir).mode & 0o777).toBe(0o700);
   });
 
   it('sends no credential to the host of the signed link', async () => {
