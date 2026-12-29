@@ -27,6 +27,13 @@ function captureHandler(): Handler {
   } as unknown as McpServer;
   registerAttendanceTool(fake);
   if (!handler) throw new Error('tool not registered');
+  const registered = handler;
+  // A preview is an answer, not an error: a client drops the token of an error
+  handler = async args => {
+    const result = await registered(args);
+    if (TOKEN.test(result.content[0].text)) expect(result.isError).toBeUndefined();
+    return result;
+  };
   return handler;
 }
 
@@ -281,6 +288,7 @@ describe('factorial_attendance tool', () => {
     const token = TOKEN.exec(first.content[0].text)?.[1];
     const second = await call({ ...range, confirmation_token: token });
     const text = second.content[0].text;
+    expect(second.isError).toBeUndefined();
     expect(text).toContain('Wrote 2 of 3 shift records');
     expect(text).toContain('1 record failed:');
     expect(text).toMatch(/2026-12-29 09:00-13:00: boom/);
@@ -658,8 +666,10 @@ describe('factorial_attendance tool', () => {
     const token = TOKEN.exec(preview)?.[1];
     expect(token).toBeDefined();
 
-    const text = (await call({ ...args, confirmation_token: token })).content[0].text;
+    const result = await call({ ...args, confirmation_token: token });
+    const text = result.content[0].text;
 
+    expect(result.isError).toBe(true);
     expect(text).toContain('Wrote 0 of 15 shift records');
     expect(text).toContain('10 records failed:');
     expect(text).toContain(
@@ -691,8 +701,10 @@ describe('factorial_attendance tool', () => {
     const token = TOKEN.exec(preview)?.[1];
     expect(token).toBeDefined();
 
-    const text = (await call({ ...args, confirmation_token: token })).content[0].text;
+    const result = await call({ ...args, confirmation_token: token });
+    const text = result.content[0].text;
 
+    expect(result.isError).toBeUndefined();
     expect(text).toContain('Wrote 63 of 63 shift records');
     expect(text).toContain('2026-10  1 day, 1 record, 8h');
     expect(text).toContain('2026-11  30 days, 30 records, 240h');

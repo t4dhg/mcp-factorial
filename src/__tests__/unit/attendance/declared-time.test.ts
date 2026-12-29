@@ -284,6 +284,7 @@ describe('clock_in and clock_out with a declared moment', () => {
     routeFetch({ openShifts: [] });
     const result = await call({ action: 'clock_out', date: '2027-01-15', time: '10:00' });
     expect(result.content[0].text).toMatch(/Nothing is open for Placeholder Person \(2\)/);
+    expect(result).toMatchObject({ isError: true });
     expect(posts()).toEqual([]);
   });
 

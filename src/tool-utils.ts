@@ -44,9 +44,11 @@ export function refusalResponse(text: string): ToolResult {
 }
 
 /**
- * Create a successful text response
+ * Create a text response. A text that says it is an error is marked as one:
+ * without the mark, a client takes a refused request for a successful one.
  */
 export function textResponse(text: string): ToolResult {
+  if (text.startsWith('Error: ')) return refusalResponse(text);
   return {
     content: [{ type: 'text', text }],
   };

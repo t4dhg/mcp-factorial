@@ -81,14 +81,23 @@ export async function connect(...register: Array<(server: McpServer) => void>): 
   return client;
 }
 
-/** Call a tool and return the text of its answer */
+/**
+ * Call a tool and return the text of its answer. A client treats an error as something that did not
+ * happen, so an answer that says a record was saved, or that asks for a
+ * confirmation, must never be marked as one.
+ */
 export async function callText(
   client: Client,
   name: string,
   args: Record<string, unknown>
 ): Promise<string> {
   const result = await client.callTool({ name, arguments: args });
-  return (result.content as Array<{ text: string }>).map(c => c.text).join('\n');
+  const text = (result.content as Array<{ text: string }>).map(c => c.text).join('\n');
+  const happened = /^[\w ]+ (created|updated|deleted|removed|archived|unarchived)\b/.test(text);
+  if (result.isError && (happened || /confirm: true|confirmation_token:/.test(text))) {
+    throw new Error(`Marked as an error: ${text}`);
+  }
+  return text;
 }
 
 /** The JSON array printed after the heading of a list answer */

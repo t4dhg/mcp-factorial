@@ -185,6 +185,12 @@ describe('time-off balances and half days', () => {
     expect(sentHalf()).toBe(expected);
   });
 
+  it('refuses an update that changes nothing', async () => {
+    const before = requests.length;
+    expect(await call({ action: 'update', id: 1 })).toMatch(/^Error: nothing to update/);
+    expect(requests).toHaveLength(before);
+  });
+
   it('leaves half_day out when nobody asked for it', async () => {
     await call(create);
     expect(requests.at(-1)?.body).not.toHaveProperty('half_day');

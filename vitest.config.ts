@@ -20,7 +20,6 @@ export default defineConfig({
         'src/api.ts', // Re-export only
         'src/schemas.ts', // Re-export only
         'src/types.ts', // Type re-exports only
-        'src/tools/**', // MCP tool registrations - delegate to well-tested API functions
         'src/schemas/**', // Zod schema definitions - type definitions
       ],
       thresholds: {

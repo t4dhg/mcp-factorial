@@ -11,6 +11,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
+import { requireChange } from './saved.js';
 import { textResponse, refusalResponse, formatToolError } from '../tool-utils.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
@@ -348,12 +349,14 @@ export function registerTimeOffTool(server: McpServer) {
 
           case 'update': {
             if (!args.id) return textResponse('Error: id is required');
-            const leave = await updateLeave(args.id, {
+            const changes = {
               start_on: args.start_on,
               finish_on: args.finish_on,
               half_day: args.half_day,
               description: args.description,
-            });
+            };
+            requireChange(changes);
+            const leave = await updateLeave(args.id, changes);
             return textResponse(
               `Leave updated${halfDayNote(leave, args.half_day)}:\n\n${JSON.stringify(leave, null, 2)}`
             );

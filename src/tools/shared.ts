@@ -183,7 +183,7 @@ export const CATEGORIES = {
 export function formatCategory(category: string): string {
   const cat = CATEGORIES[category as keyof typeof CATEGORIES];
   if (!cat) {
-    return `Unknown category: "${category}". Available: ${Object.keys(CATEGORIES).join(', ')}`;
+    return `Error: Unknown category: "${category}". Available: ${Object.keys(CATEGORIES).join(', ')}`;
   }
   const guide =
     'guide' in cat && cat.guide

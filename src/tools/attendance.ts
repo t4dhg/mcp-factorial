@@ -15,7 +15,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { inputArray } from '../schemas/shared.js';
 import { checkConfirmation } from './shared.js';
-import { textResponse, formatToolError } from '../tool-utils.js';
+import { textResponse, refusalResponse, formatToolError } from '../tool-utils.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listShifts,
@@ -550,7 +550,7 @@ export function registerAttendanceTool(server: McpServer) {
             if (args.action === 'clock_out' && declared) {
               const open = await listOpenShifts(employeeId);
               if (open.length === 0) {
-                return textResponse(
+                return refusalResponse(
                   `Nothing is open for ${name} (${employeeId}), so there is no shift to close at ` +
                     `${args.date} ${args.time}. Nothing was written. To record a whole past shift, ` +
                     'use action create with date, clock_in and clock_out.'
@@ -887,7 +887,10 @@ export function registerAttendanceTool(server: McpServer) {
               lines.push('');
               lines.push(ENTRY_TIME_NOTE);
             }
-            return textResponse(lines.join('\n'));
+            const answer = lines.join('\n');
+            return result.written.length === 0 && result.failed.length > 0
+              ? refusalResponse(answer)
+              : textResponse(answer);
           }
         }
       } catch (error) {

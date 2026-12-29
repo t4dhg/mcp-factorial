@@ -16,6 +16,6 @@ describe('formatCategory', () => {
   });
 
   it('names the available categories when asked for one that does not exist', () => {
-    expect(formatCategory('nonsense')).toContain('Unknown category');
+    expect(formatCategory('nonsense')).toMatch(/^Error: Unknown category/);
   });
 });

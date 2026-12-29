@@ -342,14 +342,24 @@ export class ConfirmationExpiredError extends FactorialError {
  * Format validation errors from API response into a human-readable message
  */
 export function formatValidationErrors(
-  errorData: { errors?: Record<string, string[]>; message?: string } | null
+  errorData: { errors?: unknown; message?: string } | null
 ): string {
   if (!errorData) return 'Validation failed';
 
-  if (errorData.errors) {
-    const messages = Object.entries(errorData.errors)
-      .map(([field, errors]) => `${field}: ${errors.join(', ')}`)
-      .join('; ');
+  const { errors } = errorData;
+  if (errors) {
+    // By field, or a plain list or text, which has no field to name
+    const text = (value: unknown): string =>
+      [value]
+        .flat()
+        .map(part => (typeof part === 'string' ? part : JSON.stringify(part)))
+        .join(', ');
+    const messages =
+      typeof errors === 'object' && !Array.isArray(errors)
+        ? Object.entries(errors)
+            .map(([field, value]) => `${field}: ${text(value)}`)
+            .join('; ')
+        : text(errors);
     return `Validation failed: ${messages}`;
   }
 
