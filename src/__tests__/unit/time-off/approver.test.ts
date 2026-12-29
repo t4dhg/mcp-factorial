@@ -205,6 +205,49 @@ describe('list_leaves approver fields', () => {
     });
   });
 
+  it('says when the approver is not active, in lists, records, refusals and previews', async () => {
+    const { handler } = capture();
+    const ask = async (args: Record<string, unknown>) => (await handler(args)).content[0].text;
+    const decide = { action: 'approve', id: 12 };
+    const override = { ...decide, override_approver: true, override_reason: 'Asked to' };
+    const all = async () => [
+      await ask({ action: 'list_leaves' }),
+      await ask({ action: 'get_leave', id: 12 }),
+      await ask(decide),
+      await ask(override),
+    ];
+    const other = employees.findIndex(({ id }) => id === '5');
+    for (const active of [undefined, null, true]) {
+      clearCache();
+      employees[other] = { ...employees[other], active } as (typeof employees)[number];
+      expect((await all()).join()).not.toMatch(/timeoff_manager_active|not active/);
+    }
+    clearCache();
+    employees[other] = { ...employees[other], active: false } as (typeof employees)[number];
+    const [list, one, refusal, preview] = await all();
+    const marked = rows(list).filter(row => 'timeoff_manager_active' in row);
+    expect(marked).toMatchObject([{ id: '12', timeoff_manager_active: false }]);
+    expect(one).toMatch(/"timeoff_manager_active": ?false/);
+    expect(refusal).toContain(
+      'is routed to Other Approver (employee 5), who is not active, not to'
+    );
+    expect(preview).toContain('its approver Other Approver (employee 5), who is not active.');
+    expect(decisions()).toEqual([]);
+  });
+
+  it('does not call an approver who cannot be read not active', async () => {
+    employees = employees.filter(({ id }) => id !== '5');
+    const { handler } = capture();
+    for (const args of [
+      { action: 'get_leave', id: 12 },
+      { action: 'approve', id: 12 },
+    ]) {
+      const { text } = (await handler(args)).content[0];
+      expect(text).toContain('5');
+      expect(text).not.toMatch(/timeoff_manager_active|not active/);
+    }
+  });
+
   it('reads the employee directory once, not once per row', async () => {
     const { handler } = capture();
     await handler({ action: 'list_leaves' });
