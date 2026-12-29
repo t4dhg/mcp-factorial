@@ -131,6 +131,20 @@ describe('factorial_employees list, for a company of 300', () => {
     expect(people).toHaveLength(300);
   });
 
+  it('says who in the directory is not active', async () => {
+    clearCache();
+    const [first, second, third] = inventEmployees(3);
+    const unsaid = { ...third, active: null };
+    const people = { '/employees/employees': [{ ...first, active: false }, second, unsaid] };
+    vi.stubGlobal('fetch', standInFetch(people));
+    const { resources } = await (await connect(registerEmployeeResources)).listResources();
+    expect(resources.slice(1).map(r => r.description)).toEqual([
+      'Employee: Person 1 (person1@example.com, not active)',
+      'Employee: Person 2 (person2@example.com)',
+      'Employee: Person 3 (person3@example.com)',
+    ]);
+  });
+
   it('still lists the other resources when the employees cannot be read', async () => {
     clearCache();
     vi.stubGlobal('fetch', () =>

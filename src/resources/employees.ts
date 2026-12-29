@@ -19,6 +19,8 @@ interface OrgNode {
   name: string | null;
   email: string | null;
   manager_id: string | null;
+  /** Only on somebody who is not active, such as one who has left */
+  active?: false;
   reports: OrgNode[];
 }
 
@@ -31,12 +33,12 @@ interface OrgNode {
  * what Factorial has.
  */
 export function buildOrgChart(
-  employees: Array<Pick<Employee, 'id' | 'full_name' | 'email' | 'manager_id'>>
+  employees: Array<Pick<Employee, 'id' | 'full_name' | 'email' | 'manager_id' | 'active'>>
 ): OrgNode[] {
   const nodes = new Map<string, OrgNode>(
-    employees.map(({ id, full_name: name, email, manager_id }) => [
+    employees.map(({ id, full_name: name, email, manager_id, active }) => [
       id,
-      { id, name, email, manager_id, reports: [] },
+      { id, name, email, manager_id, ...(active === false && { active }), reports: [] },
     ])
   );
   const top = new Set<OrgNode>();
@@ -78,7 +80,8 @@ export function registerEmployeeResources(server: McpServer) {
     'org_chart',
     'factorial://org-chart',
     {
-      description: 'View the organizational hierarchy of employees and their managers',
+      description:
+        'View the organizational hierarchy of employees and their managers. Somebody who is not active, such as one who has left, has active: false',
       mimeType: 'application/json',
     },
     async () => {
@@ -118,7 +121,7 @@ export function registerEmployeeResources(server: McpServer) {
             return {
               name,
               uri: `factorial://employees/${e.id}`,
-              description: `Employee: ${name} (${plainLine(e.email ?? '') || 'no email'})`,
+              description: `Employee: ${name} (${plainLine(e.email ?? '') || 'no email'}${e.active === false ? ', not active' : ''})`,
               mimeType: 'application/json',
             };
           }),

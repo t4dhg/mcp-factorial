@@ -93,6 +93,16 @@ describe('buildOrgChart', () => {
   });
 });
 
+it('says who is not active, and nothing of the others', () => {
+  const person = (id: string, active?: boolean | null) => ({
+    ...{ id, full_name: `Person ${id}`, email: null, manager_id: id === '1' ? null : '1', active },
+  });
+  const [one] = buildOrgChart([person('1', false), person('2', true), person('3', null)]);
+  expect(one.active).toBe(false);
+  expect(one.reports.map(node => 'active' in node)).toEqual([false, false]);
+  expect(chartAsJson([one])).toContain('"active":false');
+});
+
 describe('chartAsJson', () => {
   it('gives each person a line, further in for each manager above', () => {
     const nodes = chart({ 1: null, 2: '1', 3: '2', 4: '1', 5: null });

@@ -434,7 +434,7 @@ export function registerAttendanceTool(server: McpServer) {
           .optional()
           .default('full')
           .describe(
-            'list: "compact" returns date, clock_in, clock_out, minutes and in_source only; ' +
+            'list: "compact" returns date, clock_in, clock_out, minutes and in_source only, with employee_id unless the list is of one person; ' +
               '"full" (default) returns id, employee_id, date, clock_in, clock_out, minutes, ' +
               'in_source and observations. Neither is every field of the raw record; use ' +
               'action: "get" for the complete record.'
@@ -495,6 +495,8 @@ export function registerAttendanceTool(server: McpServer) {
             const summary = result.data.map(s =>
               args.fields === 'compact'
                 ? {
+                    // Whose it is, unless the list is of one person
+                    ...(employeeIds?.length !== 1 && { employee_id: s.employee_id }),
                     date: s.date,
                     clock_in: s.clock_in,
                     clock_out: s.clock_out,
