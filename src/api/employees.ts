@@ -3,56 +3,58 @@
  */
 
 import { fetchList, fetchOne, postOne, patchOne } from '../http-client.js';
-import { cache, cached, CACHE_TTL, CacheManager } from '../cache.js';
+import { cache, cached, CACHE_TTL } from '../cache.js';
 import {
   buildPaginationParams,
-  paginateResponse,
   sliceForPagination,
   type PaginatedResponse,
 } from '../pagination.js';
-import type { Employee, CreateEmployeeInput, UpdateEmployeeInput } from '../schemas.js';
+import type { Employee, Team, CreateEmployeeInput, UpdateEmployeeInput } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
 import { validateId } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import { NotFoundError } from '../errors.js';
 import type { ListEmployeesOptions } from '../types.js';
+import { getTeam } from './teams.js';
+
+/** A page of employees, and how much of a team filter could not be answered */
+export interface EmployeePage extends PaginatedResponse<Employee> {
+  /** Members of the requested team who are not in the employee list we can read */
+  unlistedTeamMembers: number;
+}
 
 /**
- * List all employees with optional filtering and pagination
+ * List one page of employees, optionally of one team or location.
+ *
+ * The whole list is read (from the cache when it is there), filtered and
+ * sliced here, so `page` and `limit` count the people who match and the total
+ * is known. Team membership is on the team (`employee_ids`), not on the
+ * employee. Callers that need everyone use `listAllEmployees`.
  */
-export async function listEmployees(
-  options?: ListEmployeesOptions
-): Promise<PaginatedResponse<Employee>> {
-  const params = buildPaginationParams(options);
-  const cacheKey = CacheManager.key('employees', options);
+export async function listEmployees(options?: ListEmployeesOptions): Promise<EmployeePage> {
+  let employees = await listAllEmployees();
+  let unlistedTeamMembers = 0;
 
-  // For filtered requests, we need to fetch all and filter client-side
-  // because the API doesn't reliably filter
-  if (options?.team_id || options?.location_id) {
-    const allEmployees = await cached(
-      'employees:all',
-      () => fetchList<Employee>(ENDPOINTS.employees),
-      CACHE_TTL.employees
-    );
-
-    let filtered = allEmployees;
-    // Note: team_id filtering requires fetching teams separately (not on Employee object)
-    // TODO: Implement team filtering via teams endpoint if needed
-    if (options.location_id) {
-      filtered = filtered.filter(e => e.location_id === String(options.location_id));
+  if (options?.team_id !== undefined) {
+    // The reference does not promise `employee_ids`. Without it nobody knows who
+    // is in the team, which is not the same as nobody being in it.
+    const team: Partial<Team> = await getTeam(options.team_id);
+    if (!Array.isArray(team.employee_ids)) {
+      throw new Error(`Factorial did not return the members of team ${options.team_id}.`);
     }
-
-    return sliceForPagination(filtered, params);
+    const members = new Set(team.employee_ids);
+    employees = employees.filter(e => members.has(e.id));
+    unlistedTeamMembers = members.size - employees.length;
+  }
+  if (options?.location_id !== undefined) {
+    const locationId = String(options.location_id);
+    employees = employees.filter(e => e.location_id === locationId);
   }
 
-  // Without filters, use pagination directly
-  const employees = await cached(
-    cacheKey,
-    () => fetchList<Employee>(ENDPOINTS.employees, { params }),
-    CACHE_TTL.employees
-  );
-
-  return paginateResponse(employees, params.page, params.limit);
+  return {
+    ...sliceForPagination(employees, buildPaginationParams(options)),
+    unlistedTeamMembers,
+  };
 }
 
 /**

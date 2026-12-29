@@ -67,9 +67,9 @@ export const PAGINATION_DEFAULTS = {
  * @returns Validated pagination parameters
  */
 export function buildPaginationParams(input?: PaginationInput): PaginationParams {
-  const page = Math.max(1, input?.page ?? PAGINATION_DEFAULTS.page);
+  const page = Math.max(1, Math.trunc(input?.page ?? PAGINATION_DEFAULTS.page));
   const limit = Math.min(
-    Math.max(1, input?.limit ?? PAGINATION_DEFAULTS.limit),
+    Math.max(1, Math.trunc(input?.limit ?? PAGINATION_DEFAULTS.limit)),
     PAGINATION_DEFAULTS.maxLimit
   );
 

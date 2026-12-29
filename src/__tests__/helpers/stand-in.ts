@@ -1,0 +1,93 @@
+/**
+ * A stand-in Factorial for tests that go through the MCP protocol.
+ *
+ * `standInFetch` answers list endpoints the way Factorial does: at most 100
+ * records a page, honouring `page` and `limit`, with a `meta` block. Every
+ * record is invented. `connect` gives a real MCP client talking to a server
+ * that has only the given registrations on it, so a test sees the text a model
+ * would read.
+ */
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+
+export interface StandInRequest {
+  method: string;
+  path: string;
+  query: URLSearchParams;
+  body?: unknown;
+}
+
+type Records = Record<string, Array<{ id: string } & Record<string, unknown>>>;
+
+/** Employees 1..count. Everyone but the first reports to employee 1. */
+export function inventEmployees(count: number): Records[string] {
+  return Array.from({ length: count }, (_, i) => ({
+    id: String(i + 1),
+    full_name: `Person ${i + 1}`,
+    email: `person${i + 1}@example.com`,
+    identifier: null,
+    location_id: (i + 1) % 2 === 0 ? '2' : '1',
+    manager_id: i === 0 ? null : '1',
+    active: true,
+  }));
+}
+
+/** A `fetch` that serves `records` by resource path, noting each request */
+export function standInFetch(records: Records, requests: StandInRequest[] = []) {
+  return (input: string | URL | Request, init?: RequestInit): Promise<Response> => {
+    const url = new URL(input instanceof Request ? input.url : input);
+    const path = url.pathname.replace(/^.*\/resources/, '');
+    requests.push({
+      method: init?.method ?? 'GET',
+      path,
+      query: url.searchParams,
+      body: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
+    });
+    const json = (body: unknown, status = 200) => Promise.resolve(Response.json(body, { status }));
+
+    const all = records[path];
+    if (all) {
+      const limit = Math.min(Number(url.searchParams.get('limit') ?? 100), 100);
+      const page = Number(url.searchParams.get('page') ?? 1);
+      return json({
+        data: all.slice((page - 1) * limit, page * limit),
+        meta: {
+          has_next_page: page * limit < all.length,
+          has_previous_page: page > 1,
+          total: all.length,
+          limit,
+        },
+      });
+    }
+    const [, collection, id] = /^(.*)\/([^/]+)$/.exec(path) ?? [];
+    const record = records[collection]?.find(r => r.id === id);
+    return record ? json(record) : json({ errors: ['Not found'] }, 404);
+  };
+}
+
+/** Connect an MCP client to a server carrying the given registrations */
+export async function connect(...register: Array<(server: McpServer) => void>): Promise<Client> {
+  const server = new McpServer({ name: 'test', version: '0.0.0' });
+  for (const fn of register) fn(server);
+  const client = new Client({ name: 'test-client', version: '0.0.0' });
+  const [clientSide, serverSide] = InMemoryTransport.createLinkedPair();
+  await Promise.all([server.connect(serverSide), client.connect(clientSide)]);
+  return client;
+}
+
+/** Call a tool and return the text of its answer */
+export async function callText(
+  client: Client,
+  name: string,
+  args: Record<string, unknown>
+): Promise<string> {
+  const result = await client.callTool({ name, arguments: args });
+  return (result.content as Array<{ text: string }>).map(c => c.text).join('\n');
+}
+
+/** The JSON array printed after the heading of a list answer */
+export function listedIds(text: string): string[] {
+  const start = text.indexOf('\n[');
+  return (JSON.parse(text.slice(start)) as Array<{ id: string }>).map(r => r.id);
+}

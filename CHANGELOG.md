@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`factorial_employees` `list` returns the page that was asked for.** Without a team or location filter it returned every employee from the requested page to the end, whatever `limit` said: `limit: 20` in a company of 300 returned 300 people. It now returns at most `limit` people (100 at most, the default) and says how many there are in total and whether more pages follow. What to do: ask for the next `page` if you relied on receiving everyone in one answer.
+- **`factorial_employees` `list` applies `team_id`.** The parameter was accepted and ignored, so a question about one team was answered with the first page of the whole company. It now returns the members of that team, says so when a member is not in the employee list the credential can read, and is an error when the team does not exist or Factorial does not return its members.
+
 ## [13.0.2] - 2026-11-21
 
 ### Security

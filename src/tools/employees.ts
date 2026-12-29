@@ -31,7 +31,7 @@ export function registerEmployeesTool(server: McpServer) {
         team_id: z.number().optional().describe('Filter by team ID (for list)'),
         location_id: z.number().optional().describe('Filter by location ID (for list)'),
         page: z.number().optional().default(1).describe('Page number'),
-        limit: z.number().optional().default(100).describe('Items per page'),
+        limit: z.number().optional().default(100).describe('Items per page (max 100)'),
         first_name: z.string().optional().describe('First name'),
         last_name: z.string().optional().describe('Last name'),
         email: z.string().optional().describe('Email address'),
@@ -63,8 +63,13 @@ export function registerEmployeesTool(server: McpServer) {
               manager_id: e.manager_id,
               active: e.active,
             }));
+            const hidden = result.unlistedTeamMembers;
+            const note =
+              hidden > 0
+                ? `Note: ${hidden} member${hidden === 1 ? '' : 's'} of this team ${hidden === 1 ? 'is' : 'are'} not in the employee list this server can read, so this answer is not the whole team.\n\n`
+                : '';
             return textResponse(
-              `Found ${result.data.length} employees (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `${note}Found ${result.data.length} employees (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
             );
           }
 

@@ -19,12 +19,12 @@ import { loadEnv } from '../config.js';
 // while it is being loaded: settings are read when they are used.
 loadEnv();
 
-import { McpServer, ResourceTemplate } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import * as z from 'zod';
 import { cache } from '../cache.js';
 import { textResponse } from '../tool-utils.js';
-import { listEmployees, getEmployee, getTeam, listLeaves, listAllowances } from '../api/index.js';
+import { getEmployee, getTeam, listLeaves, listAllowances } from '../api/index.js';
 
 // Tool registration imports
 import { CATEGORIES, formatCategory } from './shared.js';
@@ -41,6 +41,7 @@ import { registerTrainingTool } from './training.js';
 import { registerWorkAreasTool } from './work-areas.js';
 import { registerAtsTool } from './ats.js';
 import { registerPayrollTool } from './payroll.js';
+import { registerEmployeeResources } from '../resources/employees.js';
 import { registerAttendancePrompts, GUIDE_URI } from '../prompts/attendance.js';
 import { installAttribution } from '../auth/attribution.js';
 import { isCliCommand, runCli } from '../cli.js';
@@ -115,95 +116,7 @@ registerPayrollTool(server);
 // Resources
 // ============================================================================
 
-// Organization chart resource
-server.registerResource(
-  'org_chart',
-  'factorial://org-chart',
-  {
-    description: 'View the organizational hierarchy of employees and their managers',
-    mimeType: 'application/json',
-  },
-  async () => {
-    const result = await listEmployees({ page: 1, limit: 500 });
-    const employees = result.data;
-
-    interface OrgNode {
-      id: string;
-      name: string | null;
-      email: string | null;
-      manager_id: string | null;
-      reports: OrgNode[];
-    }
-
-    const buildOrgChart = (): OrgNode[] => {
-      const employeeMap = new Map<string, OrgNode>();
-      employees.forEach(e => {
-        employeeMap.set(e.id, {
-          id: e.id,
-          name: e.full_name,
-          email: e.email,
-          manager_id: e.manager_id,
-          reports: [],
-        });
-      });
-
-      const roots: OrgNode[] = [];
-      employeeMap.forEach(node => {
-        if (node.manager_id && employeeMap.has(node.manager_id)) {
-          employeeMap.get(node.manager_id)!.reports.push(node);
-        } else {
-          roots.push(node);
-        }
-      });
-
-      return roots;
-    };
-
-    return {
-      contents: [
-        {
-          uri: 'factorial://org-chart',
-          mimeType: 'application/json',
-          text: JSON.stringify(buildOrgChart(), null, 2),
-        },
-      ],
-    };
-  }
-);
-
-// Employee directory resource template
-server.registerResource(
-  'employee_directory',
-  new ResourceTemplate('factorial://employees/{id}', {
-    list: async () => {
-      const result = await listEmployees({ page: 1, limit: 100 });
-      return {
-        resources: result.data.map(e => ({
-          name: e.full_name || `Employee ${e.id}`,
-          uri: `factorial://employees/${e.id}`,
-          description: `Employee: ${e.full_name} (${e.email})`,
-          mimeType: 'application/json',
-        })),
-      };
-    },
-  }),
-  {
-    description: 'Get detailed information about an employee',
-    mimeType: 'application/json',
-  },
-  async (uri, variables) => {
-    const employee = await getEmployee(Number(variables.id));
-    return {
-      contents: [
-        {
-          uri: uri.href,
-          mimeType: 'application/json',
-          text: JSON.stringify(employee, null, 2),
-        },
-      ],
-    };
-  }
-);
+registerEmployeeResources(server);
 
 // ============================================================================
 // Prompts
