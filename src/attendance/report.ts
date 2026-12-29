@@ -4,7 +4,16 @@
  * reads the same report whichever way it arrives at it.
  */
 
-import { formatCoverage, hours, type FactsCoverage, type Gap, type LedgerDay } from './planner.js';
+import {
+  DEFAULT_TOLERANCE_MINUTES,
+  formatCoverage,
+  hours,
+  owedWithLeave,
+  type FactsCoverage,
+  type Gap,
+  type JudgedDays,
+  type LedgerDay,
+} from './planner.js';
 
 export type AuditFormat = 'summary' | 'table' | 'json';
 
@@ -40,8 +49,8 @@ const QUIET_STATUSES = new Set<LedgerDay['status']>([
 ]);
 
 /** `+20 min`, `-17 min`, or blank when the day matches its expectation */
-function delta(minutes: number): string {
-  if (minutes === 0) return '';
+function delta({ expected_known, delta_minutes: minutes }: LedgerDay): string {
+  if (minutes === 0 || !expected_known) return '';
   return `  (${minutes > 0 ? '+' : ''}${minutes} min)`;
 }
 
@@ -56,8 +65,7 @@ function delta(minutes: number): string {
  */
 function minutesOwed(d: LedgerDay): number {
   if (['bank_holiday', 'on_leave', 'not_workable', 'future'].includes(d.status)) return 0;
-  if (d.status === 'half_day_leave') return Math.round(d.expected_minutes / 2);
-  return d.expected_minutes;
+  return owedWithLeave(d.expected_minutes, d.leave);
 }
 
 export function ledgerRow(d: LedgerDay): string {
@@ -66,7 +74,7 @@ export function ledgerRow(d: LedgerDay): string {
     : '-';
   const leave = d.leave ? `  leave:${d.leave}` : '';
   const locked = d.signed_off ? '  signed off' : '';
-  return `  ${d.date}  ${(d.day_type ?? '-').padEnd(12)} ${d.status.padEnd(16)} expected ${hours(d.expected_minutes).padEnd(6)} tracked ${hours(d.tracked_minutes).padEnd(6)} ${shifts}${delta(d.delta_minutes)}${leave}${locked}`;
+  return `  ${d.date}  ${(d.day_type ?? '-').padEnd(12)} ${d.status.padEnd(16)} expected ${(d.expected_known ? hours(d.expected_minutes) : '?').padEnd(6)} tracked ${hours(d.tracked_minutes).padEnd(6)} ${shifts}${delta(d)}${leave}${locked}`;
 }
 
 /** Count ledger days per status, in first-seen order */
@@ -85,12 +93,14 @@ export function formatAudit(input: AuditReportInput): string {
   // that is what the contract pattern says about those days. It is not the
   // number tracked hours should be compared against, so give both.
   const workdayExpected = ledger.reduce((sum, d) => sum + minutesOwed(d), 0);
+  const unknown = counts.get('no_contract_data') ?? 0;
   const signedOff = ledger.filter(d => d.signed_off).length;
   const summary = [...counts.entries()].map(([k, v]) => `${v} ${k}`).join(', ');
   const header =
     `Attendance audit for ${employee.name} (${employee.id}), ${startOn} to ${endOn}\n` +
     `Expected ${hours(expected)} across the range (workday expected ${hours(workdayExpected)}, ` +
     `the target tracked hours should meet), tracked ${hours(tracked)}; days: ${summary}` +
+    `${unknown > 0 ? `; the expected hours leave out the no_contract_data ${unknown === 1 ? 'day' : 'days'}, for which Factorial gives none` : ''}` +
     `${signedOff > 0 ? `; ${signedOff} signed off and closed for writing` : ''}.\n` +
     `${formatCoverage(coverage)}\n` +
     'Expected comes from the contract pattern; day type and bank holidays from the company ' +
@@ -128,22 +138,42 @@ export interface GapsReportInput {
   endOn: string;
   gaps: Gap[];
   coverage: FactsCoverage;
+  judged: JudgedDays;
+  toleranceMinutes?: number;
 }
 
 /** Text rendering of the `gaps` action, shared with the attendance prompts */
 export function formatGaps(input: GapsReportInput): string {
   const { employee, startOn, endOn, gaps, coverage } = input;
   if (gaps.length === 0) {
+    const who = `${employee.name} (${employee.id}) between ${startOn} and ${endOn}`;
+    const { workdays, known } = input.judged;
+    if (workdays === 0) {
+      return (
+        `Nothing to compare for ${who}: no past workday in it that is not on full-day leave.\n` +
+        formatCoverage(coverage)
+      );
+    }
+    if (known === 0) {
+      return (
+        `Missing hours cannot be told for ${who}: Factorial gives no expected hours for any past workday.\n` +
+        formatCoverage(coverage)
+      );
+    }
+    const tolerance = input.toleranceMinutes ?? DEFAULT_TOLERANCE_MINUTES;
+    const extent =
+      known < workdays ? ` on the ${known} of ${workdays} past workdays with expected hours` : '';
+    const within = tolerance > 0 ? `, or is at most ${tolerance} minutes short` : '';
     return (
-      `No gaps for ${employee.name} (${employee.id}) between ${startOn} and ${endOn}: ` +
-      'every workday not on leave has at least the expected minutes tracked.\n' +
+      `No gaps for ${who}${extent}: ` +
+      `${known < workdays ? 'each of them' : 'every past workday not on leave'} has the expected hours tracked${within}.\n` +
       formatCoverage(coverage)
     );
   }
   const rows = gaps.map(
     g =>
       `  ${g.date}  expected ${hours(g.expected_minutes)}  tracked ${hours(g.tracked_minutes)}  ` +
-      `missing ${hours(g.missing_minutes)}${g.half_day_leave ? `  (half-day leave: ${g.half_day_leave})` : ''}` +
+      `missing ${hours(g.missing_minutes)}${g.half_day_leave ? `  (half-day leave: ${g.half_day_leave}, so half is expected)` : ''}` +
       `${g.signed_off ? '  signed off' : ''}`
   );
   const total = gaps.reduce((sum, g) => sum + g.missing_minutes, 0);
@@ -153,21 +183,36 @@ export function formatGaps(input: GapsReportInput): string {
   // A signed-off date is closed for writing: log_range and log_days both skip
   // it, so telling the reader to fill every listed gap the same way sends
   // them at a call that will refuse the ones marked "signed off" above.
-  let instruction: string;
-  if (signedOffGaps.length === 0) {
-    instruction = 'Use log_range with the same dates and your daily segments to fill them.';
-  } else if (openGaps.length === 0) {
-    instruction =
-      `Every day listed is signed off and closed for writing; log_range and log_days will refuse ` +
-      `all of them. Use create_edit_request instead, one per day, with a reason.`;
-  } else {
-    const signedOffDay = signedOffGaps.length === 1 ? 'day' : 'days';
-    instruction =
-      `Use log_range with the same dates and your daily segments to fill the days not marked ` +
-      `"signed off". The ${signedOffGaps.length} signed-off ${signedOffDay} (${signedOffGaps.map(g => g.date).join(', ')}) ` +
-      `are closed for writing; log_range and log_days will refuse them. Use create_edit_request ` +
-      'instead for those, one per day, with a reason.';
+  const byHand = openGaps.filter(g => g.half_day_leave).length;
+  const parts: string[] = [];
+  if (byHand > 0) {
+    parts.push(
+      'Write the worked half of a day with half-day leave with log_days: log_range leaves it out.'
+    );
   }
+  if (openGaps.length > byHand) {
+    const which =
+      signedOffGaps.length > 0
+        ? 'to fill the days not marked "signed off"'
+        : byHand > 0
+          ? 'to fill the other days'
+          : 'to fill them';
+    parts.push(`Use log_range with the same dates and your daily segments ${which}.`);
+  }
+  if (openGaps.length === 0) {
+    parts.push(
+      'Every day listed is signed off and closed for writing; log_range and log_days will refuse ' +
+        'all of them. Use create_edit_request instead, one per day, with a reason.'
+    );
+  } else if (signedOffGaps.length > 0) {
+    const signedOffDay = signedOffGaps.length === 1 ? 'day' : 'days';
+    parts.push(
+      `The ${signedOffGaps.length} signed-off ${signedOffDay} (${signedOffGaps.map(g => g.date).join(', ')}) ` +
+        'are closed for writing; log_range and log_days will refuse them. Use create_edit_request ' +
+        'instead for those, one per day, with a reason.'
+    );
+  }
+  const instruction = parts.join(' ');
   return (
     `${gaps.length} ${gapDay} with missing hours for ${employee.name} (${employee.id}), ${hours(total)} in total.\n` +
     `${formatCoverage(coverage)}\n\n` +

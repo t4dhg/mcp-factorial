@@ -245,7 +245,7 @@ describe('factorial_attendance tool', () => {
     // Singular counts get singular nouns: "1 segment on 1 day", not
     // "1 segments on 1 days".
     expect(text).toContain('1 segment on 1 day overlap existing shifts and are skipped:');
-    expect(text).toContain('2026-12-29  1 segment already covered');
+    expect(text).toContain('2026-12-29  1 segment skipped: overlaps existing ');
     expect(text).toMatch(TOKEN);
     expect(posts()).toEqual([]);
   });
@@ -416,6 +416,13 @@ describe('factorial_attendance tool', () => {
     expect(text).toContain('clocked in since 08:31 on 2027-01-15');
   });
 
+  it('gaps names the tolerance it was given', async () => {
+    routeFetch({});
+    const window = { start_on: '2026-12-21', end_on: '2026-12-31' };
+    const asked = { action: 'gaps', employee_id: 2, ...window, tolerance_minutes: 600 };
+    expect((await call(asked)).content[0].text).toContain('or is at most 600 minutes short');
+  });
+
   it('gaps lists only workdays with missing hours', async () => {
     routeFetch({});
     const result = await call({
@@ -563,6 +570,45 @@ describe('factorial_attendance tool', () => {
     expect(preview).toContain('Data read: contract data for 4 of 11 days');
     expect(preview).toMatch(/7 without contract data in Factorial/);
     expect(preview).not.toMatch(/not workable under the contract/);
+  });
+
+  it('gaps does not clear somebody for whom Factorial has no expected hours', async () => {
+    const asked: string[] = [];
+    mockFetch.mockImplementation(async (input: string) => {
+      const url = new URL(input);
+      const ok = (json: unknown) => ({ ok: true, status: 200, json: async () => json });
+      if (url.pathname.endsWith('/employees/employees/2')) return ok(EMPLOYEE);
+      if (url.pathname.endsWith('/attendance/worked_times'))
+        return ok({ data: workedFixture.data });
+      if (url.pathname.endsWith('/attendance/shifts'))
+        asked.push(url.searchParams.get('start_on') ?? '');
+      return ok({ data: [] });
+    });
+    const text = (await call({ ...audit, action: 'gaps' })).content[0].text;
+    expect(text).toContain('Missing hours cannot be told');
+    expect(text).toContain('Data read: contract data for 0 of 8 days (5 without it are days off)');
+    expect(text).not.toContain('No gaps');
+    // From the day before the window, for a shift that ends on its first day
+    expect(asked).toEqual(['2026-12-23']);
+    const ledger = (await call(audit)).content[0].text;
+    expect(ledger).toContain('no_contract_data');
+    expect(ledger).not.toContain('not_workable');
+    expect(ledger).toContain('expected ?');
+    expect(ledger).toContain('the expected hours leave out');
+  });
+
+  it.each([
+    ['gaps', 'start_on'],
+    ['audit', 'start_on'],
+    ['gaps', 'end_on'],
+  ])('%s names a date that it cannot read in %s', async (action, field) => {
+    mockFetch.mockImplementation(async (input: string) => ({
+      ok: true,
+      status: 200,
+      json: async () => (input.includes('/employees/2') ? EMPLOYEE : { data: [] }),
+    }));
+    const text = (await call({ ...audit, action, [field]: '01/12/2026' })).content[0].text;
+    expect(text).toContain('Date "01/12/2026" must be YYYY-MM-DD');
   });
 
   it('log_range reads every page of leaves before deciding what is on leave', async () => {

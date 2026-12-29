@@ -183,8 +183,8 @@ const STATUS_LEGEND = [
   'short (hours tracked but under expected by more than the tolerance), over (hours in excess),',
   'weekend, bank_holiday, on_leave (approved full-day leave), half_day_leave (approved half day; the',
   'other half may be missing), not_workable (the contract expects 0 minutes), no_contract_data',
-  '(Factorial returned nothing for the date; usually before the start of employment, never a fact about',
-  'hours), future (after today, never written). Separately, a day may be marked signed off, meaning its',
+  '(Factorial gives no expected hours for the date; usually before the start or after the end of employment,',
+  'never a fact about hours), future (after today, never written). Separately, a day may be marked signed off, meaning its',
   'timesheet has been reviewed and is closed for writing whatever its status says.',
 ].join(' ');
 
@@ -199,7 +199,7 @@ const STATUS_LEGEND = [
  */
 const AUDIT_PROCEDURE = [
   'Do this:',
-  '1. Read the Data read line. If it names days without contract data that are not before the start of employment, say so first and treat the audit as unreliable.',
+  '1. Read the Data read line. If it names days without contract data that are not before the start or after the end of employment, say so first and treat the audit as unreliable.',
   '2. Report expected vs workday expected vs tracked hours for the window and the count of days per status.',
   '3. List every missing day (nothing on record) separately from every short day (some hours, not enough), with the hours involved, grouped by month. List over days. Mention half_day_leave days whose worked half has no record.',
   '4. Name any day marked signed off; those cannot be corrected by writing hours, only through create_edit_request.',
@@ -209,7 +209,7 @@ const AUDIT_PROCEDURE = [
 
 const FILL_PROCEDURE = [
   'Do this, in order:',
-  '1. Read the Data read line. If it names days without contract data that are not before the start of employment, stop and report; do not write.',
+  '1. Read the Data read line. If it names days without contract data that are not before the start or after the end of employment, stop and report; do not write.',
   '2. Tell the person which days are short (some hours tracked, not enough) and which are missing (nothing on record), and ask whether any of them were not worked (illness without a leave record, a day off). Put such days in exclude_dates, which keeps the whole range as one call and shows the exclusions in the preview; prefer this to narrowing the range or running it on sub-ranges. Never invent hours.',
   '3. Preview the write with log_range. Nothing is written by this call.',
   '4. Show the person the preview: how many days and records, the hours, and every skipped day with its reason. Ask them to confirm.',
@@ -232,7 +232,7 @@ const TODAY_PROCEDURE = [
 
 const RECONCILE_PROCEDURE = [
   'Do this:',
-  '1. Read the Data read line. If it names days without contract data that are not before the start of employment, say so first and treat the audit as unreliable.',
+  '1. Read the Data read line. If it names days without contract data that are not before the start or after the end of employment, say so first and treat the audit as unreliable.',
   '2. Match each missing day (nothing on record) and each short day (some hours, not enough) against the known absences above.',
   '3. Report only the days that disagree: a day with no hours that the person did not say was an absence, and an absence they did state that shows as complete or over.',
   '4. Say explicitly which known absences have no matching leave record in Factorial, since those are the ones that need a leave request rather than hours.',
@@ -276,7 +276,7 @@ This guide is for the model driving the tool. Every step below is a call to the 
 - An audit covers **one employee**. The day counts in its header sum to the number of days in the window, which is the cheapest check that you are reading the whole range.
 - \`list\` returns one employee's shifts by default (the configured identity). Pass \`employee_ids: []\` for the whole company, which is rarely what you want.
 - **\`over\` means the tracked minutes exceed expected by more than the tolerance**, so it is never merely rounding: a forgotten clock-out or a shift entered twice are the common causes. Report every \`over\` day with the size of the excess; never delete or overwrite records to correct one on your own initiative, ask the person whose record it is instead.
-- Every \`gaps\`, \`audit\` and bulk preview starts with a **Data read** line saying how many days of the window have contract data and how many leave, shift and signed-off records were read. If it reports uncovered days that do not precede the start of employment, stop and report; do not write. If it reports fewer leave records than you expect for the window, say so before reasoning about leave; a leave the server did not read is a leave the planner will happily write over.
+- Every \`gaps\`, \`audit\` and bulk preview starts with a **Data read** line saying how many days of the window have contract data and how many leave, shift and signed-off records were read. If it reports uncovered days that are not before the start or after the end of employment, stop and report; do not write. If it reports fewer leave records than you expect for the window, say so before reasoning about leave; a leave the server did not read is a leave the planner will happily write over.
 - The server reads every page of every list, so a window of any length is read completely. There is no need to split a range into chunks unless the result is too large to read; if it is, use \`format: "summary"\` on \`audit\` or split by month.
 
 ## Workflow A: audit and report
@@ -481,13 +481,18 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
           ? observations.trim()
           : `Entered with the daily pattern on ${await today(employeeId)}`;
       const gapsReport = await preRead('the gaps', async () => {
-        const { gaps, coverage } = await findGaps(employeeId, window.start_on, window.end_on);
+        const { gaps, coverage, judged } = await findGaps(
+          employeeId,
+          window.start_on,
+          window.end_on
+        );
         return formatGaps({
           employee: { id: employeeId, name },
           startOn: window.start_on,
           endOn: window.end_on,
           gaps,
           coverage,
+          judged,
         });
       });
       const rangeCall = {

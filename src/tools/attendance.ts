@@ -202,8 +202,8 @@ export function registerAttendanceTool(server: McpServer) {
         'plan and a confirmation_token, and nothing is written until the identical call is repeated ' +
         'with that token within 15 minutes.\n\n' +
         'audit, gaps and the log_range and log_days previews have a Data read line saying how much of ' +
-        'the window was actually read. audit reports a day up to today that Factorial returned nothing ' +
-        'for as no_contract_data: log_range never writes such a day, log_days (explicit dates) can.\n\n' +
+        'the window was actually read. audit reports a workday up to today, not on full-day leave, that has no expected hours in ' +
+        'Factorial as no_contract_data: log_range never writes such a day, log_days (explicit dates) can.\n\n' +
         "Times are HH:MM on the clock at the person's location, as Factorial shows them; the server " +
         'never converts them.\n\n' +
         'Declared time versus entry time: date, clock_in, clock_out and, for an overnight shift, ' +
@@ -740,7 +740,7 @@ export function registerAttendanceTool(server: McpServer) {
             }
             const employeeId = resolveTargetEmployeeId(args.employee_id);
             const name = await resolveEmployeeName(employeeId);
-            const { gaps, coverage } = await findGaps(
+            const { gaps, coverage, judged } = await findGaps(
               employeeId,
               args.start_on,
               args.end_on,
@@ -753,6 +753,8 @@ export function registerAttendanceTool(server: McpServer) {
                 endOn: args.end_on,
                 gaps,
                 coverage,
+                judged,
+                toleranceMinutes: args.tolerance_minutes,
               })
             );
           }

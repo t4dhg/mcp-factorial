@@ -40,8 +40,12 @@ export interface PlannedWrite extends Segment {
 export interface DayFacts {
   /** worked_times.day_type: workday | saturday | sunday | bank_holiday */
   day_type: string;
-  /** estimated_times.expected_minutes, from the contract pattern */
-  expected_minutes: number;
+  /**
+   * estimated_times.expected_minutes, from the contract pattern. Null when
+   * Factorial gives none for the day, which is not the same as expecting no
+   * work: worked_times has a row, of type workday, also for somebody who left.
+   */
+  expected_minutes: number | null;
   /** worked_times.tracked_minutes */
   tracked_minutes: number;
 }
@@ -73,6 +77,8 @@ export interface LeaveLike {
 export interface FactsCoverage {
   days_in_window: number;
   days_with_contract_data: number;
+  /** Weekends and bank holidays without expected hours, which need none */
+  days_off_without_data?: number;
   /** First and last date in the window with no contract data, if any */
   first_uncovered: string | null;
   last_uncovered: string | null;
@@ -98,7 +104,7 @@ export interface PlanFacts {
   zone?: string;
   /** Per-date facts; a date missing from the map has no contract data */
   days: Map<string, DayFacts>;
-  /** Existing shifts for the employee within the planned dates */
+  /** Existing shifts within the planned dates, and of the day before, which can end after midnight */
   shifts: ExistingShift[];
   /** Approved leave cover per date, see expandLeaves */
   leaves: Map<string, LeaveCover>;
@@ -107,6 +113,10 @@ export interface PlanFacts {
   /** What the reads covered; absent when the facts were not read from the API */
   coverage?: FactsCoverage;
 }
+
+/** A day off for everyone, on which it does not matter whether hours are expected */
+const isDayOff = (day: DayFacts | undefined): boolean =>
+  day?.day_type === 'saturday' || day?.day_type === 'sunday' || day?.day_type === 'bank_holiday';
 
 /** Measure how much of a date window the per-day facts cover */
 export function measureCoverage(
@@ -117,10 +127,12 @@ export function measureCoverage(
   reviewRecords: number,
   reviewsError: string | null = null
 ): FactsCoverage {
-  const uncovered = dates.filter(date => !days.has(date));
+  const unknown = dates.filter(date => (days.get(date)?.expected_minutes ?? null) === null);
+  const uncovered = unknown.filter(date => !isDayOff(days.get(date)));
   return {
     days_in_window: dates.length,
-    days_with_contract_data: dates.length - uncovered.length,
+    days_with_contract_data: dates.length - unknown.length,
+    days_off_without_data: unknown.length - uncovered.length,
     first_uncovered: uncovered[0] ?? null,
     last_uncovered: uncovered.length > 0 ? uncovered[uncovered.length - 1] : null,
     leave_records: leaveRecords,
@@ -136,8 +148,11 @@ export function formatCoverage(coverage: FactsCoverage): string {
   const leaveRecord = coverage.leave_records === 1 ? 'leave record' : 'leave records';
   const shiftRecord = coverage.shift_records === 1 ? 'shift record' : 'shift records';
   const signedOffDay = coverage.review_records === 1 ? 'signed-off day' : 'signed-off days';
+  const off = coverage.days_off_without_data ?? 0;
+  const daysOff =
+    off > 0 ? ` (${off} without it ${off === 1 ? 'is a day off' : 'are days off'})` : '';
   const base =
-    `Data read: contract data for ${coverage.days_with_contract_data} of ${coverage.days_in_window} ${day}, ` +
+    `Data read: contract data for ${coverage.days_with_contract_data} of ${coverage.days_in_window} ${day}${daysOff}, ` +
     `${coverage.leave_records} ${leaveRecord}, ${coverage.shift_records} ${shiftRecord}, ` +
     `${coverage.review_records} ${signedOffDay}.`;
   const reviewsWarning = coverage.reviews_error
@@ -146,11 +161,10 @@ export function formatCoverage(coverage: FactsCoverage): string {
       'Factorial.'
     : '';
   const clockWarning = coverage.clock_fallback ? ` ${coverage.clock_fallback}` : '';
-  if (coverage.days_with_contract_data === coverage.days_in_window)
-    return `${base}${reviewsWarning}${clockWarning}`;
+  if (coverage.first_uncovered === null) return `${base}${reviewsWarning}${clockWarning}`;
   return (
     `${base} Days without contract data (${coverage.first_uncovered} to ${coverage.last_uncovered}) ` +
-    'are reported as no_contract_data and are never written; they usually precede the start of ' +
+    'have no expected hours, and log_range never writes them; they are usually before the start or after the end of ' +
     `employment. If that is not the case here, the read is incomplete and the result must not be trusted.${reviewsWarning}${clockWarning}`
   );
 }
@@ -260,7 +274,7 @@ export function intervalsOverlap(a: [number, number], b: [number, number]): bool
   return a[0] < b[1] && b[0] < a[1];
 }
 
-function assertDate(value: string): void {
+export function assertDate(value: string): void {
   const match = DATE.exec(value);
   const parsed = match ? Date.parse(`${value}T00:00:00Z`) : NaN;
   if (!match || Number.isNaN(parsed)) {
@@ -404,11 +418,11 @@ function daySkipReason(date: string, request: PlanRequest, facts: PlanFacts): Sk
     // A date the API said nothing about is not a fact about the contract, so
     // it gets its own reason: the planner must never present a gap in the
     // data as a day that was not workable.
-    if (!day) {
+    if (!day || day.expected_minutes === null) {
       return {
         date,
         reason: 'no_contract_data',
-        detail: 'neither worked_times nor estimated_times returned this date',
+        detail: 'Factorial gives no expected hours for this date',
       };
     }
     if (day.expected_minutes <= 0) {
@@ -431,10 +445,29 @@ function daySkipReason(date: string, request: PlanRequest, facts: PlanFacts): Sk
   return null;
 }
 
+/** Whether a shift ends on the day after its date */
+const endsNextDay = (shift: ExistingShift): boolean =>
+  shift.clock_out !== null && parseHHMM(shift.clock_out) < parseHHMM(shift.clock_in);
+
+export function dayBefore(date: string): string {
+  const day = new Date(`${date}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() - 1);
+  return day.toISOString().slice(0, 10);
+}
+
 function existingIntervals(shifts: ExistingShift[], date: string): Array<[number, number, string]> {
-  return shifts
+  const yesterday = dayBefore(date);
+  const fromYesterday = shifts
+    .filter(shift => shift.date === yesterday && HHMM.test(shift.clock_in))
+    .filter(shift => HHMM.test(shift.clock_out ?? '') && endsNextDay(shift))
+    .map((shift): [number, number, string] => [
+      0,
+      parseHHMM(shift.clock_out as string),
+      `${shift.clock_in}-${shift.clock_out} of ${yesterday}`,
+    ]);
+  const today = shifts
     .filter(shift => shift.date === date)
-    .map(shift => {
+    .map((shift): [number, number, string] => {
       let start: number;
       let end: number;
       try {
@@ -451,6 +484,7 @@ function existingIntervals(shifts: ExistingShift[], date: string): Array<[number
       const label = `${shift.clock_in}-${shift.clock_out ?? 'open'}`;
       return [start, end, label];
     });
+  return [...fromYesterday, ...today];
 }
 
 function formatHHMM(minutes: number): string {
@@ -637,6 +671,28 @@ export function planFingerprint(
     .digest('hex');
 }
 
+/** What a day with half a day of leave still asks for; the contract pattern does not know leave */
+export const owedWithLeave = (expected: number, cover: LeaveCover | null): number =>
+  cover && cover !== 'full' ? Math.round(expected / 2) : expected;
+
+/** The days a search for gaps had to judge, and on how many of them the expected hours are known */
+export interface JudgedDays {
+  workdays: number;
+  known: number;
+}
+
+/** Count the workdays up to today without full-day leave, and those with expected hours */
+export function countJudgedDays(dates: string[], facts: PlanFacts): JudgedDays {
+  const workdays = dates.filter(date => {
+    const day = facts.days.get(date);
+    const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
+    const off = day ? isDayOff(day) : weekday === 0 || weekday === 6;
+    return date <= facts.today && !off && facts.leaves.get(date) !== 'full';
+  });
+  const known = workdays.filter(date => (facts.days.get(date)?.expected_minutes ?? null) !== null);
+  return { workdays: workdays.length, known: known.length };
+}
+
 /**
  * Workdays up to today where the contract expects more than was tracked and no
  * full-day leave applies. Future dates are left out, since log_range would
@@ -647,15 +703,17 @@ export function computeGaps(facts: PlanFacts, toleranceMinutes = DEFAULT_TOLERAN
   for (const [date, day] of [...facts.days.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     if (date > facts.today) continue;
     if (day.day_type !== 'workday') continue;
-    if (day.expected_minutes - day.tracked_minutes <= toleranceMinutes) continue;
-    const cover = facts.leaves.get(date);
+    if (day.expected_minutes === null) continue;
+    const cover = facts.leaves.get(date) ?? null;
     if (cover === 'full') continue;
+    const missing = owedWithLeave(day.expected_minutes, cover) - day.tracked_minutes;
+    if (missing <= toleranceMinutes) continue;
     gaps.push({
       date,
       expected_minutes: day.expected_minutes,
       tracked_minutes: day.tracked_minutes,
-      missing_minutes: day.expected_minutes - day.tracked_minutes,
-      half_day_leave: cover ?? null,
+      missing_minutes: missing,
+      half_day_leave: cover,
       signed_off: facts.reviews.has(date),
     });
   }
@@ -678,14 +736,17 @@ export type LedgerStatus =
 export interface LedgerDay {
   date: string;
   day_type: string | null;
+  /** 0 when Factorial gives none, see expected_known */
   expected_minutes: number;
+  /** False when Factorial gives no expected hours for the day */
+  expected_known: boolean;
   tracked_minutes: number;
   leave: LeaveCover | null;
   shifts: Array<{ clock_in: string; clock_out: string | null; minutes: number | null }>;
   status: LedgerStatus;
   /** The timesheet for this date has been signed off; it is closed for writing */
   signed_off: boolean;
-  /** tracked minus expected; negative means hours are missing */
+  /** tracked minus expected, or minus half of it with half a day of leave; negative means hours are missing. 0 when the expected hours are not known */
   delta_minutes: number;
 }
 
@@ -708,7 +769,10 @@ export function computeLedger(
       .map(s => ({
         clock_in: s.clock_in,
         clock_out: s.clock_out,
-        minutes: s.clock_out === null ? null : parseHHMM(s.clock_out) - parseHHMM(s.clock_in),
+        minutes:
+          s.clock_out === null
+            ? null
+            : parseHHMM(s.clock_out) - parseHHMM(s.clock_in) + (endsNextDay(s) ? END_OF_DAY : 0),
       }));
     const expected = day?.expected_minutes ?? 0;
     const tracked = day?.tracked_minutes ?? 0;
@@ -718,6 +782,7 @@ export function computeLedger(
     else if (day?.day_type === 'saturday' || day?.day_type === 'sunday') status = 'weekend';
     else if (day?.day_type === 'bank_holiday') status = 'bank_holiday';
     else if (leave === 'full') status = 'on_leave';
+    else if (day.expected_minutes === null) status = 'no_contract_data';
     else if (leave) status = 'half_day_leave';
     else if (expected <= 0) status = 'not_workable';
     else if (expected - tracked > toleranceMinutes) status = tracked === 0 ? 'missing' : 'short';
@@ -727,12 +792,14 @@ export function computeLedger(
       date,
       day_type: day?.day_type ?? null,
       expected_minutes: expected,
+      expected_known: (day?.expected_minutes ?? null) !== null,
       tracked_minutes: tracked,
       leave,
       shifts,
       status,
       signed_off: facts.reviews.has(date),
-      delta_minutes: tracked - expected,
+      delta_minutes:
+        (day?.expected_minutes ?? null) === null ? 0 : tracked - owedWithLeave(expected, leave),
     };
   });
 }
@@ -828,7 +895,7 @@ export function formatPlanPreview(
       bank_holiday: 'bank holiday',
       not_workable: 'not workable under the contract',
       no_contract_data:
-        'without contract data in Factorial for the date (not written; usually before the start of employment)',
+        'without contract data in Factorial for the date (not written; usually before the start or after the end of employment)',
       on_leave: 'approved leave',
       half_day_leave: 'half-day leave, write it with log_days if the other half was worked',
       signed_off:
@@ -845,9 +912,9 @@ export function formatPlanPreview(
   }
 
   if (plan.skippedSegments.length > 0) {
-    const byDate = new Map<string, number>();
-    for (const segment of plan.skippedSegments) {
-      byDate.set(segment.date, (byDate.get(segment.date) ?? 0) + 1);
+    const byDate = new Map<string, string[]>();
+    for (const { date, detail } of plan.skippedSegments) {
+      byDate.set(date, [...(byDate.get(date) ?? []), detail]);
     }
     lines.push('');
     const segmentCount = plan.skippedSegments.length;
@@ -856,8 +923,9 @@ export function formatPlanPreview(
       `  ${segmentCount} segment${segmentCount === 1 ? '' : 's'} on ${dayCount} day${dayCount === 1 ? '' : 's'} overlap existing shifts and are skipped:`
     );
     const dates = [...byDate.entries()].sort(([a], [b]) => a.localeCompare(b));
-    for (const [date, count] of dates.slice(0, PREVIEW_SKIP_DAYS_MAX)) {
-      lines.push(`    ${date}  ${count} segment${count === 1 ? '' : 's'} already covered`);
+    for (const [date, details] of dates.slice(0, PREVIEW_SKIP_DAYS_MAX)) {
+      const count = `${details.length} segment${details.length === 1 ? '' : 's'}`;
+      lines.push(`    ${date}  ${count} skipped: ${[...new Set(details)].join(', ')}`);
     }
     if (dates.length > PREVIEW_SKIP_DAYS_MAX) {
       const further = dates.length - PREVIEW_SKIP_DAYS_MAX;

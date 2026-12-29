@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatAudit, formatGaps } from '../../../attendance/report.js';
+import { formatAudit, formatGaps, ledgerRow } from '../../../attendance/report.js';
 import type { FactsCoverage, Gap, LedgerDay } from '../../../attendance/planner.js';
 
 const coverage: FactsCoverage = {
@@ -12,11 +12,13 @@ const coverage: FactsCoverage = {
   review_records: 1,
   reviews_error: null,
 };
+const judged = { workdays: 5, known: 5 };
 
 const day = (over: Partial<LedgerDay>): LedgerDay => ({
   date: '2026-03-02',
   day_type: 'workday',
   expected_minutes: 480,
+  expected_known: true,
   tracked_minutes: 480,
   leave: null,
   shifts: [],
@@ -141,11 +143,85 @@ describe('formatGaps', () => {
       endOn: '2026-03-05',
       gaps: [gap({})],
       coverage,
+      judged,
     });
     expect(text).toContain(
       'Use log_range with the same dates and your daily segments to fill them.'
     );
     expect(text).not.toContain('create_edit_request');
+  });
+
+  const none = (known: number, toleranceMinutes?: number, workdays = 5) =>
+    formatGaps({
+      employee: { id: 2, name: 'Placeholder Person' },
+      startOn: '2026-03-01',
+      endOn: '2026-03-05',
+      gaps: [],
+      coverage,
+      judged: { workdays, known },
+      toleranceMinutes,
+    });
+
+  it('says how short a day may be when it finds no gap', () => {
+    expect(none(5)).toContain('has the expected hours tracked, or is at most 15 minutes short.');
+    expect(none(5, 45)).toContain('or is at most 45 minutes short.');
+    expect(none(5, 0)).toContain('has the expected hours tracked.');
+    expect(none(5)).not.toContain('at least the expected minutes');
+  });
+
+  it('never says there are no gaps on days without expected hours', () => {
+    expect(none(3)).toContain('on the 3 of 5 past workdays with expected hours: each of them');
+    expect(none(0)).toContain('Missing hours cannot be told');
+    expect(none(0)).not.toContain('No gaps');
+    expect(none(0, 15, 0)).toContain('Nothing to compare');
+    expect(none(0, 15, 0)).not.toContain('No gaps');
+  });
+
+  it('sends a day with half a day of leave to log_days', () => {
+    const text = formatGaps({
+      employee: { id: 2, name: 'Placeholder Person' },
+      startOn: '2026-03-01',
+      endOn: '2026-03-05',
+      gaps: [gap({ missing_minutes: 240, half_day_leave: 'end_of_day' })],
+      coverage,
+      judged,
+    });
+    expect(text).toContain('so half is expected');
+    expect(text).toContain('Write the worked half of a day with half-day leave with log_days');
+    expect(text).not.toContain('Use log_range');
+  });
+
+  it('leaves the difference out where the expected hours are not known', () => {
+    const row = ledgerRow(
+      day({ status: 'no_contract_data', expected_minutes: 0, expected_known: false })
+    );
+    expect(row).toContain('expected ?');
+    expect(ledgerRow(day({ expected_known: false, delta_minutes: 480 }))).not.toContain('min)');
+  });
+
+  it('names log_days for a half day only when that day can be written', () => {
+    const both = (half: Partial<Gap>) =>
+      formatGaps({
+        employee: { id: 2, name: 'Placeholder Person' },
+        startOn: '2026-03-01',
+        endOn: '2026-03-05',
+        gaps: [gap({ date: '2026-03-02' }), gap({ half_day_leave: 'end_of_day', ...half })],
+        coverage,
+        judged,
+      });
+    expect(both({})).toContain('Write the worked half');
+    expect(both({})).toContain('to fill the other days');
+    expect(both({ signed_off: true })).not.toContain('worked half');
+    const text = formatGaps({
+      employee: { id: 2, name: 'Placeholder Person' },
+      startOn: '2026-03-01',
+      endOn: '2026-03-05',
+      gaps: [gap({ signed_off: true }), gap({ half_day_leave: 'end_of_day' })],
+      coverage,
+      judged,
+    });
+    expect(text).not.toContain('Use log_range');
+    expect(text).toContain('Use create_edit_request instead for those');
   });
 
   it('marks a signed-off gap in its row and never tells the reader log_range will take it', () => {
@@ -155,6 +231,7 @@ describe('formatGaps', () => {
       endOn: '2026-03-05',
       gaps: [gap({ date: '2026-03-02', signed_off: true })],
       coverage,
+      judged,
     });
     expect(text).toMatch(/2026-03-02.*signed off/);
     expect(text).toContain('Every day listed is signed off and closed for writing');
@@ -171,6 +248,7 @@ describe('formatGaps', () => {
       endOn: '2026-03-05',
       gaps: [gap({ date: '2026-03-02' }), gap({ date: '2026-03-03', signed_off: true })],
       coverage,
+      judged,
     });
     expect(text).toContain(
       'Use log_range with the same dates and your daily segments to fill the days not marked'

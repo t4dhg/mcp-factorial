@@ -3,6 +3,8 @@ import {
   buildBackfillPlan,
   computeGaps,
   computeLedger,
+  countJudgedDays,
+  measureCoverage,
   jitterSegments,
   varySegments,
   enumerateDates,
@@ -247,6 +249,27 @@ describe('buildBackfillPlan for a range', () => {
     expect(plan.totals.records).toBe(5);
   });
 
+  it('sees the end of a shift that began the evening before', () => {
+    const night = { date: '2026-12-28', clock_in: '22:00', clock_out: '09:30' };
+    const plan = buildBackfillPlan(
+      {
+        mode: 'range',
+        employee_id: 2,
+        dates: ['2026-12-29'],
+        segments: [
+          { clock_in: '09:00', clock_out: '13:00' },
+          { clock_in: '14:00', clock_out: '18:00' },
+        ],
+        skip_leave: true,
+      },
+      decemberFacts({ shifts: [night] })
+    );
+    expect(plan.writes.map(write => write.clock_in)).toEqual(['14:00']);
+    expect(plan.skippedSegments[0].detail).toBe('overlaps existing 22:00-09:30 of 2026-12-28');
+    const [row] = computeLedger(['2026-12-28'], decemberFacts({ shifts: [night] }));
+    expect(row.shifts[0].minutes).toBe(690);
+  });
+
   it('does not treat a touching existing shift as an overlap', () => {
     const facts = decemberFacts({
       shifts: [{ date: '2026-12-29', clock_in: '13:00', clock_out: '14:00' }],
@@ -436,11 +459,92 @@ describe('computeGaps', () => {
         date: '2026-12-29',
         expected_minutes: 240,
         tracked_minutes: 60,
-        missing_minutes: 180,
+        // Half of the 240 is on leave: 120 are owed and 60 are there
+        missing_minutes: 60,
         half_day_leave: 'end_of_day',
         signed_off: false,
       },
     ]);
+  });
+
+  it('has no gap on a half day of leave once the other half is tracked', () => {
+    const facts = decemberFacts({ leaves: new Map([['2026-12-29', 'end_of_day' as const]]) });
+    facts.days.clear();
+    facts.days.set('2026-12-29', {
+      day_type: 'workday',
+      expected_minutes: 480,
+      tracked_minutes: 240,
+    });
+    expect(computeGaps(facts)).toEqual([]);
+    expect(computeLedger(['2026-12-29'], facts)[0]).toMatchObject({
+      status: 'half_day_leave',
+      delta_minutes: 0,
+    });
+  });
+
+  it('keeps a workday without expected hours apart from one that expects none', () => {
+    const facts = decemberFacts();
+    facts.days.clear();
+    const day = { day_type: 'workday', tracked_minutes: 0 };
+    facts.days.set('2026-12-28', { ...day, expected_minutes: null });
+    facts.days.set('2026-12-29', { ...day, expected_minutes: 0 });
+    const dates = ['2026-12-28', '2026-12-29'];
+    expect(computeLedger(dates, facts).map(row => row.status)).toEqual([
+      'no_contract_data',
+      'not_workable',
+    ]);
+    expect(computeGaps(facts)).toEqual([]);
+    expect(measureCoverage(dates, facts.days, 0, 0, 0)).toMatchObject({
+      days_with_contract_data: 1,
+      first_uncovered: '2026-12-28',
+      last_uncovered: '2026-12-28',
+    });
+    const plan = buildBackfillPlan(
+      {
+        mode: 'range',
+        employee_id: 2,
+        dates,
+        segments: [{ clock_in: '09:00', clock_out: '13:00' }],
+        skip_leave: true,
+      },
+      facts
+    );
+    expect(plan.skippedDays.map(day => day.reason)).toEqual(['no_contract_data', 'not_workable']);
+  });
+
+  it('judges only past workdays that are not on leave', () => {
+    const facts = decemberFacts({ leaves: new Map([['2026-12-23', 'full' as const]]) });
+    facts.today = '2026-12-29';
+    facts.days.clear();
+    const set = (date: string, day_type: string, expected_minutes: number | null) =>
+      facts.days.set(date, { day_type, expected_minutes, tracked_minutes: 0 });
+    set('2026-12-22', 'workday', null);
+    set('2026-12-23', 'workday', null);
+    set('2026-12-25', 'bank_holiday', null);
+    set('2026-12-26', 'saturday', 0);
+    set('2026-12-28', 'workday', 480);
+    set('2026-12-30', 'workday', 480);
+    // The 24th and the 29th have no row and are weekdays, the 27th has none and is a Sunday
+    const dates = Array.from({ length: 9 }, (_, i) => `2026-12-${22 + i}`);
+    expect(countJudgedDays(dates, facts)).toEqual({ workdays: 4, known: 1 });
+    // Leave comes before unknown hours, and a day off needs none
+    const status = computeLedger(dates, facts).map(row => row.status);
+    expect(status[1]).toBe('on_leave');
+    expect(measureCoverage(['2026-12-25'], facts.days, 0, 0, 0).first_uncovered).toBeNull();
+  });
+
+  it('takes only the night before from an earlier shift', () => {
+    const early = { date: '2026-12-27', clock_in: '22:00', clock_out: '09:30' };
+    const plan = buildBackfillPlan(
+      {
+        mode: 'days',
+        employee_id: 2,
+        days: [{ date: '2026-12-29', segments: [{ clock_in: '09:00', clock_out: '13:00' }] }],
+        skip_leave: true,
+      },
+      decemberFacts({ shifts: [early] })
+    );
+    expect(plan.writes).toHaveLength(1);
   });
 
   it('flags a gap on a signed-off date rather than silently dropping it', () => {

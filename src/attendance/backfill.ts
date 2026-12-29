@@ -19,14 +19,18 @@ import {
 import { listLeavesInRange } from '../api/time-off.js';
 import type { AttendanceReview } from '../schemas.js';
 import {
+  assertDate,
   buildBackfillPlan,
   computeGaps,
   computeLedger,
+  countJudgedDays,
+  dayBefore,
   enumerateDates,
   expandLeaves,
   measureCoverage,
   type BackfillPlan,
   type DayFacts,
+  type JudgedDays,
   type FactsCoverage,
   type Gap,
   type LedgerDay,
@@ -42,6 +46,7 @@ export async function gatherFacts(
   endOn: string,
   now: Date = new Date()
 ): Promise<PlanFacts> {
+  [startOn, endOn].forEach(assertDate);
   // A plan must never reason from a shift list older than the call. None of
   // the reads below is cached today; this keeps that true if one becomes so.
   cache.invalidatePrefix('shifts');
@@ -63,7 +68,8 @@ export async function gatherFacts(
     clockOf(employeeId, now),
     listWorkedTimes(range),
     listEstimatedTimes(range),
-    listShiftsInRange([employeeId], startOn, endOn),
+    // The day before as well: a shift that began then can end on the first day
+    listShiftsInRange([employeeId], dayBefore(startOn), endOn),
     listLeavesInRange([employeeId], startOn, endOn),
     listReviews(range).then(
       (reviews): { reviews: AttendanceReview[]; error: string | null } => ({
@@ -83,7 +89,7 @@ export async function gatherFacts(
   for (const day of worked) {
     days.set(day.date, {
       day_type: day.day_type,
-      expected_minutes: 0,
+      expected_minutes: null,
       tracked_minutes: day.tracked_minutes,
     });
   }
@@ -114,7 +120,7 @@ export async function gatherFacts(
         enumerateDates(startOn, endOn),
         days,
         leaves.length,
-        shifts.length,
+        shifts.filter(s => s.date >= startOn).length,
         reviews.length,
         reviewsError
       ),
@@ -148,9 +154,13 @@ export async function findGaps(
   startOn: string,
   endOn: string,
   toleranceMinutes?: number
-): Promise<{ gaps: Gap[]; coverage: FactsCoverage }> {
+): Promise<{ gaps: Gap[]; coverage: FactsCoverage; judged: JudgedDays }> {
   const facts = await gatherFacts(employeeId, startOn, endOn);
-  return { gaps: computeGaps(facts, toleranceMinutes), coverage: coverageOf(facts) };
+  return {
+    gaps: computeGaps(facts, toleranceMinutes),
+    coverage: coverageOf(facts),
+    judged: countJudgedDays(enumerateDates(startOn, endOn), facts),
+  };
 }
 
 /** Day-by-day ledger for an audit of what was clocked against what should have been */
