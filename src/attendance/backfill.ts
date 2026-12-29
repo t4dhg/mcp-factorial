@@ -8,6 +8,7 @@
  */
 
 import { cache } from '../cache.js';
+import { WriteOutcomeUnknownError } from '../errors.js';
 import { clockOf } from './zone.js';
 import {
   createShift,
@@ -204,7 +205,8 @@ export const CONSECUTIVE_FAILURE_ABORT = 10;
 
 export interface BackfillResult {
   written: PlannedWrite[];
-  failed: Array<PlannedWrite & { error: string }>;
+  /** Refused, or without a usable answer: such a record may be in Factorial all the same */
+  failed: Array<PlannedWrite & { error: string; unknown: boolean }>;
   /** Records left unattempted because the run aborted */
   notAttempted: PlannedWrite[];
   abortedEarly: boolean;
@@ -251,9 +253,12 @@ export async function executeBackfill(
         result.written.push(write);
         consecutiveFailures = 0;
       } catch (error) {
+        const unknown = error instanceof WriteOutcomeUnknownError;
+        // The reason alone: what an unknown result means is said once for all of them
         result.failed.push({
           ...write,
-          error: error instanceof Error ? error.message : String(error),
+          error: unknown ? error.reason : error instanceof Error ? error.message : String(error),
+          unknown,
         });
         consecutiveFailures += 1;
       }

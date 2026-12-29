@@ -80,7 +80,10 @@ function routeFetch(routes: {
     });
     if (init?.method === 'POST' && path.endsWith('/attendance/shifts')) {
       const body = JSON.parse(init.body ?? '{}') as Record<string, unknown>;
-      if (routes.onPost) return ok(routes.onPost(body), 201);
+      if (routes.onPost) {
+        const answer = routes.onPost(body);
+        return answer instanceof Response ? answer : ok(answer, 201);
+      }
       return ok({ ...shiftsFixture.data[0], ...body, id: '999', minutes: 240 }, 201);
     }
     if (path.endsWith('/employees/employees/2')) return ok(EMPLOYEE);
@@ -348,7 +351,14 @@ describe('factorial_attendance tool', () => {
     const text = second.content[0].text;
     expect(second.isError).toBeUndefined();
     expect(text).toContain('Wrote 2 of 3 shift records');
-    expect(text).toContain('1 record failed:');
+    expect(text).toContain(
+      '1 record without a usable answer. Factorial may have saved it, so the count above may be too low:'
+    );
+    expect(text).not.toContain('failed:');
+    // Not what a single write says, which the note on repeating the call would contradict
+    expect(text).not.toContain('Do not repeat it');
+    // Nor to try again, which by hand could save the shift twice
+    expect(text).not.toMatch(/try again/i);
     expect(text).toMatch(/2026-12-29 09:00-13:00: Server error \(500\)\. Factorial said: boom\./);
     expect(text).not.toMatch(/Stopped at/);
     expect(text).not.toMatch(/not attempted/);
@@ -847,6 +857,32 @@ describe('factorial_attendance tool', () => {
     expect(posts()).toHaveLength(0);
   });
 
+  it('counts a refused record and one without an answer apart, and lists each kind', async () => {
+    const days = Array.from({ length: 25 }, (_, i) => ({
+      date: `2026-12-${String(i + 1).padStart(2, '0')}`,
+      segments: [{ clock_in: '09:00', clock_out: '17:00' }],
+    }));
+    let count = 0;
+    routeFetch({
+      shifts: [],
+      // Two refused, one saved and one lost in turn, so that ten in a row never fail
+      onPost: body => {
+        count += 1;
+        if (count % 4 === 3) return Response.json({ ...shiftsFixture.data[0], ...body, id: '9' });
+        return Response.json({ errors: ['No'] }, { status: count % 4 === 0 ? 502 : 403 });
+      },
+    });
+    const args = { action: 'log_days', employee_id: 2, days };
+    const token = TOKEN.exec((await call(args)).content[0].text)?.[1];
+    const { text } = (await call({ ...args, confirmation_token: token })).content[0];
+
+    expect(text).toContain('Wrote 6 of 25 shift records');
+    expect(text).toContain('13 records failed:\n  2026-12-01 09:00-17:00: ');
+    expect(text).toContain(
+      '6 records without a usable answer. Factorial may have saved some or all of them, so the count above may be too low:\n  2026-12-04 09:00-17:00: '
+    );
+  });
+
   it('surfaces abortedEarly and notAttempted when failures abort the run', async () => {
     // log_days bypasses the weekend/holiday skip rules, so every one of these
     // 15 explicit days is planned; all fail, tripping the consecutive-failure
@@ -857,9 +893,7 @@ describe('factorial_attendance tool', () => {
     }));
     routeFetch({
       shifts: [],
-      onPost: () => {
-        throw new Error('Factorial refused this write (HTTP 403).');
-      },
+      onPost: () => Response.json({ errors: ['No permission'] }, { status: 403 }),
     });
     const args = { action: 'log_days', employee_id: 2, days };
     const preview = (await call(args)).content[0].text;
@@ -872,8 +906,9 @@ describe('factorial_attendance tool', () => {
     expect(result.isError).toBe(true);
     expect(text).toContain('Wrote 0 of 15 shift records');
     expect(text).toContain('10 records failed:');
+    expect(text).not.toContain('may have saved');
     expect(text).toContain(
-      'Stopped after 10 failures in a row, which points at the request rather than the records. ' +
+      'Stopped after 10 failures in a row, which points at the request or the connection rather than the records. ' +
         '5 records not attempted.'
     );
     expect(text).toMatch(/Re-running the identical call is safe/);

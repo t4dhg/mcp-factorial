@@ -71,6 +71,7 @@ import {
   findGaps,
   planBackfill,
   requestWindow,
+  type BackfillResult,
 } from '../attendance/backfill.js';
 import {
   getConfiguredEmployeeId,
@@ -85,6 +86,17 @@ const RETRY_NOTE =
   'known: the planner re-reads existing shifts and skips whatever overlaps, so it writes only the missing records. This also covers a POST ' +
   'that timed out after Factorial committed it. It does not protect against another writer ' +
   'between the read and the writes (another session, a colleague clocking in through the app).';
+
+const countOf = (count: number, what: string) => `${count} ${what}${count === 1 ? '' : 's'}`;
+
+/** One line for each record that is not known to be saved, 20 at most */
+function describeFailures(failures: BackfillResult['failed']): string[] {
+  const lines = failures
+    .slice(0, 20)
+    .map(({ date, clock_in, clock_out, error }) => `  ${date} ${clock_in}-${clock_out}: ${error}`);
+  const more = failures.length - lines.length;
+  return more > 0 ? [...lines, `  ... ${countOf(more, 'more record')} not listed ...`] : lines;
+}
 
 /** Every record when there are few; per-month counts when listing them would drown the result */
 function describeWrites(writes: PlannedWrite[]): string {
@@ -1059,26 +1071,25 @@ export function registerAttendanceTool(server: McpServer) {
               `Wrote ${result.written.length} of ${plan.writes.length} shift record${plan.writes.length === 1 ? '' : 's'} for ${name} (${employeeId}), ${hours(writtenMinutes)}.`,
             ];
             if (result.failed.length > 0) {
-              lines.push('');
-              lines.push(
-                `${result.failed.length} record${result.failed.length === 1 ? '' : 's'} failed:`
-              );
-              for (const failure of result.failed.slice(0, 20)) {
-                lines.push(
-                  `  ${failure.date} ${failure.clock_in}-${failure.clock_out}: ${failure.error}`
-                );
+              const refused = result.failed.filter(f => !f.unknown);
+              const unknown = result.failed.filter(f => f.unknown);
+              if (refused.length > 0) {
+                lines.push('', `${countOf(refused.length, 'record')} failed:`);
+                lines.push(...describeFailures(refused));
               }
-              if (result.failed.length > 20) {
-                const remaining = result.failed.length - 20;
+              if (unknown.length > 0) {
                 lines.push(
-                  `  ... ${remaining} further failure${remaining === 1 ? '' : 's'} not listed ...`
+                  '',
+                  `${countOf(unknown.length, 'record')} without a usable answer. Factorial may have saved ` +
+                    `${unknown.length === 1 ? 'it' : 'some or all of them'}, so the count above may be too low:`
                 );
+                lines.push(...describeFailures(unknown));
               }
               if (result.abortedEarly) {
                 lines.push('');
                 lines.push(
                   `Stopped after ${CONSECUTIVE_FAILURE_ABORT} failures in a row, which points at the ` +
-                    `request rather than the records. ${result.notAttempted.length} record${result.notAttempted.length === 1 ? '' : 's'} not attempted.`
+                    `request or the connection rather than the records. ${result.notAttempted.length} record${result.notAttempted.length === 1 ? '' : 's'} not attempted.`
                 );
               }
               lines.push('');

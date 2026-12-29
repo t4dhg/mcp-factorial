@@ -33,6 +33,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- `log_range` and `log_days` count a record without a usable answer apart from one that Factorial refused, and say that Factorial may have saved it. Until now both were "failed".
 - `update` in `factorial_attendance` says what the shift held before, also when the result is unknown. A change of your own shift asks nothing first, so its old times were not shown anywhere.
 - Creating a team, a location, a work area, a project, a training, a job posting, a candidate, an application or a time record, and assigning a person to a project, say when Factorial already had one with the same name, title or email, or for the same people. A second one was made without a word, also when the first request had an unknown result and was sent again. This reads the list first, for at most five seconds, and never stops the creation. Two requests sent at the same moment do not see each other.
 - `factorial_attendance` `list` with `fields: "compact"` says whose each shift is when the list is not of one person. The organization chart and the employee directory say who is not active: people who have left looked like the others.

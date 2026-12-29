@@ -353,6 +353,9 @@ export class NetworkError extends FactorialError {
  * record a second time.
  */
 export class WriteOutcomeUnknownError extends FactorialError {
+  /** Why it is not known, without an invitation to repeat */
+  public readonly reason: string;
+
   constructor(cause: Error) {
     // An invitation to repeat goes, except where it is all that Factorial said
     const reason = cause.message
@@ -363,6 +366,7 @@ export class WriteOutcomeUnknownError extends FactorialError {
         'reading the record or its list again: a repeat could make the change twice.',
       { isRetryable: false, cause }
     );
+    this.reason = reason;
     this.name = 'WriteOutcomeUnknownError';
   }
 }
