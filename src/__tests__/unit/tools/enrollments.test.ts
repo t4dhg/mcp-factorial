@@ -75,3 +75,32 @@ describe('factorial_training unenroll', () => {
     ]);
   });
 });
+
+describe('factorial_training enroll', () => {
+  const enroll = async (status: number) => {
+    vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
+    vi.stubGlobal('fetch', async () => Response.json({ errors: ['No'] }, { status }));
+    return callText(await connect(registerTrainingTool), 'factorial_training', {
+      action: 'enroll',
+      training_id: 1,
+      employee_id: 5,
+    });
+  };
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it('says that it cannot work, not that a record may be missing', async () => {
+    const text = await enroll(404);
+    expect(text).toContain('Error: Nobody was enrolled.');
+    expect(text).toContain('Enroll the person in Factorial itself.');
+    expect(text).not.toContain('may not exist');
+  });
+
+  it('gives any other refusal as it is', async () => {
+    const text = await enroll(403);
+    expect(text).toContain('403');
+    expect(text).not.toContain('Nobody was enrolled');
+  });
+});

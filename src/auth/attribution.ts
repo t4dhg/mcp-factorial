@@ -164,7 +164,11 @@ export function installAttribution(server: ToolRegistrar): void {
   server.registerTool = (name: string, config: { description?: string }, handler: AnyHandler) => {
     const described = READ_ONLY_TOOLS.has(name)
       ? config
-      : { ...config, description: `${config.description ?? ''} ${ATTRIBUTION_RULE}`.trim() };
+      : {
+          ...config,
+          description:
+            `${(config.description ?? '').replace(/([^.])$/, '$1.')} ${ATTRIBUTION_RULE}`.trim(),
+        };
     const annotated = { ...described, annotations: annotationsFor(name) };
     return register(name, annotated, withAttribution(handler));
   };

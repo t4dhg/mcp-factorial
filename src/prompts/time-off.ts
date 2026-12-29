@@ -9,7 +9,12 @@ import * as z from 'zod';
 import { balanceNote } from '../tools/time-off.js';
 import { getUserMessage } from '../errors.js';
 import { plainLine } from '../utils.js';
-import { getEmployee, listAllowanceBalances, listLeavesInRange } from '../api/index.js';
+import {
+  getEmployee,
+  getLeaveTypeNames,
+  listAllowanceBalances,
+  listLeavesInRange,
+} from '../api/index.js';
 
 /** Leaves given to the report, the latest first */
 const LEAVES_IN_REPORT = 10;
@@ -33,7 +38,9 @@ export function registerTimeOffPrompts(server: McpServer) {
       const leaves = all
         .filter(leave => leave.employee_id === String(id) && leave.deleted_at === null)
         .sort((a, b) => b.start_on.localeCompare(a.start_on));
-      const shown = leaves.slice(0, LEAVES_IN_REPORT);
+      const latest = leaves.slice(0, LEAVES_IN_REPORT);
+      const typeNames = await getLeaveTypeNames(latest);
+      const shown = latest.map((leave, i) => ({ ...leave, leave_type_name: typeNames[i] }));
 
       return {
         messages: [
@@ -46,7 +53,7 @@ export function registerTimeOffPrompts(server: McpServer) {
                 (typeof balances === 'string'
                   ? `The balances could not be read, so say that they are missing: ${plainLine(balances)}\n\n`
                   : `Balances today. ${balanceNote(balances)}\n${asJson(balances)}\n\n`) +
-                `Leaves, latest start first (${shown.length} of ${leaves.length}; approved is null while a leave is pending):\n${asJson(shown)}`,
+                `Leaves, latest start first (${shown.length} of ${leaves.length}; approved is null while a leave is pending, leave_type_name when the type could not be read):\n${asJson(shown)}`,
             },
           },
         ],

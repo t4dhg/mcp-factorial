@@ -192,6 +192,15 @@ describe('attribution of writes', () => {
   });
 
   describe('tool descriptions', () => {
+    it.each(['Manage teams', 'Manage teams.'])('ends "%s" before the rule', description => {
+      const server = fakeServer();
+      installAttribution(server);
+      server.registerTool('factorial_teams', { description }, async () => ({ content: [] }));
+      expect(server.tools.get('factorial_teams')!.config.description).toBe(
+        `Manage teams. ${ATTRIBUTION_RULE}`
+      );
+    });
+
     it('states the rule on every tool that can write', () => {
       const server = fakeServer();
       installAttribution(server);

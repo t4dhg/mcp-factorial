@@ -5,6 +5,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { recordAlreadyThere } from '../already-there.js';
 import * as z from 'zod';
+import { NotFoundError } from '../errors.js';
 import { ownEmployeeHint } from '../attendance/identity.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas } from './targets.js';
@@ -26,6 +27,10 @@ import {
   enrollInTraining,
   unenrollFromTraining,
 } from '../api/index.js';
+
+const NO_ENROLMENT =
+  'Nobody was enrolled. Factorial does not have the request that this server sends (404), so to ' +
+  'try again, also with other IDs, does not help. Enroll the person in Factorial itself.';
 
 export function registerTrainingTool(server: McpServer) {
   server.registerTool(
@@ -226,6 +231,9 @@ export function registerTrainingTool(server: McpServer) {
             const enrollment = await enrollInTraining({
               training_id: args.training_id,
               employee_id: args.employee_id,
+            }).catch((error: unknown) => {
+              // Not that a record is missing, which is what a 404 says elsewhere
+              throw error instanceof NotFoundError ? new Error(NO_ENROLMENT) : error;
             });
             return textResponse(`Enrolled:\n\n${asJson(enrollment)}`);
           }

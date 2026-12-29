@@ -152,6 +152,26 @@ describe('time-off balances and half days', () => {
     return (messages[0].content as { text: string }).text;
   };
 
+  it('names the types of the leaves in the report, which Factorial leaves empty', async () => {
+    const type = {
+      id: '1',
+      name: 'Parental leave',
+      identifier: 'custom',
+      color: null,
+      description: null,
+      company_id: null,
+    };
+    company['/timeoff/leave-types'] = [type, { ...type, id: '2', name: 'Other' }];
+    company['/timeoff/leaves'] = [
+      leave(1, 2, '2026-05-01', { leave_type_name: '' }),
+      leave(2, 2, '2026-06-01', { leave_type_name: '', leave_type_id: '9' }),
+    ];
+    const text = await report();
+    expect(text).toMatch(/"id":"1",.*"leave_type_name":"Parental leave"/);
+    expect(text).toMatch(/"id":"2",.*"leave_type_name":null/);
+    expect(text).toContain('leave_type_name when the type could not be read');
+  });
+
   it('names a value it cannot read, and gives the other balances', async () => {
     const list = () => call({ action: 'list_allowances', employee_id: 2 });
     expect(await list()).not.toContain('not_readable');
