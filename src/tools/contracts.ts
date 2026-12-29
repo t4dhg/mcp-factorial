@@ -4,7 +4,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
-import { textResponse, formatToolError } from '../tool-utils.js';
+import { textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listContracts,
@@ -67,7 +67,7 @@ export function registerContractsTool(server: McpServer) {
               effective_on: c.effective_on,
             }));
             return textResponse(
-              `Found ${result.data.length} contracts (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `Found ${result.data.length} contracts${narrowedBy({ employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
             );
           }
 

@@ -5,7 +5,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
-import { textResponse, formatToolError } from '../tool-utils.js';
+import { textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { createdResponse, requireChange, updatedResponse } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
@@ -103,8 +103,9 @@ export function registerAtsTool(server: McpServer) {
             const note = closed
               ? 'status was not applied, so postings of every status are listed: Factorial has no closed. Ask for unlisted, archived or cancelled.\n\n'
               : '';
+            const status = closed ? undefined : args.status;
             const result = await listJobPostings({
-              status: closed ? undefined : args.status,
+              status,
               page: args.page,
               limit: args.limit,
             });
@@ -114,7 +115,7 @@ export function registerAtsTool(server: McpServer) {
               status: p.status,
             }));
             return textResponse(
-              `${note}Found ${result.data.length} job postings (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `${note}Found ${result.data.length} job postings${narrowedBy({ status })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
             );
           }
 
@@ -157,10 +158,13 @@ export function registerAtsTool(server: McpServer) {
           }
 
           case 'list_candidates': {
-            const email = args.email?.trim();
-            const note = email === '' ? 'email was not applied, because it is empty.\n\n' : '';
+            const email = args.email?.trim() || undefined;
+            const note =
+              args.email !== undefined && !email
+                ? 'email was not applied, because it is empty.\n\n'
+                : '';
             const result = await listCandidates({
-              email: email || undefined,
+              email,
               page: args.page,
               limit: args.limit,
             });
@@ -170,7 +174,7 @@ export function registerAtsTool(server: McpServer) {
               email: c.email,
             }));
             return textResponse(
-              `${note}Found ${result.data.length} candidates (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `${note}Found ${result.data.length} candidates${narrowedBy({ email })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
             );
           }
 
@@ -242,7 +246,7 @@ export function registerAtsTool(server: McpServer) {
               ats_application_phase_id: a.ats_application_phase_id,
             }));
             return textResponse(
-              `Found ${result.data.length} applications (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `Found ${result.data.length} applications${narrowedBy({ job_posting_id: args.job_posting_id, candidate_id: args.candidate_id })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
             );
           }
 

@@ -5,7 +5,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { formatPaginationInfo } from '../pagination.js';
 import * as z from 'zod';
-import { textResponse, formatToolError } from '../tool-utils.js';
+import { textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { createdResponse, requireChange, updatedResponse } from './saved.js';
 import {
   listWorkAreas,
@@ -50,7 +50,7 @@ export function registerWorkAreasTool(server: McpServer) {
               archived: Boolean(w.archived_at),
             }));
             return textResponse(
-              `Found ${summary.length} work areas (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `Found ${summary.length} work areas${narrowedBy({ location_id: args.location_id })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
             );
           }
 

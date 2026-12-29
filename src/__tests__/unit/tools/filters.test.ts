@@ -344,7 +344,7 @@ describe('filters applied here', () => {
       '/employees/employees': inventEmployees(3),
     });
     const text = await call('factorial_time_off', { action: 'list_leaves', leave_type_id: 5 });
-    expect(text).toContain('Found 50 leaves (Page 1 of 1 (50 total items))');
+    expect(text).toContain('Found 50 leaves with leave_type_id 5 (Page 1 of 1 (50 total items))');
     expect(text).not.toContain('"leave_type_id": "6"');
     const sent = requests.filter(r => r.path === '/timeoff/leaves');
     expect(sent[0].query.getAll('leave_type_id[]')).toEqual(['5']);
@@ -381,7 +381,7 @@ describe('filters applied here', () => {
     expect(await call('factorial_time_off', args)).toContain('Found 2 pending leaves');
     const one = await call('factorial_time_off', { ...args, leave_type_id: 5 });
     expect(one).toContain('Found 1 pending leave routed');
-    expect(one).toContain('only of leave type 5');
+    expect(one).toContain('with leave_type_id 5 (every page read)');
   });
 
   describe('list_time', () => {

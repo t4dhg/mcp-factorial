@@ -87,6 +87,19 @@ export function formatJson(data: unknown, prefix?: string): string {
 }
 
 /**
+ * The filters a list was narrowed by, for its heading: " with folder_id 5 and
+ * status active". Without it "Found 0" reads as "there is none at all".
+ * Pass what was applied, not what was asked for. An empty value is left out,
+ * because Factorial takes it as no filter.
+ */
+export function narrowedBy(filters: Record<string, string | number | boolean | undefined>): string {
+  const applied = Object.entries(filters)
+    .filter(([, value]) => value !== undefined && value !== '')
+    .map(([name, value]) => `${name} ${value}`);
+  return applied.length > 0 ? ` with ${applied.join(' and ')}` : '';
+}
+
+/**
  * Format a list result with pagination info
  */
 export function formatListResult(

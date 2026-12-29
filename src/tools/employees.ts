@@ -5,7 +5,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
-import { textResponse, formatToolError } from '../tool-utils.js';
+import { textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { createdResponse, requireChange, updatedResponse } from './saved.js';
 import { isCalendarDate } from '../utils.js';
 import { formatPaginationInfo } from '../pagination.js';
@@ -90,14 +90,11 @@ export function registerEmployeesTool(server: McpServer) {
                 ? `Note: ${hidden} member${hidden === 1 ? '' : 's'} of this team ${hidden === 1 ? 'is' : 'are'} not in the employee list this server can read, so this answer is not the whole team.\n\n`
                 : '';
             const { team_id, location_id, manager_id } = args;
-            const filters = Object.entries({ team_id, location_id, manager_id })
-              .filter(([, id]) => id !== undefined)
-              .map(([name, id]) => `${name} ${id}`)
-              .join(' and ');
-            const matching =
-              (args.query ? ` matching "${args.query}"` : '') + (filters && ` with ${filters}`);
+            const filters = narrowedBy({ team_id, location_id, manager_id });
+            const matching = (args.query ? ` matching "${args.query}"` : '') + filters;
             if (args.query && result.meta.total === 0) {
-              const elsewhere = filters && `. Without ${filters} there may be somebody.`;
+              const elsewhere =
+                filters && `.${filters.replace(' with', ' Without')} there may be somebody.`;
               return textResponse(`${note}No employees found${matching}${elsewhere}`);
             }
             return textResponse(

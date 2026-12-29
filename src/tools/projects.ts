@@ -5,7 +5,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
-import { textResponse, formatToolError, formatJson } from '../tool-utils.js';
+import { textResponse, formatToolError, formatJson, narrowedBy } from '../tool-utils.js';
 import { ProjectSchema, UpdateProjectTaskInputSchema } from '../schemas.js';
 import { isCalendarDate } from '../utils.js';
 import { createdResponse, requireChange, updatedResponse } from './saved.js';
@@ -129,7 +129,7 @@ export function registerProjectsTool(server: McpServer) {
               status: p.status,
             }));
             return textResponse(
-              `${note}Found ${result.data.length} projects (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `${note}Found ${result.data.length} projects${narrowedBy({ status })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
             );
           }
 
@@ -221,7 +221,7 @@ export function registerProjectsTool(server: McpServer) {
               limit: args.limit,
             });
             return textResponse(
-              `Found ${result.data.length} tasks (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
+              `Found ${result.data.length} tasks${narrowedBy({ project_id: args.project_id })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
             );
           }
 
@@ -293,7 +293,7 @@ export function registerProjectsTool(server: McpServer) {
               limit: args.limit,
             });
             return textResponse(
-              `Found ${result.data.length} project workers (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
+              `Found ${result.data.length} project workers${narrowedBy({ project_id: args.project_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
             );
           }
 
@@ -346,7 +346,13 @@ export function registerProjectsTool(server: McpServer) {
             ].filter(line => line !== false);
             const note = leftOut.length > 0 ? `${leftOut.join('\n')}\n\n` : '';
             return textResponse(
-              `${note}Found ${result.data.length} time records (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
+              `${note}Found ${result.data.length} time records${narrowedBy({
+                project_worker_id: args.project_worker_id,
+                project_id: args.project_id,
+                employee_id: args.employee_id,
+                starts_on: from,
+                ends_on: to,
+              })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
             );
           }
 

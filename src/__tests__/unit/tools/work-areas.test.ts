@@ -35,7 +35,8 @@ it.each([
   const text = await list(args);
   const ids = listedIds(text);
   expect([ids[0], ids.at(-1), ids.length]).toEqual([first, last, count]);
-  expect(text).toContain(`Found ${count} work areas (`);
+  const where = 'location_id' in args ? ` with location_id ${args.location_id}` : '';
+  expect(text).toContain(`Found ${count} work areas${where} (`);
 });
 
 it('says how many work areas a location has', async () => {

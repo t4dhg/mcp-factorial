@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `factorial_attendance` `list` with `half_day` works: Factorial takes only true or false there, and the name of a half that was sent made every such list fail.
+- What is read for one employee holds no record of another one, also when Factorial does not apply the filter: shifts, leave, expected and worked hours, signed-off days and edit timesheet requests.
+- Every list names the filters that were applied, as in `Found 0 documents with folder_id 4`, so an empty answer does not read as if there were none at all.
+- `factorial_attendance` `list_edit_requests` gives the id and the employee of each request, and says whose requests it looked for: "none on record" could mean only that you have none. It and the attendance lists leave out records of an employee who was not asked for.
 - **An answer names the arguments that the action did not use.** A tool has one set of parameters for all its actions, and an action dropped the ones of the others in silence: `factorial_projects` `list` with a `status` listed every project as if it had been filtered. The names now come before the answer, also those of parameters that the tool does not have. An answer that is an error does not name them.
 - **Filters that an action ignored are applied, over every page**: `status` by `factorial_projects` `list`, `project_id`, `employee_id`, `starts_on` and `ends_on` by `list_time`, `employee_id` by `list_workers` and by `factorial_training` `list_enrollments`, `status`, `email` and `candidate_id` by `factorial_ats` `list_postings`, `list_candidates` and `list_applications`, `manager_id` by `factorial_employees` `list`, and `leave_type_id` by `factorial_time_off` `list_leaves`. A value that cannot be a filter (a status that no record has, a day that does not exist, an empty address) is named as not applied, and `list_time` counts the records it had to leave out because Factorial gives them no day or does not list their project worker.
 - `factorial_documents` `get_by_employee` and `search` apply `folder_id`, and name the folder in the answer.

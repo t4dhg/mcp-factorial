@@ -34,6 +34,7 @@ import {
 import { parseArray, parseData } from '../schemas/shared.js';
 import { AuditAction, auditedOperation } from '../audit.js';
 import { validateId } from '../utils.js';
+import { ofEmployees } from './filtered-list.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import type { ListLeavesOptions } from '../types.js';
 
@@ -50,18 +51,22 @@ export async function listLeaves(
 ): Promise<PaginatedResponse<Leave>> {
   const params = buildPaginationParams(options);
 
+  const { employee_ids, from, to, leave_type_id } = options;
+  if (leave_type_id !== undefined) validateId(leave_type_id, 'leave type');
+
   // Every page, so that the filter can be applied here as well
-  if (options.leave_type_id !== undefined) {
-    validateId(options.leave_type_id, 'leave type');
-    const { employee_ids, from, to, leave_type_id } = options;
+  if (leave_type_id !== undefined || (employee_ids && employee_ids.length > 0)) {
     const leaves = await fetchList<unknown>(ENDPOINTS.leaves, {
-      params: { employee_ids, from, to, leave_type_id: [leave_type_id] },
+      params: {
+        employee_ids,
+        from,
+        to,
+        leave_type_id: leave_type_id === undefined ? undefined : [leave_type_id],
+      },
     });
     return sliceForPagination(
-      parseArray('Leave', LeaveSchema, leaves).filter(
-        leave =>
-          String(leave.leave_type_id) === String(leave_type_id) &&
-          (!employee_ids || employee_ids.map(String).includes(String(leave.employee_id)))
+      ofEmployees(parseArray('Leave', LeaveSchema, leaves), employee_ids).filter(
+        leave => leave_type_id === undefined || leave.leave_type_id === String(leave_type_id)
       ),
       params
     );
@@ -69,9 +74,8 @@ export async function listLeaves(
 
   const page = await fetchPage<unknown>(ENDPOINTS.leaves, {
     params: {
-      employee_ids: options.employee_ids,
-      from: options.from,
-      to: options.to,
+      from,
+      to,
       page: params.page,
       limit: params.limit,
     },
@@ -102,7 +106,7 @@ export async function listLeavesInRange(
     ...options,
     params: { employee_ids: employeeIds, from, to },
   });
-  return parseArray('Leave', LeaveSchema, leaves);
+  return ofEmployees(parseArray('Leave', LeaveSchema, leaves), employeeIds);
 }
 
 /**
@@ -119,7 +123,7 @@ export async function listPendingLeaves(
   const leaves = await fetchList<unknown>(ENDPOINTS.leaves, {
     params: { employee_ids: employeeIds, include_pending: true, from, to },
   });
-  return parseArray('Leave', LeaveSchema, leaves).filter(
+  return ofEmployees(parseArray('Leave', LeaveSchema, leaves), employeeIds).filter(
     leave => leave.approved === null && leave.deleted_at === null
   );
 }

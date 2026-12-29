@@ -12,7 +12,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
 import { requireChange } from './saved.js';
-import { textResponse, refusalResponse, formatToolError } from '../tool-utils.js';
+import { textResponse, refusalResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listLeaves,
@@ -235,6 +235,12 @@ export function registerTimeOffTool(server: McpServer) {
         switch (args.action) {
           case 'list_leaves': {
             const callerId = getCallerEmployeeId();
+            const asked = {
+              employee_id: args.employee_id,
+              leave_type_id: args.leave_type_id,
+              start_on: args.start_on,
+              finish_on: args.finish_on,
+            };
 
             if (args.pending_for_me) {
               if (callerId === undefined) {
@@ -272,7 +278,7 @@ export function registerTimeOffTool(server: McpServer) {
               );
               return textResponse(
                 `Found ${rows.length} pending ${rows.length === 1 ? 'leave' : 'leaves'} routed to ` +
-                  `you, ${me} (every page read${args.leave_type_id ? `, only of leave type ${args.leave_type_id}` : ''}):\n\n${JSON.stringify(rows, null, 2)}`
+                  `you, ${me}${narrowedBy(asked)} (every page read):\n\n${JSON.stringify(rows, null, 2)}`
               );
             }
 
@@ -300,7 +306,7 @@ export function registerTimeOffTool(server: McpServer) {
                   'has approved leave is usually a duplicate worth cleaning up.'
                 : '';
             return textResponse(
-              `Found ${result.data.length} leaves (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}${pendingNote}${routingNote(summary, callerId !== undefined)}`
+              `Found ${result.data.length} leaves${narrowedBy(asked)} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}${pendingNote}${routingNote(summary, callerId !== undefined)}`
             );
           }
 

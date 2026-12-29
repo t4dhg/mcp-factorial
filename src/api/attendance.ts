@@ -48,6 +48,7 @@ import {
   type ClockInput,
 } from '../schemas.js';
 import { parseData, parseArray, parseWritten } from '../schemas/shared.js';
+import { ofEmployees } from './filtered-list.js';
 import { AuditAction, auditedOperation } from '../audit.js';
 import { validateId } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
@@ -132,12 +133,17 @@ export async function listShifts(
       ids: options.ids,
       updated_at: options.updated_at,
       workable: options.workable,
-      half_day: options.half_day,
+      // Takes only true or false, and answers 400 to the name of a half
+      half_day: options.half_day === undefined ? undefined : true,
     },
   });
 
-  const parsed = parseArray('Shift', ShiftSchema, shifts);
-  return sliceForPagination(parsed, params);
+  // The reference spells the first half both ways
+  const half = (value: string | null) => value?.replace('beginning', 'beggining');
+  const parsed = parseArray('Shift', ShiftSchema, shifts).filter(
+    shift => options.half_day === undefined || half(shift.half_day) === options.half_day
+  );
+  return sliceForPagination(ofEmployees(parsed, options.employee_ids), params);
 }
 
 /** All shifts for some employees in a date range, unpaginated and validated */
@@ -151,7 +157,7 @@ export async function listShiftsInRange(
     ...options,
     params: { employee_ids: employeeIds, start_on: startOn, end_on: endOn },
   });
-  return parseArray('Shift', ShiftSchema, shifts);
+  return ofEmployees(parseArray('Shift', ShiftSchema, shifts), employeeIds);
 }
 
 /** Get a specific shift by ID */
@@ -216,7 +222,7 @@ export async function listEstimatedTimes(options: DailyTimesOptions): Promise<Es
       end_on: options.end_on,
     },
   });
-  return parseArray('EstimatedTime', EstimatedTimeSchema, data);
+  return ofEmployees(parseArray('EstimatedTime', EstimatedTimeSchema, data), options.employee_ids);
 }
 
 /** Tracked minutes and day type per day; the holiday calendar surfaces here */
@@ -228,7 +234,7 @@ export async function listWorkedTimes(options: DailyTimesOptions): Promise<Worke
       end_on: options.end_on,
     },
   });
-  return parseArray('WorkedTime', WorkedTimeSchema, data);
+  return ofEmployees(parseArray('WorkedTime', WorkedTimeSchema, data), options.employee_ids);
 }
 
 /**
@@ -245,7 +251,10 @@ export async function listReviews(options: DailyTimesOptions): Promise<Attendanc
       end_on: options.end_on,
     },
   });
-  return parseArray('AttendanceReview', AttendanceReviewSchema, data);
+  return ofEmployees(
+    parseArray('AttendanceReview', AttendanceReviewSchema, data),
+    options.employee_ids
+  );
 }
 
 /**
@@ -260,7 +269,10 @@ export async function listEditTimesheetRequests(
   const data = await fetchList<unknown>(ENDPOINTS.editTimesheetRequests, {
     params: { employee_ids: employeeIds },
   });
-  return parseArray('EditTimesheetRequest', EditTimesheetRequestSchema, data);
+  return ofEmployees(
+    parseArray('EditTimesheetRequest', EditTimesheetRequestSchema, data),
+    employeeIds
+  );
 }
 
 /** File a request to change a timesheet. This notifies whoever approves them. */

@@ -141,7 +141,9 @@ describe('factorial_attendance tool', () => {
     vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '2');
     routeFetch({ shifts: [shiftsFixture.data[0]] });
     const mine = await call({ action: 'list', start_on: '2026-12-01', end_on: '2026-12-31' });
-    expect(mine.content[0].text).toContain('Found 1 shift for employee 2 (');
+    expect(mine.content[0].text).toContain(
+      'Found 1 shift for employee 2 with start_on 2026-12-01 and end_on 2026-12-31 ('
+    );
     const listUrl = new URL(
       mockFetch.mock.calls.find(([u]) => /attendance\/shifts/.test(u as string))![0] as string
     );
@@ -931,7 +933,7 @@ describe('create_edit_request and list_edit_requests', () => {
       throw new Error(`unexpected fetch ${path}`);
     });
     const text = (await call({ action: 'list_edit_requests', employee_id: 2 })).content[0].text;
-    expect(text).toContain('1 edit timesheet request:');
+    expect(text).toContain('1 edit timesheet request for employee 2 (');
     expect(text).not.toContain('1 edit timesheet requests');
     expect(text).toContain('2025-02-03');
     expect(text).toContain('pending');
@@ -969,7 +971,7 @@ describe('create_edit_request and list_edit_requests', () => {
       throw new Error(`unexpected fetch ${path}`);
     });
     const text = (await call({ action: 'list_edit_requests', employee_id: 2 })).content[0].text;
-    expect(text).toContain('2 edit timesheet requests:');
+    expect(text).toContain('2 edit timesheet requests for employee 2 (');
   });
 
   it('reports no edit timesheet requests on record when there are none', async () => {
@@ -979,7 +981,7 @@ describe('create_edit_request and list_edit_requests', () => {
       throw new Error(`unexpected fetch ${path}`);
     });
     const text = (await call({ action: 'list_edit_requests', employee_id: 2 })).content[0].text;
-    expect(text).toBe('No edit timesheet requests on record.');
+    expect(text).toBe('No edit timesheet requests on record for employee 2.');
   });
 });
 

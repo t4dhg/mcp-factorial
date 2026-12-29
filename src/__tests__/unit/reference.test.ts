@@ -370,6 +370,13 @@ function fits(value: unknown, type: string): boolean {
   return new RegExp(`(^|/)(any|${kind})\\b`).test(type);
 }
 
+/** The same for a value in an address, where everything is text */
+function written(value: string, type: string): boolean {
+  if (type === 'boolean') return value === 'true' || value === 'false';
+  if (type === 'integer') return /^-?\d+$/.test(value);
+  return !type.includes('(') || fits(value, type);
+}
+
 function differences({ method, path, query, body }: StandInRequest): string[] {
   const resource = path.replaceAll('-', '_').replace(/\/\d+(?=\/|$)/, '/{id}');
   const names = [`${method} ${resource}`];
@@ -384,10 +391,7 @@ function differences({ method, path, query, body }: StandInRequest): string[] {
     if (parameter === 'page' || parameter === 'limit') continue;
     const type = parameters[parameter];
     if (!type) found.push(`parameter ${parameter}`);
-    else if (
-      /\(/.test(type) &&
-      !query.getAll(parameter).every(v => fits(v, type.replace(/^array<(.*)>$/, '$1')))
-    ) {
+    else if (!query.getAll(parameter).every(v => written(v, type.replace(/^array<(.*)>$/, '$1')))) {
       found.push(`value of ${parameter}`);
     }
   }

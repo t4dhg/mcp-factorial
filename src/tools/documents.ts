@@ -8,7 +8,7 @@ import { MISLEADING_CHARACTERS, validateId } from '../utils.js';
 import * as z from 'zod';
 import type { Document } from '../schemas.js';
 import { buildPaginationParams, formatPaginationInfo, sliceForPagination } from '../pagination.js';
-import { textResponse, formatToolError } from '../tool-utils.js';
+import { textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import {
   listFolders,
   getFolder,
@@ -116,7 +116,7 @@ export function registerDocumentsTool(server: McpServer) {
               mime_type: d.content_type,
             }));
             return textResponse(
-              `Found ${result.data.length} documents (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `Found ${result.data.length} documents${narrowedBy({ folder_id: args.folder_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
             );
           }
 
@@ -174,7 +174,7 @@ export function registerDocumentsTool(server: McpServer) {
             // Two people can share a name: say how many were looked at.
             const people = `${employees.length} ${employees.length === 1 ? 'employee matches' : 'employees match'} "${args.employee_name}".`;
             return textResponse(
-              `${people} Found ${result.data.length} documents${inFolder(folder)} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `${people} Found ${result.data.length} documents${inFolder(folder)}${narrowedBy({ document_pattern: args.document_pattern })} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
             );
           }
 

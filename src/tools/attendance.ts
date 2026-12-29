@@ -16,7 +16,7 @@ import * as z from 'zod';
 import { inputArray } from '../schemas/shared.js';
 import { checkConfirmation } from './shared.js';
 import { notShown } from './saved.js';
-import { textResponse, refusalResponse, formatToolError } from '../tool-utils.js';
+import { textResponse, refusalResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { shiftAlreadyThere } from '../already-there.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
@@ -174,6 +174,14 @@ function startOf(shift: OpenShift): string {
     ? shift.clock_in.slice(11, 16)
     : shift.clock_in.slice(0, 5);
   return `${shift.date}T${time}`;
+}
+
+/** Whose records a list holds. An empty list of ids asks for the whole company. */
+function whoseRecords(ids: number[] | undefined, configured: number | undefined): string {
+  if (ids && ids.length > 0) return `for employee${ids.length > 1 ? 's' : ''} ${ids.join(', ')}`;
+  return configured
+    ? 'company-wide (employee_ids: [] was passed)'
+    : 'company-wide (no employee filter, nobody logged in and FACTORIAL_EMPLOYEE_ID is not set)';
 }
 
 export function registerAttendanceTool(server: McpServer) {
@@ -405,12 +413,7 @@ export function registerAttendanceTool(server: McpServer) {
             const employeeIds =
               args.employee_ids ??
               (args.employee_id ? [args.employee_id] : configured ? [configured] : undefined);
-            const scope =
-              employeeIds && employeeIds.length > 0
-                ? `for employee${employeeIds.length > 1 ? 's' : ''} ${employeeIds.join(', ')}`
-                : configured
-                  ? 'company-wide (employee_ids: [] was passed)'
-                  : 'company-wide (no employee filter, nobody logged in and FACTORIAL_EMPLOYEE_ID is not set)';
+            const scope = whoseRecords(employeeIds, configured);
             const result = await listShifts({
               employee_ids: employeeIds && employeeIds.length > 0 ? employeeIds : undefined,
               start_on: args.start_on,
@@ -447,7 +450,16 @@ export function registerAttendanceTool(server: McpServer) {
                 ? 'employee_ids decided whose shifts are listed, not employee_id.\n\n'
                 : '';
             return textResponse(
-              `${both}Found ${result.meta.total} shift${result.meta.total === 1 ? '' : 's'} ${scope} (${formatPaginationInfo(result.meta)}; paging is ` +
+              `${both}Found ${result.meta.total} shift${result.meta.total === 1 ? '' : 's'} ${scope}${narrowedBy(
+                {
+                  start_on: args.start_on,
+                  end_on: args.end_on,
+                  ids: args.ids?.length ? args.ids.join(', ') : undefined,
+                  updated_at: args.updated_at,
+                  workable: args.workable,
+                  half_day: args.half_day,
+                }
+              )} (${formatPaginationInfo(result.meta)}; paging is ` +
                 `client-side, the API returned everything in range). Times are HH:MM at the person's location.\n\n` +
                 JSON.stringify(summary, null, 2)
             );
@@ -790,17 +802,18 @@ export function registerAttendanceTool(server: McpServer) {
                 ? 'employee_ids decided whose requests are listed, not employee_id.\n\n'
                 : '';
             const requests = await listEditTimesheetRequests(employeeIds);
+            const scope = whoseRecords(employeeIds, configured);
             if (requests.length === 0) {
-              return textResponse(`${both}No edit timesheet requests on record.`);
+              return textResponse(`${both}No edit timesheet requests on record ${scope}.`);
             }
             const lines = requests.map(
               r =>
-                `  ${r.date ?? '-'}  ${r.request_type.padEnd(12)} ${
+                `  ${r.id}  employee ${r.employee_id}  ${r.date ?? '-'}  ${r.request_type.padEnd(12)} ${
                   r.approved === true ? 'approved' : r.approved === false ? 'rejected' : 'pending'
-                }  ${r.clock_in ?? '-'}-${r.clock_out ?? '-'}  ${r.reason ?? ''}`
+                }  ${r.clock_in ?? '-'}-${r.clock_out ?? '-'}  ${(r.reason ?? '').replace(/\s+/g, ' ')}`
             );
             return textResponse(
-              `${both}${requests.length} edit timesheet request${requests.length === 1 ? '' : 's'}:\n\n${lines.join('\n')}`
+              `${both}${requests.length} edit timesheet request${requests.length === 1 ? '' : 's'} ${scope} (request, employee, day, what, state, hours, reason):\n\n${lines.join('\n')}`
             );
           }
 

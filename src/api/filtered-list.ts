@@ -43,6 +43,21 @@ export async function readFiltered<T>(endpoint: string, filters: ListFilter<T>[]
   );
 }
 
+/**
+ * The records of the employees asked for; every record when nobody was named.
+ * Factorial applies the filter. It is applied again because one it stopped
+ * knowing would be ignored without an error, and the hours or the leave of
+ * somebody else would be read as this person's.
+ */
+export function ofEmployees<T extends { employee_id: string }>(
+  records: T[],
+  ids?: ReadonlyArray<number | string>
+): T[] {
+  if (!ids || ids.length === 0) return records;
+  const wanted = new Set(ids.map(String));
+  return records.filter(record => wanted.has(record.employee_id));
+}
+
 /** The page asked for of what readFiltered gives */
 export async function fetchFilteredList<T>(
   endpoint: string,
