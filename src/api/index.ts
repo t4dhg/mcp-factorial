@@ -95,6 +95,7 @@ export {
   downloadDocument,
   downloadEmployeePayslips,
   downloadEmployeeDocument,
+  type DownloadedDocument,
 } from './documents.js';
 
 // Job Catalog

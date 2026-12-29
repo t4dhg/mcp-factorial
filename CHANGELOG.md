@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A document that arrives empty although Factorial lists a size is a failed download, and one of another size than listed is named, with its file, as perhaps not complete. Both were reported as downloaded.
+- `factorial_contracts` says that `salary_amount` is in cents, and `get_with_employee` gives the amount in whole units too. Only the README said so, and pay read a hundred times too high. Its description says which actions give pay.
+- A document that arrives empty although Factorial lists a size is a failed download, and one of another size than listed is named as perhaps not complete. Both were reported as downloaded.
+- `factorial_contracts` says that `salary_amount` is in cents, and `get_with_employee` gives the amount in whole units too. Only the README said so, and pay read a hundred times too high.
 - A confirmation token for changing or deleting a shift, or for deciding a leave on another approver's behalf, is refused when anything that the preview showed of it changed since. The new plan is shown instead.
 - The preview of an edit timesheet request says what the shift holds now, and warns when it belongs to somebody else.
 - The preview of a leave decision for another approver shows the leave type, the half day, the hours, the note, and whether the leave was cancelled. The preview of a change to a shift shows its day, its times and every detail of it that the tool can set. The preview of a live clock-in or clock-out says that the moment recorded is that of the confirming call.

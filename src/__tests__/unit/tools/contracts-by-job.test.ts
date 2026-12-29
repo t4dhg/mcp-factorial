@@ -168,6 +168,30 @@ describe('factorial_contracts by job', () => {
     expect(text).not.toContain('2026-07-01');
   });
 
+  it('gives pay in whole units, and says that Factorial counts it in cents', async () => {
+    const get = () => call({ action: 'get_with_employee', employee_id: 1 });
+    expect(await get()).not.toContain('cents');
+    Object.assign(company['/contracts/contract-versions'][0], {
+      salary_amount: 3000005,
+      salary_frequency: 'yearly',
+    });
+    clearCache();
+    expect(await get()).toContain('divide it by 100. Here it is 30000.05 yearly.');
+    expect(await call({ action: 'by_job_role', job_role_id: PILOT })).toContain('is in cents');
+    for (const [amount, frequency, said] of [
+      [0, 'monthly', 'Here it is 0.00 monthly.'],
+      [-5, null, 'Here it is -0.05.\n'],
+      [100, 'odd\nEmployee', 'Here it is 1.00.\n'],
+    ]) {
+      Object.assign(company['/contracts/contract-versions'][0], {
+        salary_amount: amount,
+        salary_frequency: frequency,
+      });
+      clearCache();
+      expect(await get()).toContain(said);
+    }
+  });
+
   it('says so when the contract shown is not in force', async () => {
     expect(await call({ action: 'get_with_employee', employee_id: 1 })).toMatch(
       /^Employee with contract:/

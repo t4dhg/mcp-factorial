@@ -723,12 +723,12 @@ The FactorialHR API has some design patterns that differ from typical REST APIs.
 
 ### Data Location Quirks
 
-| Data                    | Expected Location                  | Actual Location                                          | Impact                                         |
-| ----------------------- | ---------------------------------- | -------------------------------------------------------- | ---------------------------------------------- |
-| **Team membership**     | On Employee object (`team_ids`)    | On Team object (`employee_ids`)                          | Use `list_teams` to find an employee's teams   |
-| **Job role assignment** | On Employee object (`job_role_id`) | In Contract object (`job_catalog_role_id`)               | Use `get_employee_with_contract` for role info |
-| **Salary information**  | On Employee object                 | In Contract object (`salary_amount`, `salary_frequency`) | Use `get_employee_with_contract` for salary    |
-| **Job title**           | On Employee object                 | In Contract object (`job_title`)                         | May be null if not set in Factorial            |
+| Data                    | Expected Location                  | Actual Location                                                       | Impact                                                    |
+| ----------------------- | ---------------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------- |
+| **Team membership**     | On Employee object (`team_ids`)    | On Team object (`employee_ids`)                                       | Use `factorial_teams` `list` to find them                 |
+| **Job role assignment** | On Employee object (`job_role_id`) | On the contract, as a level ID or the ID of a node of the job catalog | Use `factorial_contracts` `by_job_role` or `by_job_level` |
+| **Salary information**  | On Employee object                 | In Contract object (`salary_amount`, `salary_frequency`)              | Use `factorial_contracts` `get_with_employee`             |
+| **Job title**           | On Employee object                 | Not given since API 2026-04-01                                        | `job_title` is always null; use the job role              |
 
 ### Endpoint Quirks
 
@@ -744,10 +744,10 @@ The FactorialHR API has some design patterns that differ from typical REST APIs.
 
 Some fields may be null even when you expect data:
 
-- **`job_title`**: Only populated if set in employee's contract
+- **`job_title`**: Always null since API 2026-04-01; use the job role
 - **`manager_id`**: Only populated if reporting structure is configured
 - **`seniority_calculation_date`**: Use this instead of the non-existent `hired_on` field
-- **Document metadata** (`name`, `mime_type`, `size_bytes`): May be null for some documents
+- **Document metadata** (`content_type`, `file_size`): May be null for some documents
 
 ### Salary Data
 
@@ -758,12 +758,12 @@ salary_amount: number (in cents, e.g., 7000000 = €70,000)
 salary_frequency: 'yearly' | 'monthly' | 'weekly' | 'daily' | 'hourly'
 ```
 
-Use `get_employee_with_contract` to retrieve employee data with their latest salary information.
+Use `factorial_contracts` with `get_with_employee` to retrieve employee data with their latest salary information.
 
 ### Best Practices
 
-1. **To get an employee's job role**: Use `get_employee_with_contract` instead of `get_employee`
-2. **To find employees by role**: Use `list_employees_by_job_role` with a job role ID
+1. **To get an employee's job role**: Use `factorial_job_catalog` `list_roles`, then `factorial_contracts` `by_job_role`; the employee record does not hold it
+2. **To find employees by role**: Use `factorial_contracts` `by_job_role` with a job role ID
 3. **To find an employee's teams**: Query `list_teams` and check `employee_ids` arrays
 4. **For salary data**: Always use contract endpoints, not employee endpoints
 

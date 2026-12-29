@@ -349,6 +349,14 @@ async function fetchSignedFile(link: string, id: string): Promise<Buffer> {
   throw new Error(`The file of document ${id} ${failure}.`);
 }
 
+/** A document saved to the disk */
+export interface DownloadedDocument {
+  path: string;
+  document: Document;
+  /** The size of the file as it arrived */
+  bytes: number;
+}
+
 /**
  * Download a document by getting its signed URL and fetching the content
  * @param idOrDocument - The document ID or a Document object (to avoid re-fetching metadata)
@@ -358,7 +366,7 @@ async function fetchSignedFile(link: string, id: string): Promise<Buffer> {
 export async function downloadDocument(
   idOrDocument: number | Document,
   outputDir: string
-): Promise<{ path: string; document: Document }> {
+): Promise<DownloadedDocument> {
   // Use provided document or fetch it
   const document: Document =
     typeof idOrDocument === 'number' ? await getDocument(idOrDocument) : idOrDocument;
@@ -390,6 +398,12 @@ export async function downloadDocument(
 
   // Download the file from the signed URL
   const buffer = await fetchSignedFile(urlInfo.url, id);
+  if (buffer.length === 0 && document.file_size) {
+    throw new Error(
+      `The file of document ${id} arrived empty, and Factorial lists ${document.file_size} bytes. ` +
+        'Nothing was saved.'
+    );
+  }
 
   // Never overwrite. The document name is tenant-controlled, so a download can
   // otherwise land on an existing file the caller cares about, and two documents
@@ -403,7 +417,7 @@ export async function downloadDocument(
     mime: document.content_type,
   });
 
-  return { path: writtenPath, document };
+  return { path: writtenPath, document, bytes: buffer.length };
 }
 
 /**
@@ -413,7 +427,7 @@ export async function downloadDocument(
  * reported as a complete one.
  */
 export interface PayslipDownloadResult {
-  downloaded: Array<{ path: string; document: Document }>;
+  downloaded: DownloadedDocument[];
   failures: string[];
 }
 
@@ -479,7 +493,7 @@ export async function downloadEmployeePayslips(
   }
 
   // Download each payslip - pass the document object to avoid re-fetching metadata
-  const results: Array<{ path: string; document: Document }> = [];
+  const results: DownloadedDocument[] = [];
   const failures = ownerUnknown.map(
     d => `document ${d.id}: not saved, because Factorial does not say which employee it belongs to`
   );
@@ -527,6 +541,6 @@ export async function downloadEmployeePayslips(
 export async function downloadEmployeeDocument(
   documentId: number,
   outputDir: string
-): Promise<{ path: string; document: Document }> {
+): Promise<DownloadedDocument> {
   return downloadDocument(documentId, outputDir);
 }

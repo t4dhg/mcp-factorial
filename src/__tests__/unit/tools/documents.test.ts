@@ -136,6 +136,58 @@ describe('factorial_documents downloads', () => {
     expect(file[0].init?.headers).toBeUndefined();
   });
 
+  describe('the size that Factorial lists', () => {
+    const list = (file_size: number | null) => {
+      company['/documents/documents'] = [
+        { ...document(201, PAYSLIPS, '5'), file_size },
+        document(202, PAYSLIPS, '5'),
+      ];
+      file = url => Promise.resolve(new Response(url.endsWith('201') ? '' : 'abc'));
+    };
+    const saved = () => readdirSync(directory).filter(name => name.endsWith('.pdf'));
+
+    it('makes an empty file a failure, and nothing is saved', async () => {
+      list(100);
+      const text = await call({ action: 'download_payslips', employee_id: 5 });
+      expect(text).toContain('Downloaded 1 payslips');
+      expect(text).toContain('document 201: The file of document 201 arrived empty');
+      expect(saved()).toEqual(['document-202.pdf']);
+    });
+
+    it.each([0, null])('lets an empty file through when it lists %s', async size => {
+      list(size);
+      const text = await call({ action: 'download', id: 201 });
+      expect(text).toContain('Downloaded document to');
+      expect(text).not.toContain('another size');
+      expect(saved()).toEqual(['document-201.pdf']);
+    });
+
+    it('names each payslip of another size, longer or shorter', async () => {
+      list(null);
+      company['/documents/documents'] = [201, 202, 203].map((id, i) => ({
+        ...document(id, PAYSLIPS, '5'),
+        file_size: [2, 3, 900][i],
+      }));
+      file = () => Promise.resolve(new Response('abc'));
+      const text = await call({ action: 'download_payslips', employee_id: 5 });
+      expect(text).toContain('Downloaded 3 payslips');
+      expect(text).toMatch(
+        /check:\ndocument 201, "document-201.pdf": 3 bytes, Factorial lists 2\ndocument 203, "document-203.pdf": 3 bytes, Factorial lists 900$/
+      );
+    });
+
+    it('is compared with the file, which is kept and named when it differs', async () => {
+      list(100);
+      file = () => Promise.resolve(new Response('abcd'));
+      const cut = await call({ action: 'download', id: 201 });
+      expect(cut).toContain('document 201, "document-201.pdf": 4 bytes, Factorial lists 100');
+      list(4);
+      file = () => Promise.resolve(new Response('abcd'));
+      clearCache();
+      expect(await call({ action: 'download', id: 201 })).not.toContain('another size');
+    });
+  });
+
   it('downloads every payslip of the person, past the first page, and nobody else’s', async () => {
     const text = await call({ action: 'download_payslips', employee_id: 5 });
     expect(text).toContain('Downloaded 2 payslips');

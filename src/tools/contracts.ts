@@ -18,6 +18,11 @@ import {
   type EmployeesByJob,
 } from '../api/index.js';
 
+const FREQUENCIES = new Set(['yearly', 'monthly', 'weekly', 'daily', 'hourly']);
+
+/** Factorial gives pay in cents, which reads as a hundred times the pay */
+const CENTS = 'salary_amount is in cents: divide it by 100.';
+
 function describeByJob(job: string, result: EmployeesByJob): string {
   const note =
     result.undetermined > 0
@@ -25,7 +30,7 @@ function describeByJob(job: string, result: EmployeesByJob): string {
       : '';
   return (
     `Found ${result.meta.total ?? result.data.length} present employees ${job} by their contract in force on ${localToday()} ` +
-    `(${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}${note}`
+    `(${formatPaginationInfo(result.meta)}). ${CENTS}\n\n${JSON.stringify(result.data, null, 2)}${note}`
   );
 }
 
@@ -34,7 +39,8 @@ export function registerContractsTool(server: McpServer) {
     'factorial_contracts',
     {
       title: 'FactorialHR Contracts',
-      description: 'Contract and salary data: list, get with employee, filter by job role/level',
+      description:
+        'Contracts and pay: list (IDs and the day each contract took effect, no pay), get_with_employee (one person with their contract and pay), by_job_role and by_job_level (present employees, each with their contract and pay)',
       inputSchema: {
         action: z
           .enum(['list', 'get_with_employee', 'by_job_role', 'by_job_level'])
@@ -91,7 +97,14 @@ export function registerContractsTool(server: McpServer) {
               candidates > 1
                 ? `Not certain: ${candidates} contracts could be the one in force, and this is one of them. Use list with employee_id to see them all.\n\n`
                 : '';
-            return textResponse(`${left}${note}${heading}:\n\n${JSON.stringify(data, null, 2)}`);
+            const amount = data.contract?.salary_amount;
+            const pay =
+              typeof amount === 'number'
+                ? `\n\n${CENTS} Here it is ${(amount / 100).toFixed(2)}${FREQUENCIES.has(String(data.contract?.salary_frequency)) ? ` ${data.contract?.salary_frequency}` : ''}.`
+                : '';
+            return textResponse(
+              `${left}${note}${heading}:${pay}\n\n${JSON.stringify(data, null, 2)}`
+            );
           }
 
           case 'by_job_role': {

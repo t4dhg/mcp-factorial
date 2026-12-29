@@ -18,13 +18,14 @@ import {
   downloadEmployeePayslips,
   downloadEmployeeDocument,
   searchEmployees,
+  type DownloadedDocument,
 } from '../api/index.js';
+
+/** A name stays on its line and reads in its own order */
+const quoted = (name: string) => JSON.stringify(name.replace(MISLEADING_CHARACTERS, ' '));
 
 /** Which document a file is, when it is not saved under its name in Factorial */
 function renamedNote(saved: { path: string; document: Document }[]): string {
-  // A name stays on its line and reads in its own order. First, because JSON
-  // would write some of these characters out.
-  const quoted = (name: string) => JSON.stringify(name.replace(MISLEADING_CHARACTERS, ' '));
   const renamed = saved
     .filter(r => basename(r.path) !== r.document.filename)
     .map(
@@ -32,6 +33,21 @@ function renamedNote(saved: { path: string; document: Document }[]): string {
     );
   if (renamed.length === 0) return '';
   return `\n\nSaved under another name than in Factorial:\n${renamed.join('\n')}`;
+}
+
+/**
+ * Files whose size is not the one Factorial lists. They are kept, because a
+ * difference does not prove that a file is cut short.
+ */
+function sizeNote(saved: DownloadedDocument[]): string {
+  const other = saved
+    .filter(r => typeof r.document.file_size === 'number' && r.document.file_size !== r.bytes)
+    .map(
+      r =>
+        `document ${r.document.id}, ${quoted(basename(r.path))}: ${r.bytes} bytes, Factorial lists ${r.document.file_size}`
+    );
+  if (other.length === 0) return '';
+  return `\n\nOf another size than Factorial lists, so perhaps not complete. Open to check:\n${other.join('\n')}`;
 }
 
 /** The folder a list was narrowed to, for its heading */
@@ -196,7 +212,7 @@ export function registerDocumentsTool(server: McpServer) {
                 ? `\n\n${failures.length} payslip(s) could not be downloaded:\n${failures.join('\n')}`
                 : '';
             return textResponse(
-              `Downloaded ${downloaded.length} payslips:\n\n${paths}${renamedNote(downloaded)}${failureNote}`
+              `Downloaded ${downloaded.length} payslips:\n\n${paths}${renamedNote(downloaded)}${sizeNote(downloaded)}${failureNote}`
             );
           }
 
@@ -205,7 +221,9 @@ export function registerDocumentsTool(server: McpServer) {
             if (!args.output_dir)
               return textResponse('Error: output_dir is required for downloads');
             const saved = await downloadEmployeeDocument(args.id, args.output_dir);
-            return textResponse(`Downloaded document to: ${saved.path}${renamedNote([saved])}`);
+            return textResponse(
+              `Downloaded document to: ${saved.path}${renamedNote([saved])}${sizeNote([saved])}`
+            );
           }
         }
       } catch (error) {
