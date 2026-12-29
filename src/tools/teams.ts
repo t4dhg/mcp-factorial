@@ -11,7 +11,34 @@ import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { createdResponse, noted, requireChange, updateNoted } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
-import { listTeams, getTeam, createTeam, updateTeam, deleteTeam } from '../api/index.js';
+import type { Team } from '../schemas.js';
+import { displayName } from '../time-off/approver.js';
+import { listTeams, getPeople, getTeam, createTeam, updateTeam, deleteTeam } from '../api/index.js';
+
+/** Who the members and leads of a team are, a line each */
+async function peopleOf(team: Team): Promise<string> {
+  // Undefined when Factorial did not send the field, so that nothing is said about it
+  const [members, leads] = [team.employee_ids, team.lead_ids].map(ids =>
+    Array.isArray(ids) ? ids.map(String) : undefined
+  );
+  const ids = [...new Set([...(members ?? []), ...(leads ?? [])])];
+  if (ids.length === 0) return '';
+  const people = await getPeople();
+  if (people.size === 0) return '\n\nThe names of its people could not be read.';
+  const rows = ids.map(id => {
+    const person = people.get(id);
+    return {
+      id,
+      name: displayName(person),
+      ...(leads?.includes(id) && { lead: true }),
+      ...(members && !members.includes(id) && { member: false }),
+      ...(person?.active === false && { active: false }),
+    };
+  });
+  const unlisted = ids.filter(id => !people.has(id)).join(', ');
+  const unknown = unlisted ? `\n\nNot in the list of employees: ${unlisted}.` : '';
+  return `\n\nIts people:\n${asJson(rows)}${unknown}`;
+}
 
 export function registerTeamsTool(server: McpServer) {
   server.registerTool(
@@ -20,7 +47,7 @@ export function registerTeamsTool(server: McpServer) {
       title: 'FactorialHR Teams',
       description:
         'Manage teams: list, get, create, update, delete. list with employee_id gives the teams ' +
-        'that count one person as a member (a lead only if also a member), and get the members of one team. Factorial does not document lead_ids ' +
+        'that count one person as a member (a lead only if also a member), and get the members and leads of one team, with their names. Factorial does not document lead_ids ' +
         'and employee_ids for create and update, so check the answer.',
       inputSchema: {
         action: z.enum(['list', 'get', 'create', 'update', 'delete']).describe('Action'),
@@ -70,7 +97,7 @@ export function registerTeamsTool(server: McpServer) {
           case 'get': {
             if (!args.id) return textResponse('Error: id is required');
             const team = await getTeam(args.id);
-            return textResponse(`Team details:\n\n${asJson(team)}`);
+            return textResponse(`Team details:\n\n${asJson(team)}${await peopleOf(team)}`);
           }
 
           case 'create': {

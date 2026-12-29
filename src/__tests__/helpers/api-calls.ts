@@ -14,6 +14,7 @@ import * as locations from '../../api/locations.js';
 import * as payroll from '../../api/payroll.js';
 import * as projects from '../../api/projects.js';
 import * as sameRecords from '../../api/same-records.js';
+import * as names from '../../api/names.js';
 import * as shared from '../../api/shared.js';
 import * as teams from '../../api/teams.js';
 import * as timeOff from '../../api/time-off.js';
@@ -30,6 +31,7 @@ export const api = {
   ...jobCatalog,
   ...locations,
   ...payroll,
+  ...names,
   ...projects,
   ...sameRecords,
   ...shared,
@@ -177,6 +179,9 @@ export const CALLS: Record<string, () => Promise<unknown>> = {
   updateCandidate: () => api.updateCandidate(7, candidate),
   deleteCandidate: () => api.deleteCandidate(7),
   listApplications: () => api.listApplications(3, page),
+  getNames: () =>
+    Promise.all([api.getNames('candidate', ['8']), api.getNames('job posting', ['8'])]),
+  getPeople: () => api.getPeople(),
   getApplication: () => api.getApplication(7),
   createApplication: () =>
     api.createApplication({ job_posting_id: 3, candidate_id: 4, notes: 'A' }),

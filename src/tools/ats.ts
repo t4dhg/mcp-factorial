@@ -11,6 +11,7 @@ import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils
 import { quotedValue } from '../utils.js';
 import { createdResponse, noted, requireChange, updateNoted } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
+import type { Application } from '../schemas.js';
 import {
   listJobPostings,
   getJobPosting,
@@ -18,6 +19,7 @@ import {
   getCandidate,
   listApplications,
   getApplication,
+  getNames,
   listHiringStages,
   createJobPosting,
   updateJobPosting,
@@ -31,6 +33,38 @@ import {
 
 const NOT_MOVED =
   'the application was not changed, and nothing was sent. Factorial moves an application between the phases of its own job posting, not to a hiring stage, and this server cannot do that yet. Move it in Factorial.';
+
+/** The applications, each with the name of its candidate and the title of its posting */
+async function withNames<T extends Pick<Application, 'ats_candidate_id' | 'ats_job_posting_id'>>(
+  applications: T[]
+) {
+  const [candidates, postings] = await Promise.all([
+    getNames(
+      'candidate',
+      applications.map(a => a.ats_candidate_id)
+    ),
+    getNames(
+      'job posting',
+      applications.map(a => a.ats_job_posting_id)
+    ),
+  ]);
+  const rows = applications.map(a => ({
+    ...a,
+    candidate_name: candidates.get(String(a.ats_candidate_id)) ?? null,
+    job_posting_title: postings.get(String(a.ats_job_posting_id)) ?? null,
+  }));
+  const unnamed = rows.some(
+    a =>
+      (a.candidate_name === null && a.ats_candidate_id != null) ||
+      (a.job_posting_title === null && a.ats_job_posting_id != null)
+  );
+  return {
+    rows,
+    note: unnamed
+      ? '\n\nA name or title that is null beside an ID could not be read; the ID is right.'
+      : '',
+  };
+}
 
 export function registerAtsTool(server: McpServer) {
   server.registerTool(
@@ -285,15 +319,17 @@ export function registerAtsTool(server: McpServer) {
               ats_candidate_id: a.ats_candidate_id,
               ats_application_phase_id: a.ats_application_phase_id,
             }));
+            const { rows, note } = await withNames(summary);
             return textResponse(
-              `Found ${result.data.length} applications${narrowedBy({ job_posting_id: args.job_posting_id, candidate_id: args.candidate_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
+              `Found ${result.data.length} applications${narrowedBy({ job_posting_id: args.job_posting_id, candidate_id: args.candidate_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows)}${note}`
             );
           }
 
           case 'get_application': {
             if (!args.id) return textResponse('Error: id is required');
             const application = await getApplication(args.id);
-            return textResponse(`Application details:\n\n${asJson(application)}`);
+            const { rows, note } = await withNames([application]);
+            return textResponse(`Application details:\n\n${asJson(rows[0])}${note}`);
           }
 
           case 'create_application': {

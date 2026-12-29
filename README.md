@@ -765,7 +765,7 @@ Use `factorial_contracts` with `get_with_employee` to retrieve employee data wit
 
 1. **To get an employee's job role**: Use `factorial_job_catalog` `list_roles`, then `factorial_contracts` `by_job_role`; the employee record does not hold it
 2. **To find employees by role**: Use `factorial_contracts` `by_job_role` with a job role ID
-3. **To find an employee's teams**: Use `factorial_teams` `list` with `employee_id`; `get` gives the members of a team
+3. **To find an employee's teams**: Use `factorial_teams` `list` with `employee_id`; `get` gives the members of a team, with their names
 4. **For salary data**: Always use contract endpoints, not employee endpoints
 
 ## Contributing

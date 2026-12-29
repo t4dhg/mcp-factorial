@@ -185,3 +185,6 @@ export {
   listFamilySituations,
   getFamilySituation,
 } from './payroll.js';
+
+// Names
+export { getNames, getPeople } from './names.js';

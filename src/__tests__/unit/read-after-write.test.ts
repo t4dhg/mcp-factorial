@@ -141,6 +141,7 @@ it('is not answered from the cache', async () => {
     'getEmployeeWithContract',
     'getJobPosting',
     'getLocation',
+    'getPeople',
     'getProject',
     'getTeam',
     'getTraining',
