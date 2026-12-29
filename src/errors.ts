@@ -4,6 +4,8 @@
  * Provides a clear error hierarchy for better error handling and user messages.
  */
 
+import { plainLine } from './utils.js';
+
 /**
  * Base error class for all Factorial-related errors
  */
@@ -50,7 +52,7 @@ const LONGEST_FIELD_LIST = 5000;
 
 /** What Factorial said, short enough to quote */
 export function quote(reason: string, longest = LONGEST_REASON): string {
-  const line = reason.replace(/\s+/g, ' ').trim().replace(/\.$/, '');
+  const line = plainLine(reason).replace(/\s+/g, ' ').replace(/\.$/, '');
   return line.length > longest ? `${line.slice(0, longest)}...` : line;
 }
 

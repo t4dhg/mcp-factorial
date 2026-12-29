@@ -102,6 +102,14 @@ export const quotedValue = (value: unknown): string =>
   ).replace(MISLEADING_CHARACTERS, ' '); // The names of fields
 
 /**
+ * A name or other text from Factorial inside a sentence, without quotes. With a
+ * line break in it, it would read as a line of the text around it: in a prompt,
+ * as an instruction.
+ */
+export const plainLine = (text: string): string =>
+  text.replace(MISLEADING_CHARACTERS, ' ').replace(/ {2,}/g, ' ').trim();
+
+/**
  * Build a safe output path for a file downloaded from the Factorial API
  *
  * Document names come from Factorial metadata and can be set by anyone with

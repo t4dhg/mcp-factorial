@@ -51,7 +51,7 @@ import {
   CreateEditTimesheetRequestInputSchema,
   type Shift,
 } from '../schemas.js';
-import { quotedValue } from '../utils.js';
+import { plainLine, quotedValue } from '../utils.js';
 import { clockOf } from '../attendance/zone.js';
 import {
   declaredMoment,
@@ -874,7 +874,7 @@ export function registerAttendanceTool(server: McpServer) {
               r =>
                 `  ${r.id}  employee ${r.employee_id}  ${r.date ?? '-'}  ${r.request_type.padEnd(12)} ${
                   r.approved === true ? 'approved' : r.approved === false ? 'rejected' : 'pending'
-                }  ${r.clock_in ?? '-'}-${r.clock_out ?? '-'}  ${(r.reason ?? '').replace(/\s+/g, ' ')}`
+                }  ${r.clock_in ?? '-'}-${r.clock_out ?? '-'}  ${plainLine(r.reason ?? '').replace(/\s+/g, ' ')}`
             );
             return textResponse(
               `${both}${requests.length} edit timesheet request${requests.length === 1 ? '' : 's'} ${scope} (request, employee, day, what, state, hours, reason):\n\n${lines.join('\n')}`

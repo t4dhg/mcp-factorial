@@ -4,6 +4,7 @@
  * reads the same report whichever way it arrives at it.
  */
 
+import { plainLine } from '../utils.js';
 import {
   DEFAULT_TOLERANCE_MINUTES,
   formatCoverage,
@@ -75,7 +76,7 @@ export function ledgerRow(d: LedgerDay): string {
     : '-';
   const leave = d.leave ? `  leave:${d.leave}` : '';
   const locked = d.signed_off ? '  signed off' : '';
-  return `  ${d.date}  ${(d.day_type ?? '-').padEnd(12)} ${d.status.padEnd(16)} expected ${(d.expected_known ? hours(d.expected_minutes) : '?').padEnd(6)} tracked ${hours(d.tracked_minutes).padEnd(6)} ${shifts}${delta(d)}${leave}${locked}`;
+  return `  ${d.date}  ${plainLine(d.day_type ?? '-').padEnd(12)} ${d.status.padEnd(16)} expected ${(d.expected_known ? hours(d.expected_minutes) : '?').padEnd(6)} tracked ${hours(d.tracked_minutes).padEnd(6)} ${shifts}${delta(d)}${leave}${locked}`;
 }
 
 /** Count ledger days per status, in first-seen order */

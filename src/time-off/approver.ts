@@ -32,7 +32,7 @@ import {
   writeActor,
 } from '../auth/mode.js';
 import type { Employee, Leave } from '../schemas.js';
-import { quotedValue } from '../utils.js';
+import { plainLine, quotedValue } from '../utils.js';
 
 /** The approver fields added to a leave in list_leaves and get_leave */
 export interface LeaveRouting {
@@ -51,14 +51,13 @@ export function getCallerEmployeeId(): string | undefined {
 
 export function displayName(employee: Employee | undefined): string | null {
   if (!employee) return null;
-  const name =
-    employee.full_name || `${employee.first_name ?? ''} ${employee.last_name ?? ''}`.trim();
-  return name || null;
+  const { full_name, first_name, last_name } = employee;
+  return plainLine(full_name ?? '') || plainLine(`${first_name ?? ''} ${last_name ?? ''}`) || null;
 }
 
 /** "Name (employee 5)", or "employee 5" when no name is known */
 function label(id: string, name: string | null): string {
-  return name ? `${name} (employee ${id})` : `employee ${id}`;
+  return name ? `${plainLine(name)} (employee ${id})` : `employee ${id}`;
 }
 
 /** Every employee by id, from one cached read */
@@ -273,9 +272,10 @@ export async function checkLeaveApprover(
 
   const verb = action === 'approve' ? 'Approve' : 'Reject';
   const what = [
-    leave.leave_type_name ?? `leave type ${leave.leave_type_id}`,
-    leave.half_day && `half day (${leave.half_day})`,
-    leave.start_time && `from ${leave.start_time}`,
+    (leave.leave_type_name && plainLine(leave.leave_type_name)) ||
+      `leave type ${leave.leave_type_id}`,
+    leave.half_day && `half day (${plainLine(leave.half_day)})`,
+    leave.start_time && `from ${plainLine(leave.start_time)}`,
     leave.hours_amount_in_cents && `${leave.hours_amount_in_cents / 100} hours`,
     leave.description && `note ${quotedValue(leave.description)}`,
     leave.deleted_at && `CANCELLED on ${dayOf(leave.deleted_at)}`,

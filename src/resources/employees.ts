@@ -11,6 +11,8 @@ import { ResourceTemplate, type McpServer } from '@modelcontextprotocol/sdk/serv
 import { debug } from '../config.js';
 import { getEmployee, listAllEmployees } from '../api/index.js';
 import type { Employee } from '../schemas.js';
+import { displayName } from '../time-off/approver.js';
+import { plainLine } from '../utils.js';
 
 interface OrgNode {
   id: string;
@@ -111,12 +113,15 @@ export function registerEmployeeResources(server: McpServer) {
           return { resources: [] };
         }
         return {
-          resources: employees.map(e => ({
-            name: e.full_name || `Employee ${e.id}`,
-            uri: `factorial://employees/${e.id}`,
-            description: `Employee: ${e.full_name} (${e.email})`,
-            mimeType: 'application/json',
-          })),
+          resources: employees.map(e => {
+            const name = displayName(e) ?? `Employee ${e.id}`;
+            return {
+              name,
+              uri: `factorial://employees/${e.id}`,
+              description: `Employee: ${name} (${plainLine(e.email ?? '') || 'no email'})`,
+              mimeType: 'application/json',
+            };
+          }),
         };
       },
     }),

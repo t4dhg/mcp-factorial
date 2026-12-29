@@ -8,6 +8,7 @@
  * a unit test in src/__tests__/unit/attendance/planner.test.ts.
  */
 
+import { quotedValue } from '../utils.js';
 import { createHash } from 'node:crypto';
 
 /**
@@ -290,7 +291,7 @@ const PREVIEW_SKIP_DAYS_MAX = 10;
 export function parseHHMM(value: string): number {
   const match = HHMM.exec(value);
   if (!match) {
-    throw new Error(`Time "${value}" must be HH:MM in 24-hour time`);
+    throw new Error(`Time ${quotedValue(value)} must be HH:MM in 24-hour time`);
   }
   return Number(match[1]) * 60 + Number(match[2]);
 }

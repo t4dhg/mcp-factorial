@@ -6,6 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { getTeam } from '../api/index.js';
 import type { Employee, Team } from '../schemas.js';
+import { plainLine } from '../utils.js';
 import { displayName, loadEmployeeDirectory } from '../time-off/approver.js';
 
 export function registerTeamPrompts(server: McpServer) {
@@ -27,7 +28,7 @@ export function registerTeamPrompts(server: McpServer) {
         const person = directory.get(String(id));
         if (!person) return `- Employee ${id} (not in the list of employees that can be read)`;
         const left = person.active === false ? ', no longer active' : '';
-        return `- ${displayName(person)} (${person.email || 'no email'}, employee ${id}${left})`;
+        return `- ${displayName(person) ?? 'No name'} (${plainLine(person.email ?? '') || 'no email'}, employee ${id}${left})`;
       };
       const people = (title: string, ids: Array<string | number> | null | undefined): string =>
         ids
@@ -41,8 +42,8 @@ export function registerTeamPrompts(server: McpServer) {
             content: {
               type: 'text',
               text:
-                `Please summarize this team:\n\nTeam: ${team.name}\n` +
-                `Description: ${team.description || 'N/A'}\n\n` +
+                `Please summarize this team:\n\nTeam: ${plainLine(team.name ?? '') || team_id}\n` +
+                `Description: ${plainLine(team.description ?? '') || 'N/A'}\n\n` +
                 `${people('Leads', team.lead_ids)}\n\n${people('Members', team.employee_ids)}`,
             },
           },

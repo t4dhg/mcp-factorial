@@ -12,6 +12,7 @@
 
 import { getEmployee } from '../api/employees.js';
 import { getUserLogin } from '../auth/mode.js';
+import { plainLine } from '../utils.js';
 
 let resolvedNames = new Map<number, string>();
 
@@ -96,7 +97,9 @@ export async function resolveEmployeeName(employeeId: number): Promise<string> {
   let name: string;
   try {
     const employee = await getEmployee(employeeId);
-    name = employee.full_name || `${employee.first_name ?? ''} ${employee.last_name ?? ''}`.trim();
+    name =
+      plainLine(employee.full_name ?? '') ||
+      plainLine(`${employee.first_name ?? ''} ${employee.last_name ?? ''}`);
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     throw new Error(
