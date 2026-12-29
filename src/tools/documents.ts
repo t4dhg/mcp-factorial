@@ -2,6 +2,7 @@
  * Documents tool registration
  */
 
+import { basename } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { buildPaginationParams, formatPaginationInfo, sliceForPagination } from '../pagination.js';
@@ -156,8 +157,21 @@ export function registerDocumentsTool(server: McpServer) {
               failures.length > 0
                 ? `\n\n${failures.length} payslip(s) could not be downloaded:\n${failures.join('\n')}`
                 : '';
+            // A name stays on its line, also where these two end one
+            const quoted = (name: string) => JSON.stringify(name).replace(/[\u2028\u2029]/g, ' ');
+            const renamed = downloaded.filter(r => basename(r.path) !== r.document.filename);
+            const renamedNote =
+              renamed.length > 0
+                ? '\n\nSaved under another name than in Factorial:\n' +
+                  renamed
+                    .map(
+                      r =>
+                        `document ${r.document.id}, ${quoted(r.document.filename)}: ${quoted(basename(r.path))}`
+                    )
+                    .join('\n')
+                : '';
             return textResponse(
-              `Downloaded ${downloaded.length} payslips:\n\n${paths}${failureNote}`
+              `Downloaded ${downloaded.length} payslips:\n\n${paths}${renamedNote}${failureNote}`
             );
           }
 

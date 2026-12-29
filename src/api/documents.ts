@@ -8,6 +8,9 @@ import {
   fetchList,
   fetchOne,
   fetchPage,
+  getRetryDelay,
+  retryAfterSeconds,
+  sleep,
 } from '../http-client.js';
 import { cached, CACHE_TTL } from '../cache.js';
 import { debug, getApiVersion, getRequestSettings } from '../config.js';
@@ -23,7 +26,7 @@ import {
 import type { Folder, Document } from '../schemas.js';
 import { validateId, resolveSafeOutputPath, writeWithoutOverwriting } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
-import { NotFoundError } from '../errors.js';
+import { NotFoundError, RateLimitError } from '../errors.js';
 import type { ListDocumentsOptions } from '../types.js';
 
 /**
@@ -89,7 +92,13 @@ export async function listDocuments(
       params: { page: params.page, limit: params.limit },
     });
     debug(`listDocuments returned ${page.data.length} documents`);
-    return paginateResponse(page.data, params.page, params.limit, page.meta?.total);
+    return paginateResponse(
+      page.data,
+      params.page,
+      params.limit,
+      page.meta?.total,
+      page.meta?.has_next_page
+    );
   }
 
   const documents = await fetchList<Document>(ENDPOINTS.documents, {
@@ -202,7 +211,7 @@ export async function getDocumentDownloadUrls(
   // API key when there is no login. A login's token goes to the configured
   // address, which getOAuth2AccessToken checks against the one it was issued
   // for; a token of the older route goes only to the host that issued it.
-  const { baseUrl, timeout } = getRequestSettings();
+  const { baseUrl, timeout, maxRetries } = getRequestSettings();
   const hasLogin = getUserLogin() !== undefined;
   const resources = hasLogin ? baseUrl : `${OAUTH_ENV_ORIGIN}/api/${getApiVersion()}/resources`;
 
@@ -219,11 +228,29 @@ export async function getDocumentDownloadUrls(
     });
   };
 
-  const accessToken = await getOAuth2AccessToken();
+  let accessToken = await getOAuth2AccessToken();
   let response = await request(accessToken);
-  // As for every other request: one more try with a fresh token.
-  if (response.status === 401 && hasLogin) {
-    response = await request(await getUserAccessToken({ rejected: accessToken }));
+  let refreshed = false;
+  let attempt = 1;
+  for (;;) {
+    if (response.status === 401 && hasLogin && !refreshed) {
+      // As for every other request: one more try with a fresh token.
+      refreshed = true;
+      accessToken = await getUserAccessToken({ rejected: accessToken });
+    } else if (response.status === 429 && attempt < maxRetries) {
+      // Asking for a link changes nothing, so it can be asked for again. Many
+      // payslips are many requests, and Factorial limits those.
+      const delay = getRetryDelay(attempt++, retryAfterSeconds(response));
+      if (delay === undefined) break;
+      await sleep(delay);
+      // A login or logout meanwhile: the address was chosen for the other token
+      if ((getUserLogin() !== undefined) !== hasLogin) break;
+      // The one from before the wait may have expired
+      accessToken = await getOAuth2AccessToken();
+    } else {
+      break;
+    }
+    response = await request(accessToken);
   }
 
   if (!response.ok) {
@@ -238,6 +265,10 @@ export async function getDocumentDownloadUrls(
         'OAuth2 authentication failed. The access token may have expired or been revoked.\n' +
           'Try re-authorizing the OAuth2 application to get a new refresh token.'
       );
+    }
+
+    if (response.status === 429) {
+      throw new RateLimitError(ENDPOINTS.documentDownloadUrls, retryAfterSeconds(response));
     }
 
     let message: string | undefined;
@@ -442,7 +473,7 @@ export async function downloadEmployeePayslips(
     d => `document ${d.id}: not saved, because Factorial does not say which employee it belongs to`
   );
 
-  for (const doc of payslipDocs) {
+  for (const [index, doc] of payslipDocs.entries()) {
     try {
       const result = await downloadDocument(doc, outputDir);
       results.push(result);
@@ -450,6 +481,13 @@ export async function downloadEmployeePayslips(
       const reason = error instanceof Error ? error.message : 'Unknown error';
       debug(`Failed to download payslip ${doc.id}`);
       failures.push(`document ${doc.id}: ${reason}`);
+      // The next ones would be refused as well, each after its own waits
+      if (error instanceof RateLimitError) {
+        for (const left of payslipDocs.slice(index + 1)) {
+          failures.push(`document ${left.id}: not asked for, because of the same limit`);
+        }
+        break;
+      }
     }
   }
 

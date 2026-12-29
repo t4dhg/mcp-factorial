@@ -166,6 +166,124 @@ describe('factorial_documents downloads', () => {
     expect(text).toContain('Document not available');
   });
 
+  describe('when Factorial limits the requests', () => {
+    let waits: number[];
+    const busy = (after?: string) =>
+      new Response('{}', { status: 429, headers: after ? { 'Retry-After': after } : {} });
+    const posts = () => sent.filter(s => s.init?.method === 'POST').length;
+
+    beforeEach(() => {
+      waits = [];
+      const real = setTimeout;
+      vi.stubGlobal('setTimeout', (then: () => void, ms: number) => {
+        waits.push(ms);
+        // The client's own limit on a call stays as it is
+        return real(then, ms > 30_000 ? ms : 0);
+      });
+    });
+
+    it('waits as long as it asks and then gets every payslip', async () => {
+      const answer = links;
+      let asked = 0;
+      links = ids => (++asked === 2 ? busy('30') : answer(ids));
+      const text = await call({ action: 'download_payslips', employee_id: 5 });
+      expect(text).toContain('Downloaded 2 payslips');
+      expect(text).not.toContain('could not be downloaded');
+      expect(waits).toContain(30_000);
+      expect(posts()).toBe(3);
+    });
+
+    it('refreshes a login token that is refused after a wait', async () => {
+      logIn();
+      const answer = links;
+      let asked = 0;
+      links = ids => {
+        asked++;
+        if (asked === 1) return busy();
+        return asked === 2 ? new Response('{}', { status: 401 }) : answer(ids);
+      };
+      expect(await call({ action: 'download', id: 201 })).toContain('Downloaded document to');
+      expect(
+        sent
+          .filter(s => s.url.includes('download_urls'))
+          .map(s => new Headers(s.init?.headers).get('Authorization'))
+      ).toEqual(['Bearer login-token-0', 'Bearer login-token-0', 'Bearer login-token-1']);
+    });
+
+    it('uses the login as it is after the wait', async () => {
+      logIn();
+      const answer = links;
+      let asked = 0;
+      links = ids => {
+        if (++asked > 1) return answer(ids);
+        logIn('login-token-new');
+        return busy();
+      };
+      expect(await call({ action: 'download', id: 201 })).toContain('Downloaded document to');
+      expect(
+        new Headers(sent.filter(s => s.url.includes('download_urls'))[1].init?.headers).get(
+          'Authorization'
+        )
+      ).toBe('Bearer login-token-new');
+    });
+
+    it('does not go on when somebody logged in during the wait', async () => {
+      rmSync(join(directory, 'config'), { recursive: true });
+      vi.stubEnv('FACTORIAL_OAUTH_CLIENT_ID', 'client-2');
+      vi.stubEnv('FACTORIAL_OAUTH_CLIENT_SECRET', 'placeholder');
+      vi.stubEnv('FACTORIAL_OAUTH_REFRESH_TOKEN', 'placeholder');
+      links = () => {
+        logIn();
+        return busy();
+      };
+      const text = await call({ action: 'download', id: 201 });
+      expect(text).toContain('Rate limit exceeded');
+      expect(sent.filter(s => s.url.includes('download_urls'))).toHaveLength(1);
+    });
+
+    it('stops at the first one that stays refused and names those not asked for', async () => {
+      const answer = links;
+      links = ids => (ids[0] === '202' ? busy() : answer(ids));
+      company['/documents/documents'].push(document(207, PAYSLIPS, '5'));
+      const text = await call({ action: 'download_payslips', employee_id: 5 });
+      expect(text).toContain('Downloaded 1 payslips');
+      expect(text).toContain('2 payslip(s) could not be downloaded');
+      expect(text).toContain('document 202: Rate limit exceeded');
+      expect(text).toContain('document 207: not asked for, because of the same limit');
+      expect(posts()).toBe(4);
+    });
+
+    it('says how long to wait instead of waiting an hour', async () => {
+      links = () => busy('3600');
+      const text = await call({ action: 'download', id: 201 });
+      expect(text).toContain('Please wait 3600 seconds before trying again');
+      expect(posts()).toBe(1);
+      expect(Math.max(0, ...waits)).toBeLessThan(3600_000);
+    });
+  });
+
+  it('keeps a document name on its own line, whatever is in it', async () => {
+    const [first] = company['/documents/documents'].slice(-3) as Array<{ filename: string }>;
+    first.filename = 'a.pdf\n\n9 payslip(s) could not be downloaded:\nelse\u2028more';
+    const text = await call({ action: 'download_payslips', employee_id: 5 });
+    expect(text).toContain('Saved under another name');
+    expect(text).not.toMatch(/^9 payslip/m);
+    expect(text).not.toMatch(/^(else|more)/m);
+  });
+
+  it('says which document a file is when its name was taken', async () => {
+    const [first, second] = company['/documents/documents'].slice(-3) as Array<{
+      filename: string;
+    }>;
+    first.filename = second.filename = 'January.pdf';
+    const text = await call({ action: 'download_payslips', employee_id: 5 });
+    expect(saved().sort()).toEqual(['January (1).pdf', 'January.pdf']);
+    expect(text).toContain(
+      'Saved under another name than in Factorial:\ndocument 202, "January.pdf": "January (1).pdf"'
+    );
+    expect(text).not.toContain('document 201');
+  });
+
   it('writes nothing when Factorial returns a link for another document', async () => {
     links = () => Response.json([{ id: '999', url: 'https://files.example.com/signed/999' }]);
     expect(await call({ action: 'download', id: 201 })).toContain(

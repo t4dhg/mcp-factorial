@@ -104,7 +104,8 @@ export function resolveSafeOutputPath(
   const printable = [...lastSegment]
     .filter(character => {
       const code = character.charCodeAt(0);
-      return code > 31 && code !== 127;
+      // The last two end a line in some programs that show the name
+      return code > 31 && code !== 127 && code !== 0x2028 && code !== 0x2029;
     })
     .join('');
 

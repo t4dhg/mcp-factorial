@@ -229,6 +229,15 @@ describe('HTTP Client', () => {
       await expect(factorialRequest('/test')).rejects.toThrow(UnprocessableEntityError);
     });
 
+    it('does not wait more than 30 seconds for a read when a 429 asks for it', async () => {
+      const answer = () => new Response('{}', { status: 429, headers: { 'Retry-After': '31' } });
+      mockFetch.mockImplementation(async () => answer());
+      await expect(factorialRequest('/teams/teams', { maxRetries: 3 })).rejects.toThrow(
+        'Please wait 31 seconds before trying again.'
+      );
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    });
+
     it('should throw RateLimitError for 429', async () => {
       mockFetch.mockResolvedValueOnce({
         ok: false,

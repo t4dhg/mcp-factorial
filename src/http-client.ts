@@ -64,7 +64,7 @@ export interface WriteRequestOptions extends RequestOptions {
 /**
  * Sleep for a given number of milliseconds
  */
-function sleep(ms: number): Promise<void> {
+export function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));
 }
 
@@ -81,6 +81,24 @@ function getBackoffDelay(attempt: number, baseDelay = 1000): number {
   // Add jitter (±20%)
   const jitter = delay * 0.2 * (Math.random() * 2 - 1);
   return Math.round(delay + jitter);
+}
+
+/** The longest wait before another attempt. Many clients give a tool one minute. */
+const LONGEST_WAIT_MS = 30_000;
+
+/** The seconds a 429 asks to wait, when it says so as a number */
+export function retryAfterSeconds(response: Response): number | undefined {
+  const seconds = parseInt(response.headers.get('Retry-After') ?? '', 10);
+  return seconds > 0 ? seconds : undefined;
+}
+
+/**
+ * How long to wait before the next attempt, or undefined when Factorial asks
+ * for so long that the caller should be told instead of kept waiting.
+ */
+export function getRetryDelay(attempt: number, retryAfter?: number): number | undefined {
+  const delay = retryAfter === undefined ? getBackoffDelay(attempt) : retryAfter * 1000;
+  return delay > LONGEST_WAIT_MS ? undefined : delay;
 }
 
 /**
@@ -244,10 +262,8 @@ async function handleResponse<T>(
       throw new UnprocessableEntityError(endpoint, formatValidationErrors(validationBody), {
         raw: errorData,
       });
-    case 429: {
-      const retryAfter = response.headers.get('Retry-After');
-      throw new RateLimitError(endpoint, retryAfter ? parseInt(retryAfter, 10) : undefined);
-    }
+    case 429:
+      throw new RateLimitError(endpoint, retryAfterSeconds(response));
     default:
       if (response.status >= 500) {
         throw new ServerError(response.status, endpoint, errorText);
@@ -382,16 +398,14 @@ export async function factorialRequest<T>(
       // Only retry writes if idempotent and retryable
       const canRetryWrite = method === 'GET' || options.idempotencyKey;
       const shouldRetry = attempt < maxRetries && isRetryableError(lastError) && canRetryWrite;
+      const delay = shouldRetry
+        ? getRetryDelay(
+            attempt,
+            lastError instanceof RateLimitError ? lastError.retryAfter : undefined
+          )
+        : undefined;
 
-      if (shouldRetry) {
-        // Handle rate limit with Retry-After header
-        let delay: number;
-        if (lastError instanceof RateLimitError && lastError.retryAfter) {
-          delay = lastError.retryAfter * 1000;
-        } else {
-          delay = getBackoffDelay(attempt);
-        }
-
+      if (delay !== undefined) {
         debug(`Retry attempt ${attempt}/${maxRetries} after ${delay}ms`, {
           error: lastError.name,
         });

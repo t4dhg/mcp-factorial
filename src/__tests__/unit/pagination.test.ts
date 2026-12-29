@@ -123,6 +123,15 @@ describe('Pagination Module', () => {
       });
     });
 
+    it.each([
+      [50, false, false],
+      [3, true, true],
+      [50, undefined, true],
+      [3, undefined, false],
+    ])('knows about a next page without a total: %i records, %s', (count, more, expected) => {
+      expect(createPaginationMeta(1, 50, count, undefined, more).hasNextPage).toBe(expected);
+    });
+
     it('should indicate no next page on last page', () => {
       const meta = createPaginationMeta(3, 50, 50, 150);
 

@@ -9,6 +9,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `download_payslips` waits and asks again when Factorial limits the requests, as every read does, and stops at the first payslip that stays refused, naming the others. It also says which document a file is when it could not be saved under its name in Factorial, for example because two have the same one.
+- When Factorial limits the requests and asks for a wait of more than 30 seconds, the answer says how long to wait. A read used to wait that long by itself, so a client could give up on it first.
+- `factorial_documents` `list`, and the lists of leaves and allowances, follow Factorial's own word on whether another page exists when it gives no total.
 - **A write whose result is unknown no longer says "Please try again".** When Factorial did not answer a write in time, or answered with a server error or something unreadable, the change may have been made all the same, and a repeat could create the record twice. The error now says so and asks to read the record or list first, and that read is a fresh one. A read is still tried again.
 - `FACTORIAL_TIMEOUT_MS` also covers the arrival of the answer. An answer that stopped halfway could hold a request for minutes.
 - A failed connection says why, for example "Could not reach Factorial (ENOTFOUND)", and a read is tried again after one.

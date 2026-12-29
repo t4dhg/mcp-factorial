@@ -62,7 +62,8 @@ export async function listLeaves(
     parseArray('Leave', LeaveSchema, page.data),
     params.page,
     params.limit,
-    page.meta?.total
+    page.meta?.total,
+    page.meta?.has_next_page
   );
 }
 
@@ -141,7 +142,13 @@ export async function listAllowances(
 ): Promise<PaginatedResponse<Allowance>> {
   const params = buildPaginationParams(options);
   const page = await fetchPage<Allowance>(ENDPOINTS.allowances, { params });
-  return paginateResponse(page.data, params.page, params.limit, page.meta?.total);
+  return paginateResponse(
+    page.data,
+    params.page,
+    params.limit,
+    page.meta?.total,
+    page.meta?.has_next_page
+  );
 }
 
 /**

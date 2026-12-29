@@ -96,12 +96,14 @@ export function calculateTotalPages(total: number, limit: number): number {
  * @param limit - Items per page
  * @param itemCount - Number of items in current response
  * @param total - Total items (if known)
+ * @param more - Whether Factorial says that a page follows (if it does)
  */
 export function createPaginationMeta(
   page: number,
   limit: number,
   itemCount: number,
-  total?: number
+  total?: number,
+  more?: boolean
 ): PaginationMeta {
   const meta: PaginationMeta = {
     page,
@@ -114,8 +116,8 @@ export function createPaginationMeta(
     meta.hasNextPage = page < meta.totalPages;
     meta.hasPreviousPage = page > 1;
   } else {
-    // Estimate hasNextPage based on whether we got a full page
-    meta.hasNextPage = itemCount === limit;
+    // When Factorial does not say it, a full page may have another after it
+    meta.hasNextPage = more ?? itemCount === limit;
     meta.hasPreviousPage = page > 1;
   }
 
@@ -129,11 +131,12 @@ export function paginateResponse<T>(
   data: T[],
   page: number,
   limit: number,
-  total?: number
+  total?: number,
+  more?: boolean
 ): PaginatedResponse<T> {
   return {
     data,
-    meta: createPaginationMeta(page, limit, data.length, total),
+    meta: createPaginationMeta(page, limit, data.length, total, more),
   };
 }
 
