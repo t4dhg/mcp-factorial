@@ -125,7 +125,7 @@ export function registerProjectsTool(server: McpServer) {
               limit: args.limit,
             });
             return textResponse(
-              `Found ${result.data.length} tasks:\n\n${JSON.stringify(result.data, null, 2)}`
+              `Found ${result.data.length} tasks (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
             );
           }
 
@@ -164,7 +164,7 @@ export function registerProjectsTool(server: McpServer) {
               limit: args.limit,
             });
             return textResponse(
-              `Found ${result.data.length} project workers:\n\n${JSON.stringify(result.data, null, 2)}`
+              `Found ${result.data.length} project workers (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
             );
           }
 
@@ -193,7 +193,7 @@ export function registerProjectsTool(server: McpServer) {
               limit: args.limit,
             });
             return textResponse(
-              `Found ${result.data.length} time records:\n\n${JSON.stringify(result.data, null, 2)}`
+              `Found ${result.data.length} time records (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
             );
           }
 

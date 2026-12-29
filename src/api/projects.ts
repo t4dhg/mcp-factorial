@@ -25,6 +25,7 @@ import type {
 } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
 import { validateId } from '../utils.js';
+import { fetchFilteredList } from './filtered-list.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 
 // ============================================================================
@@ -63,14 +64,17 @@ export async function listProjectTasks(
   projectId?: number,
   options?: PaginationInput
 ): Promise<PaginatedResponse<ProjectTask>> {
-  const params = buildPaginationParams(options);
-  const queryParams: Record<string, string | number | undefined> = {};
-  if (projectId) queryParams.project_ids = projectId;
-
-  const tasks = await fetchList<ProjectTask>(ENDPOINTS.projectTasks, {
-    params: queryParams,
-  });
-  return sliceForPagination(tasks, params);
+  return fetchFilteredList<ProjectTask>(
+    ENDPOINTS.projectTasks,
+    {
+      resource: 'project',
+      id: projectId,
+      param: 'project_ids',
+      takes: 'many',
+      field: 'project_id',
+    },
+    options
+  );
 }
 
 /**
@@ -88,14 +92,17 @@ export async function listProjectWorkers(
   projectId?: number,
   options?: PaginationInput
 ): Promise<PaginatedResponse<ProjectWorker>> {
-  const params = buildPaginationParams(options);
-  const queryParams: Record<string, string | number | undefined> = {};
-  if (projectId) queryParams.project_ids = projectId;
-
-  const workers = await fetchList<ProjectWorker>(ENDPOINTS.projectWorkers, {
-    params: queryParams,
-  });
-  return sliceForPagination(workers, params);
+  return fetchFilteredList<ProjectWorker>(
+    ENDPOINTS.projectWorkers,
+    {
+      resource: 'project',
+      id: projectId,
+      param: 'project_ids',
+      takes: 'many',
+      field: 'project_id',
+    },
+    options
+  );
 }
 
 /**
@@ -113,14 +120,17 @@ export async function listTimeRecords(
   projectWorkerId?: number,
   options?: PaginationInput
 ): Promise<PaginatedResponse<TimeRecord>> {
-  const params = buildPaginationParams(options);
-  const queryParams: Record<string, string | number | undefined> = {};
-  if (projectWorkerId) queryParams.project_workers_ids = projectWorkerId;
-
-  const records = await fetchList<TimeRecord>(ENDPOINTS.timeRecords, {
-    params: queryParams,
-  });
-  return sliceForPagination(records, params);
+  return fetchFilteredList<TimeRecord>(
+    ENDPOINTS.timeRecords,
+    {
+      resource: 'project worker',
+      id: projectWorkerId,
+      param: 'project_worker_ids',
+      takes: 'many',
+      field: 'project_worker_id',
+    },
+    options
+  );
 }
 
 /**

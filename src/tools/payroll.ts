@@ -4,6 +4,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
+import { formatPaginationInfo } from '../pagination.js';
 import { textResponse, formatToolError } from '../tool-utils.js';
 import {
   listPayrollSupplements,
@@ -33,6 +34,10 @@ export function registerPayrollTool(server: McpServer) {
           .describe('Action'),
         id: z.number().optional().describe('Item ID'),
         employee_id: z.number().optional().describe('Employee ID filter'),
+        country: z
+          .enum(['pt', 'de', 'it'])
+          .optional()
+          .describe('Country of the tax identifiers (list_tax_ids; default: all three)'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
       },
@@ -46,7 +51,7 @@ export function registerPayrollTool(server: McpServer) {
               limit: args.limit,
             });
             return textResponse(
-              `Found ${result.data.length} payroll supplements:\n\n${JSON.stringify(result.data, null, 2)}`
+              `Found ${result.data.length} payroll supplements (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
             );
           }
 
@@ -57,12 +62,16 @@ export function registerPayrollTool(server: McpServer) {
           }
 
           case 'list_tax_ids': {
-            const result = await listTaxIdentifiers(args.employee_id, {
-              page: args.page,
-              limit: args.limit,
-            });
+            const result = await listTaxIdentifiers(
+              args.employee_id,
+              {
+                page: args.page,
+                limit: args.limit,
+              },
+              args.country
+            );
             return textResponse(
-              `Found ${result.data.length} tax identifiers:\n\n${JSON.stringify(result.data, null, 2)}`
+              `Found ${result.data.length} tax identifiers (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
             );
           }
 
@@ -78,7 +87,7 @@ export function registerPayrollTool(server: McpServer) {
               limit: args.limit,
             });
             return textResponse(
-              `Found ${result.data.length} family situations:\n\n${JSON.stringify(result.data, null, 2)}`
+              `Found ${result.data.length} family situations (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
             );
           }
 

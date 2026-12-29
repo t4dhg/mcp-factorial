@@ -401,8 +401,8 @@ describe('Read Operations', () => {
 
     it('should list applications', async () => {
       const applications = [
-        { id: 1, job_posting_id: 1, candidate_id: 1, status: 'pending' },
-        { id: 2, job_posting_id: 1, candidate_id: 2, status: 'pending' },
+        { id: '1', ats_job_posting_id: '1', ats_candidate_id: '1', ats_application_phase_id: null },
+        { id: '2', ats_job_posting_id: '1', ats_candidate_id: '2', ats_application_phase_id: null },
       ];
 
       mockFetch.mockResolvedValueOnce({
@@ -501,8 +501,8 @@ describe('Read Operations', () => {
 
     it('should list tax identifiers', async () => {
       const identifiers = [
-        { id: 1, employee_id: 1, type: 'SSN', value: '123-45-6789' },
-        { id: 2, employee_id: 2, type: 'EIN', value: '98-7654321' },
+        { id: '1', employee_id: '1', country: 'pt', tax_id: 'test-1' },
+        { id: '2', employee_id: '2', country: 'pt', tax_id: 'test-2' },
       ];
 
       mockFetch.mockResolvedValueOnce({
@@ -511,10 +511,10 @@ describe('Read Operations', () => {
         json: async () => ({ data: identifiers }),
       });
 
-      const result = await listTaxIdentifiers();
+      const result = await listTaxIdentifiers(undefined, undefined, 'pt');
 
       expect(result.data).toHaveLength(2);
-      expect(result.data[0].type).toBe('SSN');
+      expect(result.data[0].tax_id).toBe('test-1');
     });
 
     it('should get a specific tax identifier', async () => {

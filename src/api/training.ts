@@ -22,6 +22,7 @@ import type {
 } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
 import { validateId } from '../utils.js';
+import { fetchFilteredList } from './filtered-list.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 
 // ============================================================================
@@ -62,14 +63,17 @@ export async function listTrainingSessions(
   trainingId?: number,
   options?: PaginationInput
 ): Promise<PaginatedResponse<TrainingSession>> {
-  const params = buildPaginationParams(options);
-  const queryParams: Record<string, string | number | undefined> = {};
-  if (trainingId) queryParams.training_id = trainingId;
-
-  const sessions = await fetchList<TrainingSession>(ENDPOINTS.trainingSessions, {
-    params: queryParams,
-  });
-  return sliceForPagination(sessions, params);
+  return fetchFilteredList<TrainingSession>(
+    ENDPOINTS.trainingSessions,
+    {
+      resource: 'training',
+      id: trainingId,
+      param: 'training_ids',
+      takes: 'many',
+      field: 'training_id',
+    },
+    options
+  );
 }
 
 /**
@@ -87,14 +91,17 @@ export async function listTrainingEnrollments(
   trainingId?: number,
   options?: PaginationInput
 ): Promise<PaginatedResponse<TrainingMembership>> {
-  const params = buildPaginationParams(options);
-  const queryParams: Record<string, string | number | undefined> = {};
-  if (trainingId) queryParams.training_id = trainingId;
-
-  const enrollments = await fetchList<TrainingMembership>(ENDPOINTS.trainingMemberships, {
-    params: queryParams,
-  });
-  return sliceForPagination(enrollments, params);
+  return fetchFilteredList<TrainingMembership>(
+    ENDPOINTS.trainingMemberships,
+    {
+      resource: 'training',
+      id: trainingId,
+      param: 'training_id',
+      takes: 'one',
+      field: 'training_id',
+    },
+    options
+  );
 }
 
 /**
@@ -185,10 +192,14 @@ export async function deleteTrainingSession(id: number): Promise<void> {
 
 /**
  * Enroll an employee in a training
+ *
+ * This does not work: the path does not exist and answers 404. The documented
+ * request takes ids it describes as those of accesses, not of employees, so
+ * sending an employee's id there could enroll somebody else.
  */
 export async function enrollInTraining(input: EnrollTrainingInput): Promise<TrainingMembership> {
   return auditedOperation(AuditAction.ASSIGN, 'training_enrollment', undefined, async () => {
-    return postOne<TrainingMembership>(ENDPOINTS.trainingMemberships, input);
+    return postOne<TrainingMembership>('/trainings/memberships', input);
   });
 }
 

@@ -11,6 +11,7 @@ import {
 } from '../pagination.js';
 import type { PayrollSupplement, TaxIdentifier, FamilySituation } from '../schemas.js';
 import { validateId } from '../utils.js';
+import { fetchFilteredList } from './filtered-list.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 
 /**
@@ -20,14 +21,17 @@ export async function listPayrollSupplements(
   employeeId?: number,
   options?: PaginationInput
 ): Promise<PaginatedResponse<PayrollSupplement>> {
-  const params = buildPaginationParams(options);
-  const queryParams: Record<string, string | number | undefined> = {};
-  if (employeeId) queryParams.employee_id = employeeId;
-
-  const supplements = await fetchList<PayrollSupplement>(ENDPOINTS.payrollSupplements, {
-    params: queryParams,
-  });
-  return sliceForPagination(supplements, params);
+  return fetchFilteredList<PayrollSupplement>(
+    ENDPOINTS.payrollSupplements,
+    {
+      resource: 'employee',
+      id: employeeId,
+      param: 'employee_ids',
+      takes: 'many',
+      field: 'employee_id',
+    },
+    options
+  );
 }
 
 /**
@@ -38,21 +42,36 @@ export async function getPayrollSupplement(id: number): Promise<PayrollSupplemen
   return fetchOne<PayrollSupplement>(endpointWithId(ENDPOINTS.payrollSupplements, id));
 }
 
+const TAX_ID_COUNTRIES = ['pt', 'de', 'it'] as const;
+
 /**
  * List tax identifiers
+ *
+ * Factorial refuses this list without a country, so without one every country
+ * it accepts is read. A country that cannot be read fails the whole answer,
+ * because the rest of it would look complete.
  */
 export async function listTaxIdentifiers(
   employeeId?: number,
-  options?: PaginationInput
+  options?: PaginationInput,
+  country?: TaxIdentifier['country']
 ): Promise<PaginatedResponse<TaxIdentifier>> {
-  const params = buildPaginationParams(options);
-  const queryParams: Record<string, string | number | undefined> = {};
-  if (employeeId) queryParams.employee_id = employeeId;
-
-  const identifiers = await fetchList<TaxIdentifier>(ENDPOINTS.taxIdentifiers, {
-    params: queryParams,
-  });
-  return sliceForPagination(identifiers, params);
+  if (employeeId !== undefined) validateId(employeeId, 'employee');
+  const lists = await Promise.all(
+    (country ? [country] : TAX_ID_COUNTRIES).map(code =>
+      fetchList<TaxIdentifier>(ENDPOINTS.taxIdentifiers, {
+        // `employees_ids` is how the reference spells it for this list.
+        params: {
+          country: code,
+          employees_ids: employeeId === undefined ? undefined : [employeeId],
+        },
+      })
+    )
+  );
+  const identifiers = lists
+    .flat()
+    .filter(i => employeeId === undefined || String(i.employee_id) === String(employeeId));
+  return sliceForPagination(identifiers, buildPaginationParams(options));
 }
 
 /**
@@ -70,14 +89,17 @@ export async function listFamilySituations(
   employeeId?: number,
   options?: PaginationInput
 ): Promise<PaginatedResponse<FamilySituation>> {
-  const params = buildPaginationParams(options);
-  const queryParams: Record<string, string | number | undefined> = {};
-  if (employeeId) queryParams.employee_id = employeeId;
-
-  const situations = await fetchList<FamilySituation>(ENDPOINTS.familySituations, {
-    params: queryParams,
-  });
-  return sliceForPagination(situations, params);
+  return fetchFilteredList<FamilySituation>(
+    ENDPOINTS.familySituations,
+    {
+      resource: 'employee',
+      id: employeeId,
+      param: 'employee_ids',
+      takes: 'many',
+      field: 'employee_id',
+    },
+    options
+  );
 }
 
 /**

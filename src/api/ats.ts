@@ -24,6 +24,7 @@ import type {
 } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
 import { validateId } from '../utils.js';
+import { fetchFilteredList } from './filtered-list.js';
 import { ENDPOINTS, endpointWithId, endpointWithAction } from '../endpoints.js';
 
 // ============================================================================
@@ -83,14 +84,17 @@ export async function listApplications(
   jobPostingId?: number,
   options?: PaginationInput
 ): Promise<PaginatedResponse<Application>> {
-  const params = buildPaginationParams(options);
-  const queryParams: Record<string, string | number | undefined> = {};
-  if (jobPostingId) queryParams.job_posting_id = jobPostingId;
-
-  const applications = await fetchList<Application>(ENDPOINTS.applications, {
-    params: queryParams,
-  });
-  return sliceForPagination(applications, params);
+  return fetchFilteredList<Application>(
+    ENDPOINTS.applications,
+    {
+      resource: 'job posting',
+      id: jobPostingId,
+      param: 'ats_job_posting_id',
+      takes: 'one',
+      field: 'ats_job_posting_id',
+    },
+    options
+  );
 }
 
 /**

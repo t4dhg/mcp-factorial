@@ -111,7 +111,7 @@ export function registerTrainingTool(server: McpServer) {
               limit: args.limit,
             });
             return textResponse(
-              `Found ${result.data.length} sessions:\n\n${JSON.stringify(result.data, null, 2)}`
+              `Found ${result.data.length} sessions (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
             );
           }
 
@@ -154,7 +154,7 @@ export function registerTrainingTool(server: McpServer) {
               limit: args.limit,
             });
             return textResponse(
-              `Found ${result.data.length} enrollments:\n\n${JSON.stringify(result.data, null, 2)}`
+              `Found ${result.data.length} enrollments (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
             );
           }
 
