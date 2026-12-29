@@ -85,6 +85,7 @@ Follow conventional commits:
 - **Integration tests**: For MCP tool handlers
 - **Coverage**: Aim for >80% on new code
 - **Fixtures**: Use mock data in `src/__tests__/fixtures/`
+- **Requests**: `src/__tests__/unit/reference.test.ts` compares one request of every API function with the published Factorial reference. For another API version, run `node scripts/reference.mjs YYYY-MM-DD` and read the diff of the file it writes. A difference that is meant goes on the list in that test
 
 Example test structure:
 

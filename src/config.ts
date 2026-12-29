@@ -255,6 +255,12 @@ export function getConfig(): FactorialConfig {
 /** What a request needs besides a credential */
 export type RequestSettings = Pick<FactorialConfig, 'baseUrl' | 'timeout' | 'maxRetries'>;
 
+/** A whole number from the environment, or the default when it is not one */
+function numberSetting(name: string, fallback: number, least: number): number {
+  const value = parseInt(process.env[name] ?? '', 10);
+  return value >= least ? value : fallback;
+}
+
 /**
  * The request settings, without the API key.
  *
@@ -264,8 +270,11 @@ export type RequestSettings = Pick<FactorialConfig, 'baseUrl' | 'timeout' | 'max
 export function getRequestSettings(): RequestSettings {
   return {
     baseUrl: getBaseUrl(),
-    timeout: parseInt(process.env.FACTORIAL_TIMEOUT_MS || String(DEFAULT_TIMEOUT), 10),
-    maxRetries: parseInt(process.env.FACTORIAL_MAX_RETRIES || String(DEFAULT_MAX_RETRIES), 10),
+    // Above the largest delay a timer takes, it would fire at once.
+    timeout: Math.min(numberSetting('FACTORIAL_TIMEOUT_MS', DEFAULT_TIMEOUT, 1), 2 ** 31 - 1),
+    // The number of attempts. "0" can only mean no second one: with no attempt
+    // at all, nothing would be read.
+    maxRetries: Math.max(numberSetting('FACTORIAL_MAX_RETRIES', DEFAULT_MAX_RETRIES, 0), 1),
   };
 }
 

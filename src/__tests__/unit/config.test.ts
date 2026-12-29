@@ -487,6 +487,29 @@ describe('Config Module', () => {
       expect(typeof config.timeout).toBe('number');
       expect(typeof config.maxRetries).toBe('number');
     });
+
+    it.each([
+      ['0', 1],
+      ['1', 1],
+      ['', 3],
+      ['-2', 3],
+      ['none', 3],
+    ])('makes at least one attempt with FACTORIAL_MAX_RETRIES=%s', (value, attempts) => {
+      process.env.FACTORIAL_API_KEY = 'test-key';
+      process.env.FACTORIAL_MAX_RETRIES = value;
+      expect(getConfig().maxRetries).toBe(attempts);
+    });
+
+    it.each([
+      ['0', 30000],
+      ['-1', 30000],
+      ['none', 30000],
+      ['9999999999', 2147483647],
+    ])('waits for an answer with FACTORIAL_TIMEOUT_MS=%s', (value, timeout) => {
+      process.env.FACTORIAL_API_KEY = 'test-key';
+      process.env.FACTORIAL_TIMEOUT_MS = value;
+      expect(getConfig().timeout).toBe(timeout);
+    });
   });
 
   describe('isDebugEnabled', () => {
