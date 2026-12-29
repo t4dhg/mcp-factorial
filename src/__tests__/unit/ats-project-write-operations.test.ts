@@ -318,7 +318,8 @@ describe('ATS and Project Write Operations', () => {
     it('should unenroll from training', async () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
-        status: 204,
+        status: 200,
+        json: async () => [{ id: '1', access_id: '2', employee_id: '1', training_id: '1' }],
       });
 
       await unenrollFromTraining(1);

@@ -1,0 +1,76 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { callText, connect } from '../../helpers/stand-in.js';
+import { registerTrainingTool } from '../../../tools/training.js';
+
+describe('factorial_training unenroll', () => {
+  let requests: Array<{ url: string; method?: string; body: unknown }>;
+  let answer: unknown;
+
+  beforeEach(() => {
+    requests = [];
+    answer = [
+      { id: '31', access_id: '900', employee_id: '5', training_id: '1', status: 'started' },
+    ];
+    vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+      requests.push({ url, method: init.method, body: JSON.parse(init.body as string) });
+      return Promise.resolve(Response.json(answer));
+    });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  const unenroll = async (args = {}) =>
+    callText(await connect(registerTrainingTool), 'factorial_training', {
+      action: 'unenroll',
+      id: 31,
+      ...args,
+    });
+
+  it('sends nothing before it is confirmed', async () => {
+    expect(await unenroll()).toContain('confirm');
+    expect(requests).toEqual([]);
+  });
+
+  it('names the one enrollment and never asks for all of them', async () => {
+    expect(await unenroll({ confirm: true })).toBe('Enrollment 31 removed.');
+    expect(requests).toHaveLength(1);
+    expect(requests[0].method).toBe('POST');
+    expect(requests[0].url).toMatch(/\/trainings\/training_memberships\/bulk_destroy$/);
+    expect(requests[0].body).toEqual({ ids: ['31'] });
+  });
+
+  it.each([[[]], [null], [[null]], [{ errors: null }], [[{ id: '32', employee_id: '6' }]]])(
+    'does not say it was removed when Factorial answers %j',
+    async other => {
+      answer = other;
+      const text = await unenroll({ confirm: true });
+      expect(text).toMatch(/^Error/);
+      expect(text).not.toContain('removed.');
+      expect(text).toContain('list_enrollments');
+    }
+  );
+
+  it('knows the enrollment by its id, written as a number or as text', async () => {
+    answer = [{ id: 31 }];
+    expect(await unenroll({ confirm: true })).toBe('Enrollment 31 removed.');
+  });
+
+  it.each([-1, 1.5])('sends nothing for the id %d', async id => {
+    expect(await unenroll({ confirm: true, id })).toMatch(/^Error/);
+    expect(requests).toEqual([]);
+  });
+
+  it('does not try to enroll somebody at a path that could take the id for another person', async () => {
+    await callText(await connect(registerTrainingTool), 'factorial_training', {
+      action: 'enroll',
+      training_id: 1,
+      employee_id: 5,
+    });
+    expect(requests.map(r => new URL(r.url).pathname.replace(/^.*\/resources/, ''))).toEqual([
+      '/trainings/memberships',
+    ]);
+  });
+});

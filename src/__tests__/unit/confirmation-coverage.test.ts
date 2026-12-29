@@ -38,7 +38,7 @@ const DESTRUCTIVE_NON_DELETE = ['terminateEmployee'];
  */
 const EXEMPT: Record<string, string> = {};
 
-/** Exported API functions whose body issues a DELETE */
+/** Exported API functions whose body issues a DELETE or a bulk destroy */
 function destructiveApiFunctions(): string[] {
   const found: string[] = [...DESTRUCTIVE_NON_DELETE];
 
@@ -53,7 +53,7 @@ function destructiveApiFunctions(): string[] {
       const following = next.exec(source);
       const body = source.slice(match.index, following ? following.index : source.length);
 
-      if (body.includes('deleteOne(')) found.push(match[1]);
+      if (/deleteOne\(|ENDPOINTS\.\w*Destroy\b|bulk_destroy/.test(body)) found.push(match[1]);
       match = pattern.exec(source);
     }
   }

@@ -58,6 +58,7 @@ export const ENDPOINTS = {
   trainings: '/trainings/trainings',
   trainingSessions: '/trainings/sessions',
   trainingMemberships: '/trainings/training_memberships',
+  trainingMembershipsDestroy: '/trainings/training_memberships/bulk_destroy',
 
   // ATS (Recruiting) endpoints
   jobPostings: '/ats/job_postings',

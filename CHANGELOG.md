@@ -23,6 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - With `DEBUG=true`, listing documents no longer writes a sample document record to the log.
 - **`factorial_time_off` `approve` and `reject` use the documented requests.** They posted to `/timeoff/leaves/{id}/approve` and `/reject`, which the Factorial reference does not list. They now post to `/timeoff/leaves/approve` and `/timeoff/leaves/reject` with the leave's `id` in the body. The approver check and the confirmations are unchanged. Checked against the reference, not yet against a live account.
 - `approve` and `reject` say "Leave approved" and "Leave rejected" only when Factorial's answer shows it. A leave that somebody else also has to approve is reported as still pending, and an answer that does not show the outcome is reported as such, with the advice to read the leave before trying again.
+- **`factorial_training` `unenroll` uses the request that exists.** It sent a `DELETE` to a path that answers 404. It now asks for the removal of that one enrollment, after the same confirmation as before, and is an error when Factorial does not list it among the removed ones. Checked against the reference, not yet against a live account. `enroll` still does not work.
 
 ## [13.0.2] - 2026-11-21
 
