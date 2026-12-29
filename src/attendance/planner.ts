@@ -55,6 +55,8 @@ export interface ExistingShift {
   date: string;
   clock_in: string;
   clock_out: string | null;
+  /** False where Factorial does not count the record as work */
+  workable?: boolean | null;
 }
 
 /** How an approved leave covers a date */
@@ -234,6 +236,12 @@ export interface BackfillPlan {
   skippedSegments: SkippedSegment[];
   /** Shifts still open that began the day before a written one, and may go on into it */
   openBefore: ExistingShift[];
+  /**
+   * Written days that already hold other shifts, on top of which the records
+   * come. `minutes` is the whole day, or null when a shift there has not ended
+   * or does not count as work.
+   */
+  alongside: Array<{ date: string; existing: string[]; minutes: number | null }>;
   totals: { days: number; records: number; minutes: number };
 }
 
@@ -264,10 +272,8 @@ const END_OF_DAY = 24 * 60;
  */
 export const DEFAULT_TOLERANCE_MINUTES = 15;
 
-/** A preview lists every record up to this many; above it, the first and last few */
+/** A preview gives each record a line up to this many; above it, days with the same times share one */
 export const PREVIEW_FULL_LIST_MAX = 62;
-const PREVIEW_HEAD = 20;
-const PREVIEW_TAIL = 10;
 /** Days named individually in the overlap-skip summary before it gives a count */
 const PREVIEW_SKIP_DAYS_MAX = 10;
 
@@ -459,6 +465,14 @@ function daySkipReason(date: string, request: PlanRequest, facts: PlanFacts): Sk
 /** Whether a shift ends on the day after its date */
 const endsNextDay = (shift: ExistingShift): boolean =>
   shift.clock_out !== null && parseHHMM(shift.clock_out) < parseHHMM(shift.clock_in);
+
+/** How long the shifts lasted, or null when one is open or does not count as work */
+const minutesOf = (shifts: ExistingShift[]): number | null =>
+  shifts.reduce<number | null>((sum, shift) => {
+    if (sum === null || shift.clock_out === null || shift.workable === false) return null;
+    const end = parseHHMM(shift.clock_out) + (endsNextDay(shift) ? END_OF_DAY : 0);
+    return sum + end - parseHHMM(shift.clock_in);
+  }, 0);
 
 export function dayBefore(date: string): string {
   const day = new Date(`${date}T00:00:00Z`);
@@ -656,8 +670,27 @@ export function buildBackfillPlan(request: PlanRequest, facts: PlanFacts): Backf
     }
   }
 
+  const alongside = [...writtenDates].sort().flatMap(date => {
+    const existing = facts.shifts.filter(shift => shift.date === date);
+    if (existing.length === 0) return [];
+    const all = [...existing, ...writes.filter(write => write.date === date)];
+    return [
+      {
+        date,
+        existing: existing
+          .map(
+            s =>
+              `${s.clock_in}-${s.clock_out ?? 'open'}${s.workable === false ? ' (workable: false)' : ''}`
+          )
+          .sort(),
+        minutes: minutesOf(all),
+      },
+    ];
+  });
+
   return {
     writes,
+    alongside,
     skippedDays,
     skippedSegments,
     openBefore: facts.shifts.filter(
@@ -670,17 +703,23 @@ export function buildBackfillPlan(request: PlanRequest, facts: PlanFacts): Backf
 
 /**
  * Stable digest of who and what a plan writes, including the note stored on
- * every record; the confirmation token is bound to it.
+ * every record, and of the other shifts that the preview shows: those on the
+ * written days and the open ones of the day before. The confirmation token is bound to it.
  */
 export function planFingerprint(
   employeeId: number,
   writes: PlannedWrite[],
-  observations?: string
+  observations?: string,
+  { alongside, openBefore }: Pick<BackfillPlan, 'alongside' | 'openBefore'> = {
+    alongside: [],
+    openBefore: [],
+  }
 ): string {
-  const canonical = writes
-    .map(w => `${w.date} ${w.clock_in} ${w.clock_out}`)
-    .sort()
-    .join('\n');
+  const canonical = [
+    ...writes.map(w => `${w.date} ${w.clock_in} ${w.clock_out}`).sort(),
+    ...alongside.map(day => `${day.date} holds ${day.existing.join(' ')}`),
+    ...openBefore.map(shift => `${shift.date} ${shift.clock_in} is open`).sort(),
+  ].join('\n');
   return createHash('sha256')
     .update(`${employeeId}\n${observations ?? ''}\n${canonical}`)
     .digest('hex');
@@ -826,6 +865,30 @@ export function hours(minutes: number): string {
   return rest === 0 ? `${whole}h` : `${whole}h${String(rest).padStart(2, '0')}`;
 }
 
+/** The records a line per run of days with the same times: long plans stay readable, and whole */
+function recordsByRun(writes: PlannedWrite[]): string[] {
+  const byDate = new Map<string, string[]>();
+  for (const w of writes) {
+    byDate.set(w.date, [...(byDate.get(w.date) ?? []), `${w.clock_in}-${w.clock_out}`]);
+  }
+  const runs: Array<{ first: string; last: string; days: number; times: string }> = [];
+  for (const [date, segments] of [...byDate].sort(([a], [b]) => a.localeCompare(b))) {
+    const times = segments.sort().join(' ');
+    const run = runs.at(-1);
+    if (run?.times === times && run.last === dayBefore(date)) {
+      run.last = date;
+      run.days += 1;
+    } else {
+      runs.push({ first: date, last: date, days: 1, times });
+    }
+  }
+  return runs.map(({ first, last, days, times }) =>
+    days === 1
+      ? `    ${first} ${times}`
+      : `    ${first} .. ${last} (${days} days) ${times}, each day`
+  );
+}
+
 function countBy<T extends string>(items: Array<{ reason: T }>): Map<T, number> {
   const counts = new Map<T, number>();
   for (const item of items) counts.set(item.reason, (counts.get(item.reason) ?? 0) + 1);
@@ -881,20 +944,24 @@ export function formatPlanPreview(
   if (plan.writes.length > 0) {
     lines.push('');
     lines.push('  Records to write:');
-    const record = (w: PlannedWrite) => `    ${w.date} ${w.clock_in}-${w.clock_out}`;
     if (plan.writes.length <= PREVIEW_FULL_LIST_MAX) {
-      for (const w of plan.writes) lines.push(record(w));
+      for (const w of plan.writes) lines.push(`    ${w.date} ${w.clock_in}-${w.clock_out}`);
     } else {
-      // Enough to check the pattern and the jitter at both ends without
-      // drowning the preview; the token binds to every record regardless.
-      const head = plan.writes.slice(0, PREVIEW_HEAD);
-      const tail = plan.writes.slice(-PREVIEW_TAIL);
-      const hidden = plan.writes.length - head.length - tail.length;
-      for (const w of head) lines.push(record(w));
+      lines.push(...recordsByRun(plan.writes));
+    }
+  }
+
+  if (plan.alongside.length > 0) {
+    const count = plan.alongside.length;
+    lines.push('');
+    lines.push(
+      `  ${count} of these days already ${count === 1 ? 'holds' : 'hold'} other shifts, and the new records come on top. Check that the hours are not the same work twice:`
+    );
+    for (const { date, existing, minutes } of plan.alongside) {
       lines.push(
-        `    ... ${hidden} more record${hidden === 1 ? '' : 's'} not listed; the confirmation token binds to all of them ...`
+        `    ${date} has ${existing.join(', ')}` +
+          (minutes === null ? '' : `; ${hours(minutes)} in all with the new records`)
       );
-      for (const w of tail) lines.push(record(w));
     }
   }
 

@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The preview of `log_range` and `log_days` shows every record to write, also over 62: it left out all but the first 20 and the last 10. It also names each day to write that already holds other shifts, with the hours of the day in all when each of them has ended and counts as work. Its token stops working if those shifts change, or if a shift of the day before is open that was not.
+- The preview of `log_range` and `log_days` shows every record to write, also over 62: it left out all but the first 20 and the last 10. It also names each day that already holds other shifts, with the hours the day would have in all, and its token stops working if those shifts change.
 - `factorial_time_off` `list_leaves` counts pending and rejected leaves apart, and says so when it counts one page only. Rejected ones were called "pending or unapproved".
 - A page after the last one says that it is, instead of only "Found 0".
 - `factorial_employees` `search` and `list` with `query` give first the people who have every word of it as a whole word, then those with a word that begins so: for "ana", Ana, then Anabel, then Susana.

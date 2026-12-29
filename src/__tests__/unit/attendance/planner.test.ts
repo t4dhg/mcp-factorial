@@ -616,7 +616,7 @@ describe('computeGaps', () => {
 });
 
 describe('formatPlanPreview', () => {
-  it('lists every record up to 62 and the first and last few above that, with the hidden count', () => {
+  it('lists every record up to 62 one by one, and above that one line a day', () => {
     const small = buildBackfillPlan(rangeRequest({ segments: [morning] }), decemberFacts());
     const smallText = formatPlanPreview(
       small,
@@ -626,7 +626,6 @@ describe('formatPlanPreview', () => {
     );
     expect(smallText).toContain('Records to write:');
     expect(smallText).toContain('    2026-12-30 09:00-13:00');
-    expect(smallText).not.toContain('more records not listed');
 
     // 50 workdays x 2 segments = 100 records, well over the full-list limit
     const dates = enumerateDates('2026-03-02', '2026-05-10');
@@ -662,17 +661,105 @@ describe('formatPlanPreview', () => {
       request
     );
     expect(text).toContain('Records to write:');
-    expect(text).toContain(
-      `    ${big.writes[0].date} ${big.writes[0].clock_in}-${big.writes[0].clock_out}`
+    const listed = text.split('\n').filter(l => /^ {4}2026-\d{2}-\d{2} /.test(l));
+    const perDay = Array.from({ length: 50 }, (_, i) => big.writes.slice(2 * i, 2 * i + 2)).map(
+      ([am, pm]) => `    ${am.date} ${am.clock_in}-${am.clock_out} ${pm.clock_in}-${pm.clock_out}`
     );
-    expect(text).toContain(
-      `    ${big.writes[99].date} ${big.writes[99].clock_in}-${big.writes[99].clock_out}`
-    );
-    expect(text).toContain(
-      '... 70 more records not listed; the confirmation token binds to all of them ...'
-    );
+    // Days in a row can fall on the same times by chance, and then share a line
+    expect(listed.every(line => perDay.includes(line) || line.includes('..'))).toBe(true);
+    expect(listed.length).toBeGreaterThan(40);
     expect(text).toContain('fixed per record, listed below');
-    expect(text.split('\n').filter(l => /^ {4}2026-\d{2}-\d{2} /.test(l))).toHaveLength(30);
+  });
+
+  it('gives days in a row with the same times one line, and hides none', () => {
+    const at = (date: string, clock_in = '09:00', clock_out = '17:00') => ({
+      date,
+      segments: [{ clock_in, clock_out }],
+    });
+    const dates = enumerateDates('2026-03-01', '2026-05-09'); // 70 days
+    const request: PlanRequest = {
+      mode: 'days',
+      employee_id: 2,
+      skip_leave: true,
+      days: dates
+        .filter(date => date !== '2026-03-20')
+        .map(date => (date === '2026-04-10' ? at(date, '03:00', '23:00') : at(date)))
+        .reverse(),
+    };
+    const plan = buildBackfillPlan(request, {
+      ...decemberFacts(),
+      shifts: [],
+      today: '2026-06-01',
+    });
+    expect(plan.writes).toHaveLength(69);
+    const text = formatPlanPreview(
+      plan,
+      { id: 2, name: 'Placeholder Person' },
+      { start: '2026-03-01', end: '2026-05-09' },
+      request
+    );
+    expect(text).toContain(
+      [
+        '  Records to write:',
+        '    2026-03-01 .. 2026-03-19 (19 days) 09:00-17:00, each day',
+        '    2026-03-21 .. 2026-04-09 (20 days) 09:00-17:00, each day',
+        '    2026-04-10 03:00-23:00',
+        '    2026-04-11 .. 2026-05-09 (29 days) 09:00-17:00, each day',
+      ].join('\n')
+    );
+  });
+
+  it('names the days that already hold other shifts, with the hours in all', () => {
+    const request = rangeRequest({ segments: [morning] });
+    const plan = (shifts: PlanFacts['shifts']) =>
+      buildBackfillPlan(request, { ...decemberFacts(), shifts });
+    const texts = (built: ReturnType<typeof plan>) =>
+      formatPlanPreview(
+        built,
+        { id: 2, name: 'Placeholder Person' },
+        { start: '2026-12-21', end: '2026-12-31' },
+        request
+      );
+    const held = [
+      { date: '2026-12-30', clock_in: '22:00', clock_out: '01:30' },
+      { date: '2026-12-30', clock_in: '14:00', clock_out: '18:00' },
+      // Not a day that is written: a Sunday
+      { date: '2026-12-27', clock_in: '10:00', clock_out: '11:00' },
+    ];
+    const text = texts(plan(held));
+    expect(text).toContain('1 of these days already holds other shifts');
+    expect(text).toContain(
+      '    2026-12-30 has 14:00-18:00, 22:00-01:30; 11h30 in all with the new records'
+    );
+    expect(text).not.toContain('2026-12-27 has');
+    expect(texts(plan([]))).not.toContain('other shifts');
+
+    // No total where one has not ended or does not count as work
+    for (const [more, shown] of [
+      [{ clock_out: null }, '14:00-open'],
+      [{ clock_out: '14:30', workable: false }, '14:00-14:30 (workable: false)'],
+    ] as const) {
+      const shift = { date: '2026-12-30', clock_in: '14:00', ...more };
+      expect(texts(plan([shift])).split('\n')).toContain(`    2026-12-30 has ${shown}`);
+    }
+    // Every such day, in order
+    const all = ['2026-12-30', '2026-12-28', '2026-12-29'].map(date => ({ ...held[1], date }));
+    expect(texts(plan(all)).match(/\S+ has 14:00/g)).toEqual([
+      '2026-12-28 has 14:00',
+      '2026-12-29 has 14:00',
+      '2026-12-30 has 14:00',
+    ]);
+
+    const digest = (shifts: PlanFacts['shifts']) => {
+      const built = plan(shifts);
+      return planFingerprint(2, built.writes, undefined, built);
+    };
+    expect(digest(held)).toBe(digest([...held].reverse()));
+    expect(digest(held)).not.toBe(digest([]));
+    expect(digest([held[1]])).not.toBe(digest([{ ...held[1], date: '2026-12-29' }]));
+    const openBefore = { date: '2026-12-27', clock_in: '22:00', clock_out: null };
+    expect(digest([openBefore])).not.toBe(digest([]));
+    expect(digest(held)).not.toBe(digest([held[0], { ...held[1], clock_out: '19:00' }]));
   });
 });
 

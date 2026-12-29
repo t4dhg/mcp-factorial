@@ -112,7 +112,12 @@ export async function gatherFacts(
     days,
     shifts: shifts
       .filter(s => s.clock_in !== null)
-      .map(s => ({ date: s.date, clock_in: s.clock_in as string, clock_out: s.clock_out })),
+      .map(s => ({
+        date: s.date,
+        clock_in: s.clock_in as string,
+        clock_out: s.clock_out,
+        workable: s.workable,
+      })),
     leaves: expandLeaves(leaves),
     reviews: new Set(reviews.map(review => review.date)),
     coverage: {

@@ -183,6 +183,62 @@ describe('factorial_attendance tool', () => {
     expect(posts()).toEqual([]);
   });
 
+  it('writes nothing with a token when a day got other shifts after its preview', async () => {
+    const other = (clock_in: string, clock_out: string) => ({
+      ...shiftsFixture.data[0],
+      employee_id: '2',
+      date: '2026-12-29',
+      reference_date: '2026-12-29',
+      clock_in,
+      clock_out,
+    });
+    routeFetch({ shifts: [other('15:00', '16:00')] });
+    const first = (await call(range)).content[0].text;
+    expect(first).toContain('2026-12-29 has 15:00-16:00; 5h in all with the new records');
+
+    routeFetch({ shifts: [other('15:00', '19:00')] });
+    const second = await call({ ...range, confirmation_token: TOKEN.exec(first)?.[1] });
+    expect(second.content[0].text).toMatch(/plan changed/);
+    expect(second.content[0].text).toContain('15:00-19:00; 8h in all');
+    expect(posts()).toEqual([]);
+  });
+
+  it('writes nothing with a token when a shift of the day before was opened since', async () => {
+    const other = (date: string, more: object) => ({
+      ...shiftsFixture.data[0],
+      employee_id: '2',
+      date,
+      reference_date: date,
+      clock_in: '22:00',
+      clock_out: null,
+      ...more,
+    });
+    routeFetch({ shifts: [] });
+    let token = TOKEN.exec((await call(range)).content[0].text)?.[1];
+    // Each of these differs from the one before only in its day or its time
+    for (const shift of [
+      other('2026-12-28', {}),
+      other('2026-12-28', { clock_in: '22:30' }),
+      other('2026-12-27', { clock_in: '22:30' }),
+    ]) {
+      routeFetch({ shifts: [shift] });
+      const { text } = (await call({ ...range, confirmation_token: token })).content[0];
+      expect(text).toMatch(/plan changed/);
+      expect(text).toContain(`began on ${shift.date} at ${shift.clock_in} is still open`);
+      token = TOKEN.exec(text)?.[1];
+    }
+    expect(posts()).toEqual([]);
+  });
+
+  it('gives no total for a day with a shift that does not count as work', async () => {
+    const times = { clock_in: '15:00', clock_out: '16:00', workable: false };
+    const date = { date: '2026-12-29', reference_date: '2026-12-29' };
+    routeFetch({ shifts: [{ ...shiftsFixture.data[0], employee_id: '2', ...date, ...times }] });
+    expect((await call(range)).content[0].text.split('\n')).toContain(
+      '    2026-12-29 has 15:00-16:00 (workable: false)'
+    );
+  });
+
   it('writes the plan when called again with the token, sending source api', async () => {
     routeFetch({});
     const first = await call({ ...range, observations: 'migrated' });
