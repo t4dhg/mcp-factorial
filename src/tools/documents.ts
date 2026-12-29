@@ -6,7 +6,7 @@ import { withField } from '../api/filtered-list.js';
 import { ownEmployeeHint } from '../attendance/identity.js';
 import { basename } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { MISLEADING_CHARACTERS, validateId } from '../utils.js';
+import { dayAdded, MISLEADING_CHARACTERS, validateId, withoutAccents } from '../utils.js';
 import * as z from 'zod';
 import type { Document } from '../schemas.js';
 import { buildPaginationParams, formatPaginationInfo, sliceForPagination } from '../pagination.js';
@@ -24,7 +24,8 @@ import {
 } from '../api/index.js';
 
 /** A name stays on its line and reads in its own order */
-const quoted = (name: string) => JSON.stringify(name.replace(MISLEADING_CHARACTERS, ' '));
+const quoted = (name: string | null | undefined) =>
+  JSON.stringify((name ?? '').replace(MISLEADING_CHARACTERS, ' '));
 
 /** Which document a file is, when it is not saved under its name in Factorial */
 function renamedNote(saved: { path: string; document: Document }[]): string {
@@ -51,17 +52,6 @@ function sizeNote(saved: DownloadedDocument[]): string {
   if (other.length === 0) return '';
   return `\n\nOf another size than Factorial lists, so perhaps not complete. Open to check:\n${other.join('\n')}`;
 }
-
-/** The day a document was added, in UTC. It is not the month that a payslip is about. */
-const dayAdded = ({ created_at }: Document): string | null | undefined => {
-  // Left out, not null, so that the list can say that Factorial does not send it
-  if (created_at === undefined) return undefined;
-  if (typeof created_at !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(created_at)) return null;
-  const time = Date.parse(created_at);
-  if (Number.isNaN(time)) return null;
-  const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(created_at);
-  return hasZone ? new Date(time).toISOString().slice(0, 10) : created_at.slice(0, 10);
-};
 
 /** The folder a list was narrowed to, for its heading */
 const inFolder = (id: number | undefined): string => (id === undefined ? '' : ` in folder ${id}`);
@@ -103,7 +93,24 @@ export function registerDocumentsTool(server: McpServer) {
           .describe(
             'Words of the name of the employee, or the email, whose part after the @ counts only with the @ (for search)'
           ),
-        document_pattern: z.string().optional().describe('Document name pattern (for search)'),
+        document_pattern: z
+          .string()
+          .optional()
+          .describe(
+            'Part of the file name; capitals and accents do not count (for search and download_payslips)'
+          ),
+        added_from: z
+          .string()
+          .optional()
+          .describe(
+            'First day in UTC, YYYY-MM-DD, on which a payslip was added: created_on of the lists, not the month it is for (download_payslips)'
+          ),
+        added_to: z
+          .string()
+          .optional()
+          .describe(
+            'Last day in UTC, YYYY-MM-DD, on which a payslip was added (download_payslips)'
+          ),
         output_dir: z
           .string()
           .optional()
@@ -191,13 +198,14 @@ export function registerDocumentsTool(server: McpServer) {
               return textResponse(`No employees found matching "${args.employee_name}"`);
             }
             const names = new Map(employees.map(e => [String(e.id), e.full_name]));
-            const pattern = args.document_pattern?.toLowerCase();
+            const pattern = withoutAccents(args.document_pattern ?? '');
             const documents = await listEmployeeDocuments([...names.keys()]);
             if (folder !== undefined) withField(documents, 'folder_id');
+            if (pattern) withField(documents, 'filename');
             const result = sliceForPagination(
               documents.filter(
                 d =>
-                  (pattern === undefined || d.filename.toLowerCase().includes(pattern)) &&
+                  withoutAccents(d.filename ?? '').includes(pattern) &&
                   (folder === undefined || String(d.folder_id) === String(folder))
               ),
               buildPaginationParams(args)
@@ -224,17 +232,24 @@ export function registerDocumentsTool(server: McpServer) {
               );
             if (!args.output_dir)
               return textResponse('Error: output_dir is required for downloads');
-            const { downloaded, failures } = await downloadEmployeePayslips(
+            const chosen = {
+              document_pattern: args.document_pattern,
+              added_from: args.added_from,
+              added_to: args.added_to,
+            };
+            const { downloaded, failures, found } = await downloadEmployeePayslips(
               args.employee_id,
-              args.output_dir
+              args.output_dir,
+              chosen
             );
+            const only = narrowedBy(chosen);
             const paths = asJson(downloaded.map(r => r.path));
             const failureNote =
               failures.length > 0
-                ? `\n\n${failures.length} payslip(s) could not be downloaded:\n${failures.join('\n')}`
+                ? `\n\n${failures.length} payslip(s) were not saved:\n${failures.join('\n')}`
                 : '';
             return textResponse(
-              `Downloaded ${downloaded.length} payslips:\n\n${paths}${renamedNote(downloaded)}${sizeNote(downloaded)}${failureNote}`
+              `Downloaded ${downloaded.length} payslips${only && `${only}, of the ${found} there are`}:\n\n${paths}${renamedNote(downloaded)}${sizeNote(downloaded)}${failureNote}`
             );
           }
 

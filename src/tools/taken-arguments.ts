@@ -136,7 +136,7 @@ export const TAKEN_ARGUMENTS: Record<string, Record<string, readonly string[]>> 
     get: ['id'],
     get_by_employee: ['employee_id', 'folder_id', 'limit', 'page'],
     search: ['document_pattern', 'employee_name', 'folder_id', 'limit', 'page'],
-    download_payslips: ['employee_id', 'output_dir'],
+    download_payslips: ['added_from', 'added_to', 'document_pattern', 'employee_id', 'output_dir'],
     download: ['id', 'output_dir'],
   },
   factorial_employees: {

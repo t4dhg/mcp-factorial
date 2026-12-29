@@ -226,3 +226,41 @@ export async function inTime<T>(read: Promise<T>, longest: number): Promise<T> {
     clearTimeout(timer);
   }
 }
+
+/** The day a document was added, in UTC. It is not the month that a payslip is about. */
+export const dayAdded = ({
+  created_at,
+}: {
+  created_at?: string | null;
+}): string | null | undefined => {
+  // Left out, not null, so that the list can say that Factorial does not send it
+  if (created_at === undefined) return undefined;
+  if (typeof created_at !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(created_at)) return null;
+  const time = Date.parse(created_at);
+  if (Number.isNaN(time)) return null;
+  const hasZone = /(?:Z|[+-]\d{2}:?\d{2})$/i.test(created_at);
+  return hasZone ? new Date(time).toISOString().slice(0, 10) : created_at.slice(0, 10);
+};
+
+/** Letters that are not a plain letter and an accent, but are typed as one */
+const TYPED_AS: Record<string, string> = {
+  ł: 'l',
+  ø: 'o',
+  đ: 'd',
+  ð: 'd',
+  ı: 'i',
+  ß: 'ss',
+  æ: 'ae',
+  œ: 'oe',
+  þ: 'th',
+  ё: 'е', // both Cyrillic
+};
+
+/** Text to compare: without upper case or the accents of Latin and Greek letters */
+export const withoutAccents = (text: string): string =>
+  text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/(?<=[\p{Script=Latin}\p{Script=Greek}])[\u0300-\u036f]+/gu, '')
+    .normalize('NFC')
+    .replace(/[łøđðıßæœþё]/g, letter => TYPED_AS[letter]);

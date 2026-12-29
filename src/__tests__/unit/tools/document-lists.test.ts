@@ -143,6 +143,24 @@ describe('factorial_documents lists', () => {
     ).toEqual([]);
   });
 
+  it('search finds a name with or without its accents', async () => {
+    const search = (document_pattern: string) =>
+      call({ action: 'search', employee_name: 'Person 60', document_pattern });
+    expect(listedIds(await search('PÁYSLIP'))).toEqual(['209']);
+  });
+
+  it('search does not say that nothing matches when Factorial sends no file names', async () => {
+    const serve = globalThis.fetch;
+    vi.stubGlobal('fetch', async (input: string, init?: RequestInit) => {
+      const answer = await serve(input, init);
+      const { data, meta } = (await answer.json()) as { data: object[]; meta: object };
+      return Response.json({ data: data.map(d => ({ ...d, filename: undefined })), meta });
+    });
+    const search = { action: 'search', employee_name: 'Person 60' };
+    expect(await call({ ...search, document_pattern: 'x' })).toContain('without filename');
+    expect(await call(search)).toContain('Found');
+  });
+
   it('writes no document record to the debug log', async () => {
     vi.stubEnv('DEBUG', 'true');
     const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);

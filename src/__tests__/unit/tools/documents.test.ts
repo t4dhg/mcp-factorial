@@ -197,11 +197,141 @@ describe('factorial_documents downloads', () => {
   it('downloads every payslip of the person, past the first page, and nobody else’s', async () => {
     const text = await call({ action: 'download_payslips', employee_id: 5 });
     expect(text).toContain('Downloaded 2 payslips');
-    expect(text).not.toContain('could not be downloaded');
+    expect(text).not.toContain('not saved');
     expect(saved().sort()).toEqual(['document-201.pdf', 'document-202.pdf']);
     const reads = requests.filter(r => r.path === '/documents/documents');
     expect(reads.map(r => r.query.get('page'))).toEqual([null, '1', '2']);
     expect(reads.map(r => r.query.getAll('employee_ids[]'))).toEqual([['5'], ['5'], ['5']]);
+  });
+
+  describe('the payslips asked for', () => {
+    const payslip = (id: number, filename: string, created_at: string | null, owner = '5') => ({
+      ...document(id, PAYSLIPS, owner),
+      ...{ filename, created_at },
+    });
+    beforeEach(() => {
+      company['/documents/documents'] = [
+        payslip(1, 'Nomina 2026-01.pdf', '2026-02-01T10:00:00Z'),
+        payslip(2, 'Nomina 2026-02.pdf', '2026-02-28T23:30:00Z'),
+        payslip(3, 'Extra 2026-02.pdf', '2026-03-01T00:30:00+02:00'),
+        payslip(4, 'Nomina 2026-03.pdf', '2026-04-01T10:00:00Z'),
+        payslip(5, 'Nomina 2026-02.pdf', '2026-02-28T10:00:00Z', '6'),
+        payslip(6, 'Nomina 2027-02.pdf', '2027-02-28T10:00:00Z', '6'),
+      ];
+    });
+    const pick = (args: object) => call({ action: 'download_payslips', employee_id: 5, ...args });
+
+    it.each([
+      [{ document_pattern: 'nomina 2026-02' }, ['Nomina 2026-02.pdf']],
+      [{ added_from: '2026-02-28', added_to: '2026-02-28' }, ['Extra 2026-02', 'Nomina 2026-02']],
+      [{ added_from: '2026-04-01' }, ['Nomina 2026-03']],
+      [{ added_to: '2026-02-01' }, ['Nomina 2026-01']],
+      [{ document_pattern: 'extra', added_to: '2026-03-31' }, ['Extra 2026-02']],
+    ])('are the only ones saved: %o', async (args, names) => {
+      const text = await pick(args);
+      const files = names.map(name => name.replace(/(\.pdf)?$/, '.pdf'));
+      expect(saved().sort()).toEqual(files);
+      const asked = Object.entries(args).map(([name, value]) => `${name} ${value}`);
+      expect(text).toContain(
+        `Downloaded ${files.length} payslips with ${asked.join(' and ')}, of the 4 there are:`
+      );
+      expect(text).not.toContain('not used');
+      const links = sent.filter(s => s.init?.method === 'POST' && s.url.endsWith('bulk_create'));
+      expect(links).toHaveLength(files.length);
+    });
+
+    it('are all of them when nothing is chosen', async () => {
+      for (const args of [{}, { document_pattern: '' }]) {
+        expect(await pick(args)).toMatch(/^Downloaded 4 payslips:\n/);
+      }
+    });
+
+    it('are none, and it is said which there are', async () => {
+      expect(await pick({ document_pattern: '2025', added_from: '2026-01-01' })).toBe(
+        'Error: None of the 4 payslips of employee 5 is one that was asked for with document_pattern 2025 and added_from 2026-01-01, so nothing was downloaded. ' +
+          'They were added from 2026-02-01 to 2026-04-01. get_by_employee lists their names and the day each was added.'
+      );
+      expect(saved()).toEqual([]);
+    });
+
+    it('do not leave one out in silence when its day or its owner is not known', async () => {
+      company['/documents/documents'].push(
+        payslip(7, 'Nomina x.pdf', null),
+        payslip(8, 'Other.pdf', null),
+        { ...payslip(9, 'Nomina y.pdf', '2026-02-28T10:00:00Z'), employee_id: null },
+        { ...payslip(10, 'Nomina z.pdf', '2026-04-28T10:00:00Z'), employee_id: null }
+      );
+      const days = { document_pattern: 'nomina', added_from: '2026-02-28', added_to: '2026-03-01' };
+      const text = await pick(days);
+      expect(text).toContain('Downloaded 1 payslips');
+      expect(text).toContain('2 payslip(s) were not saved:');
+      expect(text).toContain('document 7: not saved, because the day it was added is not known');
+      expect(text).toContain('document 9: not saved, because Factorial does not say which');
+      expect(await pick({ ...days, document_pattern: 'x.pdf' })).toContain(
+        'Perhaps one of them:\ndocument 7: not saved, because the day it was added is not known'
+      );
+      expect(await pick({ document_pattern: 'x.pdf' })).toContain('Downloaded 1 payslips');
+    });
+
+    it('do not leave out one without an owner and without a day', async () => {
+      company['/documents/documents'].push({
+        ...payslip(9, 'Nomina y.pdf', null),
+        employee_id: null,
+      });
+      const text = await pick({ added_from: '2026-04-01' });
+      expect(text).toContain('Downloaded 1 payslips');
+      expect(text).toContain('document 9: not saved, because Factorial does not say which');
+    });
+
+    it('are none, and the days that are known are given in order', async () => {
+      company['/documents/documents'].reverse();
+      company['/documents/documents'].push(payslip(7, 'Nomina x.pdf', null));
+      expect(await pick({ document_pattern: '2025' })).toContain(
+        'They were added from 2026-02-01 to 2026-04-01. The day is not known for 1 of them.'
+      );
+    });
+
+    it('name one without an owner also when no other fits', async () => {
+      company['/documents/documents'].push({ ...payslip(9, 'Bonus.pdf', null), employee_id: null });
+      const text = await pick({ document_pattern: 'bonus' });
+      expect(text).toContain('None of the 4 payslips of employee 5 is known to be one that was');
+      expect(text).toContain('document 9: not saved, because Factorial does not say which');
+      expect(saved()).toEqual([]);
+    });
+
+    it('are found with or without accents, however they are written', async () => {
+      company['/documents/documents'] = ['Nómina a.pdf', 'nomina b.pdf', 'NÓMINA c.pdf'].map(
+        (name, i) => payslip(i, i === 2 ? name.normalize('NFD') : name, null)
+      );
+      for (const document_pattern of ['nómina', 'Nomina', 'NÓMINA'.normalize('NFD')]) {
+        expect(await pick({ document_pattern })).toContain('Downloaded 3 payslips');
+      }
+    });
+
+    it('name one that has no file name, and save it when no name is asked for', async () => {
+      company['/documents/documents'].push({
+        ...payslip(9, '', '2026-02-28T10:00:00Z'),
+        filename: null,
+      });
+      expect(await pick({ document_pattern: 'extra' })).toContain(
+        'document 9: not saved, because it has no file name'
+      );
+      expect(await pick({ added_from: '2026-02-28', added_to: '2026-02-28' })).toContain(
+        'Downloaded 3 payslips'
+      );
+      expect(await pick({})).toContain('Downloaded 5 payslips');
+    });
+
+    it.each([
+      [{ added_from: '2026-02-30' }, 'added_from must be a day that exists'],
+      [{ added_to: '' }, 'added_to must be a day that exists'],
+      [{ added_from: '2026-03-01', added_to: '2026-02-01' }, 'is after added_to 2026-02-01'],
+    ])('are not guessed from days that cannot be used: %o', async (args, said) => {
+      const text = await pick(args);
+      expect(text).toContain(said);
+      expect(text).toContain('Nothing was downloaded.');
+      expect(sent).toEqual([]);
+    });
   });
 
   it('reports a payslip without an owner instead of saving or dropping it', async () => {
@@ -219,7 +349,7 @@ describe('factorial_documents downloads', () => {
         : Response.json(ids.map(id => ({ id, url: `https://files.example.com/signed/${id}` })));
     const text = await call({ action: 'download_payslips', employee_id: 5 });
     expect(text).toContain('Downloaded 1 payslips');
-    expect(text).toContain('1 payslip(s) could not be downloaded');
+    expect(text).toContain('1 payslip(s) were not saved');
     expect(text).toContain('document 202: ');
     expect(text).toContain('Document not available');
   });
@@ -246,7 +376,7 @@ describe('factorial_documents downloads', () => {
       links = ids => (++asked === 2 ? busy('30') : answer(ids));
       const text = await call({ action: 'download_payslips', employee_id: 5 });
       expect(text).toContain('Downloaded 2 payslips');
-      expect(text).not.toContain('could not be downloaded');
+      expect(text).not.toContain('not saved');
       expect(waits).toContain(30_000);
       expect(posts()).toBe(3);
     });
@@ -316,7 +446,7 @@ describe('factorial_documents downloads', () => {
       company['/documents/documents'].push(document(207, PAYSLIPS, '5'));
       const text = await call({ action: 'download_payslips', employee_id: 5 });
       expect(text).toContain('Downloaded 1 payslips');
-      expect(text).toContain('2 payslip(s) could not be downloaded');
+      expect(text).toContain('2 payslip(s) were not saved');
       expect(text).toContain('document 202: Rate limit exceeded');
       expect(text).toContain('document 207: not asked for, because of the same limit');
       expect(posts()).toBe(4);
@@ -333,8 +463,7 @@ describe('factorial_documents downloads', () => {
 
   it('keeps a document name on its own line, whatever is in it', async () => {
     const [first] = company['/documents/documents'].slice(-3) as Array<{ filename: string }>;
-    first.filename =
-      'a.pdf\n\n9 payslip(s) could not be downloaded:\nelse\u2028more\u0085\u202efdp\u061c';
+    first.filename = 'a.pdf\n\n9 payslip(s) were not saved:\nelse\u2028more\u0085\u202efdp\u061c';
     const text = await call({ action: 'download_payslips', employee_id: 5 });
     expect(text).toContain('Saved under another name');
     expect(text).not.toMatch(/^9 payslip/m);

@@ -696,6 +696,8 @@ factorial_documents({
 });
 ```
 
+It saves every payslip of the person. To save only some, add part of the file name as `document_pattern`, or the days on which they were added as `added_from` and `added_to` (`YYYY-MM-DD`, in UTC). The day a payslip was added is not the month it is for.
+
 ## FAQ
 
 **Q: Does this expose salary/payroll data?**

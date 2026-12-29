@@ -174,6 +174,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Added
 
+- `download_payslips` in `factorial_documents` can save only some of the payslips: those with `document_pattern` in the file name, or added between `added_from` and `added_to`. Without them it saves all, as before. One whose day or owner Factorial does not give is named, not left out in silence. There and in `search`, `document_pattern` finds a name with or without its accents.
 - `factorial_projects` `create_time` takes `attendance_shift_id`: the reference records time on a project from a shift, and has no minutes or date to send. `factorial_locations` takes `timezone`, which Factorial requires with `country` for a new location. `factorial_ats` takes the posting statuses `unlisted` and `cancelled`.
 - Every tool tells the client whether it writes (`readOnlyHint` and `destructiveHint`), so that a client can ask before a tool that does. `factorial_documents` counts as writing because its downloads save files.
 

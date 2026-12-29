@@ -19,7 +19,7 @@ import {
 } from '../pagination.js';
 import type { Employee, Team, CreateEmployeeInput, UpdateEmployeeInput } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
-import { validateId } from '../utils.js';
+import { validateId, withoutAccents } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import { NotFoundError, UnknownEmployeeError } from '../errors.js';
 import type { ListEmployeesOptions } from '../types.js';
@@ -134,32 +134,9 @@ export async function listAllEmployees(): Promise<Employee[]> {
   );
 }
 
-/** Letters that are not a plain letter and an accent, but are typed as one */
-const TYPED_AS: Record<string, string> = {
-  ł: 'l',
-  ø: 'o',
-  đ: 'd',
-  ð: 'd',
-  ı: 'i',
-  ß: 'ss',
-  æ: 'ae',
-  œ: 'oe',
-  þ: 'th',
-  ё: 'е', // both Cyrillic
-};
-
-/** Text to compare: without upper case or the accents of Latin and Greek letters */
-const plain = (text: string): string =>
-  text
-    .toLowerCase()
-    .normalize('NFD')
-    .replace(/(?<=[\p{Script=Latin}\p{Script=Greek}])[\u0300-\u036f]+/gu, '')
-    .normalize('NFC')
-    .replace(/[łøđðıßæœþё]/g, letter => TYPED_AS[letter]);
-
 /** The words of a name: a hyphen, a dot or a comma ends one, an apostrophe does not */
 const wordsOf = (text: string): string[] =>
-  plain(text)
+  withoutAccents(text)
     .replace(/['’‘ʼ´`]/g, '')
     .split(/[^\p{L}\p{M}\p{N}]+/u)
     .filter(Boolean);
@@ -173,7 +150,7 @@ const wordsOf = (text: string): string[] =>
  * colleagues share, after the @, counts only for a word that has an @ too.
  */
 function matching(employees: Employee[], query: string): Employee[] {
-  const terms = plain(query).split(/\s+/);
+  const terms = withoutAccents(query).split(/\s+/);
   // An address can come as copied: <person@example.com>, or with a full stop after it
   const addresses = terms
     .filter(term => term.includes('@'))
@@ -186,12 +163,16 @@ function matching(employees: Employee[], query: string): Employee[] {
     withField(employees, 'full_name', 'preferred_name', 'first_name', 'last_name');
   if (addresses.length > 0) withField(employees, 'email');
   const partsOf = ({ full_name, preferred_name, first_name, last_name, email }: Employee) =>
-    [full_name, preferred_name, first_name, last_name, plain(email ?? '').split('@')[0]].flatMap(
-      part => wordsOf(part ?? '')
-    );
+    [
+      full_name,
+      preferred_name,
+      first_name,
+      last_name,
+      withoutAccents(email ?? '').split('@')[0],
+    ].flatMap(part => wordsOf(part ?? ''));
   const found = employees.filter(employee => {
     const text = partsOf(employee).join(' ');
-    const address = plain(employee.email ?? '');
+    const address = withoutAccents(employee.email ?? '');
     return (
       words.every(word => text.includes(word)) && addresses.every(part => address.includes(part))
     );

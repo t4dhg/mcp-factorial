@@ -26,8 +26,12 @@ import {
   type PaginatedResponse,
 } from '../pagination.js';
 import type { Folder, Document } from '../schemas.js';
+import { narrowedBy } from '../tool-utils.js';
 import {
+  dayAdded,
+  isCalendarDate,
   validateId,
+  withoutAccents,
   resolveOutputDir,
   resolveSafeOutputPath,
   writeWithoutOverwriting,
@@ -434,6 +438,31 @@ export async function downloadDocument(
 export interface PayslipDownloadResult {
   downloaded: DownloadedDocument[];
   failures: string[];
+  /** How many payslips the person has, chosen or not */
+  found: number;
+}
+
+/** Which payslips to download; all of them when nothing is given */
+export interface PayslipChoice {
+  /** Part of the file name */
+  document_pattern?: string;
+  /** First and last day on which the document was added, YYYY-MM-DD */
+  added_from?: string;
+  added_to?: string;
+}
+
+/** Stops a range of days that cannot be used, before anything is read or saved */
+function assertDays({ added_from, added_to }: PayslipChoice): void {
+  for (const [name, day] of Object.entries({ added_from, added_to })) {
+    if (day !== undefined && !isCalendarDate(day)) {
+      throw new Error(`${name} must be a day that exists, YYYY-MM-DD. Nothing was downloaded.`);
+    }
+  }
+  if (added_from !== undefined && added_to !== undefined && added_from > added_to) {
+    throw new Error(
+      `added_from ${added_from} is after added_to ${added_to}. Nothing was downloaded.`
+    );
+  }
 }
 
 /** Nómina, nominas, Payslips..., on its own or among other words: "Nóminas 2025" */
@@ -459,12 +488,15 @@ function payslipFolderIds(folders: Folder[]): Set<string> {
  * Download all payslips for an employee
  * @param employeeId - The employee ID
  * @param outputDir - Directory to save files to
+ * @param choice - Which of them; all when left out
  * @returns The payslips downloaded, and a description of any that failed
  */
 export async function downloadEmployeePayslips(
   employeeId: number,
-  outputDir: string
+  outputDir: string,
+  choice: PayslipChoice = {}
 ): Promise<PayslipDownloadResult> {
+  assertDays(choice);
   assertCanDownload();
 
   // Read fresh: a folder made since the last read would be left out in silence.
@@ -485,11 +517,44 @@ export async function downloadEmployeePayslips(
   const inPayslipFolders = withField(allDocs, 'folder_id').filter(
     d => d.folder_id !== null && payslipFolders.has(String(d.folder_id))
   );
-  const payslipDocs = inPayslipFolders.filter(
+  const ofPerson = inPayslipFolders.filter(
     d => d.employee_id != null && String(d.employee_id) === String(employeeId)
   );
-  const ownerUnknown = inPayslipFolders.filter(d => d.employee_id == null);
+  // Three answers: a document that may be one of those asked for is named, not dropped
+  const pattern = withoutAccents(choice.document_pattern ?? '');
+  const { added_from, added_to } = choice;
+  const asked = (d: Document): boolean | string => {
+    const name = d.filename as string | null | undefined;
+    const day = dayAdded(d);
+    const byDay = added_from !== undefined || added_to !== undefined;
+    if (pattern && name != null && !withoutAccents(name).includes(pattern)) return false;
+    if (day && (day < (added_from ?? day) || day > (added_to ?? day))) return false;
+    if (pattern && name == null) return 'it has no file name';
+    return byDay && !day ? 'the day it was added is not known' : true;
+  };
+  const payslipDocs = ofPerson.filter(d => asked(d) === true);
+  const ownerUnknown = inPayslipFolders.filter(d => d.employee_id == null && asked(d) !== false);
+  const failures = ownerUnknown.map(
+    d => `document ${d.id}: not saved, because Factorial does not say which employee it belongs to`
+  );
+  for (const d of ofPerson) {
+    const reason = asked(d);
+    if (typeof reason === 'string') failures.push(`document ${d.id}: not saved, because ${reason}`);
+  }
 
+  if (payslipDocs.length === 0 && ofPerson.length > 0) {
+    const days = ofPerson.flatMap(d => dayAdded(d) ?? []).sort();
+    throw new Error(
+      `None of the ${ofPerson.length} payslips of employee ${employeeId} is ${failures.length > 0 ? 'known to be ' : ''}one that was asked for` +
+        `${narrowedBy({ ...choice })}, so nothing was downloaded.` +
+        (days.length > 0 ? ` They were added from ${days[0]} to ${days[days.length - 1]}.` : '') +
+        (days.length < ofPerson.length
+          ? ` The day is not known for ${ofPerson.length - days.length} of them.`
+          : '') +
+        ' get_by_employee lists their names and the day each was added.' +
+        (failures.length > 0 ? `\nPerhaps one of them:\n${failures.join('\n')}` : '')
+    );
+  }
   if (payslipDocs.length === 0 && ownerUnknown.length === 0) {
     throw new Error(`No payslips found for employee ${employeeId}`);
   }
@@ -503,10 +568,6 @@ export async function downloadEmployeePayslips(
 
   // Download each payslip - pass the document object to avoid re-fetching metadata
   const results: DownloadedDocument[] = [];
-  const failures = ownerUnknown.map(
-    d => `document ${d.id}: not saved, because Factorial does not say which employee it belongs to`
-  );
-
   const reasons = new Map<string, Document['id']>();
   for (const [index, doc] of payslipDocs.entries()) {
     try {
@@ -541,16 +602,14 @@ export async function downloadEmployeePayslips(
   // to debug(), which is silent unless DEBUG is set, and the missing payslips
   // simply did not appear in the results.
   if (failures.length > 0 && results.length === 0) {
-    throw new Error(
-      `All ${failures.length} payslip downloads failed for employee ${employeeId}:\n${failures.join('\n')}`
-    );
+    throw new Error(`No payslip of employee ${employeeId} was saved:\n${failures.join('\n')}`);
   }
 
   if (failures.length > 0) {
     debug(`Partial payslip download for employee ${employeeId}`, { failures: failures.length });
   }
 
-  return { downloaded: results, failures };
+  return { downloaded: results, failures, found: ofPerson.length };
 }
 
 /**
