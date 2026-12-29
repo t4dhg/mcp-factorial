@@ -44,8 +44,18 @@ import type { ListDocumentsOptions } from '../types.js';
 /**
  * List all folders
  */
-export async function listFolders(): Promise<Folder[]> {
-  return cached('folders:all', () => fetchList<Folder>(ENDPOINTS.folders), CACHE_TTL.default);
+export async function listFolders(parentId?: Id): Promise<Folder[]> {
+  if (parentId !== undefined) validateId(parentId, 'folder');
+  const all = await cached(
+    'folders:all',
+    () => fetchList<Folder>(ENDPOINTS.folders),
+    CACHE_TTL.default
+  );
+  if (parentId === undefined) return all;
+  // Factorial has no filter for it, and answers one that it does not know with every folder
+  return withField(all, 'parent_folder_id').filter(
+    folder => String(folder.parent_folder_id) === String(parentId)
+  );
 }
 
 /**

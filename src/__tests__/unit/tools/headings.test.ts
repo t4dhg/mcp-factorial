@@ -71,6 +71,7 @@ const rows: Row[] = [
     { folder_id: 4, employee_id: 2 },
     'documents with folder_id 4 and employee_id 2 (',
   ],
+  ['documents', 'list_folders', { folder_id: 4 }, 'folders in folder 4:'],
   [
     'employees',
     'list',

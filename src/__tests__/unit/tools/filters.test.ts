@@ -383,7 +383,7 @@ describe('filters applied here', () => {
     expect(await call('factorial_time_off', args)).toContain('Found 2 pending leaves');
     const one = await call('factorial_time_off', { ...args, leave_type_id: 5 });
     expect(one).toContain('Found 1 pending leave routed');
-    expect(one).toContain('with leave_type_id 5 (every page read)');
+    expect(one).toContain('with leave_type_id 5 (every page read,');
   });
 
   describe('list_time', () => {

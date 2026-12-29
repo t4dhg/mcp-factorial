@@ -248,7 +248,10 @@ it('names an argument that is not taken as well as a limit that was changed', as
 
 it.each([
   [{ action: 'list_allowances', employee_id: 1 }, 'every balance of the employee is here'],
-  [{ action: 'list_leaves', pending_for_me: true }, '(every page read)'],
+  [
+    { action: 'list_leaves', pending_for_me: true },
+    '(every page read, so page and limit do not apply)',
+  ],
 ])('says nothing of a limit where %j reads every page', async (args, list) => {
   vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '1');
   const reports = inventEmployees(4).map(person => ({ ...person, timeoff_manager_id: '1' }));

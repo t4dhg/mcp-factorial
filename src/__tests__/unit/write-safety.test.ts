@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
+import { checkConfirmation } from '../../tools/shared.js';
 import {
+  type OperationName,
   OperationRisk,
   OPERATION_POLICIES,
   requiresConfirmation,
@@ -277,5 +279,15 @@ describe('Write Safety Module', () => {
       const message = getWarningMessage('unknown_operation');
       expect(message).toBeNull();
     });
+  });
+});
+
+describe('checkConfirmation', () => {
+  const gated = Object.entries(OPERATION_POLICIES).filter(([, p]) => p.requiresConfirmation);
+
+  it.each(gated.map(([name]) => name as OperationName))('%s asks unless confirm is true', name => {
+    expect(checkConfirmation(name).needsConfirmation).toBe(true);
+    expect(checkConfirmation(name, false).needsConfirmation).toBe(true);
+    expect(checkConfirmation(name, true).needsConfirmation).toBe(false);
   });
 });

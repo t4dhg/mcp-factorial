@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import type { z } from 'zod';
+import { z } from 'zod';
 import employeesFixture from '../fixtures/employees.json' with { type: 'json' };
 import teamsFixture from '../fixtures/teams.json' with { type: 'json' };
 import locationsFixture from '../fixtures/locations.json' with { type: 'json' };
@@ -12,6 +12,7 @@ import openShiftsFixture from '../fixtures/open-shifts.json' with { type: 'json'
 import estimatedTimesFixture from '../fixtures/estimated-times.json' with { type: 'json' };
 import workedTimesFixture from '../fixtures/worked-times.json' with { type: 'json' };
 import {
+  parseArray,
   EmployeeSchema,
   TeamSchema,
   LocationSchema,
@@ -585,5 +586,21 @@ describe('Input Schemas', () => {
       });
       expect(result.success).toBe(false);
     });
+  });
+});
+
+describe('parseArray', () => {
+  const item = z.object({ id: z.string() });
+
+  it('gives the records when all are as expected', () => {
+    expect(parseArray('Thing', item, [{ id: '1' }, { id: '2' }])).toEqual([
+      { id: '1' },
+      { id: '2' },
+    ]);
+  });
+
+  it('names the record and the field that are not, and refuses what is no list', () => {
+    expect(() => parseArray('Thing', item, [{ id: '1' }, { id: 2 }])).toThrow(/Thing\[1\].*id: /s);
+    expect(() => parseArray('Thing', item, { id: '1' })).toThrow(/Expected an array/);
   });
 });

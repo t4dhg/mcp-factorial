@@ -159,8 +159,8 @@ function matching(employees: Employee[], query: string): Employee[] {
   if ([...words, ...addresses].join('').length < 2) {
     throw new Error('Search query must have at least 2 characters that are letters or digits.');
   }
-  if (words.length > 0)
-    withField(employees, 'full_name', 'preferred_name', 'first_name', 'last_name');
+  // Not the preferred name: most people have none, and it is empty for all when the others are gone
+  if (words.length > 0) withField(employees, 'full_name', 'first_name', 'last_name');
   if (addresses.length > 0) withField(employees, 'email');
   const partsOf = ({ full_name, preferred_name, first_name, last_name, email }: Employee) =>
     [

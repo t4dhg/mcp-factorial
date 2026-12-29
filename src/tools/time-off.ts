@@ -398,7 +398,7 @@ export function registerTimeOffTool(server: McpServer) {
               );
               return textResponse(
                 `${unread}Found ${rows.length} pending ${rows.length === 1 ? 'leave' : 'leaves'} routed to ` +
-                  `you, ${me}${narrowedBy(asked)} (every page read):\n\n${asJson(rows)}`
+                  `you, ${me}${narrowedBy(asked)} (every page read, so page and limit do not apply):\n\n${asJson(rows)}`
               );
             }
 

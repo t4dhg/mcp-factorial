@@ -85,7 +85,9 @@ export function registerDocumentsTool(server: McpServer) {
           ),
         folder_id: idParam
           .optional()
-          .describe('Only this folder, not the folders inside it (list, get_by_employee, search)'),
+          .describe(
+            'Only what is directly in this folder: documents (list, get_by_employee, search) or folders (list_folders)'
+          ),
         employee_name: z
           .string()
           .optional()
@@ -124,13 +126,21 @@ export function registerDocumentsTool(server: McpServer) {
       try {
         switch (args.action) {
           case 'list_folders': {
-            const folders = await listFolders();
+            const folders = await listFolders(args.folder_id);
             const summary = folders.map(f => ({
               id: f.id,
               name: f.name,
               parent_folder_id: f.parent_folder_id,
             }));
-            return textResponse(`Found ${folders.length} folders:\n\n${asJson(summary)}`);
+            // None inside a folder reads like "it is empty", also when there is no such folder
+            const unknown =
+              args.folder_id !== undefined &&
+              folders.length === 0 &&
+              !(await listFolders()).some(f => String(f.id) === String(args.folder_id));
+            const note = unknown ? `\n\nThere is no folder ${args.folder_id} in the list.` : '';
+            return textResponse(
+              `Found ${folders.length} folders${inFolder(args.folder_id)}:\n\n${asJson(summary)}${note}`
+            );
           }
 
           case 'get_folder': {

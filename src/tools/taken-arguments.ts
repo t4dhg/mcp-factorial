@@ -130,7 +130,7 @@ export const TAKEN_ARGUMENTS: Record<string, Record<string, readonly string[]>> 
     by_job_level: ['job_level_id', 'limit', 'page'],
   },
   factorial_documents: {
-    list_folders: [],
+    list_folders: ['folder_id'],
     get_folder: ['id'],
     list: ['employee_id', 'folder_id', 'limit', 'page'],
     get: ['id'],

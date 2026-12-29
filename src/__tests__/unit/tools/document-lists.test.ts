@@ -98,6 +98,34 @@ describe('factorial_documents lists', () => {
     ]);
   });
 
+  it('list_folders gives only the folders directly inside the one named', async () => {
+    const folders = [
+      ...range(1, 120).map(id => ({ id, name: `Folder ${id}`, parent_folder_id: '200' })),
+      { id: '200', name: 'People', parent_folder_id: null },
+      { id: '130', name: 'Inside Folder 1', parent_folder_id: '1' },
+    ];
+    vi.stubGlobal('fetch', standInFetch({ '/documents/folders': folders }));
+    const inside = await call({ action: 'list_folders', folder_id: 200 });
+    expect(listedIds(inside)).toEqual(range(1, 120));
+    expect(inside).toContain('Found 120 folders in folder 200:');
+    expect(inside).not.toContain('Not used');
+    expect(listedIds(await call({ action: 'list_folders', folder_id: 1 }))).toEqual(['130']);
+    const empty = await call({ action: 'list_folders', folder_id: 130 });
+    expect(empty).toContain('Found 0 folders in folder 130:');
+    expect(empty).not.toContain('There is no folder');
+    expect(await call({ action: 'list_folders' })).toContain('Found 122 folders:');
+  });
+
+  it('list_folders refuses a folder ID that cannot be one', async () => {
+    expect(await call({ action: 'list_folders', folder_id: 0 })).toMatch(/Invalid folder ID/);
+  });
+
+  it('list_folders does not take an empty list for a folder that is not there', async () => {
+    expect(await call({ action: 'list_folders', folder_id: 77 })).toContain(
+      'There is no folder 77 in the list'
+    );
+  });
+
   it('list_folders gives the folders of every page', async () => {
     const folders = range(1, 130).map(id => ({ id, name: `Folder ${id}`, parent_folder_id: null }));
     vi.stubGlobal('fetch', standInFetch({ '/documents/folders': folders }));

@@ -86,6 +86,17 @@ it.each<[string, Record<string, unknown>, string, object[], string]>([
   ],
   [
     'employees',
+    { action: 'search', query: 'Person' },
+    '/employees/employees',
+    // Most people have no preferred name, so an empty one does not show that names are there
+    without(people, 'full_name', 'first_name', 'last_name').map(person => ({
+      ...person,
+      preferred_name: null,
+    })),
+    'full_name',
+  ],
+  [
+    'employees',
     { action: 'search', query: 'a@example.com' },
     '/employees/employees',
     without(people, 'email'),
@@ -111,6 +122,13 @@ it.each<[string, Record<string, unknown>, string, object[], string]>([
     '/documents/documents',
     [{ ...record, employee_id: '1' }],
     'folder_id',
+  ],
+  [
+    'documents',
+    { action: 'list_folders', folder_id: 1 },
+    '/documents/folders',
+    [record],
+    'parent_folder_id',
   ],
   [
     'documents',
