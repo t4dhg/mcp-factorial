@@ -35,7 +35,7 @@ import type {
 } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
 import { validateId } from '../utils.js';
-import { fetchFilteredList, readFiltered, type ListFilter } from './filtered-list.js';
+import { fetchFilteredList, readFiltered, type ListFilter, withField } from './filtered-list.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 
 // ============================================================================
@@ -56,7 +56,9 @@ export async function listProjects(
   );
   const { status } = options ?? {};
   return sliceForPagination(
-    projects.filter(project => status === undefined || project.status === status),
+    status === undefined
+      ? projects
+      : withField(projects, 'status').filter(project => project.status === status),
     params
   );
 }
@@ -168,13 +170,10 @@ export async function listTimeRecords(
   if (project_id !== undefined) validateId(project_id, 'project');
   if (employee_id !== undefined) validateId(employee_id, 'employee');
   const placed = project_id !== undefined || employee_id !== undefined;
-  const workers = new Map(
-    placed
-      ? (await readFiltered<ProjectWorker>(ENDPOINTS.projectWorkers, [])).map(
-          (worker): [string, ProjectWorker] => [String(worker.id), worker]
-        )
-      : []
-  );
+  const assigned = placed ? await readFiltered<ProjectWorker>(ENDPOINTS.projectWorkers, []) : [];
+  if (project_id !== undefined) withField(assigned, 'project_id');
+  if (employee_id !== undefined) withField(assigned, 'employee_id');
+  const workers = new Map(assigned.map(worker => [String(worker.id), worker]));
   const isAsked = (worker: ProjectWorker): boolean =>
     (project_id === undefined || String(worker.project_id) === String(project_id)) &&
     (employee_id === undefined || String(worker.employee_id) === String(employee_id));
@@ -193,6 +192,7 @@ export async function listTimeRecords(
     return !ranged || (!!date && (starts_on ?? date) <= date && date <= (ends_on ?? date));
   };
   const workerOf = (record: TimeRecord) => workers.get(String(record.project_worker_id));
+  if (placed) withField(all, 'project_worker_id');
   const theirs = all.filter(record => {
     const worker = workerOf(record);
     return !placed || (worker !== undefined && isAsked(worker));

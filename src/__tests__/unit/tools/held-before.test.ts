@@ -178,9 +178,12 @@ it('says when the project worker and the shift are of two people', async () => {
   unreadable = /^$/;
   delete records['/project_management/project_workers/7'].employee_id;
   expect(await create()).toContain('are of the same person could not be read.');
+  // An ID that comes as a number is read as well
+  Object.assign(records['/project_management/project_workers/7'], { employee_id: 2 });
+  expect(await create()).toContain('worker 7 is employee 2, but shift 8 is of employee 3.');
   records['/project_management/project_workers/7'].employee_id = '2';
   records['/attendance/shifts/8'].employee_id = '2';
   const right = await create();
   expect(right).toMatch(/^Time record created:/);
-  expect(log.filter(line => line.startsWith('POST'))).toHaveLength(4);
+  expect(log.filter(line => line.startsWith('POST'))).toHaveLength(5);
 });

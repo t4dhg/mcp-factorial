@@ -87,12 +87,29 @@ export function onOneLine(value: unknown): string {
 }
 
 /**
+ * The fields that a list was to show and no record of it has. Factorial sends a
+ * field without a value as null, so one that is nowhere was renamed or removed,
+ * and JSON would drop it without a word.
+ */
+function absentFrom(records: unknown[]): string[] {
+  const isRecord = (record: unknown): record is Record<string, unknown> =>
+    typeof record === 'object' && record !== null && !Array.isArray(record);
+  if (!records.every(isRecord)) return [];
+  return Object.keys(records[0]).filter(field =>
+    records.every(record => field in record && record[field] === undefined)
+  );
+}
+
+/**
  * A value for an answer. Indented, a list takes up to twice the characters, so
  * each of its records gets one line; a single record keeps a line per field.
  */
 export function asJson(value: unknown): string {
   if (!Array.isArray(value) || value.length === 0) return JSON.stringify(value, null, 2);
-  return `[\n${value.map(onOneLine).join(',\n')}\n]`;
+  const list = `[\n${value.map(onOneLine).join(',\n')}\n]`;
+  const absent = absentFrom(value);
+  if (absent.length === 0) return list;
+  return `${list}\n\nNo record of this list has: ${absent.join(', ')}. Factorial did not send it, and may have renamed it.`;
 }
 
 /**

@@ -11,7 +11,7 @@ import {
 } from '../pagination.js';
 import type { PayrollSupplement, TaxIdentifier, FamilySituation } from '../schemas.js';
 import { validateId } from '../utils.js';
-import { fetchFilteredList } from './filtered-list.js';
+import { fetchFilteredList, withField } from './filtered-list.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 
 /**
@@ -70,9 +70,11 @@ export async function listTaxIdentifiers(
       })
     )
   );
-  const identifiers = lists
-    .flat()
-    .filter(i => employeeId === undefined || String(i.employee_id) === String(employeeId));
+  const all = lists.flat();
+  const identifiers =
+    employeeId === undefined
+      ? all
+      : withField(all, 'employee_id').filter(i => String(i.employee_id) === String(employeeId));
   return sliceForPagination(identifiers, buildPaginationParams(options));
 }
 

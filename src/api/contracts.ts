@@ -2,6 +2,7 @@
  * Contract API endpoints
  */
 
+import { withField } from './filtered-list.js';
 import { fetchList } from '../http-client.js';
 import { cached, CACHE_TTL } from '../cache.js';
 import {
@@ -36,11 +37,19 @@ export async function listContracts(
 
   const filtered =
     employeeId !== undefined
-      ? allContracts.filter(c => String(c.employee_id) === String(employeeId))
+      ? withField(allContracts, 'employee_id').filter(
+          c => String(c.employee_id) === String(employeeId)
+        )
       : allContracts;
 
   return sliceForPagination(filtered, params);
 }
+
+/** The contracts of one employee; an error when no contract says whose it is */
+const contractsOf = async (employeeId: number): Promise<Contract[]> =>
+  withField(await listAllContracts(), 'employee_id').filter(
+    c => String(c.employee_id) === String(employeeId)
+  );
 
 const listAllContracts = (): Promise<Contract[]> =>
   cached('contracts:all', () => fetchList<Contract>(ENDPOINTS.contracts), CACHE_TTL.contracts);
@@ -79,7 +88,7 @@ function contractsInForce(contracts: Contract[]): Contract[] {
  */
 export async function getLatestContract(employeeId: number): Promise<Contract | null> {
   validateId(employeeId, 'employee');
-  const own = (await listAllContracts()).filter(c => String(c.employee_id) === String(employeeId));
+  const own = await contractsOf(employeeId);
   const byDate = own.sort((a, b) => (a.effective_on ?? '').localeCompare(b.effective_on ?? ''));
   return (
     contractsInForce(byDate).at(-1) ??
@@ -108,7 +117,7 @@ export function hasLeft(employee: Employee, today = localToday()): boolean {
  */
 export async function countContractsInForce(employeeId: number): Promise<number> {
   validateId(employeeId, 'employee');
-  const own = (await listAllContracts()).filter(c => String(c.employee_id) === String(employeeId));
+  const own = await contractsOf(employeeId);
   return contractsInForce(own).length;
 }
 
@@ -148,7 +157,7 @@ async function listEmployeesWhere(
   const [contracts, employees] = await Promise.all([listAllContracts(), listAllEmployees()]);
   const today = localToday();
   const byEmployee = new Map<string, Contract[]>();
-  for (const contract of contracts) {
+  for (const contract of withField(contracts, 'employee_id')) {
     const id = String(contract.employee_id);
     byEmployee.set(id, [...(byEmployee.get(id) ?? []), contract]);
   }

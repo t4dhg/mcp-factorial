@@ -2,6 +2,7 @@
  * Work Areas API endpoints
  */
 
+import { withField } from './filtered-list.js';
 import { fetchList, fetchOne, postOne, patchOne, postAction } from '../http-client.js';
 import { cache, cached, CACHE_TTL, CacheManager } from '../cache.js';
 import {
@@ -32,7 +33,9 @@ export async function listWorkAreas(
   return sliceForPagination(
     asked === undefined
       ? workAreas
-      : workAreas.filter(area => String(area.location_id) === String(asked)),
+      : withField(workAreas, 'location_id').filter(
+          area => String(area.location_id) === String(asked)
+        ),
     params
   );
 }

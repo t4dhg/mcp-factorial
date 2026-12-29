@@ -47,6 +47,7 @@ export function registerWorkAreasTool(server: McpServer) {
               id: w.id,
               name: w.name,
               location_id: w.location_id,
+              // The reference does not promise this field, so its absence means no
               archived: Boolean(w.archived_at),
             }));
             return textResponse(

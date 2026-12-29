@@ -64,8 +64,8 @@ describe('factorial_documents downloads', () => {
 
     company = {
       '/documents/folders': [
-        { id: PAYSLIPS, name: 'Payslips' },
-        { id: '11', name: 'Contracts' },
+        { id: PAYSLIPS, name: 'Payslips', parent_folder_id: null },
+        { id: '11', name: 'Contracts', parent_folder_id: null },
       ],
       // 120 other documents come first, so the payslips are on the second page.
       '/documents/documents': [
@@ -404,7 +404,7 @@ describe('factorial_documents downloads', () => {
     ['Payslip', 'the singular'],
     ['Nóminas 2025', 'a year after the name'],
   ])('finds the payslips in %s: %s', async name => {
-    company['/documents/folders'] = [{ id: PAYSLIPS, name }];
+    company['/documents/folders'] = [{ id: PAYSLIPS, name, parent_folder_id: null }];
     expect(await call({ action: 'download_payslips', employee_id: 5 })).toContain(
       'Downloaded 2 payslips'
     );

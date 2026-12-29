@@ -23,7 +23,7 @@ import type {
 } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
 import { validateId } from '../utils.js';
-import { fetchFilteredList } from './filtered-list.js';
+import { fetchFilteredList, withField } from './filtered-list.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import { getCompanyId } from './company.js';
 
@@ -50,7 +50,9 @@ export async function listJobPostings(
   );
   const { status } = options ?? {};
   return sliceForPagination(
-    postings.filter(posting => status === undefined || posting.status === status),
+    status === undefined
+      ? postings
+      : withField(postings, 'status').filter(posting => posting.status === status),
     params
   );
 }
@@ -78,9 +80,11 @@ export async function listCandidates(
   // Not sent: whether Factorial compares capitals is not known
   const candidates = await fetchList<Candidate>(ENDPOINTS.candidates);
   return sliceForPagination(
-    candidates.filter(
-      candidate => email === undefined || candidate.email?.trim().toLowerCase() === email
-    ),
+    email === undefined
+      ? candidates
+      : withField(candidates, 'email').filter(
+          candidate => candidate.email?.trim().toLowerCase() === email
+        ),
     params
   );
 }

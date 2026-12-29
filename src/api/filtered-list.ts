@@ -11,6 +11,22 @@ import {
 } from '../pagination.js';
 import { validateId } from '../utils.js';
 
+/**
+ * The records, when a filter can be applied to them by this field. Factorial
+ * sends a field without a value as null, so when no record has the field at all
+ * it was renamed or removed. Every record would then fail the filter, and
+ * "Found 0" would be read as "there is none".
+ */
+export function withField<T extends object>(records: T[], ...anyOf: Array<keyof T & string>): T[] {
+  if (records.length > 0 && !records.some(r => anyOf.some(field => r[field] !== undefined))) {
+    throw new Error(
+      `Factorial sent ${records.length} record(s) without ${anyOf.join(' or ')}, which this filter needs, ` +
+        'so which of them match is not known. Factorial may have renamed the field.'
+    );
+  }
+  return records;
+}
+
 export interface ListFilter<T> {
   /** What the id identifies, for the message when it is not valid */
   resource: string;
@@ -31,13 +47,17 @@ export interface ListFilter<T> {
  * so the filter is sent to keep the answer small and applied again here to keep
  * it true: a record of somebody else must never be shown as this person's.
  */
-export async function readFiltered<T>(endpoint: string, filters: ListFilter<T>[]): Promise<T[]> {
+export async function readFiltered<T extends object>(
+  endpoint: string,
+  filters: ListFilter<T>[]
+): Promise<T[]> {
   const given = filters.filter(filter => filter.id !== undefined);
   given.forEach(({ id, resource }) => validateId(id, resource));
   const params = Object.fromEntries(
     given.map(({ id, param, takes }) => [param, takes === 'many' ? [id as number] : id])
   );
   const records = await fetchList<T>(endpoint, given.length > 0 ? { params } : undefined);
+  given.forEach(({ field }) => withField(records, field));
   return records.filter(record =>
     given.every(({ id, field }) => String(record[field]) === String(id))
   );
@@ -59,7 +79,7 @@ export function ofEmployees<T extends { employee_id: string }>(
 }
 
 /** The page asked for of what readFiltered gives */
-export async function fetchFilteredList<T>(
+export async function fetchFilteredList<T extends object>(
   endpoint: string,
   filters: ListFilter<T>[],
   options?: PaginationInput

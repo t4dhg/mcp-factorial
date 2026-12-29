@@ -102,6 +102,6 @@ export async function callText(
 
 /** The JSON array printed after the heading of a list answer */
 export function listedIds(text: string): string[] {
-  const start = text.indexOf('\n[');
-  return (JSON.parse(text.slice(start)) as Array<{ id: string }>).map(r => r.id);
+  const [list] = /^\[(\]|[^]*?\n\])/m.exec(text) ?? [];
+  return (JSON.parse(list ?? '') as Array<{ id: string }>).map(r => r.id);
 }

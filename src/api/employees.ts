@@ -2,6 +2,7 @@
  * Employee API endpoints
  */
 
+import { withField } from './filtered-list.js';
 import {
   fetchList,
   fetchOne,
@@ -58,11 +59,11 @@ export async function listEmployees(options?: ListEmployeesOptions): Promise<Emp
   if (options?.query !== undefined) employees = matching(employees, options.query);
   if (options?.manager_id !== undefined) {
     const managerId = String(options.manager_id);
-    employees = employees.filter(e => e.manager_id === managerId);
+    employees = withField(employees, 'manager_id').filter(e => e.manager_id === managerId);
   }
   if (options?.location_id !== undefined) {
     const locationId = String(options.location_id);
-    employees = employees.filter(e => e.location_id === locationId);
+    employees = withField(employees, 'location_id').filter(e => e.location_id === locationId);
   }
 
   return {
@@ -181,6 +182,9 @@ function matching(employees: Employee[], query: string): Employee[] {
   if ([...words, ...addresses].join('').length < 2) {
     throw new Error('Search query must have at least 2 characters that are letters or digits.');
   }
+  if (words.length > 0)
+    withField(employees, 'full_name', 'preferred_name', 'first_name', 'last_name');
+  if (addresses.length > 0) withField(employees, 'email');
   const partsOf = ({ full_name, preferred_name, first_name, last_name, email }: Employee) =>
     [full_name, preferred_name, first_name, last_name, plain(email ?? '').split('@')[0]].flatMap(
       part => wordsOf(part ?? '')

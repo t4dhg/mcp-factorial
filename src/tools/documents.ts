@@ -2,6 +2,7 @@
  * Documents tool registration
  */
 
+import { withField } from '../api/filtered-list.js';
 import { ownEmployeeHint } from '../attendance/identity.js';
 import { basename } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -179,6 +180,7 @@ export function registerDocumentsTool(server: McpServer) {
             const names = new Map(employees.map(e => [String(e.id), e.full_name]));
             const pattern = args.document_pattern?.toLowerCase();
             const documents = await listEmployeeDocuments([...names.keys()]);
+            if (folder !== undefined) withField(documents, 'folder_id');
             const result = sliceForPagination(
               documents.filter(
                 d =>

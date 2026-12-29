@@ -2,6 +2,7 @@
  * Document API endpoints: Folders, Documents, Downloads
  */
 
+import { withField } from './filtered-list.js';
 import { credentialedFetch } from '../credentialed-fetch.js';
 import {
   assertSendable,
@@ -73,7 +74,9 @@ export async function listEmployeeDocuments(
       params: { employee_ids: [...asked] },
     });
     documents.push(
-      ...answer.filter(d => d.employee_id != null && asked.has(String(d.employee_id)))
+      ...withField(answer, 'employee_id').filter(
+        d => d.employee_id != null && asked.has(String(d.employee_id))
+      )
     );
   }
   return documents;
@@ -113,6 +116,8 @@ export async function listDocuments(
       employee_ids: employeeId === undefined ? undefined : [employeeId],
     },
   });
+  if (folderId !== undefined) withField(documents, 'folder_id');
+  if (employeeId !== undefined) withField(documents, 'employee_id');
   const matching = documents.filter(
     d =>
       (folderId === undefined || String(d.folder_id) === String(folderId)) &&
@@ -458,7 +463,9 @@ export async function downloadEmployeePayslips(
   outputDir: string
 ): Promise<PayslipDownloadResult> {
   // Read fresh: a folder made since the last read would be left out in silence.
-  const payslipFolders = payslipFolderIds(await fetchList<Folder>(ENDPOINTS.folders));
+  const payslipFolders = payslipFolderIds(
+    withField(await fetchList<Folder>(ENDPOINTS.folders), 'parent_folder_id')
+  );
 
   if (payslipFolders.size === 0) {
     throw new Error('Could not find payslip folder (Nómina) in Factorial');
@@ -470,7 +477,7 @@ export async function downloadEmployeePayslips(
   const allDocs = await fetchList<Document>(ENDPOINTS.documents, {
     params: { employee_ids: [employeeId] },
   });
-  const inPayslipFolders = allDocs.filter(
+  const inPayslipFolders = withField(allDocs, 'folder_id').filter(
     d => d.folder_id !== null && payslipFolders.has(String(d.folder_id))
   );
   const payslipDocs = inPayslipFolders.filter(

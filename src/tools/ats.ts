@@ -191,7 +191,9 @@ export function registerAtsTool(server: McpServer) {
             });
             const summary = result.data.map(c => ({
               id: c.id,
-              name: `${c.first_name} ${c.last_name}`,
+              name:
+                [c.first_name, c.last_name].filter(part => part !== undefined).join(' ') ||
+                undefined,
               email: c.email,
             }));
             return textResponse(

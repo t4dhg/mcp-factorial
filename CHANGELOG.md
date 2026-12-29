@@ -32,6 +32,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- **A field that Factorial no longer sends is named.** When no record has the field that a filter or a search goes by, the answer is an error that says so. It was "Found 0", which reads as "there is none". A list that shows chosen fields of each record says which of them no record has.
 - An answer such as `{"error": "..."}` or a short text with status 400 or 422 is quoted. It said only "Validation failed". A short text about a download link is quoted as well.
 - `factorial_teams` and `factorial_employees` `update` say what the changed fields held before, so that it can be put back. For `employee_ids` and `lead_ids` of a team it names who is no longer there, if Factorial's answer shows it. This reads the record once more before the change, for 5 seconds at most.
 - `factorial_projects` `create_time` says when the project worker and the shift are of two different people. It saved the time without a word.

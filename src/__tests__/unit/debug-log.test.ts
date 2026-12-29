@@ -160,7 +160,10 @@ describe('the debug log', () => {
       }
       if (url.includes('files.example.com')) return new Response('%PDF');
       if (url.includes('/documents/folders')) {
-        return json({ data: [{ id: '1', name: 'Nómina' }], meta: { has_next_page: false } })();
+        return json({
+          data: [{ id: '1', name: 'Nómina', parent_folder_id: null }],
+          meta: { has_next_page: false },
+        })();
       }
       return json({ data: [payslip('7'), payslip('8')], meta: { has_next_page: false } })();
     });

@@ -22,6 +22,7 @@
  */
 
 import { getEmployee, listAllEmployees } from '../api/employees.js';
+import { withField } from '../api/filtered-list.js';
 import { getLeave, getLeaveTypeNames, type ApproverOverride } from '../api/time-off.js';
 import { getConfiguredEmployeeId, resolveEmployeeName } from '../attendance/identity.js';
 import { payloadFingerprint } from '../attendance/gate.js';
@@ -86,7 +87,7 @@ export function routeLeave(
 
 /** Ids of the employees whose time-off approver is the given employee */
 export function reportsOf(directory: Map<string, Employee>, approverId: string): string[] {
-  return [...directory.values()]
+  return withField([...directory.values()], 'timeoff_manager_id')
     .filter(employee => employee.timeoff_manager_id === approverId)
     .map(employee => String(employee.id));
 }
