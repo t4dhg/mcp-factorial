@@ -177,7 +177,8 @@ export const EDIT_REQUEST_TYPES = ['create_shift', 'delete_shift', 'update_shift
 export const EditTimesheetRequestSchema = z
   .object({
     id: z.string(),
-    request_type: z.enum(EDIT_REQUEST_TYPES),
+    // Known: EDIT_REQUEST_TYPES. One of another type must not hide the rest of the list
+    request_type: z.string(),
     employee_id: resourceId,
     approved: z.boolean().nullable().optional(),
     date: z.string().nullable().optional(),
@@ -188,7 +189,7 @@ export const EditTimesheetRequestSchema = z
     attendance_shift_id: resourceId.nullable().optional(),
     reference_date: z.string().nullable().optional(),
     time_settings_break_configuration_id: resourceId.nullable().optional(),
-    location_type: z.enum(LOCATION_TYPES).nullable().optional(),
+    location_type: z.string().nullable().optional(),
     observations: z.string().nullable().optional(),
   })
   .passthrough();

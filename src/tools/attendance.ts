@@ -23,7 +23,8 @@ import {
   formatToolError,
   narrowedBy,
 } from '../tool-utils.js';
-import { shiftAlreadyThere } from '../already-there.js';
+import { requestAlreadyThere, shiftAlreadyThere } from '../already-there.js';
+import { inTurn, waitsItsTurn } from '../attendance/turns.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listShifts,
@@ -465,7 +466,7 @@ export function registerAttendanceTool(server: McpServer) {
       },
     },
     async args => {
-      try {
+      const answer = async () => {
         switch (args.action) {
           case 'list': {
             // Like every other action, list defaults to the configured identity.
@@ -551,6 +552,7 @@ export function registerAttendanceTool(server: McpServer) {
             const gate = requireTargetConfirmation({
               operation: 'create_shift',
               employeeId,
+              readsWhatIsThere: true,
               // With what is there, so that a shift which appeared after the preview is shown first
               fingerprint: payloadFingerprint({ input, there }),
               preview: `Create shift for ${name} (${employeeId}) on ${args.date} ${args.clock_in ?? '?'}-${args.clock_out ?? 'open'}${detailLines(details)}${note}`,
@@ -703,6 +705,15 @@ export function registerAttendanceTool(server: McpServer) {
             const refused = refusalOf(ClockInputSchema.safeParse(input));
             if (refused) return textResponse(refused);
             const verb = args.action === 'clock_in' ? 'Clock in' : 'Clock out';
+            const there =
+              args.action === 'clock_in' && declaredDate !== undefined
+                ? await shiftAlreadyThere({
+                    employee_id: employeeId,
+                    date: declaredDate,
+                    clock_in: declaredTime,
+                  })
+                : '';
+            const note = there && `\n\n${there}`;
             // The clock at the person's location, which is the one Factorial shows
             let moment = `${args.date} ${args.time}`;
             if (!declared) {
@@ -712,6 +723,7 @@ export function registerAttendanceTool(server: McpServer) {
             const gate = requireTargetConfirmation({
               operation: args.action,
               employeeId,
+              readsWhatIsThere: declared && args.action === 'clock_in',
               // Bound to the person, the payload and the declared moment (if any), not the second.
               fingerprint: payloadFingerprint({
                 action: args.action,
@@ -719,6 +731,7 @@ export function registerAttendanceTool(server: McpServer) {
                 declared: declared ? { date: args.date, time: args.time } : null,
                 // The shift that the preview named, and no other
                 closes: openShift ? { id: openShift.id, start: startOf(openShift) } : null,
+                there,
               }),
               preview:
                 `${verb} ${name} (${employeeId}) ${declared ? moment : `now (${moment}); what is recorded is the moment of the confirming call`}` +
@@ -728,7 +741,8 @@ export function registerAttendanceTool(server: McpServer) {
                       ? '. Other shifts are open too: to close another one, use action update with its id'
                       : '')
                   : '') +
-                detailLines(details),
+                detailLines(details) +
+                note,
               token: args.confirmation_token,
               // With several open, the caller has to see which one this closes
               always: severalOpen,
@@ -766,7 +780,7 @@ export function registerAttendanceTool(server: McpServer) {
                 ? await clockIn(input, now)
                 : await clockOut(input, now);
             return textResponse(
-              `${verb} recorded for ${name} (${employeeId}) at ${moment}:${unsavedNote(shift, { ...details, ...declaredValues })}\n\n` +
+              `${verb} recorded for ${name} (${employeeId}) at ${moment}:${unsavedNote(shift, { ...details, ...declaredValues })}${note}\n\n` +
                 `${asJson(shift)}\n\n${ENTRY_TIME_NOTE}`
             );
           }
@@ -872,7 +886,7 @@ export function registerAttendanceTool(server: McpServer) {
             }
             const lines = requests.map(
               r =>
-                `  ${r.id}  employee ${r.employee_id}  ${r.date ?? '-'}  ${r.request_type.padEnd(12)} ${
+                `  ${r.id}  employee ${r.employee_id}  ${r.date ?? '-'}  ${quotedValue(r.request_type).slice(1, -1).padEnd(12)} ${
                   r.approved === true ? 'approved' : r.approved === false ? 'rejected' : 'pending'
                 }  ${r.clock_in ?? '-'}-${r.clock_out ?? '-'}  ${plainLine(r.reason ?? '').replace(/\s+/g, ' ')}`
             );
@@ -920,10 +934,12 @@ export function registerAttendanceTool(server: McpServer) {
             const shiftNow = args.attendance_shift_id
               ? await requestedShift(args.attendance_shift_id, employeeId)
               : { line: '', bound: '' };
+            const there = await requestAlreadyThere(input);
             const gate = requireTargetConfirmation({
               operation: 'create_edit_request',
               employeeId,
-              fingerprint: payloadFingerprint({ input, shift: shiftNow.bound }),
+              readsWhatIsThere: true,
+              fingerprint: payloadFingerprint({ input, shift: shiftNow.bound, there }),
               preview:
                 `File an edit timesheet request for ${name} (${employeeId}): ${requestType}` +
                 (args.date ? ` on ${args.date}` : '') +
@@ -933,7 +949,8 @@ export function registerAttendanceTool(server: McpServer) {
                 (args.observations === undefined
                   ? ''
                   : `Observations: ${JSON.stringify(args.observations)}\n`) +
-                'A person approves this request in Factorial and is notified of it.',
+                'A person approves this request in Factorial and is notified of it.' +
+                (there && `\n${there}`),
               token: args.confirmation_token,
               always: true,
             });
@@ -941,7 +958,7 @@ export function registerAttendanceTool(server: McpServer) {
             const created = await createEditTimesheetRequest(input);
             return textResponse(
               `Edit request ${created.id} filed for ${name} (${employeeId}). ` +
-                `It takes effect only once someone approves it in Factorial.${unsavedNote(created, input)}\n\n` +
+                `It takes effect only once someone approves it in Factorial.${unsavedNote(created, input)}${there && `\n\n${there}`}\n\n` +
                 asJson(created)
             );
           }
@@ -1054,6 +1071,15 @@ export function registerAttendanceTool(server: McpServer) {
               : textResponse(answer);
           }
         }
+      };
+      try {
+        if (!waitsItsTurn(args)) return await answer();
+        const byShift = args.action === 'update' || args.action === 'delete';
+        if (!byShift) return await inTurn(args.employee_id ?? getConfiguredEmployeeId(), answer);
+        if (!args.id) return await answer();
+        // Whose it is. When that cannot be read, it waits for the calls about everybody
+        const shift = await getShift(args.id).catch(() => undefined);
+        return await inTurn(shift && Number(shift.employee_id), answer);
       } catch (error) {
         return formatToolError(error);
       }

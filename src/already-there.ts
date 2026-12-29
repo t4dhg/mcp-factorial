@@ -8,10 +8,17 @@
  */
 
 import { dayBefore } from './attendance/planner.js';
-import { listShiftsInRange } from './api/attendance.js';
+import { listEditTimesheetRequests, listShiftsInRange } from './api/attendance.js';
 import { searchSamePerson } from './api/employees.js';
 import { HALF_DAYS, listLeavesInRange } from './api/time-off.js';
-import type { CreateEmployeeInput, Employee, Leave, Shift } from './schemas.js';
+import type {
+  CreateEditTimesheetRequestInput,
+  CreateEmployeeInput,
+  EditTimesheetRequest,
+  Employee,
+  Leave,
+  Shift,
+} from './schemas.js';
 import { inTime, quotedValue } from './utils.js';
 
 const DAY = 24 * 60;
@@ -87,7 +94,10 @@ export function shiftsOnTop(shifts: Shift[], wanted: NewShift): OnTop<Shift> {
     }
     const [start, end] = [theirs[0] + offset, theirs[1] + offset];
     const same = start === own[0] && end === own[1];
-    if (same || (start < own[1] && own[0] < end)) found.sure.push(shift);
+    // Without an end nobody knows whether the new one lasts until a later one
+    if (!wanted.clock_out && start > own[0]) {
+      if (offset === 0) found.unsure.push(shift);
+    } else if (same || (start < own[1] && own[0] < end)) found.sure.push(shift);
     // Open since yesterday: still going on, or somebody forgot to close it
     else if (offset < 0 && !times.clock_out) found.unsure.push(shift);
   }
@@ -163,6 +173,32 @@ export const shiftAlreadyThere = (wanted: NewShift): Promise<string> =>
     shift =>
       `shift ${shift.id}, ${shift.date} ${clockTime(shift.clock_in) ?? '?'}-${clockTime(shift.clock_out) ?? 'open'}`
   );
+
+/** One line on the undecided edit requests about the same day or the same shift, or nothing */
+export async function requestAlreadyThere(
+  wanted: Pick<CreateEditTimesheetRequestInput, 'employee_id' | 'date' | 'attendance_shift_id'>
+): Promise<string> {
+  const about = ({ date, attendance_shift_id: shift }: EditTimesheetRequest) =>
+    shift && wanted.attendance_shift_id
+      ? Number(shift) === wanted.attendance_shift_id
+      : Boolean(date) && date === wanted.date;
+  let found: EditTimesheetRequest[];
+  try {
+    const all = await inTime(listEditTimesheetRequests([wanted.employee_id], ONCE), READ_LIMIT_MS);
+    found = all.filter(request => (request.approved ?? null) === null && about(request));
+  } catch {
+    return 'Whether there is already a request about this could not be read: look at list_edit_requests.';
+  }
+  if (found.length === 0) return '';
+  const one = found.length === 1;
+  const line = (request: EditTimesheetRequest) =>
+    `request ${request.id}, ${quotedValue(request.request_type).slice(1, -1)}${request.date ? ` on ${request.date}` : ''} ` +
+    `${clockTime(request.clock_in) ?? '?'}-${clockTime(request.clock_out) ?? '?'}`;
+  return (
+    `There ${one ? 'is already a request' : `are already ${found.length} requests`} about this, not decided yet: ` +
+    `${found.map(line).join('; ')}. The new one does not replace ${one ? 'it' : 'them'}.`
+  );
+}
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 

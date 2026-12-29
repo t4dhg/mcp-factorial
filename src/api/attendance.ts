@@ -264,9 +264,11 @@ export async function listReviews(options: DailyTimesOptions): Promise<Attendanc
  * whoever approves timesheets decides.
  */
 export async function listEditTimesheetRequests(
-  employeeIds?: number[]
+  employeeIds?: number[],
+  options: Pick<RequestOptions, 'timeout' | 'noRetry'> = {}
 ): Promise<EditTimesheetRequest[]> {
   const data = await fetchList<unknown>(ENDPOINTS.editTimesheetRequests, {
+    ...options,
     params: { employee_ids: employeeIds },
   });
   return ofEmployees(

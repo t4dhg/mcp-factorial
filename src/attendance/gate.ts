@@ -31,6 +31,8 @@ export interface GateRequest {
   token?: string;
   /** Gate regardless of target (bulk writes) */
   always?: boolean;
+  /** The fingerprint has what is already there, or that it could not be read */
+  readsWhatIsThere?: boolean;
   /** What the stored preview describes; a shift being created unless stated */
   entityType?: string;
   previewOperation?: OperationPreview['operation'];
@@ -125,7 +127,7 @@ export function requireTargetConfirmation(request: GateRequest): GateResult {
       request,
       'The plan changed between the preview and this call (someone wrote in the meantime, the ' +
         'arguments differ, ' +
-        (request.operation === 'create_shift' || request.operation === 'create_edit_request'
+        (request.readsWhatIsThere
           ? 'what is there could be read only one of the two times, '
           : '') +
         'or the credential the write would use changed). The old token has ' +
