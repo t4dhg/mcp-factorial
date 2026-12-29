@@ -15,6 +15,7 @@ import {
   listTeams,
   updateShift,
 } from '../../api.js';
+import { CALLS } from '../helpers/api-calls.js';
 import { factorialRequest } from '../../http-client.js';
 
 const UNKNOWN = /Factorial may have made this change all the same\. Do not repeat it before/;
@@ -99,6 +100,20 @@ describe('a write with no usable answer', () => {
   ])('says so when %s was accepted and answered in another shape', async (_, write) => {
     respond = (_, response) => void response.writeHead(200).end('{"id":{}}');
     expect(await failure(write())).toMatch(UNKNOWN);
+  });
+
+  const updates = Object.keys(CALLS).filter(name => name.startsWith('update'));
+
+  it('knows the updates', () => {
+    expect(updates.length).toBeGreaterThanOrEqual(12);
+  });
+
+  it.each(updates)('says so when %s of record 7 is answered with record 8', async name => {
+    respond = (_, response) => void response.writeHead(200).end('{"id":"8"}');
+    const message = await failure(CALLS[name]());
+    expect(message).toContain('its answer is about another record than record 7.');
+    expect(message).toMatch(UNKNOWN);
+    expect(requests).toEqual(['PATCH']);
   });
 
   it.each<[string, NonNullable<typeof respond>, () => Promise<unknown>]>([

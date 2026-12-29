@@ -48,7 +48,7 @@ beforeEach(async () => {
         ...shiftsFixture.data[0],
         ...saved,
         ...answered,
-        id: '900',
+        id: /\/(\d+)$/.exec(path)?.[1] ?? '900',
         request_type: 'create_shift',
       });
     }

@@ -36,6 +36,7 @@ describe('the clock at the location of the employee', () => {
         if (init?.method && init.method !== 'GET') {
           const body = JSON.parse(String(init.body)) as Record<string, unknown>;
           writes.push({ path: pathname, body });
+          if (pathname.endsWith('/locations/locations/1')) return ok({ id: '1', ...body });
           return ok({ ...shiftsFixture.data[0], clock_out: null, minutes: null, ...body });
         }
         if (pathname.endsWith('/employees/employees/2')) {

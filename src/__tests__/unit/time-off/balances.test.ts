@@ -362,7 +362,10 @@ describe('time-off balances and half days', () => {
 
   it('does not take another leave in the answer for the one to change', async () => {
     answerWrites(leave(5, 3, '2026-06-15'));
-    expect(await call(move)).toMatch(/^Factorial accepted the change of leave 1, but its answer/);
+    const text = await call(move);
+    expect(text).toContain('its answer is about another record than record 1.');
+    expect(text).toContain('Before this, the leave was already approved.');
+    expect(text).not.toContain('updated');
   });
 
   it('names whoever the answer names, and that it is not who was asked for', async () => {

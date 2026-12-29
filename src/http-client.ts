@@ -614,7 +614,7 @@ function isOther(answer: unknown, id: string | number | undefined): boolean {
 }
 
 /** For `doubt`: an answer about another record does not say what happened to this one */
-export const unlessOther = (id: number, what: string) => (answer: unknown) =>
+export const unlessOther = (id: number | string, what: string) => (answer: unknown) =>
   isOther(answer, id) &&
   `Factorial accepted the request, but its answer is about another record than ${what} ${id}.`;
 
@@ -860,6 +860,7 @@ export async function patchOne<T>(
   options?: Omit<WriteRequestOptions, 'method' | 'body'>
 ): Promise<T> {
   const response = await factorialRequest<unknown>(endpoint, {
+    doubt: unlessOther(endpoint.slice(endpoint.lastIndexOf('/') + 1), 'record'),
     ...options,
     method: 'PATCH',
     body,
