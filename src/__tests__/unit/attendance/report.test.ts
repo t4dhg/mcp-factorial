@@ -177,6 +177,26 @@ describe('formatGaps', () => {
     expect(none(0, 15, 0)).not.toContain('No gaps');
   });
 
+  it('gives both parts of the leave, and what they leave of the day', () => {
+    const text = formatGaps({
+      employee: { id: 2, name: 'Placeholder Person' },
+      startOn: '2026-03-01',
+      endOn: '2026-03-05',
+      gaps: [
+        gap({
+          expected_minutes: 480,
+          tracked_minutes: 60,
+          missing_minutes: 90,
+          half_day_leave: 'end_of_day',
+          leave_minutes: 90,
+        }),
+      ],
+      coverage,
+      judged,
+    });
+    expect(text).toContain('(half-day leave: end_of_day, and 1h30 on leave, so 2h30 is expected)');
+  });
+
   it('sends a day with half a day of leave to log_days', () => {
     const text = formatGaps({
       employee: { id: 2, name: 'Placeholder Person' },
@@ -187,7 +207,9 @@ describe('formatGaps', () => {
       judged,
     });
     expect(text).toContain('so half is expected');
-    expect(text).toContain('Write the worked half of a day with half-day leave with log_days');
+    expect(text).toContain(
+      'Write what was worked on a day with leave for a part of it with log_days'
+    );
     expect(text).not.toContain('Use log_range');
   });
 
@@ -209,7 +231,7 @@ describe('formatGaps', () => {
         coverage,
         judged,
       });
-    expect(both({})).toContain('Write the worked half');
+    expect(both({})).toContain('Write what was worked on a day with leave');
     expect(both({})).toContain('to fill the other days');
     expect(both({ signed_off: true })).not.toContain('worked half');
     const text = formatGaps({

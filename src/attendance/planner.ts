@@ -59,14 +59,16 @@ export interface ExistingShift {
   workable?: boolean | null;
 }
 
-/** How an approved leave covers a date */
-export type LeaveCover = 'full' | 'beggining_of_day' | 'end_of_day';
+/** How approved leave covers a date: all of it, a half, some minutes such as `90min`, or both of these */
+export type LeaveCover = 'full' | HalfDay | `${number}min` | `${HalfDay}+${number}min`;
 
 /** The subset of a leave record the planner needs */
 export interface LeaveLike {
   start_on: string;
   finish_on: string;
   half_day: string | null;
+  start_time?: string | null;
+  hours_amount_in_cents?: number | null;
   approved: boolean | null;
   deleted_at: string | null;
 }
@@ -112,6 +114,8 @@ export interface PlanFacts {
   shifts: ExistingShift[];
   /** Approved leave cover per date, see expandLeaves */
   leaves: Map<string, LeaveCover>;
+  /** For a date with leave for some hours, when each of them starts, see hoursOfLeave */
+  leaveHours?: Map<string, string[]>;
   /** Dates whose timesheet has been signed off; closed for writing */
   reviews: Set<string>;
   /** What the reads covered; absent when the facts were not read from the API */
@@ -215,6 +219,7 @@ export type SkipReason =
   | 'no_contract_data'
   | 'on_leave'
   | 'half_day_leave'
+  | 'hours_on_leave'
   | 'signed_off'
   | 'excluded';
 
@@ -242,6 +247,8 @@ export interface BackfillPlan {
    * or does not count as work.
    */
   alongside: Array<{ date: string; existing: string[]; minutes: number | null }>;
+  /** Written days that approved leave covers, or a part of them */
+  onLeave: Array<{ date: string; cover: LeaveCover; hours: string[] }>;
   totals: { days: number; records: number; minutes: number };
 }
 
@@ -251,6 +258,8 @@ export interface Gap {
   tracked_minutes: number;
   missing_minutes: number;
   half_day_leave: 'beggining_of_day' | 'end_of_day' | null;
+  /** Set on a day with leave for some hours: missing_minutes leaves them out */
+  leave_minutes?: number;
   /**
    * The timesheet for this date has been signed off and is closed for
    * writing. log_range and log_days both skip it (daySkipReason's signed_off
@@ -381,26 +390,90 @@ export function validateSegments(segments: Segment[]): void {
   }
 }
 
+type HalfDay = 'beggining_of_day' | 'end_of_day';
+
+/** A cover in its parts: a half of the day, and the minutes of leaves for some hours */
+export function partsOf(cover: LeaveCover | null | undefined): {
+  half: HalfDay | null;
+  minutes: number;
+} {
+  const half = (['beggining_of_day', 'end_of_day'] as const).find(part => cover?.startsWith(part));
+  return { half: half ?? null, minutes: Number(/(\d+)min$/.exec(cover ?? '')?.[1] ?? 0) };
+}
+
+/** A cover as a person reads it */
+export function leaveText(cover: LeaveCover): string {
+  const { half, minutes } = partsOf(cover);
+  if (cover === 'full') return 'leave for the whole day';
+  return [half && `half-day leave (${half})`, minutes && `${hours(minutes)} of leave`]
+    .filter(Boolean)
+    .join(' and ');
+}
+
+/**
+ * What one leave takes of each of its days. A leave for some hours has a start
+ * time and its total, in hundredths of an hour. Over several days nobody can
+ * tell which day has how many, so there it counts as every other leave.
+ */
+function coverOf(leave: LeaveLike): LeaveCover {
+  if (leave.half_day === 'beggining_of_day' || leave.half_day === 'end_of_day') {
+    return leave.half_day;
+  }
+  const hundredths = leave.hours_amount_in_cents ?? 0;
+  return leave.start_time && hundredths > 0 && leave.start_on === leave.finish_on
+    ? `${Math.round((hundredths * 60) / 100)}min`
+    : 'full';
+}
+
+/** Two leaves on one day: the hours add up, and two different halves are the whole day */
+function together(one: LeaveCover, other: LeaveCover): LeaveCover {
+  if (one === 'full' || other === 'full') return 'full';
+  const [first, second] = [partsOf(one), partsOf(other)];
+  if (first.half && second.half && first.half !== second.half) return 'full';
+  const half = first.half ?? second.half;
+  const minutes = first.minutes + second.minutes;
+  if (!half) return `${minutes}min`;
+  return minutes > 0 ? `${half}+${minutes}min` : half;
+}
+
 /**
  * Turn leave records into a per-date cover map. Only approved, undeleted
  * leaves count; a pending (approved: null) or rejected leave does not block
- * anything. A later leave over the same date never downgrades a full cover.
+ * anything.
  */
 export function expandLeaves(leaves: LeaveLike[]): Map<string, LeaveCover> {
   const cover = new Map<string, LeaveCover>();
   for (const leave of leaves) {
     if (leave.approved !== true || leave.deleted_at !== null) continue;
-    const kind: LeaveCover =
-      leave.half_day === 'beggining_of_day' || leave.half_day === 'end_of_day'
-        ? leave.half_day
-        : 'full';
+    const kind = coverOf(leave);
     for (const date of enumerateDates(leave.start_on, leave.finish_on)) {
       const existing = cover.get(date);
-      if (existing === 'full') continue;
-      cover.set(date, kind);
+      cover.set(date, existing === undefined ? kind : together(existing, kind));
     }
   }
   return cover;
+}
+
+/** The approved leaves for some hours of each date, as `1h30 from 09:00`, in the order of the day */
+export function hoursOfLeave(leaves: LeaveLike[]): Map<string, string[]> {
+  const all = new Map<string, string[]>();
+  const minutesOff = (leave: LeaveLike) => partsOf(coverOf(leave)).minutes;
+  const starts = (leave: LeaveLike) =>
+    /(?:^|T| )((?:[01]\d|2[0-3]):[0-5]\d)/.exec(leave.start_time ?? '')?.[1] ?? '';
+  const inOrder = [...leaves].sort(
+    (a, b) => starts(a).localeCompare(starts(b)) || minutesOff(a) - minutesOff(b)
+  );
+  for (const leave of inOrder) {
+    if (leave.approved !== true || leave.deleted_at !== null) continue;
+    const minutes = minutesOff(leave);
+    if (minutes === 0) continue;
+    const start = starts(leave) || 'a time that cannot be read';
+    all.set(leave.start_on, [
+      ...(all.get(leave.start_on) ?? []),
+      `${hours(minutes)} from ${start}`,
+    ]);
+  }
+  return all;
 }
 
 function daySkipReason(date: string, request: PlanRequest, facts: PlanFacts): SkippedDay | null {
@@ -448,8 +521,15 @@ function daySkipReason(date: string, request: PlanRequest, facts: PlanFacts): Sk
   }
   if (request.skip_leave) {
     const cover = facts.leaves.get(date);
-    if (cover === 'full') {
+    if (cover && wholeDayOff(facts.days.get(date), cover)) {
       return { date, reason: 'on_leave', detail: 'approved leave' };
+    }
+    if (cover && partsOf(cover).minutes > 0 && request.mode === 'range') {
+      return {
+        date,
+        reason: 'hours_on_leave',
+        detail: `approved: ${leaveText(cover)}; write the hours that were worked with log_days`,
+      };
     }
     if (cover && request.mode === 'range') {
       return {
@@ -688,9 +768,15 @@ export function buildBackfillPlan(request: PlanRequest, facts: PlanFacts): Backf
     ];
   });
 
+  const onLeave = [...writtenDates].sort().flatMap(date => {
+    const cover = facts.leaves.get(date);
+    return cover ? [{ date, cover, hours: facts.leaveHours?.get(date) ?? [] }] : [];
+  });
+
   return {
     writes,
     alongside,
+    onLeave,
     skippedDays,
     skippedSegments,
     openBefore: facts.shifts.filter(
@@ -703,21 +789,23 @@ export function buildBackfillPlan(request: PlanRequest, facts: PlanFacts): Backf
 
 /**
  * Stable digest of who and what a plan writes, including the note stored on
- * every record, and of the other shifts that the preview shows: those on the
- * written days and the open ones of the day before. The confirmation token is bound to it.
+ * every record, and of what else the preview shows: the other shifts and the
+ * leave on the written days, and the open shifts of the day before. The confirmation token is bound to it.
  */
 export function planFingerprint(
   employeeId: number,
   writes: PlannedWrite[],
   observations?: string,
-  { alongside, openBefore }: Pick<BackfillPlan, 'alongside' | 'openBefore'> = {
+  { alongside, onLeave, openBefore }: Pick<BackfillPlan, 'alongside' | 'onLeave' | 'openBefore'> = {
     alongside: [],
+    onLeave: [],
     openBefore: [],
   }
 ): string {
   const canonical = [
     ...writes.map(w => `${w.date} ${w.clock_in} ${w.clock_out}`).sort(),
     ...alongside.map(day => `${day.date} holds ${day.existing.join(' ')}`),
+    ...onLeave.map(day => `${day.date} is on leave ${[day.cover, ...day.hours].join(', ')}`),
     ...openBefore.map(shift => `${shift.date} ${shift.clock_in} is open`).sort(),
   ].join('\n');
   return createHash('sha256')
@@ -725,9 +813,19 @@ export function planFingerprint(
     .digest('hex');
 }
 
-/** What a day with half a day of leave still asks for; the contract pattern does not know leave */
-export const owedWithLeave = (expected: number, cover: LeaveCover | null): number =>
-  cover && cover !== 'full' ? Math.round(expected / 2) : expected;
+/** What a day with leave for a part of it still asks for; the contract pattern does not know leave */
+export function owedWithLeave(expected: number, cover: LeaveCover | null): number {
+  const { half, minutes } = partsOf(cover);
+  return Math.max(0, (half ? Math.round(expected / 2) : expected) - minutes);
+}
+
+/** Whether leave takes the whole day: by itself, or because its hours are all that the day asks for */
+const wholeDayOff = (day: DayFacts | undefined, cover: LeaveCover | null | undefined): boolean => {
+  const expected = day?.expected_minutes ?? 0;
+  return (
+    cover === 'full' || (Boolean(cover) && expected > 0 && owedWithLeave(expected, cover!) <= 0)
+  );
+};
 
 /** The days a search for gaps had to judge, and on how many of them the expected hours are known */
 export interface JudgedDays {
@@ -741,7 +839,7 @@ export function countJudgedDays(dates: string[], facts: PlanFacts): JudgedDays {
     const day = facts.days.get(date);
     const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
     const off = day ? isDayOff(day) : weekday === 0 || weekday === 6;
-    return date <= facts.today && !off && facts.leaves.get(date) !== 'full';
+    return date <= facts.today && !off && !wholeDayOff(day, facts.leaves.get(date));
   });
   const known = workdays.filter(date => (facts.days.get(date)?.expected_minutes ?? null) !== null);
   return { workdays: workdays.length, known: known.length };
@@ -767,7 +865,8 @@ export function computeGaps(facts: PlanFacts, toleranceMinutes = DEFAULT_TOLERAN
       expected_minutes: day.expected_minutes,
       tracked_minutes: day.tracked_minutes,
       missing_minutes: missing,
-      half_day_leave: cover,
+      half_day_leave: partsOf(cover).half,
+      leave_minutes: partsOf(cover).minutes || undefined,
       signed_off: facts.reviews.has(date),
     });
   }
@@ -787,6 +886,14 @@ export type LedgerStatus =
   | 'short'
   | 'over';
 
+/** On such a day no hours are asked for, whatever the contract pattern says */
+export const NOTHING_OWED: ReadonlySet<LedgerStatus> = new Set<LedgerStatus>([
+  'bank_holiday',
+  'on_leave',
+  'not_workable',
+  'future',
+]);
+
 export interface LedgerDay {
   date: string;
   day_type: string | null;
@@ -800,7 +907,7 @@ export interface LedgerDay {
   status: LedgerStatus;
   /** The timesheet for this date has been signed off; it is closed for writing */
   signed_off: boolean;
-  /** tracked minus expected, or minus half of it with half a day of leave; negative means hours are missing. 0 when the expected hours are not known */
+  /** tracked minus what the day asks for after holidays and leave; negative means hours are missing. 0 when the expected hours are not known */
   delta_minutes: number;
 }
 
@@ -830,17 +937,18 @@ export function computeLedger(
       }));
     const expected = day?.expected_minutes ?? 0;
     const tracked = day?.tracked_minutes ?? 0;
+    const owed = owedWithLeave(expected, leave);
     let status: LedgerStatus;
     if (date > facts.today) status = 'future';
     else if (!day) status = 'no_contract_data';
     else if (day?.day_type === 'saturday' || day?.day_type === 'sunday') status = 'weekend';
     else if (day?.day_type === 'bank_holiday') status = 'bank_holiday';
-    else if (leave === 'full') status = 'on_leave';
+    else if (wholeDayOff(day, leave)) status = 'on_leave';
     else if (day.expected_minutes === null) status = 'no_contract_data';
-    else if (leave) status = 'half_day_leave';
+    else if (partsOf(leave).half) status = 'half_day_leave';
     else if (expected <= 0) status = 'not_workable';
-    else if (expected - tracked > toleranceMinutes) status = tracked === 0 ? 'missing' : 'short';
-    else if (tracked - expected > toleranceMinutes) status = 'over';
+    else if (owed - tracked > toleranceMinutes) status = tracked === 0 ? 'missing' : 'short';
+    else if (tracked - owed > toleranceMinutes) status = 'over';
     else status = 'complete';
     return {
       date,
@@ -853,7 +961,9 @@ export function computeLedger(
       status,
       signed_off: facts.reviews.has(date),
       delta_minutes:
-        (day?.expected_minutes ?? null) === null ? 0 : tracked - owedWithLeave(expected, leave),
+        (day?.expected_minutes ?? null) === null
+          ? 0
+          : tracked - (NOTHING_OWED.has(status) ? 0 : owed),
     };
   });
 }
@@ -965,6 +1075,16 @@ export function formatPlanPreview(
     }
   }
 
+  if (plan.onLeave.length > 0) {
+    lines.push('');
+    lines.push('  Approved leave on these days. Check that the new records are not in it:');
+    for (const { date, cover, hours: each } of plan.onLeave) {
+      lines.push(
+        `    ${date} has ${leaveText(cover)}${each.length ? ` (${each.join(', ')})` : ''}`
+      );
+    }
+  }
+
   if (plan.skippedDays.length > 0) {
     lines.push('');
     lines.push(
@@ -980,6 +1100,7 @@ export function formatPlanPreview(
         'without contract data in Factorial for the date (not written; usually before the start or after the end of employment)',
       on_leave: 'approved leave',
       half_day_leave: 'half-day leave, write it with log_days if the other half was worked',
+      hours_on_leave: 'leave for some hours, write the hours that were worked with log_days',
       signed_off:
         'signed off in Factorial and closed for writing (ask the approver to reopen, or file an edit request)',
       excluded: 'excluded by the caller',

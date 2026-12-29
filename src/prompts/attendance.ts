@@ -181,11 +181,12 @@ async function preRead(label: string, read: () => Promise<string>): Promise<stri
 const STATUS_LEGEND = [
   'Statuses: complete (tracked within tolerance of expected), missing (nothing on record at all),',
   'short (hours tracked but under expected by more than the tolerance), over (hours in excess),',
-  'weekend, bank_holiday, on_leave (approved full-day leave), half_day_leave (approved half day; the',
+  'weekend, bank_holiday, on_leave (approved leave for all that the day asks), half_day_leave (approved half day; the',
   'other half may be missing), not_workable (the contract expects 0 minutes), no_contract_data',
   '(Factorial gives no expected hours for the date; usually before the start or after the end of employment,',
   'never a fact about hours), future (after today, never written). Separately, a day may be marked signed off, meaning its',
-  'timesheet has been reviewed and is closed for writing whatever its status says.',
+  'timesheet has been reviewed and is closed for writing whatever its status says. A day with approved leave for some',
+  'hours is judged by the hours that are left, and shows it, as in leave:90min.',
 ].join(' ');
 
 /**
@@ -223,9 +224,9 @@ const TODAY_PROCEDURE = [
   '1. Check status. If the employee is clocked in (an open shift), write nothing and report that a shift is open.',
   '2. If the status is complete, weekend, bank_holiday, on_leave, not_workable or future, write nothing and report in one line why.',
   '3. If the status is no_contract_data, write nothing and report that Factorial has no contract data for today.',
-  '4. If the status is half_day_leave, write nothing and report it; the worked half needs a person to say which half it was.',
+  '4. If the status is half_day_leave, write nothing and report it; the worked half needs a person to say which half it was. Do the same if the day shows leave for some hours (as in leave:90min): a person says which hours were worked.',
   '5. If the status is short (some hours already tracked, not enough), write nothing and report the partial day; a person decides how to complete it.',
-  '6. If the status is missing and no shift is on record, preview the write with log_days. Then, in this same session, repeat the identical call adding the confirmation_token from the preview. This unattended confirmation is allowed only when the employee is the configured identity (FACTORIAL_EMPLOYEE_ID).',
+  '6. If the status is missing, no leave is shown and no shift is on record, preview the write with log_days. Then, in this same session, repeat the identical call adding the confirmation_token from the preview. This unattended confirmation is allowed only when the employee is the configured identity (FACTORIAL_EMPLOYEE_ID).',
   '7. If the status is missing but a shift is already on record for today, write nothing and report the partial day; a person decides how to complete it.',
   '8. Verify with audit and report in one line what was written or why nothing was.',
 ].join('\n');
@@ -309,8 +310,8 @@ Example report, which is the shape to copy:
 
 1. \`status\` to see whether the employee is clocked in. If a shift is open, do not write; report it.
 2. \`audit\` with \`start_on\` and \`end_on\` both set to today. If the status for today is \`complete\`, \`weekend\`, \`bank_holiday\`, \`on_leave\` or \`not_workable\`, there is nothing to do; report in one line.
-3. If today is \`missing\`, \`log_days\` with \`days: [{"date": today, "segments": [...]}]\`, the person's stated pattern, and \`jitter_minutes\`. Then repeat the same call with the returned \`confirmation_token\` in the same session, only if the target is the configured identity (\`FACTORIAL_EMPLOYEE_ID\`). For anyone else, stop and ask.
-4. If today is \`short\` rather than \`missing\` (some hours are already on record, just not enough), write nothing; a person decides how to complete a partial day.
+3. If today is \`missing\` and shows no leave, \`log_days\` with \`days: [{"date": today, "segments": [...]}]\`, the person's stated pattern, and \`jitter_minutes\`. Then repeat the same call with the returned \`confirmation_token\` in the same session, only if the target is the configured identity (\`FACTORIAL_EMPLOYEE_ID\`). For anyone else, stop and ask.
+4. If today shows leave for a part of the day (\`half_day_leave\`, or \`leave:90min\`), write nothing: a person says which hours were worked. If today is \`short\` rather than \`missing\` (some hours are already on record, just not enough), write nothing; a person decides how to complete a partial day.
 5. Report in one line what was written or why nothing was.
 
 MCP has no scheduler. To run this daily, schedule it in the client: in Claude Code, \`/schedule\` creates a routine that invokes the \`attendance_today\` prompt, and \`/loop\` repeats it while a session is open; any cron can run \`claude -p\` with the prompt as its input.

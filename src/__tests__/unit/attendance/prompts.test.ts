@@ -363,6 +363,8 @@ describe('attendance prompts', () => {
     expect(out).toContain(
       "Record today's registro horario (2026-12-28) for Placeholder Person (2)"
     );
+    expect(out).toContain('Do the same if the day shows leave for some hours');
+    expect(out).toContain('If the status is missing, no leave is shown and no shift is on record');
     expect(out).toContain(
       'Today 2026-12-28 for Placeholder Person (2): status missing, no shifts on record.'
     );

@@ -27,6 +27,7 @@ import {
   dayBefore,
   enumerateDates,
   expandLeaves,
+  hoursOfLeave,
   measureCoverage,
   type BackfillPlan,
   type DayFacts,
@@ -119,6 +120,7 @@ export async function gatherFacts(
         workable: s.workable,
       })),
     leaves: expandLeaves(leaves),
+    leaveHours: hoursOfLeave(leaves),
     reviews: new Set(reviews.map(review => review.date)),
     coverage: {
       ...measureCoverage(

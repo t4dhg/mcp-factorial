@@ -359,7 +359,9 @@ export function registerAttendanceTool(server: McpServer) {
           .boolean()
           .optional()
           .default(true)
-          .describe('Skip days covered by approved leave'),
+          .describe(
+            'Skip days covered by approved leave. A day with leave for a part of it is skipped by log_range, and written by log_days with the leave named in the preview'
+          ),
         jitter_minutes: z
           .number()
           .int()

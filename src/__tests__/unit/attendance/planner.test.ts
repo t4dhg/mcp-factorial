@@ -9,6 +9,7 @@ import {
   varySegments,
   enumerateDates,
   expandLeaves,
+  hoursOfLeave,
   formatCoverage,
   formatPlanPreview,
   intervalsOverlap,
@@ -118,6 +119,185 @@ describe('validateSegments', () => {
       validateSegments([{ clock_in: '2026-01-01T09:00:00Z', clock_out: '17:00' }])
     ).toThrow(/HH:MM/);
     expect(() => validateSegments([])).toThrow(/at least one/);
+  });
+});
+
+describe('leave for some hours of a day', () => {
+  const leave = (over = {}) => ({
+    start_on: '2026-12-28',
+    finish_on: '2026-12-28',
+    half_day: null,
+    start_time: '09:00',
+    hours_amount_in_cents: 150,
+    approved: true,
+    deleted_at: null,
+    ...over,
+  });
+  const coverOf = (...leaves: Array<ReturnType<typeof leave>>) =>
+    expandLeaves(leaves).get('2026-12-28');
+  const day = (tracked: number, ...leaves: Array<ReturnType<typeof leave>>) => {
+    const facts = decemberFacts({
+      leaves: expandLeaves(leaves),
+      leaveHours: hoursOfLeave(leaves),
+    });
+    facts.days.clear();
+    facts.days.set('2026-12-28', {
+      day_type: 'workday',
+      expected_minutes: 480,
+      tracked_minutes: tracked,
+    });
+    return facts;
+  };
+
+  it('covers its minutes, not the day', () => {
+    expect(coverOf(leave())).toBe('90min');
+    expect(coverOf(leave({ approved: null }))).toBeUndefined();
+    expect(coverOf(leave({ hours_amount_in_cents: 0 }))).toBe('full');
+    expect(coverOf(leave({ start_time: null }))).toBe('full');
+    expect(coverOf(leave({ hours_amount_in_cents: 101 }))).toBe('61min');
+    expect(coverOf(leave({ finish_on: '2026-12-29' }))).toBe('full');
+  });
+
+  it('adds up with the other leaves of the day, in any order', () => {
+    const half = leave({ half_day: 'end_of_day', hours_amount_in_cents: null });
+    const start = leave({ half_day: 'beggining_of_day', hours_amount_in_cents: null });
+    const whole = leave({ hours_amount_in_cents: null });
+    const cases: Array<[ReturnType<typeof leave>, ReturnType<typeof leave>, string]> = [
+      [leave(), leave({ hours_amount_in_cents: 200 }), '210min'],
+      [leave(), leave(), '180min'],
+      [leave(), half, 'end_of_day+90min'],
+      [leave(), whole, 'full'],
+      [half, half, 'end_of_day'],
+      [half, start, 'full'],
+      [half, whole, 'full'],
+    ];
+    for (const [one, other, cover] of cases) {
+      expect(coverOf(one, other)).toBe(cover);
+      expect(coverOf(other, one)).toBe(cover);
+    }
+  });
+
+  it('leaves the other hours missing', () => {
+    expect(computeGaps(day(0, leave()))).toMatchObject([
+      { expected_minutes: 480, missing_minutes: 390, half_day_leave: null, leave_minutes: 90 },
+    ]);
+    expect(computeGaps(day(390, leave()))).toEqual([]);
+    expect(countJudgedDays(['2026-12-28'], day(0, leave())).workdays).toBe(1);
+  });
+
+  it('judges the day by the hours that are left', () => {
+    const row = (tracked: number, ...leaves: Array<ReturnType<typeof leave>>) =>
+      computeLedger(['2026-12-28'], day(tracked, ...leaves))[0];
+    expect(row(0, leave())).toMatchObject({ status: 'missing', delta_minutes: -390 });
+    expect(row(200, leave())).toMatchObject({ status: 'short', delta_minutes: -190 });
+    expect(row(390, leave())).toMatchObject({ status: 'complete', leave: '90min' });
+    expect(row(480, leave())).toMatchObject({ status: 'over', delta_minutes: 90 });
+    const all = leave({ hours_amount_in_cents: 800 });
+    expect(row(0, all)).toMatchObject({ status: 'on_leave', delta_minutes: 0 });
+  });
+
+  it('counts beside half a day of leave', () => {
+    const half = leave({ half_day: 'end_of_day', hours_amount_in_cents: null });
+    const both = day(100, half, leave());
+    expect(computeGaps(both)).toMatchObject([
+      { missing_minutes: 50, half_day_leave: 'end_of_day', leave_minutes: 90 },
+    ]);
+    expect(computeLedger(['2026-12-28'], both)[0]).toMatchObject({
+      status: 'half_day_leave',
+      delta_minutes: -50,
+    });
+    const all = day(0, half, leave({ hours_amount_in_cents: 400 }));
+    expect(computeGaps(all)).toEqual([]);
+    expect(computeLedger(['2026-12-28'], all)[0].status).toBe('on_leave');
+    expect(countJudgedDays(['2026-12-28'], all).workdays).toBe(0);
+  });
+
+  it('is named by log_days, and binds the token', () => {
+    const request = {
+      mode: 'days' as const,
+      employee_id: 2,
+      days: [{ date: '2026-12-28', segments: [morning] }],
+      skip_leave: true,
+    };
+    const planned = (...leaves: Array<ReturnType<typeof leave>>) => {
+      const plan = buildBackfillPlan(request, day(0, ...leaves));
+      const range = { start: '2026-12-28', end: '2026-12-28' };
+      const text = formatPlanPreview(plan, { id: 2, name: 'P' }, range, request);
+      return { plan, text, token: planFingerprint(2, plan.writes, undefined, plan) };
+    };
+    const none = planned();
+    const some = planned(leave());
+    const half = planned(leave({ half_day: 'end_of_day' }));
+    expect(some.plan.writes).toHaveLength(1);
+    expect(none.text).not.toContain('leave');
+    expect(some.text).toContain('Approved leave on these days');
+    expect(some.text).toContain('2026-12-28 has 1h30 of leave (1h30 from 09:00)');
+    const later = planned(leave({ start_time: '2000-01-01T15:00:00Z' }));
+    expect(later.text).toContain('(1h30 from 15:00)');
+    const two = planned(
+      leave({ start_time: '15:00', hours_amount_in_cents: 50 }),
+      leave({ hours_amount_in_cents: 100 })
+    );
+    expect(two.text).toContain('2026-12-28 has 1h30 of leave (1h from 09:00, 0h30 from 15:00)');
+    expect(planned(leave(), leave({ approved: null })).token).toBe(some.token);
+    expect(half.text).toContain('2026-12-28 has half-day leave (end_of_day)');
+    expect(planned(leave(), leave({ half_day: 'end_of_day' })).text).toContain(
+      'half-day leave (end_of_day) and 1h30 of leave'
+    );
+    expect(new Set([none, some, half, later, two].map(({ token }) => token)).size).toBe(5);
+
+    // The order in which Factorial gives them is no change; the other half of the day is one
+    const [short, long] = [100, 200].map(hours_amount_in_cents => leave({ hours_amount_in_cents }));
+    expect(planned(short, long).token).toBe(planned(long, short).token);
+    const [first, second] = ['beggining_of_day', 'end_of_day'].map(half_day =>
+      planned(leave(), leave({ half_day }))
+    );
+    expect(first.token).not.toBe(second.token);
+
+    const covered = planned(leave({ hours_amount_in_cents: 800 }));
+    expect(covered.plan.writes).toEqual([]);
+    expect(covered.plan.skippedDays).toMatchObject([{ reason: 'on_leave' }]);
+  });
+
+  it('does not make a day off of a day that asks for nothing', () => {
+    const facts = day(0, leave());
+    facts.days.get('2026-12-28')!.expected_minutes = 0;
+    expect(computeLedger(['2026-12-28'], facts)[0].status).toBe('not_workable');
+    const plan = buildBackfillPlan(
+      {
+        mode: 'days',
+        employee_id: 2,
+        days: [{ date: '2026-12-28', segments: [morning] }],
+        skip_leave: true,
+      },
+      facts
+    );
+    expect(plan.onLeave).toEqual([
+      { date: '2026-12-28', cover: '90min', hours: ['1h30 from 09:00'] },
+    ]);
+  });
+
+  it('is left to log_days by log_range', () => {
+    const plan = buildBackfillPlan(rangeRequest(), day(0, leave()));
+    expect(plan.writes).toEqual([]);
+    const skipped = plan.skippedDays.find(({ date }) => date === '2026-12-28');
+    expect(skipped?.reason).toBe('hours_on_leave');
+    expect(skipped?.detail).toContain('approved: 1h30 of leave');
+  });
+});
+
+describe('the difference on a day that asks for no hours', () => {
+  it('is only what was tracked', () => {
+    const facts = decemberFacts({ leaves: new Map([['2026-12-28', 'full' as const]]) });
+    facts.today = '2026-12-29';
+    const rows = computeLedger(['2026-12-25', '2026-12-28', '2026-12-30'], facts);
+    expect(rows.map(row => [row.status, row.delta_minutes])).toEqual([
+      ['bank_holiday', 0],
+      ['on_leave', 0],
+      ['future', 0],
+    ]);
+    facts.days.get('2026-12-25')!.tracked_minutes = 60;
+    expect(computeLedger(['2026-12-25'], facts)[0].delta_minutes).toBe(60);
   });
 });
 

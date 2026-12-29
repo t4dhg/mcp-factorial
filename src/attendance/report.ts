@@ -8,6 +8,7 @@ import {
   DEFAULT_TOLERANCE_MINUTES,
   formatCoverage,
   hours,
+  NOTHING_OWED,
   owedWithLeave,
   type FactsCoverage,
   type Gap,
@@ -61,10 +62,10 @@ function delta({ expected_known, delta_minutes: minutes }: LedgerDay): string {
  * owes nothing. A half-day leave owes half; the planner does not prorate
  * `expected_minutes` itself, so a half-day-leave day still reports a full
  * day's expected minutes and would otherwise overstate what was owed by half
- * a contract day. Every other day owes its full expected minutes.
+ * a contract day; leave for some hours owes the rest. Every other day owes its full expected minutes.
  */
 function minutesOwed(d: LedgerDay): number {
-  if (['bank_holiday', 'on_leave', 'not_workable', 'future'].includes(d.status)) return 0;
+  if (NOTHING_OWED.has(d.status)) return 0;
   return owedWithLeave(d.expected_minutes, d.leave);
 }
 
@@ -142,6 +143,18 @@ export interface GapsReportInput {
   toleranceMinutes?: number;
 }
 
+/** What leave takes of a day in the list of gaps, and what it leaves */
+function partLeave(gap: Gap): string {
+  if (!gap.leave_minutes) {
+    return gap.half_day_leave
+      ? `  (half-day leave: ${gap.half_day_leave}, so half is expected)`
+      : '';
+  }
+  const half = gap.half_day_leave ? `half-day leave: ${gap.half_day_leave}, and ` : '';
+  const left = hours(gap.missing_minutes + gap.tracked_minutes);
+  return `  (${half}${hours(gap.leave_minutes)} on leave, so ${left} is expected)`;
+}
+
 /** Text rendering of the `gaps` action, shared with the attendance prompts */
 export function formatGaps(input: GapsReportInput): string {
   const { employee, startOn, endOn, gaps, coverage } = input;
@@ -173,7 +186,7 @@ export function formatGaps(input: GapsReportInput): string {
   const rows = gaps.map(
     g =>
       `  ${g.date}  expected ${hours(g.expected_minutes)}  tracked ${hours(g.tracked_minutes)}  ` +
-      `missing ${hours(g.missing_minutes)}${g.half_day_leave ? `  (half-day leave: ${g.half_day_leave}, so half is expected)` : ''}` +
+      `missing ${hours(g.missing_minutes)}${partLeave(g)}` +
       `${g.signed_off ? '  signed off' : ''}`
   );
   const total = gaps.reduce((sum, g) => sum + g.missing_minutes, 0);
@@ -183,11 +196,11 @@ export function formatGaps(input: GapsReportInput): string {
   // A signed-off date is closed for writing: log_range and log_days both skip
   // it, so telling the reader to fill every listed gap the same way sends
   // them at a call that will refuse the ones marked "signed off" above.
-  const byHand = openGaps.filter(g => g.half_day_leave).length;
+  const byHand = openGaps.filter(g => g.half_day_leave || g.leave_minutes).length;
   const parts: string[] = [];
   if (byHand > 0) {
     parts.push(
-      'Write the worked half of a day with half-day leave with log_days: log_range leaves it out.'
+      'Write what was worked on a day with leave for a part of it with log_days: log_range leaves it out.'
     );
   }
   if (openGaps.length > byHand) {

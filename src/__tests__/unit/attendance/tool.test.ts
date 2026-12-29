@@ -638,6 +638,26 @@ describe('factorial_attendance tool', () => {
     expect(preview).not.toMatch(/not workable under the contract/);
   });
 
+  it('gaps and audit take off only the hours of a leave for some hours', async () => {
+    const leave = {
+      id: '1',
+      employee_id: '2',
+      leave_type_id: '3',
+      half_day: null,
+      approved: true,
+      description: null,
+    };
+    const day = { start_on: '2026-12-28', finish_on: '2026-12-28', deleted_at: null };
+    routeFetch({ leaves: [{ ...leave, ...day, start_time: '09:00', hours_amount_in_cents: 100 }] });
+    const window = { employee_id: 2, start_on: '2026-12-28', end_on: '2026-12-28' };
+    const gaps = (await call({ action: 'gaps', ...window })).content[0].text;
+    expect(gaps).toContain('expected 4h  tracked 0h  missing 3h  (1h on leave, so 3h is expected)');
+    expect(gaps).toContain('with log_days: log_range leaves it out');
+    const audit = (await call({ action: 'audit', ...window })).content[0].text;
+    expect(audit).toContain('workday expected 3h');
+    expect(audit).toMatch(/missing .*\(-180 min\) {2}leave:60min/);
+  });
+
   it('gaps does not clear somebody for whom Factorial has no expected hours', async () => {
     const asked: string[] = [];
     mockFetch.mockImplementation(async (input: string) => {
@@ -757,6 +777,33 @@ describe('factorial_attendance tool', () => {
     const token = TOKEN.exec(text)?.[1];
     await call({ ...args, confirmation_token: token });
     expect(posts().map(p => p.date)).toEqual(['2026-12-25']);
+  });
+
+  it('log_days shows when a leave for some hours starts, and asks again when that moved', async () => {
+    const leaveFrom = (start_time: string) => ({
+      ...leavesFixture.data[0],
+      employee_id: '2',
+      start_on: '2026-12-28',
+      finish_on: '2026-12-28',
+      half_day: null,
+      approved: true,
+      deleted_at: null,
+      start_time,
+      hours_amount_in_cents: 100,
+    });
+    const segments = [{ clock_in: '10:00', clock_out: '17:00' }];
+    const args = { action: 'log_days', employee_id: 2, days: [{ date: '2026-12-28', segments }] };
+    routeFetch({ shifts: [], leaves: [leaveFrom('09:00')] });
+    const preview = (await call(args)).content[0].text;
+    expect(preview).toContain('2026-12-28 has 1h of leave (1h from 09:00)');
+
+    clearCache();
+    routeFetch({ shifts: [], leaves: [leaveFrom('12:00')] });
+    const confirmation_token = TOKEN.exec(preview)?.[1];
+    const answer = (await call({ ...args, confirmation_token })).content[0].text;
+    expect(answer).toContain('The plan changed');
+    expect(answer).toContain('1h from 12:00');
+    expect(posts()).toHaveLength(0);
   });
 
   it('surfaces abortedEarly and notAttempted when failures abort the run', async () => {
