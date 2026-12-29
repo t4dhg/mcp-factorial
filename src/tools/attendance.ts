@@ -15,6 +15,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { inputArray } from '../schemas/shared.js';
 import { checkConfirmation } from './shared.js';
+import { notShown } from './saved.js';
 import { textResponse, refusalResponse, formatToolError } from '../tool-utils.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
@@ -32,10 +33,14 @@ import {
 import {
   hhmm,
   isoWithOffset,
+  TIME_EXPECTED,
   LOCATION_TYPES,
   HALF_DAY_VALUES,
   SegmentInputSchema,
   DayInputSchema,
+  ClockInputSchema,
+  CreateShiftInputSchema,
+  UpdateShiftInputSchema,
   CreateEditTimesheetRequestInputSchema,
 } from '../schemas.js';
 import { clockOf } from '../attendance/zone.js';
@@ -101,6 +106,85 @@ function shiftLine(shift: {
   return `${shift.date} ${shift.clock_in ?? '?'}-${shift.clock_out ?? 'open'}`;
 }
 
+/** What a shift can hold beside its day and its times, as the tool's parameters name it */
+interface ShiftDetails {
+  reference_date?: string;
+  observations?: string;
+  location_type?: (typeof LOCATION_TYPES)[number];
+  workplace_id?: number;
+  half_day?: (typeof HALF_DAY_VALUES)[number];
+  workable?: boolean;
+}
+
+/** The details among the arguments of a call */
+const shiftDetails = (args: ShiftDetails) => ({
+  reference_date: args.reference_date,
+  observations: args.observations,
+  location_type: args.location_type,
+  workplace_id: args.workplace_id,
+  half_day: args.half_day,
+  workable: args.workable,
+});
+
+/** The details that were given, one a line, so a preview shows all that is written */
+function detailLines(details: ShiftDetails): string {
+  return Object.entries(details)
+    .filter(([, value]) => value !== undefined)
+    .map(([field, value]) => `\n  ${field}: ${JSON.stringify(value)}`)
+    .join('');
+}
+
+/** The time in an answer, which can come with its seconds or on a placeholder day */
+const timeIn = (value: unknown): unknown =>
+  typeof value === 'string' ? value.slice(value.indexOf('T') + 1).slice(0, 5) : value;
+
+/** A warning when the saved record does not show a value that was sent, else nothing */
+function unsavedNote(answer: unknown, sent: Record<string, string | number | boolean | undefined>) {
+  const saved = answer as Record<string, unknown>;
+  const record = {
+    ...saved,
+    clock_in: timeIn(saved.clock_in),
+    clock_out: timeIn(saved.clock_out),
+    // The reference spells it both ways
+    half_day: saved.half_day === 'beginning_of_day' ? 'beggining_of_day' : saved.half_day,
+  };
+  // A time sent with an offset is saved as the time at the person's location
+  const asked = Object.fromEntries(
+    Object.entries(sent).filter(([, value]) => !isoWithOffset.safeParse(value).success)
+  );
+  const missing = notShown({ record, asked });
+  return missing.length === 0
+    ? ''
+    : `\n\nFactorial's answer does not show the value given for: ${missing.join(', ')}. Check the record before writing again.`;
+}
+
+/** A line naming the details an action does not write, else nothing */
+function notWrittenNote(action: string, details: ShiftDetails): string {
+  const given = Object.entries(details)
+    .filter(([, value]) => value !== undefined)
+    .map(([field]) => field);
+  return given.length === 0
+    ? ''
+    : `\n\nNot written, ${action} does not take it: ${given.join(', ')}.`;
+}
+
+/** Why an input cannot be sent. Asked before a preview, so none is given a token in vain. */
+function refusalOf({ error }: { error?: z.ZodError }): string | undefined {
+  if (!error) return undefined;
+  const [{ path, message }] = error.issues;
+  return `Error: ${path.join('.')}: ${message}`;
+}
+
+type OpenShift = Awaited<ReturnType<typeof listOpenShifts>>[number];
+
+/** When an open shift began, as YYYY-MM-DDTHH:MM. Its clock_in is on a placeholder day. */
+function startOf(shift: OpenShift): string {
+  const time = shift.clock_in.includes('T')
+    ? shift.clock_in.slice(11, 16)
+    : shift.clock_in.slice(0, 5);
+  return `${shift.date}T${time}`;
+}
+
 export function registerAttendanceTool(server: McpServer) {
   server.registerTool(
     'factorial_attendance',
@@ -113,7 +197,7 @@ export function registerAttendanceTool(server: McpServer) {
         'and create_edit_request for days whose timesheet is already signed off.\n\n' +
         'clock_in and clock_out record the current moment or, given date and time, the declared one. ' +
         'A declared moment in the future is refused before anything is written, and so is a declared ' +
-        'clock_out if nothing is open or if it would close a shift before it started.\n\n' +
+        'clock_out if nothing is open or if it would close a shift before it started or a day or more after.\n\n' +
         'Bulk writes, writes for another employee and edit requests preview first: the call returns a ' +
         'plan and a confirmation_token, and nothing is written until the identical call is repeated ' +
         'with that token within 15 minutes.\n\n' +
@@ -193,13 +277,13 @@ export function registerAttendanceTool(server: McpServer) {
             'The day an overnight shift is attributed to (create, update). Must equal date unless the shift crosses midnight; it is not when the record was entered'
           ),
         clock_in: z
-          .union([hhmm, isoWithOffset])
+          .union([hhmm, isoWithOffset], TIME_EXPECTED)
           .optional()
           .describe(
             'HH:MM (create, update, create_edit_request); create and update also take ISO 8601 with offset'
           ),
         clock_out: z
-          .union([hhmm, isoWithOffset])
+          .union([hhmm, isoWithOffset], TIME_EXPECTED)
           .optional()
           .describe(
             'HH:MM (create, update, create_edit_request); create and update also take ISO 8601 with offset'
@@ -384,29 +468,27 @@ export function registerAttendanceTool(server: McpServer) {
             if (!args.date) return textResponse('Error: date (YYYY-MM-DD) is required');
             const employeeId = resolveTargetEmployeeId(args.employee_id);
             const name = await resolveEmployeeName(employeeId);
+            const details = shiftDetails(args);
             const input = {
               employee_id: employeeId,
               date: args.date,
               clock_in: args.clock_in,
               clock_out: args.clock_out,
-              reference_date: args.reference_date,
-              observations: args.observations,
-              location_type: args.location_type,
-              workplace_id: args.workplace_id,
-              half_day: args.half_day,
-              workable: args.workable,
+              ...details,
             };
+            const refused = refusalOf(CreateShiftInputSchema.safeParse(input));
+            if (refused) return textResponse(refused);
             const gate = requireTargetConfirmation({
               operation: 'create_shift',
               employeeId,
               fingerprint: payloadFingerprint(input),
-              preview: `Create shift for ${name} (${employeeId}) on ${args.date} ${args.clock_in ?? '?'}-${args.clock_out ?? 'open'}`,
+              preview: `Create shift for ${name} (${employeeId}) on ${args.date} ${args.clock_in ?? '?'}-${args.clock_out ?? 'open'}${detailLines(details)}`,
               token: args.confirmation_token,
             });
             if (!gate.proceed) return textResponse(gate.message);
             const shift = await createShift(input);
             return textResponse(
-              `Shift created for ${name} (${employeeId}): ${args.date} ${args.clock_in ?? '?'}-${args.clock_out ?? 'open'}.\n\n` +
+              `Shift created for ${name} (${employeeId}): ${args.date} ${args.clock_in ?? '?'}-${args.clock_out ?? 'open'}.${unsavedNote(shift, input)}\n\n` +
                 `${JSON.stringify(shift, null, 2)}\n\n${ENTRY_TIME_NOTE}`
             );
           }
@@ -420,18 +502,15 @@ export function registerAttendanceTool(server: McpServer) {
               date: args.date,
               clock_in: args.clock_in,
               clock_out: args.clock_out,
-              reference_date: args.reference_date,
-              observations: args.observations,
-              location_type: args.location_type,
-              workplace_id: args.workplace_id,
-              half_day: args.half_day,
-              workable: args.workable,
+              ...shiftDetails(args),
             };
             const changes = Object.entries(input)
               .filter(([, v]) => v !== undefined)
-              .map(([k, v]) => `${k}=${String(v)}`)
+              .map(([k, v]) => `${k}=${JSON.stringify(v)}`)
               .join(', ');
             if (!changes) return textResponse('Error: nothing to update');
+            const refused = refusalOf(UpdateShiftInputSchema.safeParse(input));
+            if (refused) return textResponse(refused);
             const gate = requireTargetConfirmation({
               operation: 'update_shift',
               employeeId,
@@ -442,7 +521,7 @@ export function registerAttendanceTool(server: McpServer) {
             if (!gate.proceed) return textResponse(gate.message);
             const shift = await updateShift(args.id, input);
             return textResponse(
-              `Shift updated: ${shift.date} ${shift.clock_in ?? '?'}-${shift.clock_out ?? 'open'}.\n\n` +
+              `Shift updated: ${shift.date} ${shift.clock_in ?? '?'}-${shift.clock_out ?? 'open'}.${unsavedNote(shift, input)}\n\n` +
                 `${JSON.stringify(shift, null, 2)}\n\n${ENTRY_TIME_NOTE}`
             );
           }
@@ -508,7 +587,8 @@ export function registerAttendanceTool(server: McpServer) {
               }
             }
 
-            let openShift: Awaited<ReturnType<typeof listOpenShifts>>[number] | undefined;
+            let openShift: OpenShift | undefined;
+            let severalOpen = false;
             if (args.action === 'clock_out' && declared) {
               const open = await listOpenShifts(employeeId);
               if (open.length === 0) {
@@ -518,24 +598,41 @@ export function registerAttendanceTool(server: McpServer) {
                     'use action create with date, clock_in and clock_out.'
                 );
               }
-              openShift = open[0];
-              const startTime = openShift.clock_in.includes('T')
-                ? openShift.clock_in.slice(11, 16)
-                : openShift.clock_in.slice(0, 5);
-              if (`${args.date}T${args.time}` < `${openShift.date}T${startTime}`) {
+              const end = `${args.date}T${args.time}`;
+              const byStart = open.sort((a, b) => startOf(a).localeCompare(startOf(b)));
+              severalOpen = open.length > 1;
+              openShift = byStart.filter(shift => startOf(shift) <= end).at(-1);
+              if (!openShift) {
                 return textResponse(
                   `Error: ${args.date} ${args.time} is before the open shift started ` +
-                    `(${openShift.date} ${openShift.clock_in}). Nothing was written.`
+                    `(${startOf(byStart[0]).replace('T', ' ')}). Nothing was written.`
+                );
+              }
+              // Only a time is recorded, so a day more than the shift can hold would be lost
+              const start = startOf(openShift);
+              const dayLater = new Date(Date.parse(`${start}:00Z`) + 24 * 60 * 60 * 1000);
+              if (end >= dayLater.toISOString().slice(0, 16)) {
+                return textResponse(
+                  `Error: ${args.date} ${args.time} is 24 hours or more after open shift ${openShift.id} ` +
+                    `started (${start.replace('T', ' ')}). A shift ends within a day of its start, so ` +
+                    'Factorial would record other hours. Nothing was written.'
                 );
               }
             }
 
-            const input = {
-              employee_id: employeeId,
+            const details = {
               location_type: args.location_type,
               workplace_id: args.workplace_id,
               observations: args.observations,
             };
+            const input = { employee_id: employeeId, ...details };
+            const ignored = notWrittenNote(args.action, {
+              reference_date: args.reference_date,
+              half_day: args.half_day,
+              workable: args.workable,
+            });
+            const refused = refusalOf(ClockInputSchema.safeParse(input));
+            if (refused) return textResponse(refused);
             const verb = args.action === 'clock_in' ? 'Clock in' : 'Clock out';
             // The clock at the person's location, which is the one Factorial shows
             let moment = `${args.date} ${args.time}`;
@@ -551,9 +648,22 @@ export function registerAttendanceTool(server: McpServer) {
                 action: args.action,
                 input,
                 declared: declared ? { date: args.date, time: args.time } : null,
+                // The shift that the preview named, and no other
+                closes: openShift ? { id: openShift.id, start: startOf(openShift) } : null,
               }),
-              preview: `${verb} ${name} (${employeeId}) ${declared ? moment : `now (${moment})`}`,
+              preview:
+                `${verb} ${name} (${employeeId}) ${declared ? moment : `now (${moment})`}` +
+                (openShift
+                  ? `, closing shift ${openShift.id}, open since ${startOf(openShift).replace('T', ' ')}` +
+                    (severalOpen
+                      ? '. Other shifts are open too: to close another one, use action update with its id'
+                      : '')
+                  : '') +
+                detailLines(details) +
+                ignored,
               token: args.confirmation_token,
+              // With several open, the caller has to see which one this closes
+              always: severalOpen,
             });
             if (!gate.proceed) return textResponse(gate.message);
 
@@ -565,28 +675,30 @@ export function registerAttendanceTool(server: McpServer) {
             // server offset) and are only correct when there is no declared
             // moment, because an instant is unambiguous regardless of the
             // server's zone.
+            const declaredValues = declared
+              ? args.action === 'clock_in'
+                ? { date: declaredDate, clock_in: declaredTime }
+                : { date: openShift?.date, clock_out: declaredTime }
+              : {};
             const shift = declared
               ? args.action === 'clock_in'
                 ? await createShift({
                     employee_id: employeeId,
                     date: declaredDate as string,
                     clock_in: declaredTime,
-                    location_type: args.location_type,
-                    workplace_id: args.workplace_id,
-                    observations: args.observations,
+                    ...details,
                   })
-                : await updateShift(Number((openShift as NonNullable<typeof openShift>).id), {
-                    date: declaredDate,
+                : await updateShift(Number((openShift as OpenShift).id), {
+                    // The shift's own day: a shift closed after midnight keeps it
+                    date: (openShift as OpenShift).date,
                     clock_out: declaredTime,
-                    location_type: args.location_type,
-                    workplace_id: args.workplace_id,
-                    observations: args.observations,
+                    ...details,
                   })
               : args.action === 'clock_in'
                 ? await clockIn(input, now)
                 : await clockOut(input, now);
             return textResponse(
-              `${verb} recorded for ${name} (${employeeId}) at ${moment}:\n\n` +
+              `${verb} recorded for ${name} (${employeeId}) at ${moment}:${unsavedNote(shift, { ...details, ...declaredValues })}${ignored}\n\n` +
                 `${JSON.stringify(shift, null, 2)}\n\n${ENTRY_TIME_NOTE}`
             );
           }
@@ -724,11 +836,12 @@ export function registerAttendanceTool(server: McpServer) {
               attendance_shift_id: args.attendance_shift_id,
             };
             // Before the preview: a request that cannot be sent gets no token
-            const refused = CreateEditTimesheetRequestInputSchema.safeParse(input).error;
-            if (refused) {
-              const [{ path, message }] = refused.issues;
-              return textResponse(`Error: ${path.join('.')}: ${message}`);
-            }
+            const ignored = notWrittenNote('create_edit_request', {
+              ...shiftDetails(args),
+              observations: undefined,
+            });
+            const refused = refusalOf(CreateEditTimesheetRequestInputSchema.safeParse(input));
+            if (refused) return textResponse(refused);
             const name = await resolveEmployeeName(employeeId);
             const gate = requireTargetConfirmation({
               operation: 'create_edit_request',
@@ -740,7 +853,11 @@ export function registerAttendanceTool(server: McpServer) {
                 (args.attendance_shift_id ? ` for shift ${args.attendance_shift_id}` : '') +
                 ` ${args.clock_in ?? '?'}-${args.clock_out ?? '?'}\n` +
                 `Reason: ${args.reason}\n` +
-                'A person approves this request in Factorial and is notified of it.',
+                (args.observations === undefined
+                  ? ''
+                  : `Observations: ${JSON.stringify(args.observations)}\n`) +
+                'A person approves this request in Factorial and is notified of it.' +
+                ignored,
               token: args.confirmation_token,
               always: true,
             });
@@ -748,7 +865,7 @@ export function registerAttendanceTool(server: McpServer) {
             const created = await createEditTimesheetRequest(input);
             return textResponse(
               `Edit request ${created.id} filed for ${name} (${employeeId}). ` +
-                'It takes effect only once someone approves it in Factorial.\n\n' +
+                `It takes effect only once someone approves it in Factorial.${unsavedNote(created, input)}${ignored}\n\n` +
                 JSON.stringify(created, null, 2)
             );
           }
@@ -792,14 +909,19 @@ export function registerAttendanceTool(server: McpServer) {
             }
             const window = requestWindow(request);
             const { plan, facts } = await planBackfill(request, window.start, window.end);
-            const preview = formatPlanPreview(
-              plan,
-              { id: employeeId, name },
-              window,
-              request,
-              args.observations,
-              facts.coverage
-            );
+            const ignored = notWrittenNote(args.action, {
+              ...shiftDetails(args),
+              observations: undefined,
+            });
+            const preview =
+              formatPlanPreview(
+                plan,
+                { id: employeeId, name },
+                window,
+                request,
+                args.observations,
+                facts.coverage
+              ) + ignored;
 
             if (plan.writes.length === 0) {
               return textResponse(`${preview}\n\nNothing to write.`);
@@ -855,7 +977,7 @@ export function registerAttendanceTool(server: McpServer) {
               lines.push('');
               lines.push(ENTRY_TIME_NOTE);
             }
-            const answer = lines.join('\n');
+            const answer = lines.join('\n') + ignored;
             return result.written.length === 0 && result.failed.length > 0
               ? refusalResponse(answer)
               : textResponse(answer);

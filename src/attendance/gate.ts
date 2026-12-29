@@ -89,12 +89,17 @@ function issue(request: GateRequest, prefix = ''): GateResult {
 
 /**
  * Decide whether a write may proceed. Writes aimed at the configured identity
- * pass without a token unless `always` is set; every other write, and every
+ * pass without a token unless `always` is set or one is given; every other write, and every
  * write when the caller is unknown (no login and no FACTORIAL_EMPLOYEE_ID),
  * needs one.
  */
 export function requireTargetConfirmation(request: GateRequest): GateResult {
-  const gated = request.always === true || !isConfiguredIdentity(request.employeeId);
+  // A token means that a preview was shown, so it is checked even where none
+  // was needed: what the preview showed may no longer be what would be written.
+  const gated =
+    request.always === true ||
+    request.token !== undefined ||
+    !isConfiguredIdentity(request.employeeId);
   if (!gated) return { proceed: true };
 
   if (!request.token) return issue(request);

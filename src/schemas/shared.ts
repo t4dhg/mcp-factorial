@@ -2,6 +2,7 @@
  * Shared schema utilities and validation helpers
  */
 
+import { isCalendarDate } from '../utils.js';
 import { z } from 'zod';
 import { unknownOutcome } from '../cache.js';
 import { SchemaValidationError } from '../errors.js';
@@ -31,9 +32,12 @@ export function inputArray<T extends z.ZodType>(itemSchema: T) {
 const datePattern = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
- * Date string validator - validates YYYY-MM-DD format
+ * A day as YYYY-MM-DD that exists. Another day would be written for 2026-02-30.
  */
-export const dateString = z.string().regex(datePattern, 'Date must be in YYYY-MM-DD format');
+export const dateString = z
+  .string()
+  .regex(datePattern, 'Date must be in YYYY-MM-DD format')
+  .refine(isCalendarDate, 'This day does not exist');
 
 /**
  * API response wrapper schema

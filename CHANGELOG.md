@@ -9,6 +9,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `factorial_attendance` `clock_out` with a `date` and a `time` closes the open shift that its preview named, and no other. It looked for the open shift again after the confirmation. A shift that began the day before keeps its own day: it was moved to the day of the clock-out. With several shifts open it always asks first, and 24 hours or more after the start it writes nothing, because Factorial records only the time and would count other hours.
+- `factorial_attendance` previews show every value they write. They left out `observations`, `location_type`, `workplace_id`, `half_day`, `workable` and `reference_date`. An action that does not write one of them says so, and when Factorial's answer does not show a value, day or declared time that was sent, the result names it. A value that cannot be sent is refused before the preview.
+- A write with a day that does not exist, such as 2026-02-30, is refused.
+- A `confirmation_token` given with a write to your own attendance record is checked. It was ignored there, so a write could differ from its preview.
 - `factorial_documents` `search` says that `employee_name` also matches email addresses, as it always has.
 - `factorial_attendance` `clock_in` and `clock_out` without a time show the moment on the clock at the person's location, in the preview and in the result. They showed the clock of the computer running the server, which in a container is usually UTC, and still do, saying so, when Factorial does not give the zone of the location. What is recorded has not changed.
 - `factorial_contracts` names the day it went by when it says which contract is in force.

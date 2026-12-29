@@ -92,6 +92,7 @@ export {
   type DayInput,
   hhmm,
   isoWithOffset,
+  TIME_EXPECTED,
   LOCATION_TYPES,
   HALF_DAY_VALUES,
 } from './attendance.js';

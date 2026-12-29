@@ -14,7 +14,7 @@ const ANY_CASE = new Set(['gender', 'nationality', 'country', 'email']);
 /** Fields that hold a phone number, with or without its spaces and dashes */
 const PHONES = new Set(['phone_number']);
 
-type Value = string | number | readonly number[] | null | undefined;
+type Value = string | number | boolean | readonly number[] | null | undefined;
 
 /** A value written one way, whatever its spacing or the form of its accents */
 function written(value: unknown, field: string): string {
@@ -24,7 +24,7 @@ function written(value: unknown, field: string): string {
       .sort()
       .join(',');
   }
-  const plain = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+  const plain = ['string', 'number', 'boolean'].includes(typeof value) ? String(value) : '';
   const text = plain.normalize('NFC').replace(/\s+/g, ' ').trim();
   if (PHONES.has(field)) return text.replace(/[\s().-]/g, '');
   return ANY_CASE.has(field) ? text.toLowerCase() : text;
@@ -59,7 +59,7 @@ interface Save {
 }
 
 /** The parameters whose value the record does not show */
-function notShown({ record, asked, recordField = {} }: Save): string[] {
+export function notShown({ record, asked, recordField = {} }: Omit<Save, 'what'>): string[] {
   return Object.entries(asked)
     .filter(([, value]) => value !== undefined)
     .filter(([param, value]) => !shows(record, recordField[param] ?? param, value))

@@ -7,6 +7,7 @@
  * passthrough so a field Factorial adds later does not break parsing.
  */
 
+import { isCalendarDate } from '../utils.js';
 import { z } from 'zod';
 import { dateString, resourceId, inputArray } from './shared.js';
 
@@ -21,7 +22,12 @@ export const isoWithOffset = z
   .regex(
     /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/,
     'Date-time must be ISO 8601 with an explicit offset'
-  );
+  )
+  .refine(value => isCalendarDate(value.slice(0, 10)), 'This day does not exist');
+
+/** Without it a union says only "Invalid input" */
+export const TIME_EXPECTED =
+  'Must be HH:MM, or a full date-time with an offset on a day that exists';
 
 // Known `source` values: desktop | mobile | face_recognition | qr_code |
 // mobile_geolocation | shared_device | api | system. This server always writes `api`.
@@ -211,7 +217,7 @@ export type CreateEditTimesheetRequestInput = z.infer<typeof CreateEditTimesheet
 // ============================================================================
 
 /** Either HH:MM or ISO 8601 with an explicit offset */
-const shiftTime = z.union([hhmm, isoWithOffset]);
+const shiftTime = z.union([hhmm, isoWithOffset], TIME_EXPECTED);
 
 /**
  * Shift create input. `date` is the only field the API requires, but with a
