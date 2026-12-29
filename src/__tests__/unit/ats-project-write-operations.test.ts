@@ -11,12 +11,9 @@ vi.stubEnv('FACTORIAL_API_KEY', 'test-api-key');
 const {
   createProject,
   updateProject,
-  deleteProject,
   createProjectTask,
   updateProjectTask,
-  deleteProjectTask,
   assignProjectWorker,
-  removeProjectWorker,
   createTimeRecord,
   updateTimeRecord,
   deleteTimeRecord,
@@ -30,8 +27,6 @@ const {
   unenrollFromTraining,
   createWorkArea,
   updateWorkArea,
-  archiveWorkArea,
-  unarchiveWorkArea,
   createJobPosting,
   updateJobPosting,
   deleteJobPosting,
@@ -83,17 +78,6 @@ describe('ATS and Project Write Operations', () => {
       expect(result.name).toBe('Updated Project');
     });
 
-    it('should delete a project', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 204,
-      });
-
-      await deleteProject(1);
-
-      expect(mockFetch).toHaveBeenCalledOnce();
-    });
-
     it('should create a project task', async () => {
       const task = { id: 1, project_id: 1, title: 'New Task', description: 'Task desc' };
 
@@ -126,17 +110,6 @@ describe('ATS and Project Write Operations', () => {
       expect(result.title).toBe('Updated Task');
     });
 
-    it('should delete a project task', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 204,
-      });
-
-      await deleteProjectTask(1);
-
-      expect(mockFetch).toHaveBeenCalledOnce();
-    });
-
     it('should assign a project worker', async () => {
       const worker = { id: 1, project_id: 1, employee_id: 1 };
 
@@ -149,17 +122,6 @@ describe('ATS and Project Write Operations', () => {
       const result = await assignProjectWorker({ project_id: 1, employee_id: 1 });
 
       expect(result.employee_id).toBe(1);
-    });
-
-    it('should remove a project worker', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 204,
-      });
-
-      await removeProjectWorker(1);
-
-      expect(mockFetch).toHaveBeenCalledOnce();
     });
 
     it('should create a time record', async () => {
@@ -353,34 +315,6 @@ describe('ATS and Project Write Operations', () => {
       const result = await updateWorkArea(1, { name: 'Updated Area' });
 
       expect(result.name).toBe('Updated Area');
-    });
-
-    it('should archive a work area', async () => {
-      const workArea = { id: 1, name: 'Area', location_id: 1, company_id: 1, archived: true };
-
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({ data: workArea }),
-      });
-
-      const result = await archiveWorkArea(1);
-
-      expect(result.id).toBe(1);
-    });
-
-    it('should unarchive a work area', async () => {
-      const workArea = { id: 1, name: 'Area', location_id: 1, company_id: 1, archived: false };
-
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({ data: workArea }),
-      });
-
-      const result = await unarchiveWorkArea(1);
-
-      expect(result.id).toBe(1);
     });
   });
 

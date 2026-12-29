@@ -184,6 +184,15 @@ export async function changeProjectStatus(id: number, status: string): Promise<P
   });
 }
 
+/** Refuse to call a record removed when Factorial's answer does not show it */
+function requireRemoved(shown: boolean, what: string, check: string): void {
+  if (shown) return;
+  throw new Error(
+    `Factorial accepted the request, but its answer does not show that ${what} was removed. ` +
+      `${check} before trying again.`
+  );
+}
+
 /**
  * Delete a project
  */
@@ -191,9 +200,14 @@ export async function deleteProject(id: number): Promise<void> {
   validateId(id, 'project');
 
   return auditedOperation(AuditAction.DELETE, 'project', id, async () => {
-    await deleteOne(endpointWithId(ENDPOINTS.projects, id));
+    const removed = await postAction<Project | null>(ENDPOINTS.projectDelete, { id: String(id) });
     cache.invalidate(`project:${id}`);
     cache.invalidatePrefix('projects');
+    requireRemoved(
+      String(removed?.id) === String(id),
+      `project ${id}`,
+      'Check with list whether it is still there'
+    );
   });
 }
 
@@ -235,7 +249,11 @@ export async function deleteProjectTask(id: number): Promise<void> {
   validateId(id, 'task');
 
   return auditedOperation(AuditAction.DELETE, 'project_task', id, async () => {
-    await deleteOne(endpointWithId(ENDPOINTS.projectTasks, id));
+    const removed = await postAction<unknown>(ENDPOINTS.projectTasksDestroy, { ids: [String(id)] });
+    const shown =
+      Array.isArray(removed) &&
+      removed.some((task: ProjectTask | null) => String(task?.id) === String(id));
+    requireRemoved(shown, `task ${id}`, 'Check with list_tasks whether it is still there');
   });
 }
 
@@ -255,7 +273,16 @@ export async function removeProjectWorker(id: number): Promise<void> {
   validateId(id, 'project worker');
 
   return auditedOperation(AuditAction.UNASSIGN, 'project_worker', id, async () => {
-    await deleteOne(endpointWithId(ENDPOINTS.projectWorkers, id));
+    const removed = await postAction<{ id?: unknown; assigned?: unknown } | null>(
+      ENDPOINTS.projectWorkerUnassign,
+      { id: String(id) }
+    );
+    const shown = String(removed?.id) === String(id) && removed?.assigned === false;
+    requireRemoved(
+      shown,
+      `project worker ${id}`,
+      'Check with list_workers whether its assigned is false'
+    );
   });
 }
 

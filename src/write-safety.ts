@@ -245,7 +245,8 @@ const POLICIES = {
     risk: OperationRisk.HIGH,
     requiresConfirmation: true,
     requiresPreview: true,
-    impactDescription: 'Deletes the project and all associated tasks/time records',
+    impactDescription:
+      'Deletes the project. Factorial calls it a soft delete and does not say what happens to its tasks and time records',
   },
   delete_task: {
     risk: OperationRisk.MEDIUM,
@@ -264,7 +265,7 @@ const POLICIES = {
     requiresConfirmation: true,
     requiresPreview: true,
     impactDescription:
-      "Deletes the employee's assignment to the project. Time records are recorded against this assignment",
+      "Ends the employee's assignment to the project. Time records are recorded against this assignment",
   },
 
   // ATS operations

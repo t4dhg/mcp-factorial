@@ -13,7 +13,7 @@ import {
 import type { WorkArea, CreateWorkAreaInput, UpdateWorkAreaInput } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
 import { validateId } from '../utils.js';
-import { ENDPOINTS, endpointWithId, endpointWithAction } from '../endpoints.js';
+import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 
 /**
  * List all work areas
@@ -67,6 +67,15 @@ export async function updateWorkArea(id: number, input: UpdateWorkAreaInput): Pr
   });
 }
 
+/** Refuse to say a work area changed when Factorial's answer does not show it */
+function requireState(id: number, area: WorkArea | null, archived: boolean): void {
+  // Factorial may leave archived_at out of an active work area
+  if (String(area?.id) === String(id) && Boolean(area?.archived_at) === archived) return;
+  throw new Error(
+    `Factorial's answer does not show that work area ${id} is ${archived ? 'archived' : 'unarchived'}. Read it again to see its state.`
+  );
+}
+
 /**
  * Archive a work area
  */
@@ -74,11 +83,10 @@ export async function archiveWorkArea(id: number): Promise<WorkArea> {
   validateId(id, 'work area');
 
   return auditedOperation(AuditAction.ARCHIVE, 'work_area', id, async () => {
-    const workArea = await postAction<WorkArea>(
-      endpointWithAction(ENDPOINTS.workAreas, id, 'archive')
-    );
+    const workArea = await postAction<WorkArea>(ENDPOINTS.workAreaArchive, { id: String(id) });
     cache.invalidate(`work_area:${id}`);
     cache.invalidatePrefix('work_areas');
+    requireState(id, workArea, true);
     return workArea;
   });
 }
@@ -90,11 +98,10 @@ export async function unarchiveWorkArea(id: number): Promise<WorkArea> {
   validateId(id, 'work area');
 
   return auditedOperation(AuditAction.UNARCHIVE, 'work_area', id, async () => {
-    const workArea = await postAction<WorkArea>(
-      endpointWithAction(ENDPOINTS.workAreas, id, 'unarchive')
-    );
+    const workArea = await postAction<WorkArea>(ENDPOINTS.workAreaUnarchive, { id: String(id) });
     cache.invalidate(`work_area:${id}`);
     cache.invalidatePrefix('work_areas');
+    requireState(id, workArea, false);
     return workArea;
   });
 }

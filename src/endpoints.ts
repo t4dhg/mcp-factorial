@@ -22,6 +22,8 @@ export const ENDPOINTS = {
   // Location endpoints
   locations: '/locations/locations',
   workAreas: '/locations/work_areas',
+  workAreaArchive: '/locations/work_areas/archive',
+  workAreaUnarchive: '/locations/work_areas/unarchive',
 
   // Contract endpoints
   contracts: '/contracts/contract-versions',
@@ -57,8 +59,11 @@ export const ENDPOINTS = {
   // Project Management endpoints
   projects: '/project_management/projects',
   projectStatus: '/project_management/projects/change_status',
+  projectDelete: '/project_management/projects/soft_delete',
   projectTasks: '/project_management/project_tasks',
+  projectTasksDestroy: '/project_management/project_tasks/bulk_destroy',
   projectWorkers: '/project_management/project_workers',
+  projectWorkerUnassign: '/project_management/project_workers/unassign',
   timeRecords: '/project_management/time_records',
 
   // Training endpoints
@@ -91,11 +96,4 @@ export type EndpointKey = keyof typeof ENDPOINTS;
  */
 export function endpointWithId(endpoint: string, id: number): string {
   return `${endpoint}/${id}`;
-}
-
-/**
- * Helper to build an action endpoint path (e.g., /work_areas/:id/archive)
- */
-export function endpointWithAction(endpoint: string, id: number, action: string): string {
-  return `${endpoint}/${id}/${action}`;
 }

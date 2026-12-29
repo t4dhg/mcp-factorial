@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { readdirSync, readFileSync } from 'node:fs';
 import * as path from 'node:path';
+import { ENDPOINTS } from '../../endpoints.js';
 import { fileURLToPath } from 'node:url';
 
 /**
@@ -22,14 +23,6 @@ const toolsDir = path.join(srcDir, 'tools');
 const readmePath = path.resolve(srcDir, '..', 'README.md');
 
 /**
- * Destructive operations that do not reach deleteOne()
- *
- * Termination is a POST to its own path, but it ends someone's
- * employment, so it belongs in the same set.
- */
-const DESTRUCTIVE_NON_DELETE = ['terminateEmployee'];
-
-/**
  * Actions that reach a destructive API call but are deliberately not gated
  *
  * Every entry needs a reason. An empty registry is the desired state: an
@@ -38,27 +31,47 @@ const DESTRUCTIVE_NON_DELETE = ['terminateEmployee'];
  */
 const EXEMPT: Record<string, string> = {};
 
-/** Exported API functions whose body issues a DELETE or a bulk destroy */
-function destructiveApiFunctions(): string[] {
-  const found: string[] = [...DESTRUCTIVE_NON_DELETE];
+/** The last part of a path that removes something, whatever the method */
+const REMOVES = '(?:bulk_|soft_)?(?:delete|destroy)|unassign|terminate';
 
-  for (const file of readdirSync(apiDir).filter(f => f.endsWith('.ts'))) {
-    const source = readFileSync(path.join(apiDir, file), 'utf8');
-    const pattern = /export async function (\w+)\(/g;
+/** Code that removes something: a DELETE, or a path that says so, named or written out */
+const DESTRUCTIVE = new RegExp(
+  [
+    String.raw`\bdeleteOne\b`,
+    `method: 'DELETE'`,
+    `/(?:${REMOVES})\\b`,
+    ...Object.entries(ENDPOINTS)
+      .filter(([, value]) => new RegExp(`/(?:${REMOVES})$`).test(value))
+      .map(([name]) => String.raw`\bENDPOINTS\.${name}\b`),
+  ].join('|')
+);
 
-    let match = pattern.exec(source);
-    while (match !== null) {
-      const next = /\nexport /g;
-      next.lastIndex = match.index + 1;
-      const following = next.exec(source);
-      const body = source.slice(match.index, following ? following.index : source.length);
+/** Names of the functions in a source that remove something, directly or through each other */
+function destructiveIn(source: string): string[] {
+  const code = source
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/^\s*\/\/.*$/gm, '')
+    .replace(/^import [\s\S]*?;$/gm, '');
+  const starts = [...code.matchAll(/^(?:export )?(?:async )?(?:function|const) (\w+)/gm)];
+  const parts = starts.map((start, i) => ({
+    name: start[1],
+    body: code.slice(start.index + start[0].length, starts[i + 1]?.index ?? code.length),
+  }));
 
-      if (/deleteOne\(|ENDPOINTS\.\w*Destroy\b|bulk_destroy/.test(body)) found.push(match[1]);
-      match = pattern.exec(source);
-    }
+  const found = new Set(parts.filter(({ body }) => DESTRUCTIVE.test(body)).map(p => p.name));
+  for (let before = -1; before !== found.size;) {
+    before = found.size;
+    const calls = new RegExp(`\\b(?:${[...found].join('|') || '(?!)'})\\b`);
+    for (const { name, body } of parts) if (calls.test(body)) found.add(name);
   }
+  return [...found];
+}
 
-  return found;
+/** API functions that remove something */
+function destructiveApiFunctions(): string[] {
+  return readdirSync(apiDir)
+    .filter(file => file.endsWith('.ts') && file !== 'index.ts')
+    .flatMap(file => destructiveIn(readFileSync(path.join(apiDir, file), 'utf8')));
 }
 
 /** Split a tool source into one chunk per `case '<action>':` arm */
@@ -295,10 +308,32 @@ describe('Confirmation coverage across tool handlers', () => {
     // Sanity: the derivation must actually find things, or every assertion below
     // passes vacuously.
     expect(apiFunctions).toContain('deleteApplication');
+    expect(apiFunctions).toContain('deleteProject');
+    expect(apiFunctions).toContain('deleteProjectTask');
     expect(apiFunctions).toContain('removeProjectWorker');
     expect(apiFunctions).toContain('unenrollFromTraining');
     expect(apiFunctions).toContain('terminateEmployee');
     expect(apiFunctions.length).toBeGreaterThanOrEqual(15);
+  });
+
+  it.each([
+    ['a DELETE', 'export async function gone() { await deleteOne(path); }'],
+    ['a named path', 'export async function gone() { await postAction(ENDPOINTS.projectDelete); }'],
+    ['a path written out', "export async function gone() { await postAction('/a/unassign'); }"],
+    [
+      'a path put together',
+      'export async function gone() { await postAction(`${ENDPOINTS.projectWorkers}/unassign`); }',
+    ],
+    ['a bulk path', "export async function gone() { await postAction('/a/bulk_delete'); }"],
+    ['an arrow function', 'export const gone = async () => deleteOne(path);'],
+    ['a plain function', 'export function gone() { return deleteOne(path); }'],
+    [
+      'a helper',
+      'const send = () => deleteOne(path);\nexport async function gone() { await send(); }',
+    ],
+  ])('recognises a removal through %s', (_how, source) => {
+    expect(destructiveIn(`${source}\nexport function kept() { return 1; }`)).toContain('gone');
+    expect(destructiveIn(`${source}\nexport function kept() { return 1; }`)).not.toContain('kept');
   });
 
   it('reaches every destructive API function from at least one tool action', () => {

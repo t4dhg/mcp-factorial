@@ -467,10 +467,10 @@ The following operations require explicit confirmation (`confirm: true`). Called
 - `factorial_employees({ action: 'terminate' })` - Terminates an employee
 - `factorial_teams({ action: 'delete' })` - Permanently deletes a team
 - `factorial_locations({ action: 'delete' })` - Permanently deletes a location
-- `factorial_projects({ action: 'delete' })` - Permanently deletes a project
+- `factorial_projects({ action: 'delete' })` - Deletes a project (a soft delete in Factorial)
 - `factorial_projects({ action: 'delete_task' })` - Deletes a project task
 - `factorial_projects({ action: 'delete_time' })` - Deletes a time record
-- `factorial_projects({ action: 'remove_worker' })` - Deletes an employee's assignment to a project
+- `factorial_projects({ action: 'remove_worker' })` - Ends an employee's assignment to a project
 - `factorial_attendance({ action: 'delete' })` - Deletes a shift record
 - `factorial_time_off({ action: 'cancel' })` - Cancels a leave request
 - `factorial_time_off({ action: 'reject' })` - Rejects a leave request
