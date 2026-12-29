@@ -22,6 +22,7 @@ const section = (text: string, heading: string): string => {
 const sources = [
   'src/tools/index.ts',
   'src/prompts/attendance.ts',
+  'src/prompts/teams.ts',
   'src/prompts/time-off.ts',
   'src/resources/employees.ts',
 ];

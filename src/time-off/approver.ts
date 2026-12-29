@@ -48,7 +48,7 @@ export function getCallerEmployeeId(): string | undefined {
   return configured === undefined ? undefined : String(configured);
 }
 
-function displayName(employee: Employee | undefined): string | null {
+export function displayName(employee: Employee | undefined): string | null {
   if (!employee) return null;
   const name =
     employee.full_name || `${employee.first_name ?? ''} ${employee.last_name ?? ''}`.trim();

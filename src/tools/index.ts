@@ -22,7 +22,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import * as z from 'zod';
 import { cache } from '../cache.js';
 import { textResponse } from '../tool-utils.js';
-import { getEmployee, getTeam } from '../api/index.js';
+import { registerTeamPrompts } from '../prompts/teams.js';
 import { registerTimeOffPrompts } from '../prompts/time-off.js';
 
 // Tool registration imports
@@ -126,33 +126,7 @@ registerEmployeeResources(server);
 // Prompts
 // ============================================================================
 
-server.registerPrompt(
-  'summarize_team',
-  {
-    description: 'Generate a summary of a team including its members and leads',
-    argsSchema: {
-      team_id: z.string().describe('The team ID to summarize'),
-    },
-  },
-  async ({ team_id }) => {
-    const team = await getTeam(Number(team_id));
-    const members = team.employee_ids || [];
-    const employeeDetails = await Promise.all(members.map(id => getEmployee(Number(id))));
-
-    return {
-      messages: [
-        {
-          role: 'user',
-          content: {
-            type: 'text',
-            text: `Please summarize this team:\n\nTeam: ${team.name}\nDescription: ${team.description || 'N/A'}\nLead IDs: ${team.lead_ids?.join(', ') || 'None'}\n\nMembers (${members.length}):\n${employeeDetails.map(e => `- ${e.full_name} (${e.email})`).join('\n')}`,
-          },
-        },
-      ],
-    };
-  }
-);
-
+registerTeamPrompts(server);
 registerTimeOffPrompts(server);
 
 // Attendance (registro horario): its prompts and resources
