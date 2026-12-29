@@ -15,7 +15,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { inputArray } from '../schemas/shared.js';
 import { checkConfirmation } from './shared.js';
-import { notShown } from './saved.js';
+import { noted, notShown } from './saved.js';
 import {
   asJson,
   textResponse,
@@ -114,7 +114,7 @@ function shiftLine(shift: {
   clock_in: string | null;
   clock_out: string | null;
 }): string {
-  return `${shift.date} ${shift.clock_in ?? '?'}-${shift.clock_out ?? 'open'}`;
+  return plainLine(`${shift.date} ${shift.clock_in ?? '?'}-${shift.clock_out ?? 'open'}`);
 }
 
 /**
@@ -605,9 +605,11 @@ export function registerAttendanceTool(server: McpServer) {
               token: args.confirmation_token,
             });
             if (!gate.proceed) return textResponse(gate.message);
-            const shift = await updateShift(args.id, input);
+            // One's own shift is changed without a preview, so this is where it is seen
+            const before = `Before: ${shiftRecord(existing)}.`;
+            const shift = await noted(updateShift(args.id, input), () => before);
             return textResponse(
-              `Shift updated: ${shift.date} ${shift.clock_in ?? '?'}-${shift.clock_out ?? 'open'}.${unsavedNote(shift, input)}\n\n` +
+              `Shift updated: ${shiftLine(shift)}.${unsavedNote(shift, input)} ${before}\n\n` +
                 `${asJson(shift)}\n\n${ENTRY_TIME_NOTE}`
             );
           }

@@ -173,7 +173,9 @@ export const shiftAlreadyThere = (wanted: NewShift): Promise<string> =>
         wanted
       ),
     shift =>
-      `shift ${shift.id}, ${shift.date} ${clockTime(shift.clock_in) ?? '?'}-${clockTime(shift.clock_out) ?? 'open'}`
+      plainLine(
+        `shift ${shift.id}, ${shift.date} ${clockTime(shift.clock_in) ?? '?'}-${clockTime(shift.clock_out) ?? 'open'}`
+      )
   );
 
 /** One line on the shifts that somebody has not clocked out of, or nothing */
