@@ -112,6 +112,7 @@ export {
   getTimeRecord,
   createProject,
   updateProject,
+  changeProjectStatus,
   deleteProject,
   createProjectTask,
   updateProjectTask,
@@ -168,9 +169,7 @@ export {
   updateCandidate,
   deleteCandidate,
   createApplication,
-  updateApplication,
   deleteApplication,
-  advanceApplication,
 } from './ats.js';
 
 // Payroll

@@ -6,6 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
 import { textResponse, formatToolError } from '../tool-utils.js';
+import { createdResponse, requireChange, updatedResponse } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listTrainings,
@@ -49,12 +50,18 @@ export function registerTrainingTool(server: McpServer) {
         id: z.number().optional().describe('Training/session/enrollment ID'),
         training_id: z.number().optional().describe('Training ID'),
         employee_id: z.number().optional().describe('Employee ID'),
-        name: z.string().optional().describe('Name'),
+        name: z
+          .string()
+          .optional()
+          .describe('Name of the training or session. Factorial requires one for a session'),
         description: z.string().optional().describe('Description'),
         starts_on: z.string().optional().describe('Start date (YYYY-MM-DD)'),
         ends_on: z.string().optional().describe('End date (YYYY-MM-DD)'),
         location: z.string().optional().describe('Location'),
-        max_attendees: z.number().optional().describe('Max attendees'),
+        max_attendees: z
+          .number()
+          .optional()
+          .describe('Max attendees. Factorial has no such field, so it is not saved'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
         confirm: z.boolean().optional().describe('Confirm delete'),
@@ -82,20 +89,17 @@ export function registerTrainingTool(server: McpServer) {
 
           case 'create': {
             if (!args.name) return textResponse('Error: name is required');
-            const training = await createTraining({
-              name: args.name,
-              description: args.description,
-            });
-            return textResponse(`Training created:\n\n${JSON.stringify(training, null, 2)}`);
+            const asked = { name: args.name, description: args.description };
+            const record = await createTraining({ ...asked, name: args.name });
+            return createdResponse({ what: 'Training', record, asked });
           }
 
           case 'update': {
             if (!args.id) return textResponse('Error: id is required');
-            const training = await updateTraining(args.id, {
-              name: args.name,
-              description: args.description,
-            });
-            return textResponse(`Training updated:\n\n${JSON.stringify(training, null, 2)}`);
+            const asked = { name: args.name, description: args.description };
+            requireChange(asked);
+            const record = await updateTraining(args.id, asked);
+            return updatedResponse({ what: 'Training', record, asked });
           }
 
           case 'delete': {
@@ -120,25 +124,56 @@ export function registerTrainingTool(server: McpServer) {
             if (!args.training_id) {
               return textResponse('Error: training_id is required');
             }
-            const session = await createTrainingSession({
+            const asked = {
+              name: args.name,
+              description: args.description,
+              starts_on: args.starts_on,
+              ends_on: args.ends_on,
+              location: args.location,
+              max_attendees: args.max_attendees,
+            };
+            const record = await createTrainingSession({
               training_id: args.training_id,
-              start_date: args.starts_on,
-              end_date: args.ends_on,
+              name: args.name,
+              description: args.description,
+              starts_at: args.starts_on,
+              ends_at: args.ends_on,
               location: args.location,
               max_attendees: args.max_attendees,
             });
-            return textResponse(`Session created:\n\n${JSON.stringify(session, null, 2)}`);
+            return createdResponse({
+              what: 'Session',
+              record,
+              asked,
+              recordField: { starts_on: 'starts_at', ends_on: 'ends_at' },
+            });
           }
 
           case 'update_session': {
             if (!args.id) return textResponse('Error: id is required');
-            const session = await updateTrainingSession(args.id, {
-              start_date: args.starts_on,
-              end_date: args.ends_on,
+            const asked = {
+              name: args.name,
+              description: args.description,
+              starts_on: args.starts_on,
+              ends_on: args.ends_on,
+              location: args.location,
+              max_attendees: args.max_attendees,
+            };
+            requireChange(asked);
+            const record = await updateTrainingSession(args.id, {
+              name: args.name,
+              description: args.description,
+              starts_at: args.starts_on,
+              ends_at: args.ends_on,
               location: args.location,
               max_attendees: args.max_attendees,
             });
-            return textResponse(`Session updated:\n\n${JSON.stringify(session, null, 2)}`);
+            return updatedResponse({
+              what: 'Session',
+              record,
+              asked,
+              recordField: { starts_on: 'starts_at', ends_on: 'ends_at' },
+            });
           }
 
           case 'delete_session': {

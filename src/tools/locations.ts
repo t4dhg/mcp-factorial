@@ -6,6 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
 import { textResponse, formatToolError } from '../tool-utils.js';
+import { createdResponse, requireChange, updatedResponse } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listLocations,
@@ -34,6 +35,12 @@ export function registerLocationsTool(server: McpServer) {
         postal_code: z.string().optional().describe('Postal code'),
         country: z.string().optional().describe('Country code (e.g., ES, US)'),
         phone_number: z.string().optional().describe('Phone number'),
+        timezone: z
+          .string()
+          .optional()
+          .describe(
+            'Time zone, e.g. Europe/Madrid. To create, Factorial requires it and the country'
+          ),
         confirm: z.boolean().optional().describe('Confirm delete'),
       },
     },
@@ -61,7 +68,7 @@ export function registerLocationsTool(server: McpServer) {
 
           case 'create': {
             if (!args.name) return textResponse('Error: name is required');
-            const location = await createLocation({
+            const asked = {
               name: args.name,
               address_line_1: args.address_line_1,
               address_line_2: args.address_line_2,
@@ -70,13 +77,15 @@ export function registerLocationsTool(server: McpServer) {
               postal_code: args.postal_code,
               country: args.country,
               phone_number: args.phone_number,
-            });
-            return textResponse(`Location created:\n\n${JSON.stringify(location, null, 2)}`);
+              timezone: args.timezone,
+            };
+            const record = await createLocation({ ...asked, name: args.name });
+            return createdResponse({ what: 'Location', record, asked });
           }
 
           case 'update': {
             if (!args.id) return textResponse('Error: id is required');
-            const location = await updateLocation(args.id, {
+            const asked = {
               name: args.name,
               address_line_1: args.address_line_1,
               address_line_2: args.address_line_2,
@@ -85,8 +94,11 @@ export function registerLocationsTool(server: McpServer) {
               postal_code: args.postal_code,
               country: args.country,
               phone_number: args.phone_number,
-            });
-            return textResponse(`Location updated:\n\n${JSON.stringify(location, null, 2)}`);
+              timezone: args.timezone,
+            };
+            requireChange(asked);
+            const record = await updateLocation(args.id, asked);
+            return updatedResponse({ what: 'Location', record, asked });
           }
 
           case 'delete': {

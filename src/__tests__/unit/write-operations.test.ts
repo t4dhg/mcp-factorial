@@ -238,6 +238,12 @@ describe('Write Operations', () => {
         updated_at: '2025-01-15T00:00:00Z',
       };
 
+      // The company comes from the credential
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ data: [{ id: '1', company_id: '1' }] }),
+      });
       mockFetch.mockResolvedValueOnce({
         ok: true,
         status: 201,
@@ -250,7 +256,7 @@ describe('Write Operations', () => {
         city: 'Berlin',
       });
 
-      expect(mockFetch).toHaveBeenCalledOnce();
+      expect(mockFetch).toHaveBeenCalledTimes(2);
       expect(result.name).toBe('Berlin Office');
     });
 

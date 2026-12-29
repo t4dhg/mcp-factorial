@@ -477,6 +477,8 @@ The following operations require explicit confirmation (`confirm: true`). Called
 - `factorial_training({ action: 'delete' })` - Deletes a training program and its enrollments
 - `factorial_training({ action: 'delete_session' })` - Deletes a training session
 - `factorial_training({ action: 'unenroll' })` - Deletes an employee's training enrollment
+- `factorial_ats({ action: 'create_posting' })` - With `status` `published` or `unlisted` only: people outside the company can see it at once
+- `factorial_ats({ action: 'update_posting' })` - With `status` `unlisted` only, for the same reason
 - `factorial_ats({ action: 'delete_posting' })` - Deletes a job posting and its applications
 - `factorial_ats({ action: 'delete_candidate' })` - Permanently deletes a candidate
 - `factorial_ats({ action: 'delete_application' })` - Permanently deletes an application

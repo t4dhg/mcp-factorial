@@ -282,6 +282,7 @@ export const CreateLocationInputSchema = z.object({
   address_line_2: z.string().max(200).optional(),
   postal_code: z.string().max(20).optional(),
   phone_number: z.string().max(30).optional(),
+  timezone: z.string().max(100).optional(),
 });
 
 export type CreateLocationInput = z.infer<typeof CreateLocationInputSchema>;

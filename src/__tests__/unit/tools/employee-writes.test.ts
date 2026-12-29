@@ -151,14 +151,15 @@ describe('factorial_employees update', () => {
     expect(requests).toEqual([]);
   });
 
-  it('does not take another capitalisation for the new value, except in a code', async () => {
-    answer = person({ gender: 'Female' });
+  it('does not take another capitalisation for the new value, except in a code or an email', async () => {
+    answer = person({ first_name: 'test', gender: 'Female', email: 'test.person@example.com' });
     const text = await call({
       action: 'update',
+      first_name: 'Test',
       email: 'Test.Person@example.com',
       gender: 'female',
     });
-    expect(text).toContain('not show the new value of: email.');
+    expect(text).toContain('not show the new value of: first_name.');
   });
 
   it('takes the same name with other spacing or accents stored another way', async () => {

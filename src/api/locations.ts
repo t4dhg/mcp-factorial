@@ -14,6 +14,12 @@ import type { Location, CreateLocationInput, UpdateLocationInput } from '../sche
 import { AuditAction, auditedOperation } from '../audit.js';
 import { validateId } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
+import { getCompanyId } from './company.js';
+
+/** A location as Factorial takes it: it answers `address_line_1` and asks for `address_line_one` */
+function locationBody({ address_line_1, address_line_2, ...location }: UpdateLocationInput) {
+  return { ...location, address_line_one: address_line_1, address_line_two: address_line_2 };
+}
 
 /**
  * List all locations
@@ -51,7 +57,10 @@ export async function getLocation(id: number): Promise<Location> {
  */
 export async function createLocation(input: CreateLocationInput): Promise<Location> {
   return auditedOperation(AuditAction.CREATE, 'location', undefined, async () => {
-    const location = await postOne<Location>(ENDPOINTS.locations, input);
+    const location = await postOne<Location>(ENDPOINTS.locations, {
+      ...locationBody(input),
+      company_id: await getCompanyId(),
+    });
     cache.invalidatePrefix('locations');
     return location;
   });
@@ -64,7 +73,10 @@ export async function updateLocation(id: number, input: UpdateLocationInput): Pr
   validateId(id, 'location');
 
   return auditedOperation(AuditAction.UPDATE, 'location', id, async () => {
-    const location = await patchOne<Location>(endpointWithId(ENDPOINTS.locations, id), input);
+    const location = await patchOne<Location>(
+      endpointWithId(ENDPOINTS.locations, id),
+      locationBody(input)
+    );
     cache.invalidate(`location:${id}`);
     cache.invalidatePrefix('locations');
     return location;

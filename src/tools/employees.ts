@@ -6,6 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
 import { textResponse, formatToolError } from '../tool-utils.js';
+import { requireChange, updatedResponse } from './saved.js';
 import { isCalendarDate } from '../utils.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
@@ -16,24 +17,6 @@ import {
   updateEmployee,
   terminateEmployee,
 } from '../api/index.js';
-
-/** Fields that hold a code, where upper and lower case mean the same */
-const CODES = new Set(['gender', 'nationality']);
-
-type Value = string | number | null | undefined;
-
-/** Whether the record shows this value, whatever the spacing or the form of its accents */
-function shows(record: unknown, field: string, value: Value): boolean {
-  if (!(record as { id?: string } | null)?.id) return false;
-  const written = (v: Value) => {
-    const text = String(v ?? '')
-      .normalize('NFC')
-      .replace(/\s+/g, ' ')
-      .trim();
-    return CODES.has(field) ? text.toLowerCase() : text;
-  };
-  return written((record as Record<string, Value>)[field]) === written(value);
-}
 
 export function registerEmployeesTool(server: McpServer) {
   server.registerTool(
@@ -146,27 +129,9 @@ export function registerEmployeesTool(server: McpServer) {
               manager_id: args.manager_id,
               location_id: args.location_id,
             };
-            const sent = Object.entries(changes).filter(([, value]) => value !== undefined);
-            if (sent.length === 0) {
-              return textResponse(
-                `Error: nothing to update. Give at least one of: ${Object.keys(changes).join(', ')}`
-              );
-            }
-            const employee = await updateEmployee(args.id, changes);
-            // Factorial ignores a field it does not take, without an error.
-            const missing = sent
-              .filter(([field, value]) => !shows(employee, field, value))
-              .map(([field]) => field);
-            if (missing.length > 0) {
-              const what = `Factorial's answer does not show the new value of: ${missing.join(', ')}. Read the employee with get to see what was saved.`;
-              if (missing.length === sent.length) {
-                throw new Error(`Nothing shows that the employee was updated. ${what}`);
-              }
-              return textResponse(
-                `Employee updated in part. ${what}\n\n${JSON.stringify(employee, null, 2)}`
-              );
-            }
-            return textResponse(`Employee updated:\n\n${JSON.stringify(employee, null, 2)}`);
+            requireChange(changes);
+            const record = await updateEmployee(args.id, changes);
+            return updatedResponse({ what: 'Employee', record, asked: changes });
           }
 
           case 'terminate': {

@@ -9,6 +9,9 @@
  * All FactorialHR API endpoints organized by category
  */
 export const ENDPOINTS = {
+  // The credential in use and its company
+  credentials: '/api_public/credentials',
+
   // Employee endpoints
   employees: '/employees/employees',
   terminateEmployee: '/employees/employees/terminate',
@@ -53,6 +56,7 @@ export const ENDPOINTS = {
 
   // Project Management endpoints
   projects: '/project_management/projects',
+  projectStatus: '/project_management/projects/change_status',
   projectTasks: '/project_management/project_tasks',
   projectWorkers: '/project_management/project_workers',
   timeRecords: '/project_management/time_records',

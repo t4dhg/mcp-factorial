@@ -274,6 +274,12 @@ const POLICIES = {
     requiresPreview: true,
     impactDescription: 'Creates a new job posting',
   },
+  create_public_job_posting: {
+    risk: OperationRisk.HIGH,
+    requiresConfirmation: true,
+    requiresPreview: true,
+    impactDescription: 'Makes a job posting that people outside the company can see',
+  },
   delete_job_posting: {
     risk: OperationRisk.HIGH,
     requiresConfirmation: true,

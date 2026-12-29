@@ -5,6 +5,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { textResponse, formatToolError } from '../tool-utils.js';
+import { createdResponse, requireChange, updatedResponse } from './saved.js';
 import {
   listWorkAreas,
   getWorkArea,
@@ -63,21 +64,25 @@ export function registerWorkAreasTool(server: McpServer) {
             if (!args.location_id || !args.name) {
               return textResponse('Error: location_id and name are required');
             }
-            const workArea = await createWorkArea({
+            const asked = {
               location_id: args.location_id,
               name: args.name,
               description: args.description,
+            };
+            const record = await createWorkArea({
+              ...asked,
+              location_id: args.location_id,
+              name: args.name,
             });
-            return textResponse(`Work area created:\n\n${JSON.stringify(workArea, null, 2)}`);
+            return createdResponse({ what: 'Work area', record, asked });
           }
 
           case 'update': {
             if (!args.id) return textResponse('Error: id is required');
-            const workArea = await updateWorkArea(args.id, {
-              name: args.name,
-              description: args.description,
-            });
-            return textResponse(`Work area updated:\n\n${JSON.stringify(workArea, null, 2)}`);
+            const asked = { name: args.name, description: args.description };
+            requireChange(asked);
+            const record = await updateWorkArea(args.id, asked);
+            return updatedResponse({ what: 'Work area', record, asked });
           }
 
           case 'archive': {

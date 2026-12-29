@@ -121,7 +121,14 @@ export async function getTrainingEnrollment(id: number): Promise<TrainingMembers
  */
 export async function createTraining(input: CreateTrainingInput): Promise<Training> {
   return auditedOperation(AuditAction.CREATE, 'training', undefined, async () => {
-    const training = await postOne<Training>(ENDPOINTS.trainings, input);
+    // The reference requires all of these
+    const training = await postOne<Training>(ENDPOINTS.trainings, {
+      external: false,
+      year: new Date().getFullYear(),
+      attachments: [],
+      ...input,
+      description: input.description ?? '',
+    });
     cache.invalidatePrefix('trainings');
     return training;
   });

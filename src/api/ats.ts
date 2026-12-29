@@ -2,7 +2,7 @@
  * ATS (Applicant Tracking System) API endpoints
  */
 
-import { fetchList, fetchOne, postOne, patchOne, deleteOne, postAction } from '../http-client.js';
+import { fetchList, fetchOne, postOne, patchOne, deleteOne } from '../http-client.js';
 import { cache, cached, CACHE_TTL, CacheManager } from '../cache.js';
 import {
   buildPaginationParams,
@@ -20,12 +20,17 @@ import type {
   CreateCandidateInput,
   UpdateCandidateInput,
   CreateApplicationInput,
-  UpdateApplicationInput,
 } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
 import { validateId } from '../utils.js';
 import { fetchFilteredList } from './filtered-list.js';
-import { ENDPOINTS, endpointWithId, endpointWithAction } from '../endpoints.js';
+import { ENDPOINTS, endpointWithId } from '../endpoints.js';
+import { getCompanyId } from './company.js';
+
+/** A candidate as Factorial takes it: the phone is `phone_number` */
+function candidateBody({ phone, ...candidate }: UpdateCandidateInput) {
+  return { ...candidate, phone_number: phone };
+}
 
 // ============================================================================
 // ATS - READ endpoints
@@ -133,7 +138,17 @@ export async function getHiringStage(id: number): Promise<HiringStage> {
  */
 export async function createJobPosting(input: CreateJobPostingInput): Promise<JobPosting> {
   return auditedOperation(AuditAction.CREATE, 'job_posting', undefined, async () => {
-    const posting = await postOne<JobPosting>(ENDPOINTS.jobPostings, input);
+    // The reference requires a status and what to ask of a candidate. A draft is
+    // seen by nobody outside until somebody publishes it.
+    const posting = await postOne<JobPosting>(ENDPOINTS.jobPostings, {
+      cv_requirement: 'optional',
+      cover_letter_requirement: 'optional',
+      phone_requirement: 'optional',
+      photo_requirement: 'optional',
+      personal_url_requirement: 'optional',
+      ...input,
+      status: input.status ?? 'draft',
+    });
     cache.invalidatePrefix('job_postings');
     return posting;
   });
@@ -174,7 +189,10 @@ export async function deleteJobPosting(id: number): Promise<void> {
  */
 export async function createCandidate(input: CreateCandidateInput): Promise<Candidate> {
   return auditedOperation(AuditAction.CREATE, 'candidate', undefined, async () => {
-    return postOne<Candidate>(ENDPOINTS.candidates, input);
+    return postOne<Candidate>(ENDPOINTS.candidates, {
+      ...candidateBody(input),
+      company_id: await getCompanyId(),
+    });
   });
 }
 
@@ -185,7 +203,7 @@ export async function updateCandidate(id: number, input: UpdateCandidateInput): 
   validateId(id, 'candidate');
 
   return auditedOperation(AuditAction.UPDATE, 'candidate', id, async () => {
-    return patchOne<Candidate>(endpointWithId(ENDPOINTS.candidates, id), input);
+    return patchOne<Candidate>(endpointWithId(ENDPOINTS.candidates, id), candidateBody(input));
   });
 }
 
@@ -205,21 +223,10 @@ export async function deleteCandidate(id: number): Promise<void> {
  */
 export async function createApplication(input: CreateApplicationInput): Promise<Application> {
   return auditedOperation(AuditAction.CREATE, 'application', undefined, async () => {
-    return postOne<Application>(ENDPOINTS.applications, input);
-  });
-}
-
-/**
- * Update an application
- */
-export async function updateApplication(
-  id: number,
-  input: UpdateApplicationInput
-): Promise<Application> {
-  validateId(id, 'application');
-
-  return auditedOperation(AuditAction.UPDATE, 'application', id, async () => {
-    return patchOne<Application>(endpointWithId(ENDPOINTS.applications, id), input);
+    return postOne<Application>(ENDPOINTS.applications, {
+      ats_job_posting_id: String(input.job_posting_id),
+      ats_candidate_id: String(input.candidate_id),
+    });
   });
 }
 
@@ -231,16 +238,5 @@ export async function deleteApplication(id: number): Promise<void> {
 
   return auditedOperation(AuditAction.DELETE, 'application', id, async () => {
     await deleteOne(endpointWithId(ENDPOINTS.applications, id));
-  });
-}
-
-/**
- * Advance an application to the next stage
- */
-export async function advanceApplication(id: number): Promise<Application> {
-  validateId(id, 'application');
-
-  return auditedOperation(AuditAction.UPDATE, 'application', id, async () => {
-    return postAction<Application>(endpointWithAction(ENDPOINTS.applications, id, 'apply'));
   });
 }

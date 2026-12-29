@@ -7,6 +7,7 @@ import * as z from 'zod';
 import { inputArray } from '../schemas/shared.js';
 import { checkConfirmation } from './shared.js';
 import { textResponse, formatToolError } from '../tool-utils.js';
+import { createdResponse, requireChange, updatedResponse } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import { listTeams, getTeam, createTeam, updateTeam, deleteTeam } from '../api/index.js';
 
@@ -52,24 +53,27 @@ export function registerTeamsTool(server: McpServer) {
 
           case 'create': {
             if (!args.name) return textResponse('Error: name is required');
-            const team = await createTeam({
+            const asked = {
               name: args.name,
               description: args.description,
               lead_ids: args.lead_ids,
               employee_ids: args.employee_ids,
-            });
-            return textResponse(`Team created:\n\n${JSON.stringify(team, null, 2)}`);
+            };
+            const record = await createTeam({ ...asked, name: args.name });
+            return createdResponse({ what: 'Team', record, asked });
           }
 
           case 'update': {
             if (!args.id) return textResponse('Error: id is required');
-            const team = await updateTeam(args.id, {
+            const asked = {
               name: args.name,
               description: args.description,
               lead_ids: args.lead_ids,
               employee_ids: args.employee_ids,
-            });
-            return textResponse(`Team updated:\n\n${JSON.stringify(team, null, 2)}`);
+            };
+            requireChange(asked);
+            const record = await updateTeam(args.id, asked);
+            return updatedResponse({ what: 'Team', record, asked });
           }
 
           case 'delete': {

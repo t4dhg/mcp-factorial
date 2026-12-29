@@ -111,8 +111,9 @@ export type TrainingSession = z.infer<typeof TrainingSessionSchema>;
 export const CreateTrainingSessionInputSchema = z.object({
   training_id: z.number().positive(),
   name: z.string().max(100).optional(),
-  start_date: dateString.optional(),
-  end_date: dateString.optional(),
+  description: z.string().max(1000).optional(),
+  starts_at: dateString.optional(),
+  ends_at: dateString.optional(),
   location: z.string().max(200).optional(),
   max_attendees: z.number().positive().optional(),
 });

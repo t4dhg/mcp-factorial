@@ -39,9 +39,7 @@ const {
   updateCandidate,
   deleteCandidate,
   createApplication,
-  updateApplication,
   deleteApplication,
-  advanceApplication,
   clearCache,
 } = await import('../../api.js');
 
@@ -434,6 +432,12 @@ describe('ATS and Project Write Operations', () => {
         email: 'alice@example.com',
       };
 
+      // The company comes from the credential
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ data: [{ id: '1', company_id: '1' }] }),
+      });
       mockFetch.mockResolvedValueOnce({
         ok: true,
         status: 201,
@@ -493,20 +497,6 @@ describe('ATS and Project Write Operations', () => {
       expect(result.status).toBe('pending');
     });
 
-    it('should update an application', async () => {
-      const application = { id: 1, job_posting_id: 1, candidate_id: 1, status: 'reviewed' };
-
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({ data: application }),
-      });
-
-      const result = await updateApplication(1, { status: 'reviewed' });
-
-      expect(result.status).toBe('reviewed');
-    });
-
     it('should delete an application', async () => {
       mockFetch.mockResolvedValueOnce({
         ok: true,
@@ -516,20 +506,6 @@ describe('ATS and Project Write Operations', () => {
       await deleteApplication(1);
 
       expect(mockFetch).toHaveBeenCalledOnce();
-    });
-
-    it('should advance an application', async () => {
-      const application = { id: 1, job_posting_id: 1, candidate_id: 1, status: 'interview' };
-
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({ data: application }),
-      });
-
-      const result = await advanceApplication(1);
-
-      expect(result.status).toBe('interview');
     });
   });
 });

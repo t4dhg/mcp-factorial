@@ -15,7 +15,7 @@ interface TextContent {
 /**
  * Tool response structure matching MCP SDK expectations
  */
-interface ToolResult {
+export interface ToolResult {
   [x: string]: unknown;
   content: TextContent[];
   isError?: boolean;

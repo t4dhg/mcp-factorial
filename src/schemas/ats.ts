@@ -55,6 +55,7 @@ export const CreateJobPostingInputSchema = z.object({
   team_id: z.number().positive().optional(),
   employment_type: z.string().max(50).optional(),
   remote_status: z.string().max(50).optional(),
+  status: z.enum(['draft', 'published', 'unlisted', 'archived', 'cancelled', 'closed']).optional(),
 });
 
 export type CreateJobPostingInput = z.infer<typeof CreateJobPostingInputSchema>;
@@ -62,9 +63,7 @@ export type CreateJobPostingInput = z.infer<typeof CreateJobPostingInputSchema>;
 /**
  * Job Posting update input schema
  */
-export const UpdateJobPostingInputSchema = CreateJobPostingInputSchema.partial().extend({
-  status: z.enum(['draft', 'published', 'closed', 'archived']).optional(),
-});
+export const UpdateJobPostingInputSchema = CreateJobPostingInputSchema.partial();
 
 export type UpdateJobPostingInput = z.infer<typeof UpdateJobPostingInputSchema>;
 

@@ -6,6 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
 import { textResponse, formatToolError } from '../tool-utils.js';
+import { createdResponse, requireChange, updatedResponse } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listJobPostings,
@@ -22,10 +23,11 @@ import {
   updateCandidate,
   deleteCandidate,
   createApplication,
-  updateApplication,
   deleteApplication,
-  advanceApplication,
 } from '../api/index.js';
+
+const NOT_MOVED =
+  'the application was not changed, and nothing was sent. Factorial moves an application between the phases of its own job posting, not to a hiring stage, and this server cannot do that yet. Move it in Factorial.';
 
 export function registerAtsTool(server: McpServer) {
   server.registerTool(
@@ -33,7 +35,7 @@ export function registerAtsTool(server: McpServer) {
     {
       title: 'FactorialHR ATS (Recruiting)',
       description:
-        'Applicant tracking: job postings, candidates, applications, hiring stages. Full CRUD.',
+        'Applicant tracking: job postings, candidates, applications, hiring stages. update_application and advance_application do not work at present and answer with an error: Factorial moves an application between the phases of its own posting, not to a hiring stage.',
       inputSchema: {
         action: z
           .enum([
@@ -62,14 +64,24 @@ export function registerAtsTool(server: McpServer) {
         hiring_stage_id: z.number().optional().describe('Hiring stage ID'),
         title: z.string().optional().describe('Job title'),
         description: z.string().optional().describe('Description'),
-        status: z.enum(['archived', 'draft', 'published', 'closed']).optional().describe('Status'),
+        status: z
+          .enum(['archived', 'draft', 'published', 'unlisted', 'cancelled', 'closed'])
+          .optional()
+          .describe(
+            'Posting status (draft when not given). Factorial has no closed: use unlisted or archived'
+          ),
         first_name: z.string().optional().describe('First name'),
         last_name: z.string().optional().describe('Last name'),
         email: z.string().optional().describe('Email'),
         phone: z.string().optional().describe('Phone'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
-        confirm: z.boolean().optional().describe('Confirm delete'),
+        confirm: z
+          .boolean()
+          .optional()
+          .describe(
+            'Confirm a delete, a new posting that is published or unlisted, or an update to unlisted'
+          ),
       },
     },
     async args => {
@@ -95,21 +107,26 @@ export function registerAtsTool(server: McpServer) {
 
           case 'create_posting': {
             if (!args.title) return textResponse('Error: title is required');
-            const posting = await createJobPosting({
-              title: args.title,
-              description: args.description,
-            });
-            return textResponse(`Job posting created:\n\n${JSON.stringify(posting, null, 2)}`);
+            const asked = { title: args.title, description: args.description, status: args.status };
+            // Outside people can see it from that moment
+            if (args.status === 'published' || args.status === 'unlisted') {
+              const check = checkConfirmation('create_public_job_posting', args.confirm);
+              if (check.needsConfirmation) return textResponse(check.message);
+            }
+            const record = await createJobPosting({ ...asked, title: args.title });
+            return createdResponse({ what: 'Job posting', record, asked });
           }
 
           case 'update_posting': {
             if (!args.id) return textResponse('Error: id is required');
-            const posting = await updateJobPosting(args.id, {
-              title: args.title,
-              description: args.description,
-              status: args.status,
-            });
-            return textResponse(`Job posting updated:\n\n${JSON.stringify(posting, null, 2)}`);
+            const asked = { title: args.title, description: args.description, status: args.status };
+            requireChange(asked);
+            if (args.status === 'unlisted') {
+              const check = checkConfirmation('create_public_job_posting', args.confirm);
+              if (check.needsConfirmation) return textResponse(check.message);
+            }
+            const record = await updateJobPosting(args.id, asked);
+            return updatedResponse({ what: 'Job posting', record, asked });
           }
 
           case 'delete_posting': {
@@ -142,24 +159,41 @@ export function registerAtsTool(server: McpServer) {
             if (!args.first_name || !args.last_name || !args.email) {
               return textResponse('Error: first_name, last_name, and email are required');
             }
-            const candidate = await createCandidate({
+            const asked = {
               first_name: args.first_name,
               last_name: args.last_name,
               email: args.email,
               phone: args.phone,
+            };
+            const record = await createCandidate({
+              ...asked,
+              first_name: args.first_name,
+              last_name: args.last_name,
             });
-            return textResponse(`Candidate created:\n\n${JSON.stringify(candidate, null, 2)}`);
+            return createdResponse({
+              what: 'Candidate',
+              record,
+              asked,
+              recordField: { phone: 'phone_number' },
+            });
           }
 
           case 'update_candidate': {
             if (!args.id) return textResponse('Error: id is required');
-            const candidate = await updateCandidate(args.id, {
+            const asked = {
               first_name: args.first_name,
               last_name: args.last_name,
               email: args.email,
               phone: args.phone,
+            };
+            requireChange(asked);
+            const record = await updateCandidate(args.id, asked);
+            return updatedResponse({
+              what: 'Candidate',
+              record,
+              asked,
+              recordField: { phone: 'phone_number' },
             });
-            return textResponse(`Candidate updated:\n\n${JSON.stringify(candidate, null, 2)}`);
           }
 
           case 'delete_candidate': {
@@ -196,19 +230,25 @@ export function registerAtsTool(server: McpServer) {
             if (!args.job_posting_id || !args.candidate_id) {
               return textResponse('Error: job_posting_id and candidate_id are required');
             }
-            const application = await createApplication({
+            const asked = { job_posting_id: args.job_posting_id, candidate_id: args.candidate_id };
+            const record = await createApplication({
               job_posting_id: args.job_posting_id,
               candidate_id: args.candidate_id,
             });
-            return textResponse(`Application created:\n\n${JSON.stringify(application, null, 2)}`);
+            return createdResponse({
+              what: 'Application',
+              record,
+              asked,
+              recordField: {
+                job_posting_id: 'ats_job_posting_id',
+                candidate_id: 'ats_candidate_id',
+              },
+            });
           }
 
           case 'update_application': {
             if (!args.id) return textResponse('Error: id is required');
-            const application = await updateApplication(args.id, {
-              hiring_stage_id: args.hiring_stage_id,
-            });
-            return textResponse(`Application updated:\n\n${JSON.stringify(application, null, 2)}`);
+            throw new Error(NOT_MOVED);
           }
 
           case 'delete_application': {
@@ -221,8 +261,7 @@ export function registerAtsTool(server: McpServer) {
 
           case 'advance_application': {
             if (!args.id) return textResponse('Error: id is required');
-            const application = await advanceApplication(args.id);
-            return textResponse(`Application advanced:\n\n${JSON.stringify(application, null, 2)}`);
+            throw new Error(NOT_MOVED);
           }
 
           case 'list_stages': {

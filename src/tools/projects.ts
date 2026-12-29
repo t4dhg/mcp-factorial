@@ -5,7 +5,9 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
-import { textResponse, formatToolError } from '../tool-utils.js';
+import { textResponse, formatToolError, formatJson } from '../tool-utils.js';
+import { UpdateProjectTaskInputSchema } from '../schemas.js';
+import { createdResponse, requireChange, updatedResponse } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listProjects,
@@ -15,6 +17,7 @@ import {
   listTimeRecords,
   createProject,
   updateProject,
+  changeProjectStatus,
   deleteProject,
   createProjectTask,
   updateProjectTask,
@@ -26,13 +29,17 @@ import {
   deleteTimeRecord,
 } from '../api/index.js';
 
+const taskStatus = UpdateProjectTaskInputSchema.shape.status;
+const PROJECT_STATUSES = ['active', 'closed', 'draft'];
+const TASK_STATUS_ERROR = 'Error: a task status is one of todo, in_progress, done, discarded';
+
 export function registerProjectsTool(server: McpServer) {
   server.registerTool(
     'factorial_projects',
     {
       title: 'FactorialHR Projects',
       description:
-        'Project management: projects, tasks, workers, time records. Full CRUD operations.',
+        'Project management: projects, tasks, workers, time records. Factorial documents no request to change the time, date or description of a time record, so check the answer of update_time.',
       inputSchema: {
         action: z
           .enum([
@@ -60,10 +67,22 @@ export function registerProjectsTool(server: McpServer) {
         project_worker_id: z.number().optional().describe('Project worker ID'),
         name: z.string().optional().describe('Name'),
         description: z.string().optional().describe('Description'),
-        status: z.string().optional().describe('Status'),
+        status: z
+          .string()
+          .optional()
+          .describe('Project: active, closed or draft. Task: todo, in_progress, done or discarded'),
         starts_on: z.string().optional().describe('Start date (YYYY-MM-DD)'),
         ends_on: z.string().optional().describe('End date (YYYY-MM-DD)'),
-        minutes: z.number().optional().describe('Time in minutes'),
+        attendance_shift_id: z
+          .number()
+          .optional()
+          .describe('Shift whose time create_time records on the project'),
+        minutes: z
+          .number()
+          .optional()
+          .describe(
+            'Time in minutes. Factorial takes the time from the shift and has no such field'
+          ),
         date: z.string().optional().describe('Date (YYYY-MM-DD)'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
@@ -93,22 +112,70 @@ export function registerProjectsTool(server: McpServer) {
 
           case 'create': {
             if (!args.name) return textResponse('Error: name is required');
-            const project = await createProject({
+            const status = args.status;
+            if (status !== undefined && status !== 'active' && status !== 'closed') {
+              return textResponse('Error: a new project can be active or closed');
+            }
+            const asked = {
               name: args.name,
               description: args.description,
+              starts_on: args.starts_on,
+              ends_on: args.ends_on,
+              status,
+            };
+            const record = await createProject({
+              name: args.name,
+              description: args.description,
+              start_date: args.starts_on,
+              due_date: args.ends_on,
+              status,
             });
-            return textResponse(`Project created:\n\n${JSON.stringify(project, null, 2)}`);
+            return createdResponse({
+              what: 'Project',
+              record,
+              asked,
+              recordField: { starts_on: 'start_date', ends_on: 'due_date' },
+            });
           }
 
           case 'update': {
             if (!args.id) return textResponse('Error: id is required');
-            const projectStatus = args.status as 'active' | 'inactive' | 'archived' | undefined;
-            const project = await updateProject(args.id, {
-              name: args.name,
-              description: args.description,
-              status: projectStatus,
+            const { id, name, description, starts_on, ends_on, status } = args;
+            const fields = { name, description, starts_on, ends_on };
+            requireChange({ ...fields, status });
+            // Before anything is sent, so that a wrong status leaves nothing half done
+            if (status !== undefined && !PROJECT_STATUSES.includes(status)) {
+              return textResponse('Error: a project status is one of active, closed, draft');
+            }
+
+            let record: object | undefined;
+            const others = Object.values(fields).some(value => value !== undefined);
+            if (others) {
+              record = await updateProject(id, {
+                name,
+                description,
+                start_date: starts_on,
+                due_date: ends_on,
+              });
+            }
+            if (status !== undefined) {
+              try {
+                // An empty answer must not hide what the first request saved
+                record = { ...record, ...(await changeProjectStatus(id, status)) };
+              } catch (error) {
+                if (!others) throw error;
+                throw new Error(
+                  `The request to change the status failed: ${error instanceof Error ? error.message : 'unknown error'}. The other changes were sent before it. Read the project to see what was saved.`,
+                  { cause: error }
+                );
+              }
+            }
+            return updatedResponse({
+              what: 'Project',
+              record,
+              asked: { ...fields, status },
+              recordField: { starts_on: 'start_date', ends_on: 'due_date' },
             });
-            return textResponse(`Project updated:\n\n${JSON.stringify(project, null, 2)}`);
           }
 
           case 'delete': {
@@ -133,21 +200,53 @@ export function registerProjectsTool(server: McpServer) {
             if (!args.project_id || !args.name) {
               return textResponse('Error: project_id and name are required');
             }
-            const task = await createProjectTask({
+            const status = taskStatus.safeParse(args.status);
+            if (!status.success) return textResponse(TASK_STATUS_ERROR);
+            const record = await createProjectTask({
               project_id: args.project_id,
               name: args.name,
               description: args.description,
+              starts_on: args.starts_on,
+              due_on: args.ends_on,
+              status: status.data,
             });
-            return textResponse(`Task created:\n\n${JSON.stringify(task, null, 2)}`);
+            // The answer holds only the task's IDs, so it cannot show the rest
+            return textResponse(
+              formatJson(
+                record,
+                "Task created. Factorial's answer holds only its IDs, so it does not confirm the other values:"
+              )
+            );
           }
 
           case 'update_task': {
             if (!args.id) return textResponse('Error: id is required');
-            const task = await updateProjectTask(args.id, {
-              name: args.name,
-              description: args.description,
+            const status = taskStatus.safeParse(args.status);
+            if (!status.success) return textResponse(TASK_STATUS_ERROR);
+            const { name, description, starts_on, ends_on } = args;
+            requireChange({
+              name,
+              description,
+              starts_on,
+              ends_on,
+              status: status.data,
+              project_id: args.project_id,
             });
-            return textResponse(`Task updated:\n\n${JSON.stringify(task, null, 2)}`);
+            const record = await updateProjectTask(args.id, {
+              project_id: args.project_id,
+              name,
+              description,
+              starts_on,
+              due_on: ends_on,
+              status: status.data,
+            });
+            // The answer holds only the task's IDs, so it cannot show the rest
+            return textResponse(
+              formatJson(
+                record,
+                "Task update sent. Factorial's answer holds only its IDs, so it does not confirm the other values:"
+              )
+            );
           }
 
           case 'delete_task': {
@@ -198,26 +297,42 @@ export function registerProjectsTool(server: McpServer) {
           }
 
           case 'create_time': {
-            if (!args.project_worker_id || !args.minutes || !args.date) {
-              return textResponse('Error: project_worker_id, minutes, and date are required');
+            // Without a shift Factorial would keep a record that holds no time
+            if (!args.project_worker_id || !args.attendance_shift_id) {
+              return textResponse(
+                'Error: project_worker_id and attendance_shift_id are required. Factorial takes the time of a project from a shift, and has no field for minutes or a date. Nothing was sent.'
+              );
             }
-            const record = await createTimeRecord({
+            const asked = {
               project_worker_id: args.project_worker_id,
+              attendance_shift_id: args.attendance_shift_id,
               minutes: args.minutes,
               date: args.date,
               description: args.description,
+            };
+            const record = await createTimeRecord({
+              ...asked,
+              project_worker_id: args.project_worker_id,
             });
-            return textResponse(`Time record created:\n\n${JSON.stringify(record, null, 2)}`);
+            return createdResponse({
+              what: 'Time record',
+              record,
+              asked,
+              recordField: { minutes: 'imputed_minutes', description: 'observations' },
+            });
           }
 
           case 'update_time': {
             if (!args.id) return textResponse('Error: id is required');
-            const record = await updateTimeRecord(args.id, {
-              minutes: args.minutes,
-              date: args.date,
-              description: args.description,
+            const asked = { minutes: args.minutes, date: args.date, description: args.description };
+            requireChange(asked);
+            const record = await updateTimeRecord(args.id, asked);
+            return updatedResponse({
+              what: 'Time record',
+              record,
+              asked,
+              recordField: { minutes: 'imputed_minutes', description: 'observations' },
             });
-            return textResponse(`Time record updated:\n\n${JSON.stringify(record, null, 2)}`);
           }
 
           case 'delete_time': {

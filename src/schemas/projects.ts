@@ -40,16 +40,17 @@ export const CreateProjectInputSchema = z.object({
   code: z.string().max(20).optional(),
   description: z.string().max(500).optional(),
   employees_assignment: z.enum(['manual', 'company']).optional(),
+  start_date: dateString.optional(),
+  due_date: dateString.optional(),
+  status: z.enum(['active', 'closed']).optional(),
 });
 
 export type CreateProjectInput = z.infer<typeof CreateProjectInputSchema>;
 
 /**
- * Project update input schema
+ * Project update input schema. The status has a request of its own.
  */
-export const UpdateProjectInputSchema = CreateProjectInputSchema.partial().extend({
-  status: z.enum(['active', 'inactive', 'archived']).optional(),
-});
+export const UpdateProjectInputSchema = CreateProjectInputSchema.partial().omit({ status: true });
 
 export type UpdateProjectInput = z.infer<typeof UpdateProjectInputSchema>;
 
@@ -78,7 +79,9 @@ export const CreateProjectTaskInputSchema = z.object({
   name: z.string().min(1).max(100),
   project_id: z.number().positive(),
   description: z.string().max(500).optional(),
+  starts_on: dateString.optional(),
   due_on: dateString.optional(),
+  status: z.enum(['todo', 'in_progress', 'done', 'discarded']).optional(),
 });
 
 export type CreateProjectTaskInput = z.infer<typeof CreateProjectTaskInputSchema>;
@@ -86,11 +89,7 @@ export type CreateProjectTaskInput = z.infer<typeof CreateProjectTaskInputSchema
 /**
  * Project Task update input schema
  */
-export const UpdateProjectTaskInputSchema = CreateProjectTaskInputSchema.partial()
-  .omit({ project_id: true })
-  .extend({
-    completed: z.boolean().optional(),
-  });
+export const UpdateProjectTaskInputSchema = CreateProjectTaskInputSchema.partial();
 
 export type UpdateProjectTaskInput = z.infer<typeof UpdateProjectTaskInputSchema>;
 
@@ -149,8 +148,9 @@ export type TimeRecord = z.infer<typeof TimeRecordSchema>;
  */
 export const CreateTimeRecordInputSchema = z.object({
   project_worker_id: z.number().positive(),
-  date: dateString,
-  minutes: z.number().min(1).max(1440),
+  attendance_shift_id: z.number().positive().optional(),
+  date: dateString.optional(),
+  minutes: z.number().min(1).max(1440).optional(),
   description: z.string().max(500).optional(),
 });
 

@@ -2,7 +2,7 @@
  * Project Management API endpoints: Projects, Tasks, Workers, Time Records
  */
 
-import { fetchList, fetchOne, postOne, patchOne, deleteOne } from '../http-client.js';
+import { fetchList, fetchOne, postOne, patchOne, postAction, deleteOne } from '../http-client.js';
 import { cache, cached, CACHE_TTL, CacheManager } from '../cache.js';
 import {
   buildPaginationParams,
@@ -171,6 +171,20 @@ export async function updateProject(id: number, input: UpdateProjectInput): Prom
 }
 
 /**
+ * Change the status of a project, which has a request of its own
+ */
+export async function changeProjectStatus(id: number, status: string): Promise<Project> {
+  validateId(id, 'project');
+
+  return auditedOperation(AuditAction.UPDATE, 'project', id, async () => {
+    const project = await postAction<Project>(ENDPOINTS.projectStatus, { id: String(id), status });
+    cache.invalidate(`project:${id}`);
+    cache.invalidatePrefix('projects');
+    return project;
+  });
+}
+
+/**
  * Delete a project
  */
 export async function deleteProject(id: number): Promise<void> {
@@ -183,12 +197,20 @@ export async function deleteProject(id: number): Promise<void> {
   });
 }
 
+/** A task as Factorial takes it: its description is called `content` */
+function taskBody({ description, ...task }: UpdateProjectTaskInput) {
+  return { ...task, content: description };
+}
+
 /**
  * Create a project task
  */
 export async function createProjectTask(input: CreateProjectTaskInput): Promise<ProjectTask> {
   return auditedOperation(AuditAction.CREATE, 'project_task', undefined, async () => {
-    return postOne<ProjectTask>(ENDPOINTS.projectTasks, input);
+    return postOne<ProjectTask>(ENDPOINTS.projectTasks, {
+      ...taskBody(input),
+      status: input.status ?? 'todo',
+    });
   });
 }
 
@@ -202,7 +224,7 @@ export async function updateProjectTask(
   validateId(id, 'task');
 
   return auditedOperation(AuditAction.UPDATE, 'project_task', id, async () => {
-    return patchOne<ProjectTask>(endpointWithId(ENDPOINTS.projectTasks, id), input);
+    return patchOne<ProjectTask>(endpointWithId(ENDPOINTS.projectTasks, id), taskBody(input));
   });
 }
 
