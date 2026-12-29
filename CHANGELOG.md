@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Before you update
+
+What may need a change in how you use the server. Each point is described further below.
+
+- **Settings.** A `.env` file that the server finds by itself supplies only `FACTORIAL_*`, `DEBUG` and `TZ`. If yours also sets something for Node, such as `NODE_TLS_REJECT_UNAUTHORIZED`, set that in the environment of the server. If `FACTORIAL_BASE_URL` answers with a redirect to another scheme, host or port, or redirects a write with 301, 302 or 303, set the address it leads to.
+- **Arguments that were ignored now count**, so the same call can return fewer records or none: for example `query` and `manager_id` in `factorial_employees` `list`, `employee_id` in `factorial_documents` `list`, `candidate_id` in `factorial_ats` `list_applications`, `email` (the whole address) in `list_candidates` and `status` in `list_postings`. An argument that an action does not take is named in a note that comes before the result, as a content item of its own: a script that reads only the first item gets the note.
+- **Other people in a list.** `factorial_contracts` `by_job_role` and `by_job_level` go by the contract in force today and leave out people who have left. They give the total and take `page`.
+- **Shorter lists.** `factorial_employees` `list` and `search`, and `factorial_documents` `search`, return one page (100 records when you give no `limit`) and the total. Ask for the next `page` until you have them all.
+- **Refused now:** an update with nothing to change; an ID that is 0, negative or not a whole number; an attendance write, or the termination of an employee, on a day that does not exist; `clock_out` with a date and time 24 hours or more after the shift began; a project or task status that Factorial does not have, and a new project that is neither active nor closed; `factorial_projects` `create_time` without `attendance_shift_id`; an unknown job role or level in `by_job_role` and `by_job_level`; a search for a person with fewer than two letters or digits; `factorial_ats` `update_application` and `advance_application`, for which Factorial has no request.
+- **Asks for `confirm: true` now:** `factorial_ats` `create_posting` with the status `published` or `unlisted`, and `update_posting` with `unlisted`.
+- **Asks for the `confirmation_token` of a new preview now:** a write to shifts, or a decision for another approver, when what the preview showed, or what is on those days, has changed since; an attendance write to your own record when the token given with it does not fit; `clock_out` with a date and time when several shifts are open. `approve` and `reject` of a leave that is yours to decide refuse a `confirmation_token`: leave it out.
+- **Overnight shifts.** `clock_out` with the date and time of the next morning keeps the shift on the day it began. It moved the shift to the next day.
+- **Other answers.** `factorial_time_off` `list_allowances` with `employee_id` gives the balances of that person and no longer the rules of the policies. A refused request is marked with `isError`. The JSON of a list has other line breaks, so read it as JSON and not line by line.
+- **Downloaded files** can be read only by the user account that runs the server, except on Windows, and a name that starts with a dot loses it.
+
 ### Security
 
 - **A redirect no longer takes the API key, a token or the body of a request to another host.** Node's `fetch` sends the `x-api-key` header, and the body of a POST after a 307 or 308, on to whatever host a redirect names. Now a redirect is followed only on the same scheme, host and port, a write follows it only when it keeps its method and body, and the error names the address that was refused.
