@@ -4,6 +4,7 @@
 
 import { isCalendarDate } from '../utils.js';
 import { z } from 'zod';
+import { doubtLastWrite } from '../auth/attribution.js';
 import { unknownOutcome } from '../cache.js';
 import { SchemaValidationError } from '../errors.js';
 
@@ -78,6 +79,7 @@ export function parseWritten<T>(schemaName: string, schema: z.ZodSchema<T>, data
   try {
     return parseData(schemaName, schema, data);
   } catch (error) {
+    doubtLastWrite();
     throw unknownOutcome(error as Error);
   }
 }

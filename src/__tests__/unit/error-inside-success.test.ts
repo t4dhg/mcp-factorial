@@ -136,7 +136,8 @@ describe('a write', () => {
       answer = body;
       const text = await remove();
       expect(text).toContain('Factorial may have made this change all the same');
-      expect(text).not.toContain('Attribution:');
+      expect(text).not.toContain('Factorial recorded');
+      expect(text).toContain('Factorial records whatever this call changed');
     }
     answer = { id: '7' };
     expect(await remove()).toContain('Attribution:');

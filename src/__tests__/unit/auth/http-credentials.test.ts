@@ -6,7 +6,13 @@ import { readStoredLogin, writeStoredLogin, type StoredLogin } from '../../../au
 import { LoginRequiredError } from '../../../auth/mode.js';
 import { installAttribution } from '../../../auth/attribution.js';
 import { factorialRequest, postAction } from '../../../http-client.js';
-import { AuthenticationError, AuthorizationError, ConfigurationError } from '../../../errors.js';
+import { createShift } from '../../../api/attendance.js';
+import {
+  AuthenticationError,
+  AuthorizationError,
+  ConfigurationError,
+  WriteOutcomeUnknownError,
+} from '../../../errors.js';
 
 const mockFetch = vi.fn();
 const TOKEN_URL = 'https://id.factorialhr.com/api/oauth/token';
@@ -269,6 +275,35 @@ describe('which credential a request carries', () => {
       writeStoredLogin(loginWith());
       mockFetch.mockResolvedValue(json({ id: '1' }));
       const result = await run(() => postAction('/timeoff/leaves/approve', { id: 1 }));
+      expect(result.content).toEqual([{ type: 'text', text: 'done' }]);
+    });
+
+    it('counts a write whose result is not known apart from those that were made', async () => {
+      mockFetch
+        .mockResolvedValueOnce(json({ id: '1' }))
+        .mockResolvedValueOnce(json({ message: 'boom' }, 500))
+        // Made, but not in the shape of a shift
+        .mockResolvedValueOnce(json({ id: '3' }))
+        // Accepted, but without the new record, and with an error inside
+        .mockResolvedValueOnce(json({}))
+        .mockResolvedValueOnce(json({ errors: ['Not ready'] }));
+      const input = { employee_id: 1, date: '2026-03-02', clock_in: '09:00', clock_out: '10:00' };
+      const unknown: unknown[] = [];
+      const result = await run(async () => {
+        await postAction('/timeoff/leaves/approve', { id: 1 });
+        for (let i = 0; i < 4; i++)
+          await createShift(input).catch((error: unknown) => unknown.push(error));
+      });
+      expect(unknown).toHaveLength(4);
+      for (const error of unknown) expect(error).toBeInstanceOf(WriteOutcomeUnknownError);
+      expect(result.content[1].text).toContain('Factorial recorded this action under');
+      expect(result.content[1].text).toContain('for 4 more, if Factorial made them');
+    });
+
+    it('says nothing after a write of the user whose result is not known', async () => {
+      writeStoredLogin(loginWith());
+      mockFetch.mockResolvedValue(json({ message: 'boom' }, 500));
+      const result = await run(() => postAction('/x', { id: 1 }).catch(() => undefined));
       expect(result.content).toEqual([{ type: 'text', text: 'done' }]);
     });
 

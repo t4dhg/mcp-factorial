@@ -9,7 +9,11 @@ import { getRequestSettings, debug, getApiKey } from './config.js';
 import { getUserLogin, LOGIN_COMMAND, LoginRequiredError, writeActor } from './auth/mode.js';
 import { getUserAccessToken } from './auth/user-token.js';
 import { unknownOutcome } from './cache.js';
-import { callHasEnded, noteCompanyKeyWrite } from './auth/attribution.js';
+import {
+  callHasEnded,
+  noteCompanyKeyWrite,
+  noteUnknownCompanyKeyWrite,
+} from './auth/attribution.js';
 import {
   CallEndedError,
   ConfigurationError,
@@ -360,11 +364,13 @@ export async function factorialRequest<T>(
   // A user token Factorial has refused. Set once: the request is retried a
   // single time with a fresh token, as Factorial's own guidance says.
   let rejectedToken: string | undefined;
+  let sentAs: Credential['kind'] | undefined;
 
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     // Resolved outside the timed section: a token refresh is its own request.
     const credential = await credentialFor(method, rejectedToken);
     assertSendable(credential);
+    sentAs = credential.kind;
     if (method !== 'GET' && callHasEnded()) {
       // After an attempt that may have been carried out, that error stands
       lastError ??= new CallEndedError();
@@ -467,6 +473,7 @@ export async function factorialRequest<T>(
   }
 
   if (lastError && method !== 'GET' && !wasRefused(lastError)) {
+    if (sentAs === 'company') noteUnknownCompanyKeyWrite();
     throw unknownOutcome(lastError);
   }
   throw lastError ?? new NetworkError('Request failed after all retries');

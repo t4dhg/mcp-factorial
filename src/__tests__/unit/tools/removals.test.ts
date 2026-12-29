@@ -106,7 +106,8 @@ describe('removals of factorial_projects', () => {
       expect(text).toMatch(/^Error: .*does not show that .* 6 was removed\./);
       expect(text).not.toContain(removal.said);
       expect(text).toContain('Factorial may have made this change all the same. Do not repeat it');
-      expect(text).not.toContain('Attribution:');
+      expect(text).not.toContain('Factorial recorded');
+      expect(text).toContain('Factorial records whatever this call changed');
     }
     answer = removal.removed;
     expect(await projects({ action: removal.action, id: 6, confirm: true })).toContain(
@@ -202,7 +203,8 @@ describe('an action whose answer does not show it', () => {
     answer = { id: '99', status: 'closed' };
     const text = await projects({ action: 'update', id: 6, status: 'closed' });
     expect(text).toMatch(/^Error: .*about another record than project 6\. Factorial may have/);
-    expect(text).not.toContain('Attribution:');
+    expect(text).not.toContain('Factorial recorded');
+    expect(text).toContain('Factorial records whatever this call changed');
     answer = { id: '6', status: 'closed' };
     expect(await projects({ action: 'update', id: 6, status: 'closed' })).toContain('updated');
   });
@@ -216,7 +218,8 @@ describe('an action whose answer does not show it', () => {
       confirm: true,
     });
     expect(text).toMatch(/^Error: .*does not show employee 6 .* Factorial may have made this/);
-    expect(text).not.toContain('Attribution:');
+    expect(text).not.toContain('Factorial recorded');
+    expect(text).toContain('Factorial records whatever this call changed');
   });
 
   it('says after an error only whose account a change is under', async () => {

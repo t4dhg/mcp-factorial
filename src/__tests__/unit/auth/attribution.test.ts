@@ -8,7 +8,9 @@ import {
   READ_ONLY_TOOLS,
   attributionPreviewNote,
   installAttribution,
+  doubtLastWrite,
   noteCompanyKeyWrite,
+  noteUnknownCompanyKeyWrite,
 } from '../../../auth/attribution.js';
 
 const login: StoredLogin = {
@@ -72,6 +74,48 @@ describe('attribution of writes', () => {
         "Factorial recorded this action under the company API key's account, not under you"
       );
       expect(text(result)).toContain('npx -y @t4dhg/mcp-factorial login');
+    });
+
+    it.each([
+      [
+        2,
+        1,
+        false,
+        ['recorded these 2 actions', 'The same holds for 1 more, if Factorial made it.'],
+      ],
+      [1, 2, false, ['recorded this action', 'The same holds for 2 more, if Factorial made them.']],
+      [0, 1, false, ['records whatever this call changed']],
+      [0, 1, true, ['records whatever this call changed']],
+    ])('tells %i made and %i unknown apart (error: %s)', async (made, unknown, isError, said) => {
+      const server = fakeServer();
+      installAttribution(server);
+      server.registerTool('factorial_teams', { description: 'Teams.' }, () => {
+        for (let i = 0; i < made; i++) noteCompanyKeyWrite();
+        for (let i = 0; i < unknown; i++) noteUnknownCompanyKeyWrite();
+        return { content: [{ type: 'text', text: 'Done' }], isError };
+      });
+      const answer = text(await server.tools.get('factorial_teams')!.handler({}));
+      for (const part of said) expect(answer).toContain(part);
+      if (made === 0) expect(answer).not.toContain('Factorial recorded');
+    });
+
+    it('takes back a write whose answer cannot be read, and none that was not noted', async () => {
+      const server = fakeServer();
+      installAttribution(server);
+      let notes: Array<() => void> = [];
+      server.registerTool('factorial_teams', { description: 'Teams.' }, () => {
+        for (const note of notes) note();
+        return { content: [{ type: 'text', text: 'Done' }] };
+      });
+      const ask = async (...next: Array<() => void>) => {
+        notes = next;
+        return text(await server.tools.get('factorial_teams')!.handler({}));
+      };
+      const answer = await ask(noteCompanyKeyWrite, noteCompanyKeyWrite, doubtLastWrite);
+      expect(answer).toContain('recorded this action');
+      expect(answer).toContain('The same holds for 1 more');
+      // As with a user login
+      expect(await ask(doubtLastWrite)).toBe('Done');
     });
 
     it('counts several writes in one call', async () => {

@@ -17,6 +17,8 @@ import { LOGIN_COMMAND, LoginRequiredError, writeActor } from './mode.js';
 
 interface CallScope {
   companyWrites: number;
+  /** Sent with the company API key, and nobody knows what became of them */
+  unknownWrites: number;
   /** Aborted when the client ends the call, for example because it waited too long */
   signal?: AbortSignal;
 }
@@ -27,6 +29,21 @@ const callScope = new AsyncLocalStorage<CallScope>();
 export function noteCompanyKeyWrite(): void {
   const scope = callScope.getStore();
   if (scope) scope.companyWrites += 1;
+}
+
+/** Called by the HTTP client when it does not know what became of a write made with the company API key */
+export function noteUnknownCompanyKeyWrite(): void {
+  const scope = callScope.getStore();
+  if (scope) scope.unknownWrites += 1;
+}
+
+/** Called when the answer to the last write turns out not to be readable, after it was noted as made */
+export function doubtLastWrite(): void {
+  const scope = callScope.getStore();
+  // None was noted when a user login made it
+  if (!scope || scope.companyWrites === 0) return;
+  scope.companyWrites -= 1;
+  scope.unknownWrites += 1;
 }
 
 /** Whether the client has ended the tool call that is being served */
@@ -81,18 +98,22 @@ export function attributionPreviewNote(): string {
   );
 }
 
-function resultNotice(count: number, failed: boolean): string {
+function resultNotice(count: number, unknown: number, failed: boolean): string {
   // After an error nobody knows what was recorded, only who it would be under
-  if (failed) {
+  if (failed || count === 0) {
     return (
       "Attribution: Factorial records whatever this call changed under the company API key's account, " +
       `not under you, because this server is using a company API key. ${HOW_TO_FIX}`
     );
   }
   const what = count === 1 ? 'this action' : `these ${count} actions`;
+  const rest =
+    unknown > 0
+      ? ` The same holds for ${unknown} more, if Factorial made ${unknown === 1 ? 'it' : 'them'}.`
+      : '';
   return (
     `Attribution: Factorial recorded ${what} under the company API key's account, not ` +
-    `under you, because this server is using a company API key. ${HOW_TO_FIX}`
+    `under you, because this server is using a company API key.${rest} ${HOW_TO_FIX}`
   );
 }
 
@@ -108,15 +129,19 @@ function withAttribution(handler: AnyHandler): AnyHandler {
   return (...handlerArgs: unknown[]) => {
     // The SDK gives the arguments, if the tool takes any, and then this
     const extra = handlerArgs.at(-1) as { signal?: AbortSignal } | undefined;
-    const scope: CallScope = { companyWrites: 0, signal: extra?.signal };
+    const scope: CallScope = { companyWrites: 0, unknownWrites: 0, signal: extra?.signal };
     return callScope.run(scope, async () => {
       const result = (await handler(...handlerArgs)) as ToolResultLike;
-      if (scope.companyWrites === 0 || !result || !Array.isArray(result.content)) return result;
+      const { companyWrites, unknownWrites } = scope;
+      if (companyWrites + unknownWrites === 0 || !Array.isArray(result?.content)) return result;
       return {
         ...result,
         content: [
           ...result.content,
-          { type: 'text', text: resultNotice(scope.companyWrites, result.isError === true) },
+          {
+            type: 'text',
+            text: resultNotice(companyWrites, unknownWrites, result.isError === true),
+          },
         ],
       };
     });
