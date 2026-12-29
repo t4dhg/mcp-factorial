@@ -6,7 +6,9 @@ import { displayName } from '../time-off/approver.js';
 import { asJson } from '../tool-utils.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
-import { BALANCE_NOTE } from '../tools/time-off.js';
+import { balanceNote } from '../tools/time-off.js';
+import { getUserMessage } from '../errors.js';
+import { plainLine } from '../utils.js';
 import { getEmployee, listAllowanceBalances, listLeavesInRange } from '../api/index.js';
 
 /** Leaves given to the report, the latest first */
@@ -25,7 +27,7 @@ export function registerTimeOffPrompts(server: McpServer) {
       const id = Number(employee_id);
       const [employee, balances, all] = await Promise.all([
         getEmployee(id),
-        listAllowanceBalances(id),
+        listAllowanceBalances(id).catch(getUserMessage),
         listLeavesInRange([id]),
       ]);
       const leaves = all
@@ -41,7 +43,9 @@ export function registerTimeOffPrompts(server: McpServer) {
               type: 'text',
               text:
                 `Generate a time off report for ${displayName(employee) ?? 'employee'} (employee ${id}):\n\n` +
-                `Balances today. ${BALANCE_NOTE}\n${asJson(balances)}\n\n` +
+                (typeof balances === 'string'
+                  ? `The balances could not be read, so say that they are missing: ${plainLine(balances)}\n\n`
+                  : `Balances today. ${balanceNote(balances)}\n${asJson(balances)}\n\n`) +
                 `Leaves, latest start first (${shown.length} of ${leaves.length}; approved is null while a leave is pending):\n${asJson(shown)}`,
             },
           },

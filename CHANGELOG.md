@@ -32,6 +32,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- One time-off balance with a value in an unexpected form no longer makes `factorial_time_off` `list_allowances` and the `time_off_report` prompt fail. The value is named in `not_readable`, and the other balances are given. A balance that does not say whose it is still makes the list fail; the report then says that the balances are missing, and has the leaves.
 - `factorial_attendance` `gaps`, `audit` and the previews of `log_range` and `log_days` name the leave that was asked for and not decided yet, and the shifts without a clock-out. They called those days missing hours without a word about either.
 - When the answer to a creation holds no new record, such as `{}`, nobody knows whether it was made, and the answer says that and to look at the list first. It said "created, but", or "created". A new leave has its own message, as before.
 - An error of the form `{"title": ..., "detail": ...}`, and a list of refused fields inside another one, are told in words, with every field and ID that they name. The first said only "Validation failed", and the second was raw JSON.

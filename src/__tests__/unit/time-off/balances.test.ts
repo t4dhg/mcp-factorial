@@ -143,9 +143,55 @@ describe('time-off balances and half days', () => {
     expect(await list()).not.toContain(note);
   });
 
-  it('refuses a balance it cannot read', async () => {
-    company['/timeoff/allowance_stats'].push({ ...stat(2, '10', '1.0'), total: { days: 1 } });
-    expect(await call({ action: 'list_allowances', employee_id: 2 })).toMatch(/^Error/);
+  const report = async () => {
+    const client = await connect(registerTimeOffPrompts);
+    const { messages } = await client.getPrompt({
+      name: 'time_off_report',
+      arguments: { employee_id: '2' },
+    });
+    return (messages[0].content as { text: string }).text;
+  };
+
+  it('names a value it cannot read, and gives the other balances', async () => {
+    const list = () => call({ action: 'list_allowances', employee_id: 2 });
+    expect(await list()).not.toContain('not_readable');
+    company['/timeoff/allowances'].push({ id: '12', name: 'Care', allowance_type: 'days' });
+    company['/timeoff/allowance_stats'].push(
+      { ...stat(2, '12', '7.0'), total: { days: 1 }, used_days: 4 },
+      { ...stat(3, '12', '1.0'), total: 1 }
+    );
+    for (const text of [await list(), await report()]) {
+      expect(text).toContain('1 of them came with a value that cannot be read');
+      expect(text).toContain('"available_days":"18.0"');
+      const line = text.split('\n').find(one => one.includes('"available_days":"7.0"'));
+      expect(line).toContain('"allowance_name":"Care"');
+      expect(line).toMatch(/"not_readable":\["(used_days","total|total","used_days)"\]/);
+      expect(line).not.toMatch(/"(total|used_days)":/);
+    }
+  });
+
+  it('refuses a balance that does not say whose it is', async () => {
+    company['/timeoff/allowance_stats'].push({ ...stat(2, '12', '1.0'), employee_id: 2 } as never);
+    const text = await call({ action: 'list_allowances', employee_id: 2 });
+    expect(text).toMatch(/^Error: .*AllowanceStat.*employee_id/);
+  });
+
+  it('names an allowance ID it cannot read, and gives no name to that balance', async () => {
+    company['/timeoff/allowance_stats'].push({
+      ...stat(2, '12', '7.0'),
+      allowance_id: 10,
+    } as never);
+    const text = await call({ action: 'list_allowances', employee_id: 2 });
+    const line = text.split('\n').find(one => one.includes('"available_days":"7.0"'));
+    expect(line).toContain('"allowance_name":null');
+    expect(line).toContain('"not_readable":["allowance_id"]');
+  });
+
+  it('reports the leaves also when no balance can be read, and says so', async () => {
+    company['/timeoff/allowance_stats'].push({ ...stat(2, '12', '1.0'), employee_id: 2 } as never);
+    const text = await report();
+    expect(text).toMatch(/say that they are missing: .*AllowanceStat.*employee_id/);
+    expect(text).toContain('"start_on":"2026-12-10"');
   });
 
   it('says so when there is no balance, and refuses an id that cannot be one', async () => {

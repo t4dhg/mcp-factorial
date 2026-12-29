@@ -31,6 +31,7 @@ import {
   getLeaveTypeNames,
   listAllowances,
   listAllowanceBalances,
+  type AllowanceBalance,
   hasHalfDay,
   createLeave,
   updateLeave,
@@ -212,10 +213,18 @@ function changesSince(before: Leave | null, after: Leave): string {
 }
 
 /** How to read a balance: Factorial mixes units, and an unlimited allowance has no amount left */
-export const BALANCE_NOTE =
+const BALANCE_NOTE =
   'Amounts are in the unit of the allowance, except used_days, which is in days; ' +
   'used_units_until_reference_date is the used amount in the unit. ' +
   'When unlimited is true, available_days is not a limit.';
+
+/** How to read balances, and which of them hold less than they should */
+export function balanceNote(balances: AllowanceBalance[]): string {
+  const damaged = balances.filter(({ not_readable }) => not_readable).length;
+  return damaged === 0
+    ? BALANCE_NOTE
+    : `${BALANCE_NOTE} ${damaged} of them came with a value that cannot be read, named in not_readable: it is unknown, not 0.`;
+}
 
 export function registerTimeOffTool(server: McpServer) {
   server.registerTool(
@@ -441,7 +450,7 @@ export function registerTimeOffTool(server: McpServer) {
                 note +
                   (balances.length === 0
                     ? `Factorial returned no time-off balance for employee ${args.employee_id}.`
-                    : `Time-off balances of employee ${args.employee_id} today (${balances.length}). ${BALANCE_NOTE}\n\n${asJson(balances)}`)
+                    : `Time-off balances of employee ${args.employee_id} today (${balances.length}). ${balanceNote(balances)}\n\n${asJson(balances)}`)
               );
             }
             const result = await listAllowances({ page: args.page, limit: args.limit });

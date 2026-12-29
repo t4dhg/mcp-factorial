@@ -213,7 +213,25 @@ export type AllowanceBalance = {
   allowance_name: string | null;
   unit: string | null;
   unlimited: boolean | null;
-} & AllowanceStat;
+  /** The fields that came in a form that nobody can read as an amount or an ID */
+  not_readable?: string[];
+} & Partial<AllowanceStat>;
+
+/**
+ * One balance as it came. A field in another form than the documented one is
+ * left out and named, so that it does not take the other balances with it.
+ */
+function readBalance(stat: unknown): Partial<AllowanceStat> & { not_readable?: string[] } {
+  const { data, error } = AllowanceStatSchema.safeParse(stat);
+  if (data) return data;
+  const fields = [...new Set(error.issues.map(({ path }) => String(path[0] ?? '')))];
+  // Without them nobody knows whose balance it is
+  if (fields.includes('') || fields.includes('employee_id')) {
+    return parseData('AllowanceStat', AllowanceStatSchema, stat);
+  }
+  const rest = Object.entries(stat as object).filter(([field]) => !fields.includes(field));
+  return { ...Object.fromEntries(rest), not_readable: fields };
+}
 
 /**
  * The balance of one employee in each of their allowances, as of today
@@ -226,10 +244,11 @@ export async function listAllowanceBalances(employeeId: number): Promise<Allowan
     fetchList<Allowance>(ENDPOINTS.allowances),
   ]);
   const definitions = new Map(allowances.map(a => [String(a.id), a]));
-  return parseArray('AllowanceStat', AllowanceStatSchema, stats)
-    .filter(stat => stat.employee_id === String(employeeId))
+  return stats
+    .map(readBalance)
+    .filter(stat => String(stat.employee_id) === String(employeeId))
     .map(stat => {
-      const definition = definitions.get(stat.allowance_id);
+      const definition = definitions.get(String(stat.allowance_id));
       return {
         allowance_name: definition?.name ?? null,
         unit: definition?.allowance_type ?? null,
