@@ -52,18 +52,20 @@ export async function listEmployees(options?: ListEmployeesOptions): Promise<Emp
     if (!Array.isArray(team.employee_ids)) {
       throw new Error(`Factorial did not return the members of team ${options.team_id}.`);
     }
-    const members = new Set(team.employee_ids);
-    employees = employees.filter(e => members.has(e.id));
+    const members = new Set(team.employee_ids.map(String));
+    employees = employees.filter(e => members.has(String(e.id)));
     unlistedTeamMembers = members.size - employees.length;
   }
   if (options?.query !== undefined) employees = matching(employees, options.query);
   if (options?.manager_id !== undefined) {
     const managerId = String(options.manager_id);
-    employees = withField(employees, 'manager_id').filter(e => e.manager_id === managerId);
+    employees = withField(employees, 'manager_id').filter(e => String(e.manager_id) === managerId);
   }
   if (options?.location_id !== undefined) {
     const locationId = String(options.location_id);
-    employees = withField(employees, 'location_id').filter(e => e.location_id === locationId);
+    employees = withField(employees, 'location_id').filter(
+      e => String(e.location_id) === locationId
+    );
   }
 
   return {
@@ -113,7 +115,7 @@ export async function getEmployee(id: Id, options?: { fresh?: boolean }): Promis
     CACHE_TTL.employees
   );
 
-  const employee = allEmployees.find(emp => emp.id === String(id));
+  const employee = allEmployees.find(emp => String(emp.id) === String(id));
 
   if (!employee) {
     throw new UnknownEmployeeError(`Employee with ID ${id} not found.`);

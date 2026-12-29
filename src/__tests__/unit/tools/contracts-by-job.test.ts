@@ -211,8 +211,21 @@ describe('factorial_contracts by job', () => {
 
   it('says so when the person has left, or two contracts could be in force', async () => {
     expect(await call({ action: 'get_with_employee', employee_id: 9 })).toMatch(
-      /^This person left the company on 2026-06-14\./
+      /^This person left the company on 2026-06-14\. The contract below is their last, not one in force today\./
     );
+    // Somebody who left and has a contract to come is hired again: it is not their last one
+    const theirs = company['/contracts/contract-versions'].filter(
+      c => String(c.employee_id) === '9'
+    );
+    const before = theirs.map(c => c.effective_on);
+    for (const contract of theirs) contract.effective_on = '2027-01-01';
+    clearCache();
+    const again = await call({ action: 'get_with_employee', employee_id: 9 });
+    expect(again).toMatch(/^This person left the company on 2026-06-14\.\n/);
+    expect(again).toContain('The contract shown has not started');
+    expect(again).not.toContain('their last');
+    theirs.forEach((contract, i) => (contract.effective_on = before[i]));
+    clearCache();
     expect(await call({ action: 'get_with_employee', employee_id: 1 })).not.toContain(
       'Not certain'
     );
@@ -220,6 +233,56 @@ describe('factorial_contracts by job', () => {
     clearCache();
     expect(await call({ action: 'get_with_employee', employee_id: 1 })).toMatch(
       /^Not certain: 2 contracts/
+    );
+  });
+
+  it('does not call somebody present who is not active and has no last day', async () => {
+    Object.assign(company['/employees/employees'][0], { active: false, terminated_on: null });
+    expect(await placed()).toEqual([false, 3]);
+    const text = await call({ action: 'by_job_role', job_role_id: PILOT });
+    expect(text).toContain('Left out, whatever their job: 1 who are not active, though');
+    const one = await call({ action: 'get_with_employee', employee_id: 1 });
+    // By its dates the contract is in force: nothing says that it is their last
+    expect(one).toMatch(
+      /^This person is not active, and Factorial gives no last day of theirs\.\n\nEmployee with contract:/
+    );
+    // Somebody whose state is not given is not taken for inactive
+    Object.assign(company['/employees/employees'][0], { active: null });
+    expect(await placed()).toEqual([true, 3]);
+    delete company['/employees/employees'][0].active;
+    expect(await placed()).toEqual([true, 3]);
+    for (const i of [0, 1]) company['/employees/employees'][i].active = false;
+    clearCache();
+    expect(await call({ action: 'by_job_role', job_role_id: PILOT })).toContain('their job: 2 who');
+    company['/employees/employees'][1].active = true;
+
+    // Active until a last day that is still to come
+    Object.assign(company['/employees/employees'][0], { terminated_on: '2026-06-30' });
+    expect(await placed()).toEqual([true, 3]);
+    expect(await call({ action: 'by_job_role', job_role_id: PILOT })).not.toContain('Left out');
+  });
+
+  it.each(['effective_on', 'ends_on'])(
+    'does not choose a contract when no contract has %s',
+    async field => {
+      for (const one of company['/contracts/contract-versions']) delete one[field];
+      const asked = [
+        { action: 'by_job_role', job_role_id: PILOT },
+        { action: 'by_job_level', job_level_id: 81 },
+        { action: 'get_with_employee', employee_id: 1 },
+      ];
+      for (const args of asked) expect(await call(args)).toMatch(`without ${field}`);
+      expect(await call({ action: 'list', employee_id: 1 })).toMatch(/^Found 1 contracts/);
+    }
+  );
+
+  it('does not say who is present when nobody has a last day or a state', async () => {
+    for (const one of company['/employees/employees']) {
+      delete one.terminated_on;
+      delete one.active;
+    }
+    expect(await call({ action: 'by_job_role', job_role_id: PILOT })).toMatch(
+      /^Error: .*without terminated_on or active/
     );
   });
 

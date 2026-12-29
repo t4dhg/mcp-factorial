@@ -1,9 +1,10 @@
 /** A field that Factorial renamed or stopped sending must not read as "there is none" */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { clearCache } from '../../../api.js';
+import { clearCache, getEmployee } from '../../../api.js';
 import { countContractsInForce, getLatestContract } from '../../../api/contracts.js';
 import { readFiltered, withField } from '../../../api/filtered-list.js';
 import { asJson } from '../../../tool-utils.js';
+import { registerEmployeeResources } from '../../../resources/employees.js';
 import { registerAtsTool } from '../../../tools/ats.js';
 import { registerContractsTool } from '../../../tools/contracts.js';
 import { registerDocumentsTool } from '../../../tools/documents.js';
@@ -279,6 +280,47 @@ it('is an error for the contract in force, instead of no contract', async () => 
   vi.stubGlobal('fetch', standInFetch({ '/contracts/contract-versions': [record] }, []));
   await expect(getLatestContract(1)).rejects.toThrow('without employee_id');
   await expect(countContractsInForce(1)).rejects.toThrow('without employee_id');
+});
+
+it('does not give a flat organisation chart when nobody has a manager_id', async () => {
+  const read = async (records: object[]) => {
+    clearCache();
+    vi.stubGlobal('fetch', standInFetch({ '/employees/employees': records } as never));
+    const client = await connect(registerEmployeeResources);
+    const { contents } = await client.readResource({ uri: 'factorial://org-chart' });
+    return (contents[0] as { text: string }).text;
+  };
+  await expect(read(without(people, 'manager_id'))).rejects.toThrow('without manager_id');
+  expect(await read([])).toBe('[]');
+});
+
+it('finds people by ids that Factorial sends as numbers', async () => {
+  const numbered = people.map((person, i) => ({
+    ...person,
+    id: i + 1,
+    manager_id: i ? 1 : null,
+    location_id: 7,
+  }));
+  vi.stubGlobal(
+    'fetch',
+    standInFetch({
+      '/employees/employees': numbered,
+      '/teams/teams': [{ id: '4', name: 'Team', employee_ids: ['2', 3] }],
+    } as never)
+  );
+  const client = await connect(registerEmployeesTool, registerEmployeeResources);
+  const list = (args: object) =>
+    callText(client, 'factorial_employees', { action: 'list', ...args });
+  expect(await list({ manager_id: 1 })).toContain('Found 2');
+  // The record itself is not there, so it is looked for in the list
+  expect((await getEmployee(2)).id).toBe(2);
+  expect(await list({ location_id: 7 })).toContain('Found 3');
+  expect(await list({ team_id: 4 })).toContain('Found 2');
+  const { contents } = await client.readResource({ uri: 'factorial://org-chart' });
+  const [top, ...others] = JSON.parse((contents[0] as { text: string }).text) as Array<{
+    reports: object[];
+  }>;
+  expect([top.reports.length, others]).toEqual([2, []]);
 });
 
 it('takes a field without a value as a field, and an empty list as empty', async () => {

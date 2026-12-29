@@ -90,6 +90,21 @@ it('reads no employee for a team without people, or for an id that is not a team
   expect(requests.filter(({ path }) => path.startsWith('/employees'))).toEqual([]);
 });
 
+it('names those whose state Factorial does not give', async () => {
+  const unsaid =
+    /\n\nWhether these are still active is not in Factorial's answer: employee (.*)\.$/;
+  const who = async (id: string) => unsaid.exec(await summary(id))?.[1];
+  // Person 5 has null, and nobody else of these teams is unknown
+  for (const id of ['1', '2', '4']) expect(await who(id)).toBeUndefined();
+  expect(await who('3')).toBe('5');
+  clearCache();
+  const people = inventEmployees(3).map(one => ({ ...one, active: undefined }));
+  const teams = [team('1', { lead_ids: ['1'], employee_ids: ['2', 1, '999'] }), team('2')];
+  vi.stubGlobal('fetch', standInFetch({ '/employees/employees': people, '/teams/teams': teams }));
+  expect(await who('1')).toBe('1, 2');
+  expect(await who('2')).toBeUndefined();
+});
+
 it('does not say that a person left, or that a team is empty, when the answer lacks it', async () => {
   expect(await summary('3')).toContain('- Ann Five (person5@example.com, employee 5)');
   expect(await summary('4')).toContain(

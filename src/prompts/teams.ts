@@ -35,6 +35,15 @@ export function registerTeamPrompts(server: McpServer) {
           ? `${title} (${ids.length}):\n${ids.map(line).join('\n') || 'None'}`
           : `${title}: not in Factorial's answer`;
 
+      const unknown = new Set(
+        [...(team.lead_ids ?? []), ...(team.employee_ids ?? [])]
+          .map(String)
+          .filter(id => directory.has(id) && directory.get(id)?.active == null)
+      );
+      const unsaid = unknown.size
+        ? `\n\nWhether these are still active is not in Factorial's answer: employee ${[...unknown].join(', ')}.`
+        : '';
+
       return {
         messages: [
           {
@@ -44,7 +53,7 @@ export function registerTeamPrompts(server: McpServer) {
               text:
                 `Please summarize this team:\n\nTeam: ${plainLine(team.name ?? '') || team_id}\n` +
                 `Description: ${plainLine(team.description ?? '') || 'N/A'}\n\n` +
-                `${people('Leads', team.lead_ids)}\n\n${people('Members', team.employee_ids)}`,
+                `${people('Leads', team.lead_ids)}\n\n${people('Members', team.employee_ids)}${unsaid}`,
             },
           },
         ],

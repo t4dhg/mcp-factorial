@@ -20,8 +20,8 @@ import { validateId, type Id } from '../utils.js';
 export function withField<T extends object>(records: T[], ...anyOf: Array<keyof T & string>): T[] {
   if (records.length > 0 && !records.some(r => anyOf.some(field => r[field] !== undefined))) {
     throw new Error(
-      `Factorial sent ${records.length} record(s) without ${anyOf.join(' or ')}, which this filter needs, ` +
-        'so which of them match is not known. Factorial may have renamed the field.'
+      `Factorial sent ${records.length} record(s) without ${anyOf.join(' or ')}, which this answer needs, ` +
+        'so what belongs in it is not known. Factorial may have renamed the field.'
     );
   }
   return records;

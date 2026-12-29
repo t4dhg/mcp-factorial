@@ -30,9 +30,13 @@ function describeByJob(job: string, result: EmployeesByJob): string {
     result.undetermined > 0
       ? `\n\nNot complete: ${result.undetermined} more present employees have no contract in force that says whether this applies to them.`
       : '';
+  const inactive =
+    result.notActive > 0
+      ? `\n\nLeft out, whatever their job: ${result.notActive} who are not active, though Factorial gives no last day of theirs.`
+      : '';
   return (
     `Found ${result.meta.total ?? result.data.length} present employees ${job} by their contract in force on ${localToday()} ` +
-    `(${formatPaginationInfo(result.meta)}). ${CENTS}\n\n${asJson(result.data)}${note}`
+    `(${formatPaginationInfo(result.meta)}). ${CENTS}\n\n${asJson(result.data)}${note}${inactive}`
   );
 }
 
@@ -90,12 +94,15 @@ export function registerContractsTool(server: McpServer) {
               state === null
                 ? 'Employee, with no contract on record'
                 : state === 'in force'
-                  ? hasLeft(data.employee)
+                  ? hasLeft(data.employee) === true
                     ? 'Employee with their last contract'
                     : 'Employee with contract'
                   : `Employee with no contract in force today (${localToday()}). The contract shown has ${state}`;
-            const left = hasLeft(data.employee)
-              ? `This person left the company on ${data.employee.terminated_on}.${data.contract ? ' The contract below is their last, not one in force today.' : ''}\n\n`
+            const gone = hasLeft(data.employee);
+            const left = gone
+              ? gone === 'not active'
+                ? 'This person is not active, and Factorial gives no last day of theirs.\n\n'
+                : `This person left the company on ${data.employee.terminated_on}.${data.contract && state !== 'not started' ? ' The contract below is their last, not one in force today.' : ''}\n\n`
               : '';
             const candidates = await countContractsInForce(args.employee_id);
             const note =

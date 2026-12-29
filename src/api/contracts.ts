@@ -47,12 +47,16 @@ export async function listContracts(
 
 /** The contracts of one employee; an error when no contract says whose it is */
 const contractsOf = async (employeeId: Id): Promise<Contract[]> =>
-  withField(await listAllContracts(), 'employee_id').filter(
+  withDates(withField(await listAllContracts(), 'employee_id')).filter(
     c => String(c.employee_id) === String(employeeId)
   );
 
 const listAllContracts = (): Promise<Contract[]> =>
   cached('contracts:all', () => fetchList<Contract>(ENDPOINTS.contracts), CACHE_TTL.contracts);
+
+/** The contracts, when their dates can tell which one is in force */
+const withDates = (contracts: Contract[]): Contract[] =>
+  withField(withField(contracts, 'effective_on'), 'ends_on');
 
 const has = (date: string | null | undefined): date is string => Boolean(date);
 
@@ -106,9 +110,13 @@ export interface EmployeeWithContract {
   contract: Contract | null;
 }
 
-/** Whether somebody's last day at the company is past */
-export function hasLeft(employee: Employee, today = localToday()): boolean {
-  return has(employee.terminated_on) && employee.terminated_on < today;
+/**
+ * Whether somebody's last day at the company is past, or 'not active' when
+ * Factorial gives no last day of somebody who is not active
+ */
+export function hasLeft(employee: Employee, today = localToday()): boolean | 'not active' {
+  if (has(employee.terminated_on)) return employee.terminated_on < today;
+  return employee.active === false && 'not active';
 }
 
 /**
@@ -143,6 +151,8 @@ export async function getEmployeeWithContract(employeeId: Id): Promise<EmployeeW
 export interface EmployeesByJob extends PaginatedResponse<EmployeeWithContract> {
   /** Present employees whose contracts neither match nor rule the job out */
   undetermined: number;
+  /** People left out because they are not active, though they have no last day */
+  notActive: number;
 }
 
 /** Whether a contract matches, or undefined when it does not say */
@@ -157,22 +167,25 @@ async function listEmployeesWhere(
   const [contracts, employees] = await Promise.all([listAllContracts(), listAllEmployees()]);
   const today = localToday();
   const byEmployee = new Map<string, Contract[]>();
-  for (const contract of withField(contracts, 'employee_id')) {
+  for (const contract of withDates(withField(contracts, 'employee_id'))) {
     const id = String(contract.employee_id);
     byEmployee.set(id, [...(byEmployee.get(id) ?? []), contract]);
   }
 
   const results: EmployeeWithContract[] = [];
   let undetermined = 0;
-  for (const employee of employees) {
-    if (hasLeft(employee, today)) continue;
+  let notActive = 0;
+  for (const employee of withField(employees, 'terminated_on', 'active')) {
+    const left = hasLeft(employee, today);
+    if (left === 'not active') notActive += 1;
+    if (left) continue;
     const inForce = contractsInForce(byEmployee.get(String(employee.id)) ?? []);
     const answers = new Set(inForce.map(test));
     const [answer] = answers;
     if (answers.size !== 1 || answer === undefined) undetermined += 1;
     else if (answer) results.push({ employee, contract: inForce[0] });
   }
-  return { ...sliceForPagination(results, params), undetermined };
+  return { ...sliceForPagination(results, params), undetermined, notActive };
 }
 
 const sameName = (a: string, b: string): boolean =>

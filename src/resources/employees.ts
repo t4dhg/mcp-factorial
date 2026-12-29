@@ -10,6 +10,7 @@ import { asJson, onOneLine } from '../tool-utils.js';
 import { ResourceTemplate, type McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { debug } from '../config.js';
 import { getEmployee, listAllEmployees } from '../api/index.js';
+import { withField } from '../api/filtered-list.js';
 import type { Employee } from '../schemas.js';
 import { displayName } from '../time-off/approver.js';
 import { plainLine, toId } from '../utils.js';
@@ -37,7 +38,7 @@ export function buildOrgChart(
 ): OrgNode[] {
   const nodes = new Map<string, OrgNode>(
     employees.map(({ id, full_name: name, email, manager_id, active }) => [
-      id,
+      String(id),
       { id, name, email, manager_id, ...(active === false && { active }), reports: [] },
     ])
   );
@@ -49,7 +50,7 @@ export function buildOrgChart(
     let node = start;
     while (!placed.has(node)) {
       chain.add(node);
-      const manager = nodes.get(node.manager_id ?? '');
+      const manager = nodes.get(String(node.manager_id));
       if (!manager || chain.has(manager)) {
         top.add(node);
         break;
@@ -59,7 +60,7 @@ export function buildOrgChart(
     for (const member of chain) placed.add(member);
   }
   for (const node of nodes.values()) {
-    if (!top.has(node)) nodes.get(node.manager_id ?? '')?.reports.push(node);
+    if (!top.has(node)) nodes.get(String(node.manager_id))?.reports.push(node);
   }
   return [...nodes.values()].filter(node => top.has(node));
 }
@@ -85,7 +86,8 @@ export function registerEmployeeResources(server: McpServer) {
       mimeType: 'application/json',
     },
     async () => {
-      const employees = await listAllEmployees();
+      // Without managers everybody would be at the top, which reads as a flat company
+      const employees = withField(await listAllEmployees(), 'manager_id');
 
       return {
         contents: [
