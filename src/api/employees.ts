@@ -2,7 +2,7 @@
  * Employee API endpoints
  */
 
-import { fetchList, fetchOne, postOne, patchOne } from '../http-client.js';
+import { fetchList, fetchOne, postOne, patchOne, postAction } from '../http-client.js';
 import { cache, cached, CACHE_TTL } from '../cache.js';
 import {
   buildPaginationParams,
@@ -181,7 +181,11 @@ export async function updateEmployee(id: number, input: UpdateEmployeeInput): Pr
 }
 
 /**
- * Terminate an employee (soft delete)
+ * Terminate an employee with the documented request.
+ *
+ * The documented update has no `terminated_on`, and a field Factorial does not
+ * know is ignored without an error. So the outcome is read from the answer:
+ * the right person with the right date, or an error.
  */
 export async function terminateEmployee(
   id: number,
@@ -195,11 +199,26 @@ export async function terminateEmployee(
     'employee',
     id,
     async () => {
-      const employee = await patchOne<Employee>(endpointWithId(ENDPOINTS.employees, id), {
-        terminated_on: terminatedOn,
-      });
-      cache.invalidate(`employee:${id}`);
-      cache.invalidatePrefix('employees');
+      let employee: Employee | null;
+      try {
+        employee = await postAction<Employee | null>(ENDPOINTS.terminateEmployee, {
+          id: String(id),
+          terminated_on: terminatedOn,
+          ...(reason ? { termination_reason: reason } : {}),
+        });
+      } finally {
+        cache.invalidate(`employee:${id}`);
+        cache.invalidatePrefix('employees');
+      }
+      if (
+        String(employee?.id) !== String(id) ||
+        employee?.terminated_on?.slice(0, 10) !== terminatedOn
+      ) {
+        throw new Error(
+          `Factorial accepted the request but its answer does not show employee ${id} with the termination date ${terminatedOn}. ` +
+            'Read the employee with get before trying again.'
+        );
+      }
       return employee;
     },
     { terminated_on: { to: terminatedOn }, reason: { to: reason } }

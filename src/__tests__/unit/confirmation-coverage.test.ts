@@ -24,7 +24,7 @@ const readmePath = path.resolve(srcDir, '..', 'README.md');
 /**
  * Destructive operations that do not reach deleteOne()
  *
- * Termination is a PATCH setting `terminated_on`, but it ends someone's
+ * Termination is a POST to its own path, but it ends someone's
  * employment, so it belongs in the same set.
  */
 const DESTRUCTIVE_NON_DELETE = ['terminateEmployee'];

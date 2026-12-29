@@ -11,6 +11,7 @@
 export const ENDPOINTS = {
   // Employee endpoints
   employees: '/employees/employees',
+  terminateEmployee: '/employees/employees/terminate',
 
   // Team endpoints
   teams: '/teams/teams',

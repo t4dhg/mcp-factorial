@@ -1,0 +1,175 @@
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { cache } from '../../../cache.js';
+import { callText, connect } from '../../helpers/stand-in.js';
+import { registerEmployeesTool } from '../../../tools/employees.js';
+
+/** What Factorial answers for the employee, with the fields a test changes */
+const person = (changes = {}) => ({
+  id: '5',
+  first_name: 'Test',
+  last_name: 'Person',
+  full_name: 'Test Person',
+  email: 'test.person@example.com',
+  birthday_on: '1990-06-06',
+  manager_id: '7',
+  terminated_on: null,
+  ...changes,
+});
+
+let requests: Array<{ path: string; method?: string; body: unknown }>;
+let answer: unknown;
+
+beforeEach(() => {
+  cache.clear();
+  requests = [];
+  vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
+  vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+    requests.push({
+      path: new URL(url).pathname.replace(/^.*\/resources/, ''),
+      method: init.method,
+      body: JSON.parse(init.body as string),
+    });
+    return Promise.resolve(Response.json(answer));
+  });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+const call = async (args: Record<string, unknown>) =>
+  callText(await connect(registerEmployeesTool), 'factorial_employees', { id: 5, ...args });
+
+describe('factorial_employees terminate', () => {
+  const terminate = (args = {}) =>
+    call({ action: 'terminate', terminated_on: '2026-03-31', confirm: true, ...args });
+
+  it('sends nothing before it is confirmed', async () => {
+    answer = person({ terminated_on: '2026-03-31' });
+    expect(await terminate({ confirm: undefined })).toContain('confirm');
+    expect(requests).toEqual([]);
+  });
+
+  it('uses the documented request, with the reason', async () => {
+    answer = person({ terminated_on: '2026-03-31' });
+    expect(await terminate({ termination_reason: 'End of project' })).toMatch(
+      /^Employee terminated:/
+    );
+    expect(requests).toEqual([
+      {
+        path: '/employees/employees/terminate',
+        method: 'POST',
+        body: { id: '5', terminated_on: '2026-03-31', termination_reason: 'End of project' },
+      },
+    ]);
+  });
+
+  it('sends no reason when none was given', async () => {
+    answer = person({ terminated_on: '2026-03-31' });
+    await terminate();
+    expect(requests[0].body).toEqual({ id: '5', terminated_on: '2026-03-31' });
+  });
+
+  it.each([
+    ['without the date', person()],
+    ['with another date', person({ terminated_on: '2026-04-30' })],
+    ['about somebody else', person({ id: '6', terminated_on: '2026-03-31' })],
+    ['with nothing', null],
+    ['with no record', { errors: null }],
+  ])('does not say terminated when Factorial answers %s', async (_case, other) => {
+    answer = other;
+    const text = await terminate();
+    expect(text).toMatch(/^Error/);
+    expect(text).not.toContain('Employee terminated');
+    expect(text).toContain('before trying again');
+    expect(requests).toHaveLength(1);
+  });
+
+  it('takes a date with a time after it for that date', async () => {
+    answer = person({ terminated_on: '2026-03-31T00:00:00Z' });
+    expect(await terminate()).toMatch(/^Employee terminated:/);
+  });
+
+  it.each([
+    ['worked', '2026-03-31'],
+    ['is in doubt', null],
+  ])('forgets what it knew of the employees when it %s', async (_case, terminated_on) => {
+    cache.set('employees:all', ['before'], 60_000);
+    cache.set('employee:5', 'before', 60_000);
+    answer = person({ terminated_on });
+    await terminate();
+    expect(cache.get('employees:all')).toBeUndefined();
+    expect(cache.get('employee:5')).toBeUndefined();
+  });
+
+  it.each(['2026-02-30', '31/03/2026', 'tomorrow'])('sends nothing for the date %s', async date => {
+    expect(await terminate({ terminated_on: date })).toMatch(/^Error/);
+    expect(requests).toEqual([]);
+  });
+});
+
+describe('factorial_employees update', () => {
+  it('says which values Factorial did not take', async () => {
+    answer = person({ first_name: 'New' });
+    const text = await call({
+      action: 'update',
+      first_name: 'New',
+      email: 'new.address@example.com',
+      manager_id: 8,
+    });
+    expect(text).toMatch(
+      /^Employee updated in part\. .*not show the new value of: email, manager_id\./
+    );
+    expect(text).not.toContain('Employee updated:');
+  });
+
+  it('says updated when the answer shows every value, ids as text included', async () => {
+    answer = person({ first_name: 'New', manager_id: '8' });
+    const text = await call({ action: 'update', first_name: 'New', manager_id: 8 });
+    expect(text).toMatch(/^Employee updated:/);
+  });
+
+  it('says nothing was updated when no value was taken', async () => {
+    answer = person();
+    const text = await call({ action: 'update', email: 'new.address@example.com' });
+    expect(text).toMatch(/^Error: .*email/);
+  });
+
+  it.each([null, { errors: null }])('is an error when Factorial answers %j', async other => {
+    answer = other;
+    expect(await call({ action: 'update', first_name: 'New' })).toMatch(
+      /^Error: Nothing shows that the employee was updated\. .*first_name/
+    );
+    // An empty value is not shown by the lack of a record
+    expect(await call({ action: 'update', first_name: '' })).toMatch(/^Error: Nothing shows/);
+  });
+
+  it('sends nothing when there is nothing to change', async () => {
+    answer = person();
+    const text = await call({ action: 'update', terminated_on: '2026-03-31' });
+    expect(text).toMatch(/^Error: nothing to update/);
+    expect(requests).toEqual([]);
+  });
+
+  it('does not take another capitalisation for the new value, except in a code', async () => {
+    answer = person({ gender: 'Female' });
+    const text = await call({
+      action: 'update',
+      email: 'Test.Person@example.com',
+      gender: 'female',
+    });
+    expect(text).toContain('not show the new value of: email.');
+  });
+
+  it('takes the same name with other spacing or accents stored another way', async () => {
+    answer = person({ first_name: 'Jos\u00e9 Test' });
+    const text = await call({ action: 'update', first_name: ' Jose\u0301  Test ' });
+    expect(text).toMatch(/^Employee updated:/);
+  });
+
+  it('shows the record next to what was not taken', async () => {
+    answer = person({ first_name: 'New' });
+    const text = await call({ action: 'update', first_name: 'New', manager_id: 8 });
+    expect(text).toContain('"manager_id": "7"');
+  });
+});
