@@ -41,7 +41,10 @@ export function registerDocumentsTool(server: McpServer) {
         id: z.number().optional().describe('Folder/document ID'),
         employee_id: z.number().optional().describe('Employee ID'),
         folder_id: z.number().optional().describe('Folder ID filter'),
-        employee_name: z.string().optional().describe('Employee name (for search)'),
+        employee_name: z
+          .string()
+          .optional()
+          .describe('Part of the name or email of the employee (for search)'),
         document_pattern: z.string().optional().describe('Document name pattern (for search)'),
         output_dir: z.string().optional().describe('Output directory (for downloads)'),
         page: z.number().optional().default(1).describe('Page number'),
