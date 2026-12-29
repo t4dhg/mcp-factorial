@@ -73,7 +73,14 @@ export function attributionPreviewNote(): string {
   );
 }
 
-function resultNotice(count: number): string {
+function resultNotice(count: number, failed: boolean): string {
+  // After an error nobody knows what was recorded, only who it would be under
+  if (failed) {
+    return (
+      "Attribution: Factorial records whatever this call changed under the company API key's account, " +
+      `not under you, because this server is using a company API key. ${HOW_TO_FIX}`
+    );
+  }
   const what = count === 1 ? 'this action' : `these ${count} actions`;
   return (
     `Attribution: Factorial recorded ${what} under the company API key's account, not ` +
@@ -83,6 +90,7 @@ function resultNotice(count: number): string {
 
 interface ToolResultLike {
   content?: Array<{ type: string; text?: string }>;
+  isError?: boolean;
   [key: string]: unknown;
 }
 
@@ -96,7 +104,10 @@ function withAttribution(handler: AnyHandler): AnyHandler {
       if (scope.companyWrites === 0 || !result || !Array.isArray(result.content)) return result;
       return {
         ...result,
-        content: [...result.content, { type: 'text', text: resultNotice(scope.companyWrites) }],
+        content: [
+          ...result.content,
+          { type: 'text', text: resultNotice(scope.companyWrites, result.isError === true) },
+        ],
       };
     });
   };

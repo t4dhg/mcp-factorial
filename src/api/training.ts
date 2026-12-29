@@ -2,7 +2,16 @@
  * Training API endpoints: Trainings, Sessions, Enrollments
  */
 
-import { fetchList, fetchOne, postOne, patchOne, postAction, deleteOne } from '../http-client.js';
+import {
+  fetchList,
+  fetchOne,
+  postOne,
+  patchOne,
+  postAction,
+  deleteOne,
+  unlessRemoved,
+  listsRecord,
+} from '../http-client.js';
 import { cache, cached, CACHE_TTL, CacheManager } from '../cache.js';
 import {
   buildPaginationParams,
@@ -231,17 +240,16 @@ export async function unenrollFromTraining(id: number): Promise<void> {
   validateId(id, 'enrollment');
 
   return auditedOperation(AuditAction.UNASSIGN, 'training_enrollment', id, async () => {
-    const removed = await postAction<unknown>(ENDPOINTS.trainingMembershipsDestroy, {
-      ids: [String(id)],
-    });
-    const confirmed =
-      Array.isArray(removed) &&
-      removed.some((m: TrainingMembership | null) => String(m?.id) === String(id));
-    if (!confirmed) {
-      throw new Error(
-        `Factorial accepted the request but did not list enrollment ${id} among the removed ones. ` +
-          'Check with list_enrollments whether it is still there.'
-      );
-    }
+    await postAction(
+      ENDPOINTS.trainingMembershipsDestroy,
+      { ids: [String(id)] },
+      {
+        doubt: unlessRemoved(
+          listsRecord(id),
+          `enrollment ${id}`,
+          'Check with list_enrollments whether it is still there'
+        ),
+      }
+    );
   });
 }

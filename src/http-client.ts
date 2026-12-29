@@ -63,6 +63,11 @@ export interface WriteRequestOptions extends RequestOptions {
   body?: Record<string, unknown>;
   /** Idempotency key for safe retries */
   idempotencyKey?: string;
+  /**
+   * What the answer leaves open about this write, if anything. Then nobody
+   * knows what became of it, and it is not called recorded.
+   */
+  doubt?: (answer: unknown) => string | false;
 }
 
 /**
@@ -383,7 +388,9 @@ export async function factorialRequest<T>(
           )
         );
       }
-      if (method === 'DELETE') assertDeleted(result, endpoint);
+      // Not one of our own error classes either
+      const doubt = method !== 'GET' && options.doubt?.(unwrapRecord(result));
+      if (doubt) throw new Error(doubt);
       if (method !== 'GET' && credential.kind === 'company') noteCompanyKeyWrite();
       return result;
     } catch (error) {
@@ -566,13 +573,36 @@ function carriesError(answer: unknown): boolean {
  * The reference answers a deletion with the record that was deleted. An answer
  * that names another one does not say what happened to this one.
  */
-function assertDeleted(answer: unknown, endpoint: string): void {
-  const deleted = unwrapRecord<{ id?: string | number } | null | undefined>(answer)?.id ?? null;
+function namesAnother(answer: unknown, endpoint: string): string | false {
   const asked = endpoint.split('/').pop();
-  if (deleted !== null && String(deleted) !== asked) {
-    throw new Error(`Factorial's answer to the deletion of record ${asked} names another record.`);
-  }
+  return (
+    isOther(answer, asked) &&
+    `Factorial's answer to the deletion of record ${asked} names another record.`
+  );
 }
+
+/** Whether an answer is about another record than the one with this ID */
+function isOther(answer: unknown, id: string | number | undefined): boolean {
+  const answered = (answer as { id?: string | number } | null | undefined)?.id ?? null;
+  return answered !== null && String(answered) !== String(id);
+}
+
+/** For `doubt`: an answer about another record does not say what happened to this one */
+export const unlessOther = (id: number, what: string) => (answer: unknown) =>
+  isOther(answer, id) &&
+  `Factorial accepted the request, but its answer is about another record than ${what} ${id}.`;
+
+/** For `doubt`: the answer to a removal has to show what was removed */
+export const unlessRemoved =
+  (isShown: (answer: unknown) => boolean, what: string, check: string) =>
+  (answer: unknown): string | false =>
+    !isShown(answer) &&
+    `Factorial accepted the request, but its answer does not show that ${what} was removed. ${check}.`;
+
+/** Whether an answer that lists records has the one with this ID */
+export const listsRecord = (id: number) => (answer: unknown) =>
+  Array.isArray(answer) &&
+  answer.some((record: { id?: unknown } | null) => String(record?.id) === String(id));
 
 /** What such an answer says about its error, wherever in it that is */
 function reasonIn(answer: unknown): string | undefined {
@@ -812,7 +842,11 @@ export async function deleteOne(
   endpoint: string,
   options?: Omit<WriteRequestOptions, 'method' | 'body'>
 ): Promise<void> {
-  await factorialRequest<unknown>(endpoint, { ...options, method: 'DELETE' });
+  await factorialRequest<unknown>(endpoint, {
+    doubt: answer => namesAnother(answer, endpoint),
+    ...options,
+    method: 'DELETE',
+  });
 }
 
 /**

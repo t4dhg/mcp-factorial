@@ -2,7 +2,17 @@
  * Project Management API endpoints: Projects, Tasks, Workers, Time Records
  */
 
-import { fetchList, fetchOne, postOne, patchOne, postAction, deleteOne } from '../http-client.js';
+import {
+  fetchList,
+  fetchOne,
+  postOne,
+  patchOne,
+  postAction,
+  deleteOne,
+  unlessOther,
+  unlessRemoved,
+  listsRecord,
+} from '../http-client.js';
 import { cache, cached, CACHE_TTL } from '../cache.js';
 import {
   buildPaginationParams,
@@ -240,20 +250,15 @@ export async function changeProjectStatus(id: number, status: string): Promise<P
   validateId(id, 'project');
 
   return auditedOperation(AuditAction.UPDATE, 'project', id, async () => {
-    const project = await postAction<Project>(ENDPOINTS.projectStatus, { id: String(id), status });
+    const project = await postAction<Project>(
+      ENDPOINTS.projectStatus,
+      { id: String(id), status },
+      { doubt: unlessOther(id, 'project') }
+    );
     cache.invalidate(`project:${id}`);
     cache.invalidatePrefix('projects');
     return project;
   });
-}
-
-/** Refuse to call a record removed when Factorial's answer does not show it */
-function requireRemoved(shown: boolean, what: string, check: string): void {
-  if (shown) return;
-  throw new Error(
-    `Factorial accepted the request, but its answer does not show that ${what} was removed. ` +
-      `${check} before trying again.`
-  );
 }
 
 /**
@@ -263,14 +268,19 @@ export async function deleteProject(id: number): Promise<void> {
   validateId(id, 'project');
 
   return auditedOperation(AuditAction.DELETE, 'project', id, async () => {
-    const removed = await postAction<Project | null>(ENDPOINTS.projectDelete, { id: String(id) });
+    await postAction(
+      ENDPOINTS.projectDelete,
+      { id: String(id) },
+      {
+        doubt: unlessRemoved(
+          answer => String((answer as Project | null)?.id) === String(id),
+          `project ${id}`,
+          'Check with list whether it is still there'
+        ),
+      }
+    );
     cache.invalidate(`project:${id}`);
     cache.invalidatePrefix('projects');
-    requireRemoved(
-      String(removed?.id) === String(id),
-      `project ${id}`,
-      'Check with list whether it is still there'
-    );
   });
 }
 
@@ -312,11 +322,17 @@ export async function deleteProjectTask(id: number): Promise<void> {
   validateId(id, 'task');
 
   return auditedOperation(AuditAction.DELETE, 'project_task', id, async () => {
-    const removed = await postAction<unknown>(ENDPOINTS.projectTasksDestroy, { ids: [String(id)] });
-    const shown =
-      Array.isArray(removed) &&
-      removed.some((task: ProjectTask | null) => String(task?.id) === String(id));
-    requireRemoved(shown, `task ${id}`, 'Check with list_tasks whether it is still there');
+    await postAction(
+      ENDPOINTS.projectTasksDestroy,
+      { ids: [String(id)] },
+      {
+        doubt: unlessRemoved(
+          listsRecord(id),
+          `task ${id}`,
+          'Check with list_tasks whether it is still there'
+        ),
+      }
+    );
   });
 }
 
@@ -336,15 +352,19 @@ export async function removeProjectWorker(id: number): Promise<void> {
   validateId(id, 'project worker');
 
   return auditedOperation(AuditAction.UNASSIGN, 'project_worker', id, async () => {
-    const removed = await postAction<{ id?: unknown; assigned?: unknown } | null>(
+    await postAction(
       ENDPOINTS.projectWorkerUnassign,
-      { id: String(id) }
-    );
-    const shown = String(removed?.id) === String(id) && removed?.assigned === false;
-    requireRemoved(
-      shown,
-      `project worker ${id}`,
-      'Check with list_workers whether its assigned is false'
+      { id: String(id) },
+      {
+        doubt: unlessRemoved(
+          answer => {
+            const worker = answer as { id?: unknown; assigned?: unknown } | null;
+            return String(worker?.id) === String(id) && worker?.assigned === false;
+          },
+          `project worker ${id}`,
+          'Check with list_workers whether its assigned is false'
+        ),
+      }
     );
   });
 }

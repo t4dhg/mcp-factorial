@@ -48,8 +48,9 @@ describe('factorial_training unenroll', () => {
       answer = other;
       const text = await unenroll({ confirm: true });
       expect(text).toMatch(/^Error/);
-      expect(text).not.toContain('removed.');
+      expect(text).not.toContain('Enrollment 31 removed.');
       expect(text).toContain('list_enrollments');
+      expect(text).toContain('Factorial may have made this change all the same');
     }
   );
 

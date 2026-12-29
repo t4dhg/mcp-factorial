@@ -15,6 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The removal of a project, a task, a project worker or an enrollment, the archiving and unarchiving of a work area, and the termination of an employee say that the outcome is unknown when Factorial's answer does not show it. So do the decision on a leave and the status of a project when the answer is about another record: that one was reported as the one asked for.
+- After an error under a company key, the note on attribution no longer says that Factorial recorded the action: it says under whose account Factorial records whatever changed.
+- After an error under a company key, the answer no longer says that Factorial recorded the action, only under whose account it records what changed.
+- The removal of a project, a task, a project worker or an enrollment, and the archiving of a work area, say that the outcome is unknown when Factorial's answer does not show it. Under a company key they said in the same answer that Factorial had recorded the action.
 - `factorial_time_off` `create` and `update` name the employee, and every value that Factorial's answer does not show as given: a wrong person or day read as saved. `update` reads the leave first, for up to 5 seconds, and names each value of it that changed, with the old one, except the time of the change. An answer without a leave is said to be one, with what to do.
 - The preview of `log_range` and `log_days` shows every record to write, also over 62: it left out all but the first 20 and the last 10. It also names each day to write that already holds other shifts, with the hours of the day in all when each of them has ended and counts as work. Its token stops working if those shifts change, or if a shift of the day before is open that was not.
 - `factorial_time_off` `list_leaves` counts pending and rejected leaves apart, and says so when it counts one page only. Rejected ones were called "pending or unapproved".

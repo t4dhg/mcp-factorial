@@ -10,6 +10,7 @@ import {
   patchOne,
   deleteOne,
   postAction,
+  unlessOther,
   type RequestOptions,
 } from '../http-client.js';
 import { cached, CACHE_TTL } from '../cache.js';
@@ -308,7 +309,11 @@ export async function approveLeave(
     'leave',
     id,
     async () => {
-      return postAction<Leave>(ENDPOINTS.approveLeave, { ...input, id: String(id) });
+      return postAction<Leave>(
+        ENDPOINTS.approveLeave,
+        { ...input, id: String(id) },
+        { doubt: unlessOther(id, 'leave') }
+      );
     },
     overrideChanges(override)
   );
@@ -331,7 +336,11 @@ export async function rejectLeave(
     'leave',
     id,
     async () => {
-      return postAction<Leave>(ENDPOINTS.rejectLeave, { ...input, id: String(id) });
+      return postAction<Leave>(
+        ENDPOINTS.rejectLeave,
+        { ...input, id: String(id) },
+        { doubt: unlessOther(id, 'leave') }
+      );
     },
     overrideChanges(override)
   );

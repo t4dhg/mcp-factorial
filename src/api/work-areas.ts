@@ -74,14 +74,16 @@ export async function updateWorkArea(id: number, input: UpdateWorkAreaInput): Pr
   });
 }
 
-/** Refuse to say a work area changed when Factorial's answer does not show it */
-function requireState(id: number, area: WorkArea | null, archived: boolean): void {
+/** The answer to an archiving has to show it */
+const unlessState = (id: number, archived: boolean) => (answer: unknown) => {
+  const area = answer as WorkArea | null | undefined;
   // Factorial may leave archived_at out of an active work area
-  if (String(area?.id) === String(id) && Boolean(area?.archived_at) === archived) return;
-  throw new Error(
-    `Factorial's answer does not show that work area ${id} is ${archived ? 'archived' : 'unarchived'}. Read it again to see its state.`
+  const shown = String(area?.id) === String(id) && Boolean(area?.archived_at) === archived;
+  return (
+    !shown &&
+    `Factorial's answer does not show that work area ${id} is ${archived ? 'archived' : 'unarchived'}.`
   );
-}
+};
 
 /**
  * Archive a work area
@@ -90,10 +92,13 @@ export async function archiveWorkArea(id: number): Promise<WorkArea> {
   validateId(id, 'work area');
 
   return auditedOperation(AuditAction.ARCHIVE, 'work_area', id, async () => {
-    const workArea = await postAction<WorkArea>(ENDPOINTS.workAreaArchive, { id: String(id) });
+    const workArea = await postAction<WorkArea>(
+      ENDPOINTS.workAreaArchive,
+      { id: String(id) },
+      { doubt: unlessState(id, true) }
+    );
     cache.invalidate(`work_area:${id}`);
     cache.invalidatePrefix('work_areas');
-    requireState(id, workArea, true);
     return workArea;
   });
 }
@@ -105,10 +110,13 @@ export async function unarchiveWorkArea(id: number): Promise<WorkArea> {
   validateId(id, 'work area');
 
   return auditedOperation(AuditAction.UNARCHIVE, 'work_area', id, async () => {
-    const workArea = await postAction<WorkArea>(ENDPOINTS.workAreaUnarchive, { id: String(id) });
+    const workArea = await postAction<WorkArea>(
+      ENDPOINTS.workAreaUnarchive,
+      { id: String(id) },
+      { doubt: unlessState(id, false) }
+    );
     cache.invalidate(`work_area:${id}`);
     cache.invalidatePrefix('work_areas');
-    requireState(id, workArea, false);
     return workArea;
   });
 }

@@ -194,8 +194,9 @@ export function registerProjectsTool(server: McpServer) {
                 record = { ...record, ...(await changeProjectStatus(id, status)) };
               } catch (error) {
                 if (!others) throw error;
+                const reason = error instanceof Error ? error.message : 'unknown error';
                 throw new Error(
-                  `The request to change the status failed: ${error instanceof Error ? error.message : 'unknown error'}. The other changes were sent before it. Read the project to see what was saved.`,
+                  `The request to change the status gave an error: ${reason.replace(/\.$/, '')}. The other changes were sent before it. Read the project to see what was saved.`,
                   { cause: error }
                 );
               }

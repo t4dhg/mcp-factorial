@@ -319,7 +319,8 @@ describe('project status', () => {
     answers = [project({ description: 'New' })];
     failing['/project_management/projects/change_status'] = 403;
     const text = await projects('update', { id: 6, description: 'New', status: 'closed' });
-    expect(text).toMatch(/^Error: The request to change the status failed: /);
+    expect(text).toMatch(/^Error: The request to change the status gave an error: /);
+    expect(text).not.toContain('..');
     expect(text).toContain('The other changes were sent before it');
   });
 

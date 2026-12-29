@@ -270,6 +270,18 @@ export async function updateEmployee(id: number, input: UpdateEmployeeInput): Pr
   });
 }
 
+/** For `doubt`: the answer has to show the right person with the right date */
+const unlessTerminated = (id: number, terminatedOn: string) => (answer: unknown) => {
+  const employee = answer as Employee | null | undefined;
+  const shown =
+    String(employee?.id) === String(id) && employee?.terminated_on?.slice(0, 10) === terminatedOn;
+  return (
+    !shown &&
+    `Factorial accepted the request but its answer does not show employee ${id} with the termination date ${terminatedOn}. ` +
+      'Read the employee with get before trying again.'
+  );
+};
+
 /**
  * Terminate an employee with the documented request.
  *
@@ -289,27 +301,20 @@ export async function terminateEmployee(
     'employee',
     id,
     async () => {
-      let employee: Employee | null;
       try {
-        employee = await postAction<Employee | null>(ENDPOINTS.terminateEmployee, {
-          id: String(id),
-          terminated_on: terminatedOn,
-          ...(reason ? { termination_reason: reason } : {}),
-        });
+        return await postAction<Employee>(
+          ENDPOINTS.terminateEmployee,
+          {
+            id: String(id),
+            terminated_on: terminatedOn,
+            ...(reason ? { termination_reason: reason } : {}),
+          },
+          { doubt: unlessTerminated(id, terminatedOn) }
+        );
       } finally {
         cache.invalidate(`employee:${id}`);
         cache.invalidatePrefix('employees');
       }
-      if (
-        String(employee?.id) !== String(id) ||
-        employee?.terminated_on?.slice(0, 10) !== terminatedOn
-      ) {
-        throw new Error(
-          `Factorial accepted the request but its answer does not show employee ${id} with the termination date ${terminatedOn}. ` +
-            'Read the employee with get before trying again.'
-        );
-      }
-      return employee;
     },
     { terminated_on: { to: terminatedOn }, reason: { to: reason } }
   );

@@ -2,8 +2,11 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { auditLogger } from '../../../audit.js';
 import { cache } from '../../../cache.js';
+import { installAttribution } from '../../../auth/attribution.js';
 import { callText, connect } from '../../helpers/stand-in.js';
 import { registerProjectsTool } from '../../../tools/projects.js';
+import { registerEmployeesTool } from '../../../tools/employees.js';
+import { approveLeave, rejectLeave } from '../../../api/index.js';
 import { registerWorkAreasTool } from '../../../tools/work-areas.js';
 
 /**
@@ -38,7 +41,15 @@ const call = async (
   register: (server: McpServer) => void,
   tool: string,
   args: Record<string, unknown>
-) => callText(await connect(register), tool, args);
+) =>
+  callText(
+    await connect(server => {
+      installAttribution(server);
+      register(server);
+    }),
+    tool,
+    args
+  );
 const projects = (args: Record<string, unknown>) =>
   call(registerProjectsTool, 'factorial_projects', args);
 const workAreas = (args: Record<string, unknown>) =>
@@ -92,7 +103,13 @@ describe('removals of factorial_projects', () => {
       const text = await projects({ action: removal.action, id: 6, confirm: true });
       expect(text).toMatch(/^Error: .*does not show that .* 6 was removed\./);
       expect(text).not.toContain(removal.said);
+      expect(text).toContain('Factorial may have made this change all the same. Do not repeat it');
+      expect(text).not.toContain('Attribution:');
     }
+    answer = removal.removed;
+    expect(await projects({ action: removal.action, id: 6, confirm: true })).toContain(
+      'Attribution:'
+    );
   });
 
   it('lists the projects again after deleting one', async () => {
@@ -157,8 +174,54 @@ describe('factorial_work_areas archive', () => {
     for (const other of [row.not, area.id, null, { ...row.done, id: '8' }]) {
       answer = other;
       expect(await workAreas({ action: row.action, id: 9 })).toMatch(
-        new RegExp(`^Error: .*does not show that work area 9 is ${row.action}d\\.`)
+        new RegExp(
+          `^Error: .*does not show that work area 9 is ${row.action}d\\. Factorial may have made`
+        )
       );
     }
+  });
+});
+
+describe('an action whose answer does not show it', () => {
+  it.each([
+    ['approves', approveLeave],
+    ['rejects', rejectLeave],
+  ])('%s no leave when the answer is about another one', async (_, decide) => {
+    answer = { id: '99', approved: true };
+    await expect(decide(5)).rejects.toThrow(
+      /its answer is about another record than leave 5\. Factorial may have made this change/
+    );
+    expect(auditLogger.getRecentLogs(1)[0]).toMatchObject({ success: false });
+    answer = { id: '5', approved: true };
+    expect(await decide(5)).toMatchObject({ id: '5' });
+  });
+
+  it('does not call a project closed when the answer is about another one', async () => {
+    answer = { id: '99', status: 'closed' };
+    const text = await projects({ action: 'update', id: 6, status: 'closed' });
+    expect(text).toMatch(/^Error: .*about another record than project 6\. Factorial may have/);
+    expect(text).not.toContain('Attribution:');
+    answer = { id: '6', status: 'closed' };
+    expect(await projects({ action: 'update', id: 6, status: 'closed' })).toContain('updated');
+  });
+
+  it('does not say that a termination was recorded', async () => {
+    answer = { id: '6', first_name: 'Test', terminated_on: null };
+    const text = await call(registerEmployeesTool, 'factorial_employees', {
+      action: 'terminate',
+      id: 6,
+      terminated_on: '2026-03-31',
+      confirm: true,
+    });
+    expect(text).toMatch(/^Error: .*does not show employee 6 .* Factorial may have made this/);
+    expect(text).not.toContain('Attribution:');
+  });
+
+  it('says after an error only whose account a change is under', async () => {
+    answer = { id: '6', name: 'Old' };
+    const text = await projects({ action: 'update', id: 6, name: 'New' });
+    expect(text).toMatch(/^Error: Nothing shows that the project was updated\./);
+    expect(text).toContain('Factorial records whatever this call changed under the company');
+    expect(text).not.toContain('Factorial recorded');
   });
 });
