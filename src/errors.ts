@@ -296,7 +296,10 @@ export class NetworkError extends FactorialError {
  */
 export class WriteOutcomeUnknownError extends FactorialError {
   constructor(cause: Error) {
-    const reason = cause.message.replace(/ Please try again( later)?\.$/, '').replace(/\.?$/, '.');
+    // An invitation to repeat goes, except where it is all that Factorial said
+    const reason = cause.message
+      .replace(/(?<!Factorial said:) Please try again( later)?\.$/, '')
+      .replace(/\.?$/, '.');
     super(
       `${reason} Factorial may have made this change all the same. Do not repeat it before ` +
         'reading the record or its list again: a repeat could make the change twice.',

@@ -374,6 +374,16 @@ export async function factorialRequest<T>(
       });
 
       const result = await handleResponse<T>(response, endpoint, method, credential.kind);
+      if (method !== 'GET' && carriesError(result)) {
+        // Not one of our own error classes, so the outcome counts as unknown
+        throw new Error(
+          withReason(
+            'Factorial accepted the request, but its answer holds an error.',
+            reasonIn(result)
+          )
+        );
+      }
+      if (method === 'DELETE') assertDeleted(result, endpoint);
       if (method !== 'GET' && credential.kind === 'company') noteCompanyKeyWrite();
       return result;
     } catch (error) {
@@ -529,12 +539,71 @@ export function unwrapRecord<T>(response: unknown): T {
   return response as T;
 }
 
+const filled = (value: unknown): boolean =>
+  Boolean(value) && (typeof value !== 'object' || Object.keys(value as object).length > 0);
+
 /**
- * Make a request expecting a single item response
+ * Whether an answer with a status of success carries an error all the same:
+ * itself, in the record it wraps, or in one of the records it lists. An
+ * `errors` that is not empty says so in each of these places. A record can have
+ * a field with the name `error` or `message`, so an answer with an ID, or a
+ * listed record, is not judged by those. Beside records, `error` counts and
+ * `message` does not.
+ */
+function carriesError(answer: unknown): boolean {
+  if (answer === null || typeof answer !== 'object') return false;
+  if (Array.isArray(answer)) {
+    return answer.some(item => filled((item as { errors?: unknown } | null)?.errors));
+  }
+  const { errors, error, message, id, data } = answer as Record<string, unknown>;
+  if (filled(errors)) return true;
+  if ((id ?? null) !== null) return false;
+  if (typeof data === 'object' && filled(data)) return filled(error) || carriesError(data);
+  return filled(error) || filled(message);
+}
+
+/**
+ * The reference answers a deletion with the record that was deleted. An answer
+ * that names another one does not say what happened to this one.
+ */
+function assertDeleted(answer: unknown, endpoint: string): void {
+  const deleted = unwrapRecord<{ id?: string | number } | null | undefined>(answer)?.id ?? null;
+  const asked = endpoint.split('/').pop();
+  if (deleted !== null && String(deleted) !== asked) {
+    throw new Error(`Factorial's answer to the deletion of record ${asked} names another record.`);
+  }
+}
+
+/** What such an answer says about its error, wherever in it that is */
+function reasonIn(answer: unknown): string | undefined {
+  const { data, error } = (answer ?? {}) as { data?: unknown; error?: unknown };
+  const failed = [answer, data].map(list =>
+    Array.isArray(list) ? (list as unknown[]).find(item => carriesError([item])) : undefined
+  );
+  for (const part of [answer, error, data, ...failed]) {
+    const reason = extractApiMessage(part);
+    if (reason) return reason;
+  }
+  return undefined;
+}
+
+/**
+ * Read one record by the ID that ends the endpoint. An answer that is not that
+ * record is an error: shown as the record it would be a false answer.
  */
 export async function fetchOne<T>(endpoint: string, options?: RequestOptions): Promise<T> {
   const response = await factorialRequest<unknown>(endpoint, options);
-  return unwrapRecord<T>(response);
+  const record = unwrapRecord<{ id?: unknown } | null | undefined>(response);
+  const asked = endpoint.split('/').pop();
+  if (carriesError(response) || String(record?.id) !== asked) {
+    throw new Error(
+      withReason(
+        `Factorial's answer for ${endpoint} does not hold record ${asked}, so it says nothing about it.`,
+        reasonIn(response)
+      )
+    );
+  }
+  return record as T;
 }
 
 /**
@@ -543,16 +612,29 @@ export async function fetchOne<T>(endpoint: string, options?: RequestOptions): P
  * nothing about how many records there are, so it is never read as none.
  */
 function listIn<T>(response: unknown, endpoint: string): ApiPage<T> {
-  if (Array.isArray(response)) return { data: response as T[] };
-  const answer = (response ?? {}) as { data?: unknown; meta?: ApiListMeta; errors?: unknown };
+  const answer = (Array.isArray(response) ? { data: response } : (response ?? {})) as {
+    data?: unknown;
+    meta?: ApiListMeta;
+    errors?: unknown;
+  };
   const meta = answer.meta ?? undefined;
-  if (Array.isArray(answer.data)) return { data: answer.data as T[], meta };
-  const none = (answer.data ?? null) === null && answer.errors === null && !meta?.total;
+  const failed = carriesError(response);
+  if (Array.isArray(answer.data) && !failed) return { data: answer.data as T[], meta };
+  const none = !failed && (answer.data ?? null) === null && answer.errors === null && !meta?.total;
   if (none && meta?.has_next_page !== true) return { data: [], meta };
-  const said = extractApiMessage(response);
+  if (Array.isArray(answer.data)) {
+    throw new Error(
+      withReason(
+        `Factorial's answer for ${endpoint} holds a list and an error, so the list may not be complete.`,
+        reasonIn(response)
+      )
+    );
+  }
   throw new Error(
-    `Factorial's answer for ${endpoint} holds no list, so it does not say whether there are any records.` +
-      (said ? ` Factorial said: ${said}` : '')
+    withReason(
+      `Factorial's answer for ${endpoint} holds no list, so it does not say whether there are any records.`,
+      reasonIn(response)
+    )
   );
 }
 
@@ -730,10 +812,7 @@ export async function deleteOne(
   endpoint: string,
   options?: Omit<WriteRequestOptions, 'method' | 'body'>
 ): Promise<void> {
-  await factorialRequest<void>(endpoint, {
-    ...options,
-    method: 'DELETE',
-  });
+  await factorialRequest<unknown>(endpoint, { ...options, method: 'DELETE' });
 }
 
 /**

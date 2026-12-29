@@ -82,16 +82,11 @@ export async function getEmployee(id: number, options?: { fresh?: boolean }): Pr
 
   // Try the direct endpoint first
   try {
-    const employee = await cached(
+    return await cached(
       `employee:${id}`,
       () => fetchOne<Employee>(endpointWithId(ENDPOINTS.employees, id)),
       CACHE_TTL.employees
     );
-
-    // If we got a valid employee, return it
-    if (employee) {
-      return employee;
-    }
   } catch (error) {
     // If direct fetch fails with NotFoundError, try fallback
     // (other errors will be re-thrown below)

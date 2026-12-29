@@ -144,12 +144,7 @@ export async function getDocument(id: number): Promise<Document> {
 
   // Try the direct endpoint first
   try {
-    const document = await fetchOne<Document>(endpointWithId(ENDPOINTS.documents, id));
-
-    // If we got a valid document, return it
-    if (document) {
-      return document;
-    }
+    return await fetchOne<Document>(endpointWithId(ENDPOINTS.documents, id));
   } catch (error) {
     // If direct fetch fails with NotFoundError, try fallback
     if (!(error instanceof NotFoundError)) {
