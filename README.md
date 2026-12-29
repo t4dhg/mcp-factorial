@@ -333,7 +333,7 @@ The simplest way to satisfy it is the [user login](#acting-as-yourself-user-logi
 1. Go to: **https://api.factorialhr.com/oauth/applications**
 2. Click **"New application"**
 3. Fill in:
-   - **Redirect URI**: `http://localhost:8080/callback` (or any URL you can access)
+   - **Redirect URI**: `https://t4dhg.github.io/mcp-factorial/callback/`, or an `https` address of your own (Factorial's production environment refuses `http` addresses). The code of step 2 reaches the host of this address, and on this route only your client secret protects it
    - **Confidentiality**: Yes (server application)
    - **Scopes**: Select the scopes you need:
      - **Required for downloads**: Documents, Employees
@@ -345,12 +345,13 @@ The simplest way to satisfy it is the [user login](#acting-as-yourself-user-logi
 Open this URL in your browser (replace `YOUR_CLIENT_ID`):
 
 ```
-https://api.factorialhr.com/oauth/authorize?client_id=YOUR_CLIENT_ID&redirect_uri=http://localhost:8080/callback&response_type=code
+https://api.factorialhr.com/oauth/authorize?client_id=YOUR_CLIENT_ID&redirect_uri=https://t4dhg.github.io/mcp-factorial/callback/&response_type=code
 ```
 
 - Log in and authorize the app
 - You'll be redirected to your callback URL with `?code=AUTHORIZATION_CODE`
-- Copy that code from the URL (it expires quickly, so proceed to step 3 immediately)
+- The page at the default address shows that whole address in a box: copy only the value after `code=`, up to any `&`, and ignore what the page says about a terminal, which is for the `login` command
+- The code expires quickly, so proceed to step 3 immediately
 
 ### Step 3: Exchange Code for Tokens
 
@@ -362,7 +363,7 @@ curl -X POST 'https://api.factorialhr.com/oauth/token' \
   -d 'client_secret=YOUR_CLIENT_SECRET' \
   -d 'code=AUTHORIZATION_CODE' \
   -d 'grant_type=authorization_code' \
-  -d 'redirect_uri=http://localhost:8080/callback'
+  -d 'redirect_uri=https://t4dhg.github.io/mcp-factorial/callback/'
 ```
 
 You'll get a response with `access_token` and `refresh_token`. Save the **refresh_token**.
@@ -538,7 +539,7 @@ Document and contract list operations return **summary format** by default to pr
 
 **Documents** (`factorial_documents({ action: 'list' })`):
 
-- Returns: `id`, `name`, `folder_id`, `employee_id`, `mime_type` (5 fields)
+- Returns: `id`, `name`, `folder_id`, `employee_id`, `mime_type`, `created_on` (6 fields)
 - Default limit: 100 documents per page
 - For full details: Use `factorial_documents({ action: 'get', id: X })` for complete metadata
 

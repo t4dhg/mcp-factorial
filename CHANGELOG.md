@@ -37,6 +37,8 @@ What may need a change in how you use the server. Each point is described furthe
 - `factorial_documents` `list_folders` takes `folder_id` and gives only the folders directly inside it. It gave every folder.
 - `factorial_employees` `search`, and `factorial_documents` `search` by a person's name, stop with an error when Factorial no longer sends the names of people under the fields that this server knows. An empty preferred name was enough to say that nobody was found.
 - `factorial_time_off` `list_leaves` with `pending_for_me` says that `page` and `limit` do not apply.
+- A download that arrives empty is named when Factorial lists no size for the document. It read like any other download.
+- The README's older route to a refresh token for downloads registers an `https` redirect address. It gave an `http` one, which Factorial's production environment refuses.
 - `log_range` and `log_days` count a record without a usable answer apart from one that Factorial refused, and say that Factorial may have saved it. Until now both were "failed".
 - The `time_off_report` prompt names the type of each leave, which Factorial leaves empty. `enroll` in `factorial_training` says that it cannot work and that nobody was enrolled, where it said that the record may not exist. The descriptions of the tools that write end in a full stop before the note on attribution.
 - A backfill with a record whose result is not known now says to wait a minute before it is run again, because Factorial may still be saving that record.

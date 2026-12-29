@@ -165,7 +165,26 @@ describe('factorial_documents downloads', () => {
       const text = await call({ action: 'download', id: 201 });
       expect(text).toContain('Downloaded document to');
       expect(text).not.toContain('another size');
+      const remark = 'Saved, but empty, and Factorial lists no size to compare with:\n';
+      if (size === null) expect(text).toContain(`${remark}document 201, "document-201.pdf"`);
+      else expect(text).not.toContain('empty');
       expect(saved()).toEqual(['document-201.pdf']);
+    });
+
+    it('names every empty file whose size is not listed, beside one of another size', async () => {
+      list(null);
+      const { file_size: _, ...unsized } = document(203, PAYSLIPS, '5');
+      company['/documents/documents'] = [
+        { ...document(201, PAYSLIPS, '5'), file_size: null },
+        { ...document(202, PAYSLIPS, '5'), file_size: 9 },
+        unsized,
+      ];
+      file = url => Promise.resolve(new Response(url.endsWith('202') ? 'abc' : ''));
+      const text = await call({ action: 'download_payslips', employee_id: 5 });
+      expect(text).toContain('document 202, "document-202.pdf": 3 bytes, Factorial lists 9\n\n');
+      expect(text).toMatch(
+        /compare with:\ndocument 201, "document-201.pdf"\ndocument 203, "document-203.pdf"$/
+      );
     });
 
     it('names each payslip of another size, longer or shorter', async () => {

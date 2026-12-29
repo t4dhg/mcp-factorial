@@ -40,8 +40,8 @@ function renamedNote(saved: { path: string; document: Document }[]): string {
 }
 
 /**
- * Files whose size is not the one Factorial lists. They are kept, because a
- * difference does not prove that a file is cut short.
+ * Files whose size is not the one Factorial lists, and empty ones whose size it
+ * does not list. They are kept, because neither proves that a file is cut short.
  */
 function sizeNote(saved: DownloadedDocument[]): string {
   const other = saved
@@ -50,8 +50,17 @@ function sizeNote(saved: DownloadedDocument[]): string {
       r =>
         `document ${r.document.id}, ${quoted(basename(r.path))}: ${r.bytes} bytes, Factorial lists ${r.document.file_size}`
     );
-  if (other.length === 0) return '';
-  return `\n\nOf another size than Factorial lists, so perhaps not complete. Open to check:\n${other.join('\n')}`;
+  const empty = saved
+    .filter(r => r.bytes === 0 && typeof r.document.file_size !== 'number')
+    .map(r => `document ${r.document.id}, ${quoted(basename(r.path))}`);
+  return (
+    (other.length > 0
+      ? `\n\nOf another size than Factorial lists, so perhaps not complete. Open to check:\n${other.join('\n')}`
+      : '') +
+    (empty.length > 0
+      ? `\n\nSaved, but empty, and Factorial lists no size to compare with:\n${empty.join('\n')}`
+      : '')
+  );
 }
 
 /** The folder a list was narrowed to, for its heading */
