@@ -22,12 +22,13 @@ jobs:
       contents: read
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Verify the version is live on npm
+        env:
+          VERSION: ${{ github.event.inputs.version }}
         run: |
           set -euo pipefail
-          VERSION="${{ github.event.inputs.version }}"
           FOUND=$(npm view "@t4dhg/mcp-factorial@${VERSION}" version 2>/dev/null || true)
           if [ "$FOUND" != "$VERSION" ]; then
             echo "@t4dhg/mcp-factorial@${VERSION} is not installable from npm yet."
@@ -37,15 +38,26 @@ jobs:
           echo "@t4dhg/mcp-factorial@${VERSION} is live."
 
       - name: Check server.json matches the version
+        env:
+          VERSION: ${{ github.event.inputs.version }}
         run: |
           set -euo pipefail
-          VERSION="${{ github.event.inputs.version }}"
           jq -e --arg v "$VERSION" '.version == $v and .packages[0].version == $v' server.json > /dev/null \
             || { echo "server.json does not declare $VERSION"; exit 1; }
 
       - name: Install mcp-publisher
+        # One named version, checked against its published SHA-256: this job can
+        # mint an identity token, so it must not run whatever was released last.
+        # To move it, take the new hash from the release's checksums file.
+        env:
+          PUBLISHER_VERSION: v1.8.41
+          PUBLISHER_SHA256: 19c312e8ca959461cdcd66dd64439a0cbfba0ba0ad546faf9ab2b69d66955821
         run: |
-          curl -L "https://github.com/modelcontextprotocol/registry/releases/latest/download/mcp-publisher_$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" | tar xz mcp-publisher
+          set -euo pipefail
+          FILE=mcp-publisher_linux_amd64.tar.gz
+          curl -fsSL -o "$RUNNER_TEMP/$FILE" "https://github.com/modelcontextprotocol/registry/releases/download/$PUBLISHER_VERSION/$FILE"
+          echo "$PUBLISHER_SHA256  $RUNNER_TEMP/$FILE" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$FILE" mcp-publisher
 
       - name: Authenticate to the MCP registry
         run: ./mcp-publisher login github-oidc
