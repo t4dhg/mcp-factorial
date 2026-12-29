@@ -4,7 +4,7 @@
 
 import { basename } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { MISLEADING_CHARACTERS } from '../utils.js';
+import { MISLEADING_CHARACTERS, validateId } from '../utils.js';
 import * as z from 'zod';
 import type { Document } from '../schemas.js';
 import { buildPaginationParams, formatPaginationInfo, sliceForPagination } from '../pagination.js';
@@ -34,6 +34,9 @@ function renamedNote(saved: { path: string; document: Document }[]): string {
   return `\n\nSaved under another name than in Factorial:\n${renamed.join('\n')}`;
 }
 
+/** The folder a list was narrowed to, for its heading */
+const inFolder = (id: number | undefined): string => (id === undefined ? '' : ` in folder ${id}`);
+
 export function registerDocumentsTool(server: McpServer) {
   server.registerTool(
     'factorial_documents',
@@ -56,7 +59,10 @@ export function registerDocumentsTool(server: McpServer) {
           .describe('Action'),
         id: z.number().optional().describe('Folder/document ID'),
         employee_id: z.number().optional().describe('Employee ID'),
-        folder_id: z.number().optional().describe('Folder ID filter'),
+        folder_id: z
+          .number()
+          .optional()
+          .describe('Only this folder (list, get_by_employee, search)'),
         employee_name: z
           .string()
           .optional()
@@ -121,6 +127,7 @@ export function registerDocumentsTool(server: McpServer) {
             if (!args.employee_id) return textResponse('Error: employee_id is required');
             const result = await listDocuments({
               employee_id: args.employee_id,
+              folder_id: args.folder_id,
               page: args.page,
               limit: args.limit,
             });
@@ -131,12 +138,14 @@ export function registerDocumentsTool(server: McpServer) {
               mime_type: d.content_type,
             }));
             return textResponse(
-              `Found ${result.data.length} documents for employee ${args.employee_id} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `Found ${result.data.length} documents for employee ${args.employee_id}${inFolder(args.folder_id)} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
             );
           }
 
           case 'search': {
             if (!args.employee_name) return textResponse('Error: employee_name is required');
+            const folder = args.folder_id;
+            if (folder !== undefined) validateId(folder, 'folder');
             const employees = await searchEmployees(args.employee_name);
             if (employees.length === 0) {
               return textResponse(`No employees found matching "${args.employee_name}"`);
@@ -145,9 +154,11 @@ export function registerDocumentsTool(server: McpServer) {
             const pattern = args.document_pattern?.toLowerCase();
             const documents = await listEmployeeDocuments([...names.keys()]);
             const result = sliceForPagination(
-              pattern === undefined
-                ? documents
-                : documents.filter(d => d.filename.toLowerCase().includes(pattern)),
+              documents.filter(
+                d =>
+                  (pattern === undefined || d.filename.toLowerCase().includes(pattern)) &&
+                  (folder === undefined || String(d.folder_id) === String(folder))
+              ),
               buildPaginationParams(args)
             );
             const summary = result.data.map(d => ({
@@ -160,7 +171,7 @@ export function registerDocumentsTool(server: McpServer) {
             // Two people can share a name: say how many were looked at.
             const people = `${employees.length} ${employees.length === 1 ? 'employee matches' : 'employees match'} "${args.employee_name}".`;
             return textResponse(
-              `${people} Found ${result.data.length} documents (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `${people} Found ${result.data.length} documents${inFolder(folder)} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
             );
           }
 

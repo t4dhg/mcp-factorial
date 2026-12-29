@@ -73,6 +73,19 @@ describe('factorial_documents lists', () => {
     expect(listedIds(await call({ action: 'list', folder_id: 11 }))).toEqual(range(151, 210));
   });
 
+  it.each([
+    [{ action: 'get_by_employee', employee_id: 3 }, 'for employee 3 in folder'],
+    [{ action: 'search', employee_name: 'Person 3' }, 'Found 1 documents in folder'],
+  ])('%o keeps to the folder, and says so', async (args, heading) => {
+    const named = await call({ ...args, folder_id: 11, limit: 1 });
+    expect(named).toContain(`${heading} 11 (`);
+    const other = await call({ ...args, folder_id: 10 });
+    expect(listedIds(other)).toEqual([]);
+    expect(other).toContain('in folder 10 (');
+    expect(await call({ ...args, folder_id: 0 })).toMatch(/Invalid folder ID/);
+    expect(await call(args)).not.toContain('in folder');
+  });
+
   it('list without a filter reads one page and gives the total', async () => {
     const text = await call({ action: 'list', limit: 20, page: 2 });
     expect(listedIds(text)).toEqual(range(21, 40));
