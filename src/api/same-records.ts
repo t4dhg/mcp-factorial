@@ -15,6 +15,8 @@ interface Kind {
   endpoint: string;
   /** Compared as text: capitals and spaces at the ends or in a row do not count */
   text?: string;
+  /** Compared by its day: a session with the same name on another day is another one */
+  day?: string;
   /** Compared as IDs; the query parameter that narrows the list to one, where there is one */
   ids?: Record<string, { param: string; takes: 'one' | 'many' }>;
   /** Shown with the record */
@@ -34,6 +36,12 @@ const KINDS = {
   },
   project: { endpoint: ENDPOINTS.projects, text: 'name' },
   training: { endpoint: ENDPOINTS.trainings, text: 'name' },
+  session: {
+    endpoint: ENDPOINTS.trainingSessions,
+    text: 'name',
+    day: 'starts_at',
+    ids: { training_id: many('training_ids') },
+  },
   'job posting': { endpoint: ENDPOINTS.jobPostings, text: 'title' },
   // The emails[] filter is not sent: whether Factorial compares capitals is not known
   candidate: { endpoint: ENDPOINTS.candidates, text: 'email', shown: 'full_name' },
@@ -70,6 +78,24 @@ export interface SameRecord {
 const sameText = (value: unknown): string =>
   typeof value === 'string' ? value.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase() : '';
 
+/**
+ * The days that a value can mean: the one it is written with and, for a moment
+ * with an offset, the one it has on the clock of this server. Midnight here can
+ * be written as the evening before in UTC.
+ */
+function daysOf(value: unknown): string[] {
+  if (typeof value !== 'string') return [];
+  const written = value.slice(0, 10);
+  const moment = new Date(value);
+  if (!/T.*(Z|[+-]\d{2}:?\d{2})$/i.test(value) || Number.isNaN(moment.getTime())) return [written];
+  const here = new Date(moment.getTime() - moment.getTimezoneOffset() * 60_000);
+  return [written, here.toISOString().slice(0, 10)];
+}
+
+/** Without a day in the new record, any day is one that it may repeat */
+const sameDay = (one: unknown, wanted: unknown): boolean =>
+  !wanted || daysOf(one).some(day => daysOf(wanted).includes(day));
+
 function stateOf(record: Record<string, unknown>): string {
   if (record.archived_at) return 'archived';
   if (record.assigned === false) return 'not assigned now';
@@ -85,20 +111,21 @@ export async function listSameRecords(
   wanted: Record<string, unknown>,
   options?: RequestOptions
 ): Promise<SameRecord[]> {
-  const { endpoint, text, ids = {}, shown = text }: Kind = KINDS[kind];
+  const { endpoint, text, day, ids = {}, shown = text }: Kind = KINDS[kind];
   const params: Record<string, QueryParamValue> = {};
   for (const [field, { param, takes }] of Object.entries(ids)) {
     const id = String(wanted[field]);
     params[param] = takes === 'many' ? [id] : id;
   }
   const records = await fetchList<Record<string, unknown>>(endpoint, { ...options, params });
-  const fields = [...Object.keys(ids), ...(text ? [text] : [])];
+  const fields = [...Object.keys(ids), ...(text ? [text] : []), ...(day ? [day] : [])];
   // A field that no record has would make every comparison say "none"
   fields.forEach(field => withField(records, field));
   return records
     .filter(
       record =>
         Object.keys(ids).every(field => String(record[field]) === String(wanted[field])) &&
+        (!day || sameDay(record[day], wanted[day])) &&
         (!text ||
           (sameText(wanted[text]) !== '' && sameText(record[text]) === sameText(wanted[text])))
     )

@@ -152,7 +152,12 @@ export function registerTrainingTool(server: McpServer) {
               location: args.location,
               max_attendees: args.max_attendees,
             };
-            const record = await createTrainingSession({
+            const note = await recordAlreadyThere('session', {
+              training_id: args.training_id,
+              name: args.name,
+              starts_at: args.starts_on,
+            });
+            const session = createTrainingSession({
               training_id: args.training_id,
               name: args.name,
               description: args.description,
@@ -161,10 +166,12 @@ export function registerTrainingTool(server: McpServer) {
               location: args.location,
               max_attendees: args.max_attendees,
             });
+            const record = await noted(session, () => note);
             return createdResponse({
               what: 'Session',
               record,
               asked,
+              note,
               recordField: { starts_on: 'starts_at', ends_on: 'ends_at' },
             });
           }

@@ -1,8 +1,9 @@
 /** A creation that repeats a record says so, also when nobody knows whether it was made */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 
 import { clearCache } from '../../../api.js';
+import { listSameRecords } from '../../../api/same-records.js';
 import { registerAtsTool } from '../../../tools/ats.js';
 import { registerLocationsTool } from '../../../tools/locations.js';
 import { registerProjectsTool } from '../../../tools/projects.js';
@@ -48,6 +49,20 @@ const CREATIONS: Array<{
     ],
     said: 'There was already one with this name at this location: work area 700, "North", archived.',
     sent: { 'location_ids[]': '4' },
+  },
+  {
+    tool: 'factorial_training',
+    args: { action: 'create_session', training_id: 4, name: 'Day one', starts_on: '2026-03-02' },
+    path: '/trainings/sessions',
+    same: { training_id: '4', name: 'day one', starts_at: '2026-03-02T09:00:00.000Z' },
+    others: [
+      { training_id: '4', name: 'Day one', starts_at: '2026-03-09' },
+      { training_id: '4', name: 'Day one', starts_at: null },
+      { training_id: '5', name: 'Day one', starts_at: '2026-03-02' },
+      { training_id: '4', name: 'Day two', starts_at: '2026-03-02' },
+    ],
+    said: 'There was already one with this name in this training on this day: session 700, "day one".',
+    sent: { 'training_ids[]': '4' },
   },
   {
     tool: 'factorial_ats',
@@ -236,4 +251,40 @@ it('reads nothing for a posting that still has to be confirmed', async () => {
   const args = { action: 'create_posting', title: 'Baker', status: 'published' };
   expect(await callText(client, 'factorial_ats', args)).toContain('confirm');
   expect(requests).toEqual([]);
+});
+
+describe('the day of a training session', () => {
+  const sessions = (starts_at: string | null, wanted?: string) => {
+    records = { '/trainings/sessions': [{ id: '1', training_id: '4', name: 'One', starts_at }] };
+    vi.stubGlobal('fetch', standInFetch(records));
+    return listSameRecords('session', { training_id: 4, name: 'One', starts_at: wanted });
+  };
+  beforeEach(() => vi.stubEnv('TZ', 'Europe/Madrid'));
+  afterEach(() => vi.unstubAllEnvs());
+
+  it.each([
+    ['2026-03-01T23:00:00.000Z', '2026-03-02', 1],
+    ['2026-03-01T23:30:00Z', '2026-03-02T00:30:00+01:00', 1],
+    ['2026-03-02T09:00:00Z', '2026-03-02', 1],
+    ['2026-03-01T09:00:00Z', '2026-03-02', 0],
+    ['2026-03-02', '2026-03-03', 0],
+    [null, '2026-03-02', 0],
+  ])('%s and %s', async (stored, wanted, count) => {
+    expect(await sessions(stored, wanted)).toHaveLength(count);
+  });
+
+  it('does not matter when the new one has none', async () => {
+    expect(await sessions('2026-03-02')).toHaveLength(1);
+    const args = { action: 'create_session', training_id: 4, name: 'One' };
+    const text = await callText(await connect(registerTrainingTool), 'factorial_training', args);
+    expect(text).toContain('already one with this name in this training: session 1');
+    expect(text).not.toContain('on this day');
+  });
+
+  it('is an error when no session has the field', async () => {
+    records = { '/trainings/sessions': [{ id: '1', training_id: '4', name: 'One' }] };
+    vi.stubGlobal('fetch', standInFetch(records));
+    const wanted = { training_id: 4, name: 'One', starts_at: '2026-03-02' };
+    await expect(listSameRecords('session', wanted)).rejects.toThrow('starts_at');
+  });
 });

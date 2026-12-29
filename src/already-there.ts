@@ -36,9 +36,9 @@ const minutesOf = (time: string | null | undefined): number | null => {
   return match ? Number(match[1]) * 60 + Number(match[2]) : null;
 };
 
-/** Factorial can write a time of the clock as `2000-01-01T09:00:00Z` */
+/** Factorial can write a time of the clock as `2000-01-01T09:00:00Z`; one with an offset stays whole */
 const clockTime = (time: string | null | undefined): string | null | undefined =>
-  time?.replace(/^2000-01-01T(\d{2}:\d{2}).*$/, '$1');
+  time?.replace(/^2000-01-01T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?Z?$/, '$1');
 
 const dayAfter = (date: string): string => {
   const day = new Date(`${date}T00:00:00Z`);
@@ -292,6 +292,7 @@ const ALIKE: Record<RecordKind | 'task', string> = {
   'work area': 'with this name at this location',
   project: 'with this name',
   training: 'with this name',
+  session: 'with this name in this training',
   'job posting': 'with this title',
   candidate: 'with this email',
   'project worker': 'for this person on this project',
@@ -307,7 +308,11 @@ export const recordAlreadyThere = (
   kind: RecordKind,
   wanted: Record<string, unknown>
 ): Promise<string> =>
-  alreadyThere(kind, async () => ({ same: await listSameRecords(kind, wanted, ONCE) }));
+  alreadyThere(
+    kind,
+    async () => ({ same: await listSameRecords(kind, wanted, ONCE) }),
+    kind === 'session' && wanted.starts_at ? ' on this day' : ''
+  );
 
 /** The same for a task of a project */
 export const taskAlreadyThere = (wanted: { project_id: number; name: string }): Promise<string> =>
@@ -319,14 +324,16 @@ export const taskAlreadyThere = (wanted: { project_id: number; name: string }): 
 
 async function alreadyThere(
   kind: RecordKind | 'task',
-  read: () => Promise<{ same: SameRecord[]; partial?: boolean }>
+  read: () => Promise<{ same: SameRecord[]; partial?: boolean }>,
+  when = ''
 ): Promise<string> {
+  const alike = `${ALIKE[kind]}${when}`;
   let found: SameRecord[];
   let partial: boolean | undefined;
   try {
     ({ same: found, partial } = await inTime(read(), READ_LIMIT_MS));
   } catch {
-    return `Whether there was already a ${kind} ${ALIKE[kind]} could not be read: look at the list.`;
+    return `Whether there was already a ${kind} ${alike} could not be read: look at the list.`;
   }
   if (found.length === 0) return '';
   const one = found.length === 1;
@@ -334,7 +341,7 @@ async function alreadyThere(
   const line = ({ id, name, state }: (typeof found)[number]) =>
     `${kind} ${plainLine(id)}${name ? `, ${quotedValue(name)}` : ''}${state ? `, ${plainLine(state)}` : ''}`;
   return (
-    `There ${one ? `was already one ${ALIKE[kind]}` : `were already ${found.length} ${ALIKE[kind]}`}: ` +
+    `There ${one ? `was already one ${alike}` : `were already ${found.length} ${alike}`}: ` +
     `${found.slice(0, 5).map(line).join('; ')}${more > 0 ? `; and ${more} more` : ''}. ` +
     `${partial ? `Not every ${kind} could be read, so there may be more. ` : ''}` +
     'If this was meant to be the same, there may now be one too many, unless the answer has the same ID: tell the user.'

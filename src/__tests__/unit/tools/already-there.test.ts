@@ -227,6 +227,12 @@ it.each([
     '2026-03-02 22:00-open',
   ],
   [
+    'a time with an offset on the placeholder day',
+    shift('5', '2026-03-03', '2000-01-01T07:00:00+02:00', '08:00'),
+    {},
+    '2026-03-03 2000-01-01T07:00:00+02:00-08:00',
+  ],
+  [
     'an end that cannot be read',
     shift('5', '2026-03-03', '07:00', 'later'),
     {},

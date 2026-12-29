@@ -214,6 +214,7 @@ export const CALLS: Record<string, () => Promise<unknown>> = {
         api.listSameRecords(kind, { name: 'Example' })
       ),
       api.listSameRecords('work area', { name: 'Example', location_id: 7 }),
+      api.listSameRecords('session', { training_id: 7, name: 'Example', starts_at: '2026-03-02' }),
       api.listSameRecords('job posting', { title: 'Example' }),
       api.listSameRecords('candidate', { email: 'ann@example.com' }),
       api.listSameRecords('project worker', { project_id: 7, employee_id: 7 }),
