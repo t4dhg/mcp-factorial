@@ -107,7 +107,7 @@ export function registerContractsTool(server: McpServer) {
             const candidates = await countContractsInForce(args.employee_id);
             const note =
               candidates > 1
-                ? `Not certain: ${candidates} contracts could be the one in force, and this is one of them. Use list with employee_id to see them all.\n\n`
+                ? `Not certain: ${candidates} contracts could be ${gone === true ? 'their last one' : 'the one in force'}, and this is one of them. Use list with employee_id to see them all.\n\n`
                 : '';
             const amount = data.contract?.salary_amount;
             const pay =

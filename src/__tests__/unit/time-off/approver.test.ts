@@ -257,6 +257,31 @@ describe('list_leaves approver fields', () => {
     }
   });
 
+  it('says that the person is not active before and after a decision', async () => {
+    const { handler } = capture();
+    const ask = async (args: Record<string, unknown>) => (await handler(args)).content[0].text;
+    const override = { override_approver: true, override_reason: 'Asked' };
+    const texts = async () => {
+      clearCache();
+      return [
+        await ask({ action: 'approve', id: 12 }),
+        await ask({ action: 'approve', id: 12, ...override }),
+        await ask({ action: 'approve', id: 11 }),
+      ];
+    };
+    for (const text of await texts()) expect(text).not.toContain('not active');
+    for (const id of ['11', '12']) {
+      const of = leaves.find(one => one.id === id)!.employee_id;
+      const i = employees.findIndex(one => one.id === of);
+      employees[i] = { ...employees[i], active: false } as (typeof employees)[number];
+      leaves.find(one => one.id === id)!.approved = null;
+    }
+    const [refusal, preview, done] = await texts();
+    expect(refusal).toMatch(/leave 12 of [^,]+ \(employee \d+\), who is not active, 2026/);
+    expect(preview).toMatch(/leave 12 of [^,]+ \(employee \d+\), who is not active, 2026/);
+    expect(done).toMatch(/^Leave approved\. [^.]+ \(employee \d+\) is not active\.\n/);
+  });
+
   it('does not call an approver who cannot be read not active', async () => {
     employees = employees.filter(({ id }) => id !== '5');
     const { handler } = capture();

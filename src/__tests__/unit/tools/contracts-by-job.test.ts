@@ -232,7 +232,21 @@ describe('factorial_contracts by job', () => {
     company['/contracts/contract-versions'].push(contract(12, 1, null, { level: HEAD_COOK }));
     clearCache();
     expect(await call({ action: 'get_with_employee', employee_id: 1 })).toMatch(
-      /^Not certain: 2 contracts/
+      /^Not certain: 2 contracts could be the one in force/
+    );
+    company['/contracts/contract-versions'].push(
+      contract(90, 9, null, {}),
+      contract(91, 9, null, {})
+    );
+    clearCache();
+    const left = await call({ action: 'get_with_employee', employee_id: 9 });
+    expect(left).toMatch(/Not certain: \d contracts could be their last one, and/);
+    expect(left).not.toContain('could be the one in force');
+    // Without a last day nothing says that one of them is the last
+    Object.assign(company['/employees/employees'][0], { active: false, terminated_on: null });
+    clearCache();
+    expect(await call({ action: 'get_with_employee', employee_id: 1 })).toContain(
+      'contracts could be the one in force'
     );
   });
 

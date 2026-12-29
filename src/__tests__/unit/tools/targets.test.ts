@@ -116,6 +116,23 @@ beforeEach(() => {
 const LEAVE = 'Leave 7: employee "Person 5" (ID 5), 2026-04-01 to 2026-04-03, "Holidays", pending.';
 const TERMINATE = { terminated_on: '2026-05-31' };
 
+describe('a person who is not active', () => {
+  it.each([
+    ['cancel_leave', 'employee "Person 5" (ID 5), who is not active, 2026'],
+    ['reject_leave', 'employee "Person 5" (ID 5), who is not active, 2026'],
+    ['remove_enrollment', 'employee "Person 4" (ID 4), who is not active, training'],
+  ] as const)('is named as one in the question of %s', async (operation, text) => {
+    expect(await aboutTarget(operation, 7, '')).not.toContain('active');
+    for (const active of [null, undefined, false]) {
+      for (const one of company['/employees/employees']) Object.assign(one, { active });
+      clearCache();
+      const question = await aboutTarget(operation, 7, '');
+      if (active === false) expect(question).toContain(text);
+      else expect(question).not.toContain('active');
+    }
+  });
+});
+
 /** Every operation that asks with `confirm` */
 const questions: Array<[string, string, string, string, object?]> = [
   [
@@ -562,7 +579,40 @@ describe('the answer after a confirmation', () => {
     }
   );
 
-  it('waits five seconds for it at most', async () => {
+  it.each([
+    ['time_off', 'cancel', ['/employees/'], /employee "Person 5" \(ID 5\), 2026-04-01.*pending/],
+    [
+      'time_off',
+      'cancel',
+      ['/employees/', '/leave_types', '/leave-types'],
+      /employee "Person 5" \(ID 5\), 2026-04/,
+    ],
+    ['projects', 'delete_time', ['/employees/'], /employee ID 3 \(name not read\).*45 minutes/],
+    ['projects', 'delete_time', ['/project_workers'], /project worker ID 7, who.*45 minutes/],
+  ])(
+    'says what it was when a name behind it does not come: %s %s %j',
+    async (tool, action, hang, was) => {
+      vi.useFakeTimers();
+      try {
+        takeWrites();
+        // The name that the leave itself gives is there without the employee
+        Object.assign(company['/timeoff/leaves'][0], { employee_full_name: 'Person 5' });
+        const answer = globalThis.fetch;
+        vi.stubGlobal('fetch', (url: string | URL, init?: RequestInit) =>
+          hang.some(path => String(url).includes(path))
+            ? new Promise(() => undefined)
+            : answer(url, init)
+        );
+        const removing = ask(tool, action, { confirm: true });
+        await vi.advanceTimersByTimeAsync(12_000);
+        expect(await removing).toMatch(was);
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('waits twelve seconds for it at most', async () => {
     vi.useFakeTimers();
     try {
       takeWrites();
@@ -571,7 +621,9 @@ describe('the answer after a confirmation', () => {
         (init?.method ?? 'GET') === 'GET' ? new Promise(() => undefined) : answer(url, init)
       );
       const removing = ask('teams', 'delete', { confirm: true });
-      await vi.advanceTimersByTimeAsync(5_000);
+      await vi.advanceTimersByTimeAsync(11_999);
+      expect(writes()).toHaveLength(0);
+      await vi.advanceTimersByTimeAsync(1);
       expect(writes()).toHaveLength(1);
       expect(await removing).toContain('What it was could not be read.');
     } finally {

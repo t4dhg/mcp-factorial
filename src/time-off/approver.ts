@@ -172,7 +172,7 @@ export interface PendingOverride extends ApproverOverride {
 
 export type ApproverCheck =
   | { allowed: false; message: string }
-  /** `before`: a sentence when the leave was cancelled or decided already, else empty */
+  /** `before`: when the person is not active, or the leave was cancelled or decided already */
   | { allowed: true; before: string; override?: PendingOverride };
 
 export interface ApproverCheckOptions {
@@ -260,13 +260,17 @@ export async function checkLeaveApprover(
   // A record without the field does not say that there is none
   const isSaid = (employee.timeoff_manager_id as unknown) !== undefined;
 
-  const before = settledState(leave);
-  if (callerId !== null && approverId === callerId) return { allowed: true, before };
-
-  const employeeLabel = label(
+  const employeeName = label(
     String(leave.employee_id),
     leave.employee_full_name || displayName(employee)
   );
+  const isGone = employee.active === false;
+  const before = [isGone && `${employeeName} is not active.`, settledState(leave)]
+    .filter(Boolean)
+    .join(' ');
+  if (callerId !== null && approverId === callerId) return { allowed: true, before };
+
+  const employeeLabel = employeeName + (isGone ? ', who is not active' : '');
   const dates =
     leave.finish_on === leave.start_on ? leave.start_on : `${leave.start_on} to ${leave.finish_on}`;
   const subject = `leave ${leave.id} of ${employeeLabel}, ${dates}`;

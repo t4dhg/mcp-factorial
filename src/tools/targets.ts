@@ -51,6 +51,8 @@ const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n =
 const LONGEST_WAIT_MS = 15_000;
 /** The same for a name behind the record: without it, the rest is still worth showing */
 const NAME_WAIT_MS = 5_000;
+/** How long a change waits for what the record is: more than two such names one after the other */
+const CHANGE_WAIT_MS = 12_000;
 
 /** A record that the target points to, by name, or by its ID alone when it cannot be read */
 async function named(
@@ -66,8 +68,15 @@ async function named(
   };
 }
 
-const employee = (id: string | null | undefined) =>
-  named('employee', id, async n => (await getEmployee(n, { fresh: true })).full_name);
+/** An employee, by the name that the record gives or else their own, and whether they are not active */
+async function employee(id: string | null | undefined, known?: string | null): Promise<Fact> {
+  if (!id) return null;
+  const reading = getEmployee(toId(id), { fresh: true });
+  const person = await inTime(reading, NAME_WAIT_MS).catch(() => null);
+  const name = quoted(known || person?.full_name);
+  const who = name ? `employee ${name} (ID ${id})` : `employee ID ${id} (name not read)`;
+  return { text: person?.active === false ? `${who}, who is not active` : who, is: String(id) };
+}
 const project = (id: string | null | undefined) =>
   named('project', id, async n => (await getProject(n, { fresh: true })).name);
 const training = (id: string | null | undefined) =>
@@ -82,12 +91,7 @@ async function leave(id: Id): Promise<Fact[]> {
   const record = await reading;
   const { start_on, finish_on } = record;
   return [
-    record.employee_full_name
-      ? {
-          text: `employee ${quoted(record.employee_full_name)} (ID ${record.employee_id})`,
-          is: String(record.employee_id),
-        }
-      : await employee(record.employee_id),
+    await employee(record.employee_id, record.employee_full_name),
     start_on === finish_on ? start_on : `${start_on} to ${finish_on}`,
     {
       text: quoted(typeName) ?? `leave type ${record.leave_type_id}`,
@@ -325,7 +329,7 @@ export async function aboutTarget(
  */
 export async function whatItWas(operation: OperationName, id: Id): Promise<string> {
   const asked = shown.get(`${operation} ${id}`);
-  const now = await factsOf(operation, id, NAME_WAIT_MS).catch(() => null);
+  const now = await factsOf(operation, id, CHANGE_WAIT_MS).catch(() => null);
   if (now === null) return 'What it was could not be read.';
   const was = `It was: ${inWords(now)}.`;
   if (!asked || Date.now() - asked.at > SHOWN_FOR_MS) return was;
