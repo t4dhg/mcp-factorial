@@ -222,8 +222,12 @@ export async function deleteShift(id: number): Promise<void> {
 }
 
 /** Currently open shifts, optionally for one employee */
-export async function listOpenShifts(employeeId?: number): Promise<OpenShift[]> {
+export async function listOpenShifts(
+  employeeId?: number,
+  options: Pick<RequestOptions, 'timeout' | 'noRetry'> = {}
+): Promise<OpenShift[]> {
   const data = await fetchList<unknown>(ENDPOINTS.openShifts, {
+    ...options,
     params: { employee_ids: employeeId ? [employeeId] : undefined },
   });
   const parsed = parseArray('OpenShift', OpenShiftSchema, data);

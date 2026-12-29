@@ -23,7 +23,7 @@ import {
   formatToolError,
   narrowedBy,
 } from '../tool-utils.js';
-import { requestAlreadyThere, shiftAlreadyThere } from '../already-there.js';
+import { openAlready, requestAlreadyThere, shiftAlreadyThere } from '../already-there.js';
 import { inTurn, waitsItsTurn } from '../attendance/turns.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
@@ -516,8 +516,13 @@ export function registerAttendanceTool(server: McpServer) {
               args.employee_ids && args.employee_id
                 ? 'employee_ids decided whose shifts are listed, not employee_id.\n\n'
                 : '';
+            const missing = new Set(args.ids).size - (result.meta.total ?? 0);
+            const onlyYours =
+              missing > 0 && !args.employee_ids && !args.employee_id && configured
+                ? `Of the ids, ${missing} ${missing === 1 ? 'is' : 'are'} not in this list. Only the shifts of employee ${configured}, who you are to this server, were looked at, and only those that fit every filter: for a shift of somebody else, pass employee_ids: [].\n\n`
+                : '';
             return textResponse(
-              `${both}Found ${result.meta.total} shift${result.meta.total === 1 ? '' : 's'} ${scope}${narrowedBy(
+              `${both}${onlyYours}Found ${result.meta.total} shift${result.meta.total === 1 ? '' : 's'} ${scope}${narrowedBy(
                 {
                   start_on: args.start_on,
                   end_on: args.end_on,
@@ -718,7 +723,10 @@ export function registerAttendanceTool(server: McpServer) {
                     clock_in: declaredTime,
                   })
                 : '';
-            const note = there && `\n\n${there}`;
+            // Said, and not bound to the token: it never decides what is written
+            const open =
+              args.action === 'clock_in' && !declared ? await openAlready(employeeId) : '';
+            const note = (there || open) && `\n\n${there || open}`;
             // The clock at the person's location, which is the one Factorial shows
             let moment = `${args.date} ${args.time}`;
             if (!declared) {
@@ -949,7 +957,11 @@ export function registerAttendanceTool(server: McpServer) {
                 `File an edit timesheet request for ${name} (${employeeId}): ${requestType}` +
                 (args.date ? ` on ${args.date}` : '') +
                 (args.attendance_shift_id ? ` for shift ${args.attendance_shift_id}` : '') +
-                ` ${args.clock_in ?? '?'}-${args.clock_out ?? '?'}${shiftNow.line}\n` +
+                // A request to delete a shift has no times of its own
+                (requestType === 'delete_shift' && !args.clock_in && !args.clock_out
+                  ? ''
+                  : ` ${args.clock_in ?? '?'}-${args.clock_out ?? '?'}`) +
+                `${shiftNow.line}\n` +
                 `Reason: ${args.reason}\n` +
                 (args.observations === undefined
                   ? ''

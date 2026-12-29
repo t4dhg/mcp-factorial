@@ -8,7 +8,7 @@
  */
 
 import { dayBefore } from './attendance/planner.js';
-import { listEditTimesheetRequests, listShiftsInRange } from './api/attendance.js';
+import { listEditTimesheetRequests, listOpenShifts, listShiftsInRange } from './api/attendance.js';
 import { searchSamePerson } from './api/employees.js';
 import { HALF_DAYS, listLeavesInRange } from './api/time-off.js';
 import type {
@@ -19,7 +19,7 @@ import type {
   Leave,
   Shift,
 } from './schemas.js';
-import { inTime, quotedValue } from './utils.js';
+import { inTime, plainLine, quotedValue } from './utils.js';
 
 const DAY = 24 * 60;
 
@@ -173,6 +173,26 @@ export const shiftAlreadyThere = (wanted: NewShift): Promise<string> =>
     shift =>
       `shift ${shift.id}, ${shift.date} ${clockTime(shift.clock_in) ?? '?'}-${clockTime(shift.clock_out) ?? 'open'}`
   );
+
+/** One line on the shifts that somebody has not clocked out of, or nothing */
+export async function openAlready(employeeId: number): Promise<string> {
+  let open: string[];
+  try {
+    open = (await inTime(listOpenShifts(employeeId, ONCE), READ_LIMIT_MS)).map(shift =>
+      plainLine(
+        `shift ${shift.id}, since ${shift.date} ${(clockTime(shift.clock_in) ?? '?').replace(/^(\d{2}:\d{2}):\d{2}$/, '$1')}`
+      )
+    );
+  } catch {
+    return 'Whether a shift was already open could not be read: look at status.';
+  }
+  if (open.length === 0) return '';
+  const one = open.length === 1;
+  return (
+    `There ${one ? 'was already an open shift' : `were already ${open.length} open shifts`}: ${open.join('; ')}. ` +
+    `Nobody clocked out of ${one ? 'it' : 'them'}, so look at status before you count ${one ? 'both' : 'them all'}.`
+  );
+}
 
 /** One line on the undecided edit requests about the same day or the same shift, or nothing */
 export async function requestAlreadyThere(
