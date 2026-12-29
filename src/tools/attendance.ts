@@ -1084,6 +1084,10 @@ export function registerAttendanceTool(server: McpServer) {
                     `${unknown.length === 1 ? 'it' : 'some or all of them'}, so the count above may be too low:`
                 );
                 lines.push(...describeFailures(unknown));
+                lines.push(
+                  'Wait a minute before running this again: Factorial may still be saving, and a record ' +
+                    'that is not there yet is not seen as existing.'
+                );
               }
               if (result.abortedEarly) {
                 lines.push('');

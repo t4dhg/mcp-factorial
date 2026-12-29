@@ -354,6 +354,7 @@ describe('factorial_attendance tool', () => {
     expect(text).toContain(
       '1 record without a usable answer. Factorial may have saved it, so the count above may be too low:'
     );
+    expect(text).toContain('Wait a minute before running this again');
     expect(text).not.toContain('failed:');
     // Not what a single write says, which the note on repeating the call would contradict
     expect(text).not.toContain('Do not repeat it');

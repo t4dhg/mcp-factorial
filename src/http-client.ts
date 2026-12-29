@@ -623,6 +623,18 @@ const unlessCreated = (answer: unknown) =>
   ((answer as { id?: unknown } | null | undefined)?.id ?? null) === null &&
   'Factorial accepted the request, but its answer does not hold the new record.';
 
+/** For `doubt`: an answer that names somebody else does not say what was recorded for this person */
+export const unlessFor = (employeeId: number | string) => (answer: unknown) => {
+  const answered =
+    (answer as { employee_id?: string | number } | null | undefined)?.employee_id ?? null;
+  return (
+    unlessCreated(answer) ||
+    (answered !== null &&
+      String(answered) !== String(employeeId) &&
+      `Factorial accepted the request, but its answer is about another person than employee ${employeeId}.`)
+  );
+};
+
 /** For `doubt`: the answer to a removal has to show what was removed */
 export const unlessRemoved =
   (isShown: (answer: unknown) => boolean, what: string, check: string) =>

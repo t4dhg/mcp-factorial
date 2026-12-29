@@ -18,6 +18,7 @@ import {
   deleteOne,
   factorialRequest,
   type RequestOptions,
+  unlessFor,
 } from '../http-client.js';
 import { cache } from '../cache.js';
 import {
@@ -192,7 +193,11 @@ export async function createShift(input: CreateShiftInput): Promise<Shift> {
   const body = CreateShiftInputSchema.parse(input);
   return auditedOperation(AuditAction.CREATE, 'shift', undefined, async () => {
     try {
-      const shift = await postOne<unknown>(ENDPOINTS.shifts, { ...body, source: 'api' });
+      const shift = await postOne<unknown>(
+        ENDPOINTS.shifts,
+        { ...body, source: 'api' },
+        { doubt: unlessFor(body.employee_id) }
+      );
       cache.invalidatePrefix('shifts');
       return parseWritten('Shift', ShiftSchema, shift);
     } catch (error) {
@@ -308,7 +313,9 @@ export async function createEditTimesheetRequest(
     'edit_timesheet_request',
     body.employee_id,
     async () => {
-      const created = await postOne<unknown>(ENDPOINTS.editTimesheetRequests, body);
+      const created = await postOne<unknown>(ENDPOINTS.editTimesheetRequests, body, {
+        doubt: unlessFor(body.employee_id),
+      });
       cache.invalidatePrefix('shifts');
       return parseWritten('EditTimesheetRequest', EditTimesheetRequestSchema, created);
     }
@@ -327,6 +334,7 @@ async function clockAction(
       const shift = await factorialRequest<unknown>(endpoint, {
         method: 'POST',
         body: { ...body, now: formatLocalIso(now) },
+        doubt: unlessFor(body.employee_id),
       });
       cache.invalidatePrefix('shifts');
       return parseWritten('Shift', ShiftSchema, shift);

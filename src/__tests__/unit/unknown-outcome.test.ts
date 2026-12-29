@@ -102,6 +102,38 @@ describe('a write with no usable answer', () => {
     expect(await failure(write())).toMatch(UNKNOWN);
   });
 
+  const aboutOnePerson: Array<[string, () => Promise<unknown>]> = [
+    ['a new shift', () => createShift(shift)],
+    ['a clock in', () => clockIn({ employee_id: 7 })],
+    ['a clock out', () => clockOut({ employee_id: 7 })],
+    [
+      'an edit request',
+      () =>
+        createEditTimesheetRequest({
+          employee_id: 7,
+          request_type: 'create_shift',
+          date: '2026-03-02',
+          reason: 'Forgot',
+        }),
+    ],
+  ];
+
+  it.each(aboutOnePerson)('says so when %s is answered with another person', async (_, write) => {
+    respond = (_, response) => void response.writeHead(200).end('{"id":"1","employee_id":"8"}');
+    const message = await failure(write());
+    expect(message).toContain('its answer is about another person than employee 7.');
+    expect(message).toMatch(UNKNOWN);
+    expect(requests).toEqual(['POST']);
+  });
+
+  it.each(aboutOnePerson)('does not doubt %s of the person asked for', async (_, write) => {
+    for (const employee of ['"7"', '7']) {
+      respond = (_, response) =>
+        void response.writeHead(200).end(`{"id":"1","employee_id":${employee}}`);
+      expect(await failure(write())).not.toContain('another person');
+    }
+  });
+
   const updates = Object.keys(CALLS).filter(name => name.startsWith('update'));
 
   it('knows the updates', () => {

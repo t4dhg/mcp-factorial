@@ -55,8 +55,9 @@ beforeEach(() => {
     if (refuseOpen && pathname.endsWith('/open_shifts')) return new Response('{}', { status: 500 });
     if (!pathname.endsWith('/shifts/clock_in')) return answer(url, init);
     await answer(url, init);
-    open.push(opened(String(90 + open.length), '1', '2000-01-01T09:00:00Z'));
-    return Response.json(shift('90', '1', { clock_out: null, minutes: null }));
+    const person = String(JSON.parse(String(init?.body)).employee_id);
+    open.push(opened(String(90 + open.length), person, '2000-01-01T09:00:00Z'));
+    return Response.json(shift('90', person, { clock_out: null, minutes: null }));
   });
 });
 afterEach(() => {
