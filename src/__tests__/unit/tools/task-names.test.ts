@@ -64,6 +64,25 @@ describe('the name of a task of a project', () => {
     expect(asked().map(({ query }) => query.getAll('ids[]'))).toEqual([['21', '20', '99']]);
   });
 
+  it('comes with the status, which is null when it is not known', async () => {
+    company[TASKS] = [
+      { id: '21', name: 'Dig', status: 'done' },
+      { id: '20', name: 'Paint', status: 'todo' },
+      { id: '99', name: '', status: 'elsewhere' },
+    ];
+    const text = await projects({ action: 'list_tasks' });
+    const rows = JSON.parse(/\[\n[\s\S]*?\n\]/.exec(text)?.[0] ?? '[]') as Array<{
+      status: unknown;
+    }>;
+    expect(rows.map(row => row.status)).toEqual(['done', 'todo', 'elsewhere', null, 'done']);
+    expect(text).toContain('in progress or discarded may have the status todo or done here');
+    const question = await projects({ action: 'delete_task', id: 7 });
+    expect(question).toContain('"Dig", project "Bridge" (ID 3), shown as done.');
+    company[TASKS] = [{ id: '21', name: 'Dig', status: 1 }];
+    const unknown = await projects({ action: 'list_tasks' });
+    expect(unknown).not.toMatch(/"status":[^n]|in progress/);
+  });
+
   it('is not asked for when no task is listed', async () => {
     company['/project_management/project_tasks'] = [];
     expect(await projects({ action: 'list_tasks' })).toContain('Found 0 tasks');

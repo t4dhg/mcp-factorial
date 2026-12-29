@@ -171,8 +171,12 @@ const TARGETS: Partial<
         getTaskNames([record]),
         project(record.project_id),
       ]);
-      const name = quoted(names.get(String(record.task_id)));
-      return [name ?? { text: 'name not read', is: undefined }, where];
+      const task = names.get(String(record.task_id));
+      return [
+        quoted(task?.name) ?? { text: 'name not read', is: undefined },
+        where,
+        task?.status && `shown as ${task.status}`,
+      ];
     },
   },
   remove_project_worker: {

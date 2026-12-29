@@ -6,7 +6,7 @@ import { ENDPOINTS } from '../endpoints.js';
 import { fetchList, type QueryParamValue, type RequestOptions } from '../http-client.js';
 import { sameText, type Id } from '../utils.js';
 import { withField } from './filtered-list.js';
-import { getTaskNames } from './projects.js';
+import { getTaskNames, type NamedTask } from './projects.js';
 import type { ProjectTask } from '../schemas.js';
 
 /** How many names are read at once */
@@ -162,13 +162,16 @@ export async function listSameTasks(
   for (let start = 0; start < tasks.length; start += NAMES) {
     const page = tasks.slice(start, start + NAMES);
     const names =
-      Date.now() < until ? await getTaskNames(page, options) : new Map<string, string>();
+      Date.now() < until ? await getTaskNames(page, options) : new Map<string, NamedTask>();
     for (const { id, task_id } of page) {
       const found = names.get(String(task_id));
-      if (found !== undefined && sameText(found) === sameText(name))
-        same.push({ id: String(id), name: found, state: '' });
+      if (found?.name && sameText(found.name) === sameText(name)) {
+        const state = !found.status || found.status === 'todo' ? '' : `shown as ${found.status}`;
+        same.push({ id: String(id), name: found.name, state });
+      }
     }
-    if (page.some(({ task_id }) => !names.has(String(task_id)))) return { same, complete: false };
+    if (page.some(({ task_id }) => !names.get(String(task_id))?.name))
+      return { same, complete: false };
   }
   return { same, complete: true };
 }

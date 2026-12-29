@@ -67,6 +67,8 @@ const NOT_READ =
   "Factorial's answer holds only its IDs, and the task could not be read afterwards, so the other values are not confirmed.";
 
 // How a task in progress or discarded is shown has not been seen
+export const STATUS_AS_SHOWN =
+  'A task that is in progress or discarded may have the status todo or done here.';
 const MAY_DIFFER =
   'A task that is in progress or discarded may be shown as todo or done, so its status, before and now, may be another than the one shown.';
 

@@ -207,6 +207,7 @@ What may need a change in how you use the server. Each point is described furthe
 - **`factorial_payroll` `list_tax_ids` checks the country of each record again,** so that a filter which Factorial ignores cannot give the records of another country, or each record three times.
 - **`factorial_teams` `list` names the teams that came without members,** whose `employee_count` is empty, and the organization chart resource says that it gives the reason when the list of resources holds no employees.
 - **Hours that nobody has worked yet are named.** `factorial_attendance` `create`, `update` and `create_edit_request`, and the previews of `log_range` and `log_days`, say when a shift ends after now at the person's location. They were recorded without a word, for example the whole working day in the morning, or a day of next year. They are not refused. `gaps`, `audit` and the plans say that today is not over when it is in their window. The `attendance_today` prompt writes nothing when its preview names such hours.
+- **`factorial_projects` `list_tasks` gives the `status` of each task**, and the question before `delete_task` and the note of `create_task` on a task that it may repeat give it too. Nothing said which tasks are done. A status that cannot be read is `null`, and a task in progress or discarded may be shown as `todo` or `done`.
 
 ### Added
 

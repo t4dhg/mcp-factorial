@@ -119,6 +119,12 @@ export interface TaskValues {
   status?: unknown;
 }
 
+/** Null for what Factorial does not say. Only `todo` and `done` were seen as a status */
+export interface NamedTask {
+  name: string | null;
+  status: string | null;
+}
+
 /** The tasks with these IDs that can be read in time. Not checked by a schema: another shape must not stop the answer */
 async function readTasks(
   ids: string[],
@@ -150,21 +156,25 @@ export async function getTaskValues(
 }
 
 /**
- * What these tasks of projects are called, by `task_id`. A project task holds
- * only IDs, and its name is in the task that it points to. One that cannot be
- * read is not in the answer.
+ * What these tasks of projects are called and whether they are done, by
+ * `task_id`. A project task holds only IDs, and the rest is in the task that it
+ * points to. One that cannot be read is not in the answer.
  */
 export async function getTaskNames(
   tasks: Array<Pick<ProjectTask, 'task_id'>>,
   options?: RequestOptions
-): Promise<Map<string, string>> {
+): Promise<Map<string, NamedTask>> {
   const ids = [...new Set(tasks.flatMap(task => (task?.task_id ? [String(task.task_id)] : [])))];
   if (ids.length === 0) return new Map();
   const found = await readTasks(ids, options);
   return new Map(
-    found.flatMap(({ id, name }): Array<[string, string]> =>
-      typeof name === 'string' && name !== '' ? [[String(id), name]] : []
-    )
+    found.map(({ id, name, status }): [string, NamedTask] => [
+      String(id),
+      {
+        name: typeof name === 'string' && name !== '' ? name : null,
+        status: typeof status === 'string' ? status : null,
+      },
+    ])
   );
 }
 

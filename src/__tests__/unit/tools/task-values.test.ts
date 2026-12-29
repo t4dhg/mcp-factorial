@@ -123,7 +123,7 @@ describe('a task that is there already', () => {
     const { text, isError } = await call('create_task', { ...NEW, name: ' other' });
     expect(isError).toBe(false);
     expect(text).toContain(
-      'There was already one with this name in this project: task 5, "Other".'
+      'There was already one with this name in this project: task 5, "Other", shown as done.'
     );
     expect(writes).toHaveLength(1);
   });
@@ -215,6 +215,10 @@ describe('a task that is there already', () => {
     expect(text).toMatch(/^Task created/);
     expect(text).toContain('Whether there was already a task with this name in this project could');
     expect(writes).toHaveLength(1);
+    // Read, but without a name that can be compared
+    links = [there];
+    named = ids => Response.json({ data: ids.map(id => ({ id, name: '', status: 'done' })) });
+    expect((await call('create_task', NEW)).text).toContain('Whether there was already a task');
   });
 });
 

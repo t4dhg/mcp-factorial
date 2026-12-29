@@ -20,7 +20,7 @@ import {
   requireChange,
   updateNoted,
 } from './saved.js';
-import { changeTask, taskCreated } from './task-values.js';
+import { changeTask, STATUS_AS_SHOWN, taskCreated } from './task-values.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listProjects,
@@ -262,9 +262,13 @@ export function registerProjectsTool(server: McpServer) {
               page: args.page,
               limit: args.limit,
             });
-            const names = await getTaskNames(result.data);
+            const named = await getTaskNames(result.data);
+            const rows = result.data.map(task => {
+              const { name = null, status = null } = named.get(String(task?.task_id)) ?? {};
+              return { ...task, name, status };
+            });
             return textResponse(
-              `Found ${result.data.length} tasks${narrowedBy({ project_id: args.project_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data.map(task => ({ ...task, name: names.get(String(task?.task_id)) ?? null })))}`
+              `Found ${result.data.length} tasks${narrowedBy({ project_id: args.project_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows)}${rows.some(row => row.status) ? `\n\n${STATUS_AS_SHOWN}` : ''}`
             );
           }
 
