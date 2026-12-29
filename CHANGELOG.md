@@ -28,6 +28,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Documentation
 
+- README, `llms.txt`, the package description and `factorial_discover` gave three different totals (124, 117 and "80+"). The server has 14 tools: 13 category tools with 112 actions, and `factorial_discover`. The lists of actions, resources and prompts now match the server, and a test compares them. Four resources and three prompts that do not exist are gone from the lists, and the 88% saving, measured on version 8.0.0, is no longer claimed.
+- README and `llms.txt` said that every list takes `page` and `limit`, and that Factorial's answers are validated; some short lists come whole, and only tool inputs are validated throughout. The package description no longer says payroll can be written.
 
 ## [13.0.2] - 2026-11-21
 

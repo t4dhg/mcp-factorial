@@ -27,7 +27,8 @@ export function registerTrainingTool(server: McpServer) {
     'factorial_training',
     {
       title: 'FactorialHR Training',
-      description: 'Training programs, sessions, and enrollments. Full CRUD operations.',
+      description:
+        'Training programs, sessions, and enrollments. enroll does not work at present: Factorial has no such request, so it answers with an error.',
       inputSchema: {
         action: z
           .enum([

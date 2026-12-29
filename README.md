@@ -22,8 +22,8 @@ A comprehensive Model Context Protocol (MCP) server that provides AI assistants 
 
 ## Why This MCP Server?
 
-- **Context-Optimized**: 14 hierarchical tools (117 operations) with 88% less context usage than individual tools
-- **Full CRUD Operations**: Create, read, update, and delete across all major entities
+- **Context-Optimized**: 14 hierarchical tools (112 actions) instead of one tool for each operation
+- **Read and Write**: Create, read, update, and delete the main records; payroll, contracts and documents are read-only
 - **Safety Guardrails**: High-risk operations require explicit confirmation
 - **Audit Logging**: All write operations are logged with timestamps and context for debugging
 - **Enterprise Ready**: Built for companies who need AI integration with proper controls
@@ -32,7 +32,7 @@ A comprehensive Model Context Protocol (MCP) server that provides AI assistants 
 
 ### Hierarchical Tool Discovery (v8.0.0+)
 
-The MCP server uses a hierarchical tool structure for optimal context usage. Instead of 124 individual tools, you get 14 category-based tools with an `action` parameter.
+The MCP server uses a hierarchical tool structure for optimal context usage. Instead of one tool for each of its 112 actions, you get 13 category tools with an `action` parameter, and `factorial_discover` to list them.
 
 | Tool                    | Description                   | Actions                                            |
 | ----------------------- | ----------------------------- | -------------------------------------------------- |
@@ -76,23 +76,25 @@ factorial_time_off({
 factorial_discover({ category: 'employees' });
 ```
 
-### 124 Operations Across 14 Categories
+### Actions by Category
 
-| Category        | Operations                                                                                                                                |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| **Employees**   | list, get, search, create, update, terminate                                                                                              |
-| **Teams**       | list, get, create, update, delete                                                                                                         |
-| **Locations**   | list, get, create, update, delete                                                                                                         |
-| **Time Off**    | list_leaves, get_leave, list_types, get_type, list_allowances, create, update, cancel, approve, reject                                    |
-| **Attendance**  | list, get, create, update, delete, clock_in, clock_out, status, gaps, audit, log_range, log_days, list_edit_requests, create_edit_request |
-| **Projects**    | 16 operations for projects, tasks, workers, time records                                                                                  |
-| **Training**    | 12 operations for trainings, sessions, enrollments                                                                                        |
-| **Work Areas**  | list, get, create, update, archive, unarchive                                                                                             |
-| **ATS**         | 17 operations for job postings, candidates, applications, hiring stages                                                                   |
-| **Payroll**     | list/get supplements, tax identifiers, family situations (read-only)                                                                      |
-| **Documents**   | 8 operations for folders, documents, and downloads (⚠️ downloads require OAuth2)                                                          |
-| **Job Catalog** | list_roles, get_role, list_levels (read-only)                                                                                             |
-| **Contracts**   | list, get_with_employee, by_job_role, by_job_level (read-only)                                                                            |
+| Tool                    | Actions                                                                                                                                                                                                                                                                                            |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `factorial_employees`   | list, get, search, create, update, terminate                                                                                                                                                                                                                                                       |
+| `factorial_teams`       | list, get, create, update, delete                                                                                                                                                                                                                                                                  |
+| `factorial_locations`   | list, get, create, update, delete                                                                                                                                                                                                                                                                  |
+| `factorial_time_off`    | list_leaves, get_leave, list_types, get_type, list_allowances, create, update, cancel, approve, reject                                                                                                                                                                                             |
+| `factorial_attendance`  | list, get, create, update, delete, clock_in, clock_out, status, gaps, audit, log_range, log_days, list_edit_requests, create_edit_request                                                                                                                                                          |
+| `factorial_projects`    | list, get, create, update, delete, list_tasks, create_task, update_task, delete_task, list_workers, assign_worker, remove_worker, list_time, create_time, update_time, delete_time                                                                                                                 |
+| `factorial_training`    | list, get, create, update, delete, list_sessions, create_session, update_session, delete_session, list_enrollments, enroll, unenroll                                                                                                                                                               |
+| `factorial_work_areas`  | list, get, create, update, archive, unarchive                                                                                                                                                                                                                                                      |
+| `factorial_ats`         | list_postings, get_posting, create_posting, update_posting, delete_posting, list_candidates, get_candidate, create_candidate, update_candidate, delete_candidate, list_applications, get_application, create_application, update_application, delete_application, advance_application, list_stages |
+| `factorial_payroll`     | list_supplements, get_supplement, list_tax_ids, get_tax_id, list_family, get_family                                                                                                                                                                                                                |
+| `factorial_documents`   | list_folders, get_folder, list, get, get_by_employee, search, download_payslips, download                                                                                                                                                                                                          |
+| `factorial_job_catalog` | list_roles, get_role, list_levels                                                                                                                                                                                                                                                                  |
+| `factorial_contracts`   | list, get_with_employee, by_job_role, by_job_level                                                                                                                                                                                                                                                 |
+
+Payroll, contracts and the job catalog are read-only. Downloading a document needs a user login or OAuth2 credentials.
 
 ### Time Off Approvals
 
@@ -160,23 +162,20 @@ A date that does not exist, such as `2026-02-30`, is refused rather than silentl
 
 **Auditing a month.** Run `audit` for the range first. A day within `tolerance_minutes` (default 15) of its expected total counts as `complete`, so realistic clock-ins and jittered backfills do not read as shortfalls. Compare the ledger with what you know locally (your calendar, another time-tracking system, days you actually worked on a holiday), then fix the differences: `log_range` or `log_days` for missing days, `delete` or `update` for wrong records, and `audit` again to confirm every workday reads `complete`.
 
-Five prompts wrap these workflows for the user, and a guide resource documents them for the model; see [5 MCP Prompts](#5-mcp-prompts) and `factorial://guides/registro-horario`. Some clients (Claude Code included) surface a prompt only as a slash command the human invokes, with no way for the model itself to read one, so each prompt's procedure is also published as a resource at `factorial://prompts/<name>`.
+Five attendance prompts wrap these workflows for the user, and a guide resource documents them for the model; see [MCP Prompts](#mcp-prompts) and `factorial://guides/registro-horario`. Some clients (Claude Code included) surface a prompt only as a slash command the human invokes, with no way for the model itself to read one, so each prompt's procedure is also published as a resource at `factorial://prompts/<name>`.
 
 Set `FACTORIAL_EMPLOYEE_ID` to your own employee id so that `employee_id` can be omitted. Writes aimed at anyone else, and every bulk write, require a confirmation token; see [Safety & Security](#safety--security).
 
-### 6 MCP Resources
+### MCP Resources
 
 | Resource URI                          | Description                                                                         |
 | ------------------------------------- | ----------------------------------------------------------------------------------- |
-| `factorial://org-chart`               | Complete organizational hierarchy (Markdown)                                        |
+| `factorial://org-chart`               | Who reports to whom, from the full employee list (JSON)                             |
+| `factorial://employees/{id}`          | One employee's record (JSON, templated)                                             |
 | `factorial://guides/registro-horario` | How to audit, fill and maintain a registro horario with this server (Markdown)      |
-| `factorial://employees/directory`     | Employee directory by team (Markdown)                                               |
-| `factorial://locations/directory`     | Location directory with employee counts (Markdown)                                  |
-| `factorial://timeoff/policies`        | All leave types and policies (JSON)                                                 |
-| `factorial://teams/{team_id}`         | Team details with member list (JSON, templated)                                     |
 | `factorial://prompts/{name}`          | The procedure text of an attendance prompt, readable without invoking it (Markdown) |
 
-### 5 MCP Prompts
+### MCP Prompts
 
 Prompts are procedures the user invokes (in Claude Code they appear as `/mcp__factorial__<name>` slash commands). The attendance prompts pre-read the data the procedure starts from and state the exact tool calls that follow, so a small model can carry the workflow through. A prompt never writes anything itself; writes go through `factorial_attendance` and its confirmation gate.
 
@@ -187,8 +186,8 @@ Prompts are procedures the user invokes (in Claude Code they appear as `/mcp__fa
 | `attendance_today`     | `segments` (required), `employee_id`, `observations`, `jitter_minutes`                       | Reads today's status and decides: nothing on weekends, holidays, leave, open shifts or complete days; otherwise `log_days` for today, confirmed in the same session for the configured identity only.                                                 |
 | `attendance_reconcile` | `known_absences` (required), `start_on`, `end_on`, `employee_id`                             | Runs the audit and reports only the days that disagree with a stated list of known absences (days off, sick days, trips). Read-only.                                                                                                                  |
 | `attendance_fill_days` | `days` (required), `employee_id`, `observations`, `jitter_minutes`                           | Enters registro horario for a list of explicit dates, each with its own daily pattern, as one `log_days` call: preview, human confirmation, token, retry and verification. `days` is `[{"date":"2026-03-02","segments":"09:00-14:00, 15:00-18:00"}]`. |
-| `summarize_team`       | `team_id`                                                                                    | Team summary with members and roles.                                                                                                                                                                                                                  |
-| `time_off_report`      | `employee_id`                                                                                | Time off report for an employee: allowances and recent leaves.                                                                                                                                                                                        |
+| `summarize_team`       | `team_id`                                                                                    | Team summary with members and leads.                                                                                                                                                                                                                  |
+| `time_off_report`      | `employee_id`                                                                                | Time off report for an employee: balances and latest leaves.                                                                                                                                                                                          |
 
 **Running the daily record on a schedule.** MCP has no scheduler, so the schedule lives in the client. In Claude Code, `/schedule` creates a routine that invokes `attendance_today` with your pattern, and `/loop` repeats it while a session is open; any cron can run `claude -p` with the prompt as its input. The prompt writes only when today is a workday with nothing tracked, and only for the employee in `FACTORIAL_EMPLOYEE_ID`; it reports one line either way. The record it produces is a legal document of hours worked, so the pattern you schedule must be the hours you actually work, and the day you do not work needs a leave record or a manual correction.
 
@@ -197,9 +196,9 @@ Prompts are procedures the user invokes (in Claude Code they appear as `/mcp__fa
 - **Safety Guardrails**: High-risk operations (terminate, delete) marked for confirmation
 - **Audit Logging**: All write operations logged in-process with timestamps and context
 - **Caching**: In-memory TTL-based caching (configurable by resource type)
-- **Pagination**: All list operations support pagination
+- **Pagination**: Most lists take `page` and `limit`; timesheet edit requests and short reference lists (leave types, job roles and levels, hiring stages, folders) come whole
 - **Retry Logic**: Exponential backoff with rate limit handling
-- **Validation**: Runtime validation with Zod schemas
+- **Validation**: Tool inputs are validated with Zod schemas
 
 ## Quick Start
 
@@ -248,7 +247,7 @@ Once configured, ask Claude things like:
 - _"Create a new employee John Smith"_
 - _"Which time off requests are waiting for my approval?"_
 - _"Create a new project called Q1 Marketing Campaign"_
-- _"Enroll Sarah in the Leadership Training program"_
+- _"Who is enrolled in the Leadership Training program?"_
 - _"Show me all open job postings"_
 - _"What candidates applied for the Senior Developer position?"_
 
@@ -540,7 +539,7 @@ Document and contract list operations return **summary format** by default to pr
 - Returns: `id`, `employee_id`, `job_title`, `effective_on` (4 fields)
 - Default limit: 100 contracts per page
 
-All list operations accept `page` and `limit` parameters for pagination control.
+Most lists accept `page` and `limit`. Timesheet edit requests and short reference lists (leave types, job roles and levels, hiring stages, folders) come whole.
 
 ### Audit Logging
 
@@ -696,7 +695,7 @@ factorial_documents({
 A: Payroll data (supplements, tax identifiers, family situations) is available read-only. No write operations for payroll are supported.
 
 **Q: Can Claude modify data in Factorial?**
-A: Yes! Full CRUD operations are available for employees, teams, locations, time off, projects, training, and recruiting. High-risk operations are clearly marked.
+A: Yes, for employees, teams, locations, time off, attendance, projects, training and recruiting. Enrolling somebody in a training does not work at present, because Factorial has no such request. High-risk operations are clearly marked.
 
 **Q: How is data cached?**
 A: Data is cached in-memory with TTLs: employees (5 min), teams (10 min), locations (15 min), contracts (3 min).

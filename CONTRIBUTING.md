@@ -117,17 +117,25 @@ The scoped minimatch overrides move ESLint's config matching and typescript-esli
 ```
 mcp-factorial/
 ├── src/
-│   ├── index.ts              # MCP server & tool registration
-│   ├── api.ts                # FactorialHR API client
-│   ├── types.ts              # TypeScript interfaces
-│   ├── config.ts             # Configuration management
-│   ├── http-client.ts        # HTTP with retry logic
-│   ├── cache.ts              # Caching layer
-│   ├── schemas.ts            # Zod validation
-│   ├── errors.ts             # Error types
-│   ├── pagination.ts         # Pagination utilities
-│   ├── resources/            # MCP resources
-│   └── __tests__/            # Test files
+│   ├── index.ts             # Entry point, re-exports `tools/`
+│   ├── cli.ts               # `login`, `logout` and `whoami`
+│   ├── tools/               # MCP server and one file per category tool
+│   ├── prompts/             # Attendance prompts and their guide resource
+│   ├── resources/           # Employee resources
+│   ├── api/                 # One file per Factorial area
+│   ├── schemas/             # Zod schemas
+│   ├── attendance/          # Planning, audit and the target confirmation gate
+│   ├── time-off/            # Who may decide a leave
+│   ├── auth/                # User login and who a write is recorded under
+│   ├── endpoints.ts         # Every API path
+│   ├── http-client.ts       # HTTP with retry logic
+│   ├── config.ts            # Settings and where they may come from
+│   ├── write-safety.ts      # Which operations need confirmation
+│   ├── audit.ts             # In-memory log of writes
+│   ├── cache.ts             # Caching layer
+│   ├── errors.ts            # Error types
+│   ├── pagination.ts        # Pagination utilities
+│   └── __tests__/           # Tests, helpers and fixtures
 ├── dist/                     # Compiled output
 └── README.md
 ```
@@ -206,12 +214,13 @@ git tag -d vX.Y.Z && git push origin --delete vX.Y.Z
 
 ### When Adding New Tools
 
-1. Add TypeScript interface to `src/types.ts`
-2. Add API function to `src/api.ts`
-3. Add Zod schema to `src/schemas.ts`
-4. Register tool in `src/index.ts`
-5. Add tests in `src/__tests__/`
-6. Update README.md
+1. Add the path to `src/endpoints.ts`, as Factorial's reference has it
+2. Add the Zod schema to `src/schemas/`
+3. Add the API function to the file of its area in `src/api/`
+4. Add the action to the category's file in `src/tools/` and to `CATEGORIES` in `src/tools/shared.ts`
+5. For a delete or another destructive action, call `checkConfirmation` and add its policy to `src/write-safety.ts`
+6. Add tests in `src/__tests__/`
+7. Update README.md and llms.txt; a test compares their lists with the server
 
 ### Error Handling
 

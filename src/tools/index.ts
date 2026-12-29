@@ -4,13 +4,11 @@
  * MCP Server for FactorialHR - Hierarchical Tool Discovery
  *
  * v8.0.0 introduces hierarchical tool discovery to reduce context usage.
- * Instead of 117 individual tools, we now have 14 category-based tools.
+ * Instead of one tool per operation, there is one tool per category.
  *
  * Usage:
  * 1. Use `factorial_discover` to list available categories and their actions
  * 2. Use category tools like `factorial_employees` with an `action` parameter
- *
- * This reduces context token usage by ~88% while maintaining full functionality.
  */
 
 import { loadEnv } from '../config.js';
@@ -88,8 +86,11 @@ server.registerTool(
       )
       .join('\n');
 
+    const categories = Object.values(CATEGORIES);
+    const actions = categories.reduce((total, cat) => total + cat.actions.length, 0);
+
     return textResponse(
-      `# FactorialHR Tool Categories\n\nUse \`factorial_discover(category: "name")\` for action details.\n\n${categoryList}\n\n**Total: 14 tools covering 117 operations**\n\nFor the registro horario (attendance record) workflows, read the guide resource ${GUIDE_URI} or use the prompts attendance_audit, attendance_fill, attendance_today, attendance_reconcile and attendance_fill_days.`
+      `# FactorialHR Tool Categories\n\nUse \`factorial_discover(category: "name")\` for action details.\n\n${categoryList}\n\n**Total: ${categories.length} category tools covering ${actions} actions**\n\nFor the registro horario (attendance record) workflows, read the guide resource ${GUIDE_URI} or use the prompts attendance_audit, attendance_fill, attendance_today, attendance_reconcile and attendance_fill_days.`
     );
   }
 );
@@ -125,7 +126,7 @@ registerEmployeeResources(server);
 server.registerPrompt(
   'summarize_team',
   {
-    description: 'Generate a summary of a team including its members and their roles',
+    description: 'Generate a summary of a team including its members and leads',
     argsSchema: {
       team_id: z.string().describe('The team ID to summarize'),
     },
@@ -176,7 +177,7 @@ server.registerPrompt(
   }
 );
 
-// Attendance (registro horario): three prompts and the guide resource
+// Attendance (registro horario): its prompts and resources
 registerAttendancePrompts(server);
 
 // ============================================================================

@@ -58,6 +58,8 @@ export const ENDPOINTS = {
   trainings: '/trainings/trainings',
   trainingSessions: '/trainings/sessions',
   trainingMemberships: '/trainings/training_memberships',
+  // Not in the reference, and answers 404: see enrollInTraining
+  trainingEnroll: '/trainings/memberships',
   trainingMembershipsDestroy: '/trainings/training_memberships/bulk_destroy',
 
   // ATS (Recruiting) endpoints

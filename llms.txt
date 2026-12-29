@@ -8,35 +8,33 @@ MCP FactorialHR provides comprehensive access to FactorialHR data through the Mo
 
 ## Key Features
 
-- **80+ Tools**: Full CRUD operations for all major HR entities
+- **14 tools**: 13 category tools with an `action` parameter (112 actions in total) and `factorial_discover`, which lists them
 - **Safety Guardrails**: Every operation that deletes a record, or terminates an employee, requires `confirm: true`. Attendance writes for another person, and all bulk attendance writes, require a confirmation token from a preview. See the README for the full lists.
 - **Audit Logging**: All write operations are logged in-process for debugging. The log is in-memory, capped at 1000 entries, and not retrievable through any tool.
 - **Read-only Payroll**: Payroll data is accessible but read-only for security
-- **Pagination**: All list operations support pagination
+- **Pagination**: Most lists take `page` and `limit`; timesheet edit requests and short reference lists (leave types, job roles and levels, hiring stages, folders) come whole
 - **Caching**: TTL-based caching for performance
-- **Validation**: Runtime validation with Zod schemas
+- **Validation**: Tool inputs are validated with Zod schemas
 
 ## Categories
 
-### Employees (6 tools)
-- list_employees, get_employee, search_employees
-- create_employee, update_employee, terminate_employee
+Each category is one tool; the names below are values of its `action` parameter.
 
-### Teams (5 tools)
-- list_teams, get_team
-- create_team, update_team, delete_team
+### Employees (`factorial_employees`, 6 actions)
+- list, get, search, create, update, terminate
 
-### Locations (5 tools)
-- list_locations, get_location
-- create_location, update_location, delete_location
+### Teams (`factorial_teams`, 5 actions)
+- list, get, create, update, delete
 
-### Time Off (10 tools)
-- list_leaves, get_leave, list_leave_types, get_leave_type, list_allowances
-- create_leave, update_leave, cancel_leave, approve_leave, reject_leave
+### Locations (`factorial_locations`, 5 actions)
+- list, get, create, update, delete
+
+### Time Off (`factorial_time_off`, 10 actions)
+- list_leaves, get_leave, list_types, get_type, list_allowances, create, update, cancel, approve, reject
 - A leave is decided by its own approver (the employee's timeoff_manager_id). list_leaves and get_leave carry timeoff_manager_id, timeoff_manager_name and routed_to_me on every leave; list_leaves with pending_for_me: true returns exactly the requests awaiting the caller's decision. Pending does not mean pending for the caller.
 - approve and reject refuse a leave routed to someone else, naming the approver, and refuse every leave when the server does not know who the caller is (no user login and no FACTORIAL_EMPLOYEE_ID). Under a company API key they are refused outright unless FACTORIAL_ALLOW_COMPANY_KEY_APPROVALS=true, because the decision would be recorded under the key's account. Acting on another approver's behalf needs override_approver: true plus override_reason, returns a preview and a confirmation token first, and is recorded in the audit log.
 
-### Attendance (14 actions, registro horario)
+### Attendance (`factorial_attendance`, 14 actions, registro horario)
 - list, get, create, update, delete (shift records; list needs start_on/end_on, paging is client-side)
 - clock_in, clock_out, status (live clocking; the default employee is the logged-in user, or FACTORIAL_EMPLOYEE_ID). clock_in/clock_out also accept a declared date and time (HH:MM company local) for someone who forgot to clock; without them the action records the current moment
 - gaps (workdays with missing hours), audit (day-by-day ledger of expected vs tracked; format summary | table | json, statuses to filter), log_range (daily pattern over a range, exclude_dates for days not worked), log_days (explicit days)
@@ -50,54 +48,42 @@ MCP FactorialHR provides comprehensive access to FactorialHR data through the Mo
 - Declared working time (date, clock_in, clock_out) and entry metadata (created_at, updated_at, in_source/out_source) are independent: every write result and preview states the declared time and notes that Factorial sets the entry metadata and it cannot be changed through the API
 - Prompts attendance_audit, attendance_fill, attendance_today, attendance_reconcile and attendance_fill_days pre-read the data and state the exact tool calls; the resource factorial://guides/registro-horario is the workflow guide for the model, and every prompt's procedure is also published at factorial://prompts/<name>
 
-### Projects (17 tools)
-- list_projects, get_project, create_project, update_project, delete_project
-- list_project_tasks, create_project_task, update_project_task, delete_project_task
-- list_project_workers, assign_project_worker, remove_project_worker
-- list_time_records, create_time_record, update_time_record, delete_time_record
+### Projects (`factorial_projects`, 16 actions)
+- list, get, create, update, delete, list_tasks, create_task, update_task, delete_task, list_workers, assign_worker, remove_worker, list_time, create_time, update_time, delete_time
 
-### Training (14 tools)
-- list_trainings, get_training, create_training, update_training, delete_training
-- list_training_sessions, create_training_session, update_training_session, delete_training_session
-- list_training_enrollments, enroll_in_training, unenroll_from_training
+### Training (`factorial_training`, 12 actions)
+- list, get, create, update, delete, list_sessions, create_session, update_session, delete_session, list_enrollments, enroll, unenroll
 
-### Work Areas (6 tools)
-- list_work_areas, get_work_area
-- create_work_area, update_work_area, archive_work_area, unarchive_work_area
+### Work Areas (`factorial_work_areas`, 6 actions)
+- list, get, create, update, archive, unarchive
 
-### ATS/Recruiting (16 tools)
-- list_job_postings, get_job_posting, create_job_posting, update_job_posting, delete_job_posting
-- list_candidates, get_candidate, create_candidate, update_candidate, delete_candidate
-- list_applications, get_application, create_application, update_application, delete_application
-- advance_application, list_hiring_stages
+### ATS/Recruiting (`factorial_ats`, 17 actions)
+- list_postings, get_posting, create_posting, update_posting, delete_posting, list_candidates, get_candidate, create_candidate, update_candidate, delete_candidate, list_applications, get_application, create_application, update_application, delete_application, advance_application, list_stages
 
-### Payroll (6 tools, read-only)
-- list_payroll_supplements, get_payroll_supplement
-- list_tax_identifiers, get_tax_identifier
-- list_family_situations, get_family_situation
+### Payroll (`factorial_payroll`, 6 actions, read-only)
+- list_supplements, get_supplement, list_tax_ids, get_tax_id, list_family, get_family
 
-### Documents (4 tools, read-only)
-- list_folders, get_folder, list_documents, get_document
+### Documents (`factorial_documents`, 8 actions, reads Factorial and saves files where asked)
+- list_folders, get_folder, list, get, get_by_employee, search, download_payslips, download
 
-### Job Catalog (3 tools, read-only)
-- list_job_roles, get_job_role, list_job_levels
+### Job Catalog (`factorial_job_catalog`, 3 actions, read-only)
+- list_roles, get_role, list_levels
 
-### Contracts (1 tool, read-only)
-- get_employee_contracts
+### Contracts (`factorial_contracts`, 4 actions, read-only)
+- list, get_with_employee, by_job_role, by_job_level
 
 ## MCP Resources
 
-- factorial://org-chart - Organization hierarchy
-- factorial://employees/directory - Employee directory by team
-- factorial://locations/directory - Location directory
-- factorial://timeoff/policies - Leave types and policies
-- factorial://teams/{team_id} - Team details (templated)
+- factorial://org-chart - Who reports to whom
+- factorial://employees/{id} - One employee's record (templated)
+- factorial://guides/registro-horario - How to audit, fill and maintain a registro horario
+- factorial://prompts/{name} - The procedure text of an attendance prompt
 
 ## MCP Prompts
 
-- onboard-employee - Generate onboarding checklists
-- analyze-org-structure - Analyze organizational structure
-- timeoff-report - Generate time off reports
+- attendance_audit, attendance_fill, attendance_today, attendance_reconcile, attendance_fill_days - Registro horario workflows
+- summarize_team - Team summary with its members
+- time_off_report - Allowances and recent leaves of an employee
 
 ## Who a write is recorded under
 

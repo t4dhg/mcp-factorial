@@ -199,7 +199,7 @@ export async function deleteTrainingSession(id: number): Promise<void> {
  */
 export async function enrollInTraining(input: EnrollTrainingInput): Promise<TrainingMembership> {
   return auditedOperation(AuditAction.ASSIGN, 'training_enrollment', undefined, async () => {
-    return postOne<TrainingMembership>('/trainings/memberships', input);
+    return postOne<TrainingMembership>(ENDPOINTS.trainingEnroll, input);
   });
 }
 
