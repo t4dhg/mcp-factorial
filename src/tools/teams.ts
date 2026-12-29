@@ -12,7 +12,7 @@ import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { createdResponse, noted, requireChange, updateNoted } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
-import type { Team } from '../schemas.js';
+import type { Employee, Team } from '../schemas.js';
 import { displayName } from '../time-off/approver.js';
 import { listTeams, getPeople, getTeam, createTeam, updateTeam, deleteTeam } from '../api/index.js';
 
@@ -80,12 +80,35 @@ export function registerTeamsTool(server: McpServer) {
               page: args.page,
               limit: args.limit,
             });
-            const summary = result.data.map(t => ({
-              id: t.id,
-              name: t.name,
-              lead_ids: t.lead_ids,
-              employee_count: t.employee_ids?.length ?? null,
-            }));
+            // Factorial keeps people who have left in their team (verified live 2026-12-30)
+            const anybody = result.data.some(t => t.employee_ids?.length || t.lead_ids?.length);
+            const people = anybody ? await getPeople() : new Map<string, Employee>();
+            const notActive = (ids: Team['employee_ids'] | null | undefined) =>
+              (ids ?? []).filter(id => people.get(String(id))?.active === false);
+            const summary = result.data.map(t => {
+              const [gone, leads] = [notActive(t.employee_ids), notActive(t.lead_ids)];
+              return {
+                id: t.id,
+                name: t.name,
+                lead_ids: t.lead_ids,
+                ...(leads.length > 0 && { inactive_lead_ids: leads }),
+                employee_count: t.employee_ids?.length ?? null,
+                ...(gone.length > 0 && { inactive_count: gone.length }),
+              };
+            });
+            const unread = new Set(
+              result.data
+                .flatMap(t => [...(t.employee_ids ?? []), ...(t.lead_ids ?? [])])
+                .map(String)
+                .filter(id => typeof people.get(id)?.active !== 'boolean')
+            ).size;
+            const counted =
+              (summary.some(t => 'inactive_count' in t)
+                ? '\n\nemployee_count is everybody on record in the team. inactive_count of them are not active.'
+                : '') +
+              (unread > 0
+                ? `\n\nNo answer from Factorial says of ${unread} of the people and leads of these teams whether they are active, so inactive_count and inactive_lead_ids may leave somebody out.`
+                : '');
             const unsure =
               result.membersUnknown.length > 0
                 ? `\n\nFactorial sent no members for team(s) ${result.membersUnknown.join(', ')}, so ` +
@@ -94,7 +117,7 @@ export function registerTeamsTool(server: McpServer) {
                     : `whether employee ${args.employee_id} is in them is not known.`)
                 : '';
             return textResponse(
-              `Found ${result.data.length} teams${narrowedBy({ employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}${unsure}`
+              `Found ${result.data.length} teams${narrowedBy({ employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}${counted}${unsure}`
             );
           }
 

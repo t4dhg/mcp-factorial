@@ -23,6 +23,71 @@ it('does not count the members of a team that came without them', async () => {
   expect([...text.matchAll(/"employee_count":(\w+)/g)].map(m => m[1])).toEqual(['null', '0', '2']);
 });
 
+describe('people of a team who are not active', () => {
+  const person = (id: number | string, active?: boolean | null) => ({ id: String(id), active });
+  const three = [
+    { id: '1', name: 'A', lead_ids: ['5', '6'], employee_ids: ['5', '6', '7'] },
+    { id: '2', name: 'B', lead_ids: [], employee_ids: [5] },
+    { id: '3', name: 'C', lead_ids: ['6'] },
+  ];
+  const list = async (employees?: Array<{ id: string }>, teams: Array<{ id: string }> = three) => {
+    clearCache();
+    vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
+    const company = {
+      '/teams/teams': teams,
+      ...(employees && { '/employees/employees': employees }),
+    };
+    vi.stubGlobal('fetch', standInFetch(company as Record<string, Array<{ id: string }>>));
+    const text = await callText(await connect(registerTeamsTool), 'factorial_teams', {
+      action: 'list',
+    });
+    const rows = JSON.parse(/\[\n[\s\S]*?\n\]/.exec(text)?.[0] ?? '[]') as Array<
+      Record<string, unknown>
+    >;
+    return { text, rows };
+  };
+
+  it('are counted apart, and a lead among them is named', async () => {
+    const { text, rows } = await list([person(5, true), person(6, false), person(7, false)]);
+    expect(rows).toEqual([
+      {
+        id: '1',
+        name: 'A',
+        lead_ids: ['5', '6'],
+        inactive_lead_ids: ['6'],
+        employee_count: 3,
+        inactive_count: 2,
+      },
+      { id: '2', name: 'B', lead_ids: [], employee_count: 1 },
+      { id: '3', name: 'C', lead_ids: ['6'], inactive_lead_ids: ['6'], employee_count: null },
+    ]);
+    expect(text).toContain('inactive_count of them are not active');
+    expect(text).not.toContain('No answer');
+  });
+
+  it('are not said to be there when all are active', async () => {
+    const { text } = await list([person(5, true), person(6, true), person(7, true)]);
+    expect(text).not.toMatch(/inactive|No answer/);
+  });
+
+  it('may be there when the employees cannot be read, or do not say it', async () => {
+    const said = (count: number) =>
+      `No answer from Factorial says of ${count} of the people and leads of these teams whether they are active`;
+    expect((await list()).text).toContain(said(3));
+    const { text, rows } = await list([person(5, true), person(6, null)]);
+    expect(text).toContain(said(2));
+    // Not known is not the same as not active
+    expect(rows.some(row => 'inactive_count' in row || 'inactive_lead_ids' in row)).toBe(false);
+  });
+
+  it('are looked for among the leads of a team without members too', async () => {
+    const teams = [{ id: '1', name: 'A', lead_ids: ['6', '8'], employee_ids: [] }];
+    const { text, rows } = await list([person(6, false)], teams);
+    expect(rows[0]).toMatchObject({ inactive_lead_ids: ['6'], employee_count: 0 });
+    expect(text).toContain('says of 1 of the people and leads');
+  });
+});
+
 describe('the teams of one person', () => {
   const list = async (args: Record<string, unknown>, teams: Array<Record<string, unknown>>) => {
     clearCache();
