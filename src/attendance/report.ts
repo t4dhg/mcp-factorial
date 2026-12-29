@@ -72,7 +72,7 @@ function minutesOwed(d: LedgerDay): number {
 
 export function ledgerRow(d: LedgerDay): string {
   const shifts = d.shifts.length
-    ? d.shifts.map(sh => `${sh.clock_in}-${sh.clock_out ?? 'open'}`).join(' ')
+    ? d.shifts.map(sh => plainLine(`${sh.clock_in}-${sh.clock_out ?? 'open'}`)).join(' ')
     : '-';
   const leave = d.leave ? `  leave:${d.leave}` : '';
   const locked = d.signed_off ? '  signed off' : '';

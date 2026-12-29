@@ -300,6 +300,19 @@ export function parseHHMM(value: string): number {
   return Number(match[1]) * 60 + Number(match[2]);
 }
 
+/**
+ * A time of the clock as Factorial may write it, as "HH:MM": with seconds, or
+ * on the placeholder day of open shifts, `2000-01-01T09:00:00.000Z`. Anything
+ * else comes back as it is: what a time with an offset says on the clock at
+ * the person's location is not known here.
+ */
+export function clockOfRecord(time: string): string {
+  const match =
+    /^((?:[01]\d|2[0-3]):[0-5]\d):\d{2}(?:\.\d+)?$/.exec(time) ??
+    /^2000-01-01T((?:[01]\d|2[0-3]):[0-5]\d)(?::\d{2}(?:\.\d+)?)?Z$/.exec(time);
+  return match ? match[1] : time;
+}
+
 /** True when two [start, end) intervals share any time; touching does not count */
 export function intervalsOverlap(a: [number, number], b: [number, number]): boolean {
   return a[0] < b[1] && b[0] < a[1];
@@ -621,7 +634,9 @@ function existingIntervals(shifts: ExistingShift[], date: string): Array<[number
       } catch {
         throw new Error(
           `An existing shift on ${date} has times the planner cannot read ` +
-            `(${shift.clock_in}-${shift.clock_out ?? 'open'}). Fix or delete that record first.`
+            `(${plainLine(`${shift.clock_in}-${shift.clock_out ?? 'open'}`)}), so nothing was written. ` +
+            'The record itself may be right: do not change or delete it for this. ' +
+            'Leave that day out, or look at it in Factorial.'
         );
       }
       // An overnight existing shift (clock_out before clock_in) occupies to end of day.
@@ -971,7 +986,8 @@ export function computeLedger(
         clock_in: s.clock_in,
         clock_out: s.clock_out,
         minutes:
-          s.clock_out === null
+          // The hours of the day come from Factorial, so a time that cannot be read costs only this
+          s.clock_out === null || !HHMM.test(s.clock_in) || !HHMM.test(s.clock_out)
             ? null
             : parseHHMM(s.clock_out) - parseHHMM(s.clock_in) + (endsNextDay(s) ? END_OF_DAY : 0),
       }));

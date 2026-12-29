@@ -21,6 +21,7 @@ import type { AttendanceReview } from '../schemas.js';
 import {
   assertDate,
   buildBackfillPlan,
+  clockOfRecord,
   computeGaps,
   computeLedger,
   countJudgedDays,
@@ -119,8 +120,8 @@ export async function gatherFacts(
       .filter(s => s.clock_in !== null)
       .map(s => ({
         date: s.date,
-        clock_in: s.clock_in as string,
-        clock_out: s.clock_out,
+        clock_in: clockOfRecord(s.clock_in as string),
+        clock_out: s.clock_out && clockOfRecord(s.clock_out),
         workable: s.workable,
       })),
     leaves: expandLeaves(leaves),
