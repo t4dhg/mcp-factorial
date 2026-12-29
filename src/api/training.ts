@@ -56,8 +56,9 @@ export async function listTrainings(
 /**
  * Get a specific training by ID
  */
-export async function getTraining(id: number): Promise<Training> {
+export async function getTraining(id: number, options?: { fresh?: boolean }): Promise<Training> {
   validateId(id, 'training');
+  if (options?.fresh) cache.invalidate(`training:${id}`);
   return cached(
     `training:${id}`,
     () => fetchOne<Training>(endpointWithId(ENDPOINTS.trainings, id)),

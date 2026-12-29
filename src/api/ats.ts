@@ -60,8 +60,12 @@ export async function listJobPostings(
 /**
  * Get a specific job posting by ID
  */
-export async function getJobPosting(id: number): Promise<JobPosting> {
+export async function getJobPosting(
+  id: number,
+  options?: { fresh?: boolean }
+): Promise<JobPosting> {
   validateId(id, 'job posting');
+  if (options?.fresh) cache.invalidate(`job_posting:${id}`);
   return cached(
     `job_posting:${id}`,
     () => fetchOne<JobPosting>(endpointWithId(ENDPOINTS.jobPostings, id)),

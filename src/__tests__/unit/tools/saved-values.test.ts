@@ -15,6 +15,9 @@ let requests: Array<{ path: string; method: string; body: Json | undefined }>;
 /** What Factorial answers to each write, in order; the last one repeats */
 let answers: unknown[];
 let credentials: unknown[];
+/** What a record holds when an update reads it first; not readable when undefined */
+let held: unknown;
+let updating: boolean;
 /** A status other than 200 for a path */
 let failing: Record<string, number>;
 
@@ -22,6 +25,7 @@ beforeEach(() => {
   cache.clear();
   requests = [];
   answers = [];
+  held = undefined;
   failing = {};
   credentials = [{ id: '1', company_id: '1' }];
   vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
@@ -29,6 +33,9 @@ beforeEach(() => {
     const path = new URL(url).pathname.replace(/^.*\/resources/, '');
     if (path === '/api_public/credentials') {
       return Promise.resolve(Response.json({ data: credentials }));
+    }
+    if (updating && (init.method ?? 'GET') === 'GET') {
+      return Promise.resolve(Response.json(held ?? {}, { status: held ? 200 : 403 }));
     }
     requests.push({
       path,
@@ -47,8 +54,10 @@ afterEach(() => {
 });
 
 const using =
-  (register: (server: McpServer) => void, tool: string) => async (action: string, args: Json) =>
-    callText(await connect(register), tool, { action, ...args });
+  (register: (server: McpServer) => void, tool: string) => async (action: string, args: Json) => {
+    updating = action.startsWith('update');
+    return callText(await connect(register), tool, { action, ...args });
+  };
 
 const ats = using(registerAtsTool, 'factorial_ats');
 const locations = using(registerLocationsTool, 'factorial_locations');
@@ -145,7 +154,7 @@ describe('requests use the documented fields', () => {
   it('updates only the address line that was given', async () => {
     answers = [{ id: '3', name: 'Office', address_line_1: 'Example street 9' }];
     expect(await locations('update', { id: 3, address_line_1: 'Example street 9' })).toMatch(
-      /^Location updated:/
+      /^Location updated\. What it held before/
     );
     expect(requests[0].body).toEqual({ address_line_one: 'Example street 9' });
   });
@@ -176,7 +185,7 @@ describe('requests use the documented fields', () => {
     };
     expect(await ats('create_candidate', values)).toMatch(/^Candidate created:/);
     expect(await ats('update_candidate', { id: 4, phone: '555 0100' })).toMatch(
-      /^Candidate updated:/
+      /^Candidate updated\. What it held before/
     );
     expect(requests.map(r => r.body)).toEqual([
       {
@@ -273,7 +282,7 @@ describe('requests use the documented fields', () => {
       await training('create_session', { training_id: 2, name: 'Day one', starts_on: '2026-03-01' })
     ).toMatch(/^Session created:/);
     expect(await training('update_session', { id: 3, starts_on: '2026-03-01' })).toMatch(
-      /^Session updated:/
+      /^Session updated\. What it held before/
     );
     expect(requests.map(r => r.body)).toEqual([
       { training_id: '2', name: 'Day one', starts_at: '2026-03-01' },
@@ -286,10 +295,14 @@ describe('dates', () => {
   it('of a project, a task and a session are changed under their documented names', async () => {
     answers = [{ id: '6', name: 'P', start_date: '2026-03-01', due_date: '2026-03-31' }];
     const dates = { starts_on: '2026-03-01', ends_on: '2026-03-31' };
-    expect(await projects('update', { id: 6, ...dates })).toMatch(/^Project updated:/);
+    expect(await projects('update', { id: 6, ...dates })).toMatch(
+      /^Project updated\. What it held before/
+    );
     await projects('update_task', { id: 7, project_id: 6, ...dates });
     answers = [{ id: '3', starts_at: '2026-03-01', ends_at: '2026-03-31' }];
-    expect(await training('update_session', { id: 3, ...dates })).toMatch(/^Session updated:/);
+    expect(await training('update_session', { id: 3, ...dates })).toMatch(
+      /^Session updated\. What it held before/
+    );
     expect(requests.map(r => r.body)).toEqual([
       { start_date: '2026-03-01', due_date: '2026-03-31' },
       { project_id: '6', starts_on: '2026-03-01', due_on: '2026-03-31' },
@@ -300,13 +313,13 @@ describe('dates', () => {
 
 describe('a posting people outside can see', () => {
   it('is made unlisted by an update only when confirmed', async () => {
-    answers = [{ id: '8', title: 'Pilot', status: 'draft' }];
+    held = { id: '8', title: 'Pilot', status: 'draft' };
     const question = await ats('update_posting', { id: 8, status: 'unlisted' });
     expect(question).toMatch(/^Job posting 8: "Pilot", now draft\.\nAsked: status unlisted/);
-    expect(requests.filter(({ method }) => method !== 'GET')).toEqual([]);
+    expect(requests).toEqual([]);
     answers = [{ id: '8', title: 'Pilot', status: 'unlisted' }];
     expect(await ats('update_posting', { id: 8, status: 'unlisted', confirm: true })).toMatch(
-      /^Job posting updated:/
+      /^Job posting updated\. Before: status "draft"\./
     );
   });
 
@@ -334,7 +347,9 @@ describe('project status', () => {
 
   it('goes through its own request', async () => {
     answers = [project({ status: 'closed' })];
-    expect(await projects('update', { id: 6, status: 'closed' })).toMatch(/^Project updated:/);
+    expect(await projects('update', { id: 6, status: 'closed' })).toMatch(
+      /^Project updated\. What it held before/
+    );
     expect(requests).toEqual([
       {
         path: '/project_management/projects/change_status',
@@ -347,7 +362,7 @@ describe('project status', () => {
   it('is changed after the other fields, and both are checked', async () => {
     answers = [project({ description: 'New' }), project({ description: 'New', status: 'closed' })];
     const text = await projects('update', { id: 6, description: 'New', status: 'closed' });
-    expect(text).toMatch(/^Project updated:/);
+    expect(text).toMatch(/^Project updated\. What it held before/);
     expect(requests.map(r => [r.path, r.body])).toEqual([
       ['/project_management/projects/6', { description: 'New' }],
       ['/project_management/projects/change_status', { id: '6', status: 'closed' }],
@@ -403,7 +418,8 @@ describe('values Factorial did not take', () => {
   });
 
   it('are not named when the members are the same in another order', async () => {
-    answers = [{ id: '1', name: 'Team', employee_ids: ['10', '9'] }];
+    held = { id: '1', name: 'Team', employee_ids: ['10', '9'] };
+    answers = [held];
     expect(await teams('update', { id: 1, employee_ids: [9, 10] })).toMatch(
       /^Team updated\. It held these values before as well\./
     );
@@ -417,13 +433,13 @@ describe('values Factorial did not take', () => {
         email: 'Some.Person@example.com',
         phone: '+34 600-000-000',
       })
-    ).toMatch(/^Candidate updated:/);
+    ).toMatch(/^Candidate updated\. What it held before/);
   });
 
   it('are not named for a date given with its time', async () => {
     answers = [{ id: '3', starts_at: '2027-03-01T09:00:00Z' }];
     expect(await training('update_session', { id: 3, starts_on: '2027-03-01T09:00:00Z' })).toMatch(
-      /^Session updated:/
+      /^Session updated\. What it held before/
     );
     expect(await training('update_session', { id: 3, starts_on: '2027-03-01T10:00:00Z' })).toMatch(
       /^Error: Nothing shows/

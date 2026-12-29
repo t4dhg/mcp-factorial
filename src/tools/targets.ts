@@ -44,20 +44,6 @@ const quoted = (text: string | null | undefined): string | null =>
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
 
-// These are kept for some minutes after a read, and a name from then can be wrong
-const freshProject = (id: number) => {
-  cache.invalidate(`project:${id}`);
-  return getProject(id);
-};
-const freshTraining = (id: number) => {
-  cache.invalidate(`training:${id}`);
-  return getTraining(id);
-};
-const freshPosting = (id: number) => {
-  cache.invalidate(`job_posting:${id}`);
-  return getJobPosting(id);
-};
-
 /**
  * How long the question waits for the record. A client gives up on a call after
  * about a minute, and then nobody sees the question at all.
@@ -83,9 +69,9 @@ async function named(
 const employee = (id: string | null | undefined) =>
   named('employee', id, async n => (await getEmployee(n, { fresh: true })).full_name);
 const project = (id: string | null | undefined) =>
-  named('project', id, async n => (await freshProject(n)).name);
+  named('project', id, async n => (await getProject(n, { fresh: true })).name);
 const training = (id: string | null | undefined) =>
-  named('training', id, async n => (await freshTraining(n)).name);
+  named('training', id, async n => (await getTraining(n, { fresh: true })).name);
 
 const minutes = (n: number | null | undefined): Fact =>
   n ? `${plural(n, 'minute')} recorded` : null;
@@ -116,7 +102,7 @@ async function leave(id: number): Promise<Fact[]> {
 }
 
 async function posting(id: number): Promise<Fact[]> {
-  const record = await freshPosting(id);
+  const record = await getJobPosting(id, { fresh: true });
   return [quoted(record.title), record.status && `now ${record.status}`];
 }
 
@@ -149,8 +135,7 @@ const TARGETS: Partial<
   delete_location: {
     what: 'Location',
     facts: async id => {
-      cache.invalidate(`location:${id}`);
-      const record = await getLocation(id);
+      const record = await getLocation(id, { fresh: true });
       return [quoted(record.name), quoted(record.city), record.main && 'main location'];
     },
   },
@@ -170,7 +155,7 @@ const TARGETS: Partial<
   delete_project: {
     what: 'Project',
     facts: async id => {
-      const record = await freshProject(id);
+      const record = await getProject(id, { fresh: true });
       return [quoted(record.name), record.status, minutes(record.inputed_minutes)];
     },
   },
@@ -235,14 +220,18 @@ const TARGETS: Partial<
       const record = await getApplication(id);
       return Promise.all([
         named('candidate', record.ats_candidate_id, async n => (await getCandidate(n)).full_name),
-        named('job posting', record.ats_job_posting_id, async n => (await freshPosting(n)).title),
+        named(
+          'job posting',
+          record.ats_job_posting_id,
+          async n => (await getJobPosting(n, { fresh: true })).title
+        ),
       ]);
     },
   },
   delete_training: {
     what: 'Training',
     facts: async id => {
-      const record = await freshTraining(id);
+      const record = await getTraining(id, { fresh: true });
       return [
         quoted(record.name),
         record.status,

@@ -10,7 +10,7 @@ import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError, formatJson, narrowedBy } from '../tool-utils.js';
 import { ProjectSchema, UpdateProjectTaskInputSchema } from '../schemas.js';
 import { isCalendarDate, plainLine } from '../utils.js';
-import { createdResponse, noted, readBefore, requireChange, updatedResponse } from './saved.js';
+import { createdResponse, noted, readBefore, requireChange, updateNoted } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listProjects,
@@ -31,6 +31,7 @@ import {
   assignProjectWorker,
   removeProjectWorker,
   createTimeRecord,
+  getTimeRecord,
   updateTimeRecord,
   deleteTimeRecord,
 } from '../api/index.js';
@@ -199,35 +200,37 @@ export function registerProjectsTool(server: McpServer) {
               return textResponse('Error: a project status is one of active, closed, draft');
             }
 
-            let record: object | undefined;
             const others = Object.values(fields).some(value => value !== undefined);
-            if (others) {
-              record = await updateProject(id, {
-                name,
-                description,
-                start_date: starts_on,
-                due_date: ends_on,
-              });
-            }
-            if (status !== undefined) {
-              try {
-                // An empty answer must not hide what the first request saved
-                record = { ...record, ...(await changeProjectStatus(id, status)) };
-              } catch (error) {
-                if (!others) throw error;
-                const reason = error instanceof Error ? error.message : 'unknown error';
-                throw new Error(
-                  `The request to change the status gave an error: ${reason.replace(/\.$/, '')}. The other changes were sent before it. Read the project to see what was saved.`,
-                  { cause: error }
-                );
+            return await updateNoted(
+              {
+                what: 'Project',
+                asked: { ...fields, status },
+                recordField: { starts_on: 'start_date', ends_on: 'due_date' },
+              },
+              getProject(id, { fresh: true }),
+              async replaced => {
+                const record = others
+                  ? await updateProject(id, {
+                      name,
+                      description,
+                      start_date: starts_on,
+                      due_date: ends_on,
+                    })
+                  : undefined;
+                if (status === undefined) return record;
+                try {
+                  // An empty answer must not hide what the first request saved
+                  return { ...record, ...(await changeProjectStatus(id, status)) };
+                } catch (error) {
+                  if (!others) throw error;
+                  const reason = error instanceof Error ? error.message : 'unknown error';
+                  throw new Error(
+                    `The request to change the status gave an error: ${reason.replace(/\.$/, '')}. The other changes were sent before it. Read the project to see what was saved. ${replaced}`,
+                    { cause: error }
+                  );
+                }
               }
-            }
-            return updatedResponse({
-              what: 'Project',
-              record,
-              asked: { ...fields, status },
-              recordField: { starts_on: 'start_date', ends_on: 'due_date' },
-            });
+            );
           }
 
           case 'delete': {
@@ -425,13 +428,16 @@ export function registerProjectsTool(server: McpServer) {
             if (!args.id) return textResponse('Error: id is required');
             const asked = { minutes: args.minutes, date: args.date, description: args.description };
             requireChange(asked);
-            const record = await updateTimeRecord(args.id, asked);
-            return updatedResponse({
-              what: 'Time record',
-              record,
-              asked,
-              recordField: { minutes: 'imputed_minutes', description: 'observations' },
-            });
+            const id = args.id;
+            return await updateNoted(
+              {
+                what: 'Time record',
+                asked,
+                recordField: { minutes: 'imputed_minutes', description: 'observations' },
+              },
+              getTimeRecord(id),
+              () => updateTimeRecord(id, asked)
+            );
           }
 
           case 'delete_time': {

@@ -67,8 +67,9 @@ export async function listProjects(
 /**
  * Get a specific project by ID
  */
-export async function getProject(id: number): Promise<Project> {
+export async function getProject(id: number, options?: { fresh?: boolean }): Promise<Project> {
   validateId(id, 'project');
+  if (options?.fresh) cache.invalidate(`project:${id}`);
   return cached(
     `project:${id}`,
     () => fetchOne<Project>(endpointWithId(ENDPOINTS.projects, id)),

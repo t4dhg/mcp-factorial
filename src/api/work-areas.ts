@@ -43,8 +43,9 @@ export async function listWorkAreas(
 /**
  * Get a specific work area by ID
  */
-export async function getWorkArea(id: number): Promise<WorkArea> {
+export async function getWorkArea(id: number, options?: { fresh?: boolean }): Promise<WorkArea> {
   validateId(id, 'work area');
+  if (options?.fresh) cache.invalidate(`work_area:${id}`);
   return cached(
     `work_area:${id}`,
     () => fetchOne<WorkArea>(endpointWithId(ENDPOINTS.workAreas, id)),

@@ -7,7 +7,7 @@ import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError } from '../tool-utils.js';
-import { createdResponse, requireChange, updatedResponse } from './saved.js';
+import { createdResponse, requireChange, updateNoted } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listLocations,
@@ -98,8 +98,12 @@ export function registerLocationsTool(server: McpServer) {
               timezone: args.timezone,
             };
             requireChange(asked);
-            const record = await updateLocation(args.id, asked);
-            return updatedResponse({ what: 'Location', record, asked });
+            const id = args.id;
+            return await updateNoted(
+              { what: 'Location', asked },
+              getLocation(id, { fresh: true }),
+              () => updateLocation(id, asked)
+            );
           }
 
           case 'delete': {

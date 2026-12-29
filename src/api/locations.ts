@@ -42,8 +42,9 @@ export async function listLocations(
 /**
  * Get a specific location by ID
  */
-export async function getLocation(id: number): Promise<Location> {
+export async function getLocation(id: number, options?: { fresh?: boolean }): Promise<Location> {
   validateId(id, 'location');
+  if (options?.fresh) cache.invalidate(`location:${id}`);
 
   return cached(
     `location:${id}`,

@@ -6,7 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { formatPaginationInfo } from '../pagination.js';
 import * as z from 'zod';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
-import { createdResponse, requireChange, updatedResponse } from './saved.js';
+import { createdResponse, requireChange, updateNoted } from './saved.js';
 import {
   listWorkAreas,
   getWorkArea,
@@ -84,8 +84,12 @@ export function registerWorkAreasTool(server: McpServer) {
             if (!args.id) return textResponse('Error: id is required');
             const asked = { name: args.name, description: args.description };
             requireChange(asked);
-            const record = await updateWorkArea(args.id, asked);
-            return updatedResponse({ what: 'Work area', record, asked });
+            const id = args.id;
+            return await updateNoted(
+              { what: 'Work area', asked },
+              getWorkArea(id, { fresh: true }),
+              () => updateWorkArea(id, asked)
+            );
           }
 
           case 'archive': {

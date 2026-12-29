@@ -2,9 +2,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import shiftsFixture from '../../fixtures/shifts.json' with { type: 'json' };
 import { clearCache, getEmployee, getTeam } from '../../../api/index.js';
+import { registerAtsTool } from '../../../tools/ats.js';
 import { registerEmployeesTool } from '../../../tools/employees.js';
+import { registerLocationsTool } from '../../../tools/locations.js';
 import { registerProjectsTool } from '../../../tools/projects.js';
 import { registerTeamsTool } from '../../../tools/teams.js';
+import { registerTrainingTool } from '../../../tools/training.js';
+import { registerWorkAreasTool } from '../../../tools/work-areas.js';
 import { callText, connect } from '../../helpers/stand-in.js';
 
 let records: Record<string, Record<string, unknown>>;
@@ -64,7 +68,7 @@ it('names who an update takes out of a team, and what it replaced', async () => 
     lead_ids: [4],
   });
   expect(text.split('\n')[0]).toBe(
-    'Team updated. Before: name "Old \\"team\\" x"; description empty; lead_ids empty; employee_ids 1, 2, 3 (no longer there: 1, 2).'
+    'Team updated. Before: name "Old \\"team\\"\\nx"; description empty; lead_ids empty; employee_ids 1, 2, 3 (no longer there: 1, 2).'
   );
 });
 
@@ -129,6 +133,14 @@ it('compares to the letter, and says what the record does not show', async () =>
   expect(await teams({ description: 'line one line two' })).toContain('Before: description "');
   delete records['/teams/teams/1'].description;
   expect(await teams({ description: 'x' })).toContain('Before: description not shown.');
+  delete records['/teams/teams/1'].description;
+  expect(await teams({ description: '' })).toContain('Before: description not shown.');
+  // The whole of it, on one line and in its order, so that it can be put back
+  const long = 'word '.repeat(2_000);
+  records['/teams/teams/1'].description = `${long}\u2028end\u202e`;
+  expect((await teams({ description: 'x' })).split('\n')[0]).toBe(
+    `Team updated. Before: description "${long} end ".`
+  );
 });
 
 it('says it also when nobody knows what became of the write', async () => {
@@ -186,4 +198,104 @@ it('says when the project worker and the shift are of two people', async () => {
   const right = await create();
   expect(right).toMatch(/^Time record created:/);
   expect(log.filter(line => line.startsWith('POST'))).toHaveLength(5);
+});
+
+const TOOLS = {
+  ats: registerAtsTool,
+  locations: registerLocationsTool,
+  projects: registerProjectsTool,
+  training: registerTrainingTool,
+  work_areas: registerWorkAreasTool,
+};
+
+/** A tool, its action, the path, what the record holds, what is asked, what the answer says */
+const UPDATES: Array<[keyof typeof TOOLS, string, string, object, object, string]> = [
+  [
+    'ats',
+    'update_posting',
+    '/ats/job_postings/5',
+    { title: 'Pilot', description: '<p>One</p>\n<p>Two</p>', status: 'draft' },
+    { title: 'Captain', description: 'New', status: 'archived' },
+    'title "Pilot"; description "<p>One</p>\\n<p>Two</p>"; status "draft".',
+  ],
+  [
+    'ats',
+    'update_candidate',
+    '/ats/candidates/5',
+    { email: 'old@example.com', phone_number: '1' },
+    { email: 'new@example.com', phone: '2' },
+    'email "old@example.com"; phone "1".',
+  ],
+  [
+    'locations',
+    'update',
+    '/locations/locations/5',
+    { name: 'Old', city: null },
+    { name: 'New', city: 'Porto' },
+    'name "Old"; city empty.',
+  ],
+  [
+    'work_areas',
+    'update',
+    '/locations/work_areas/5',
+    { name: 'Old' },
+    { name: 'New' },
+    'name "Old".',
+  ],
+  [
+    'projects',
+    'update',
+    '/project_management/projects/5',
+    { name: 'Old', start_date: '2026-01-01', due_date: null },
+    { name: 'New', starts_on: '2026-02-01', ends_on: '2026-03-01' },
+    'name "Old"; starts_on "2026-01-01"; ends_on empty.',
+  ],
+  [
+    'projects',
+    'update_time',
+    '/project_management/time_records/5',
+    { imputed_minutes: 45, observations: 'Old', date: '2026-01-01' },
+    { minutes: 60, description: 'New', date: '2026-01-02' },
+    'minutes 45; date "2026-01-01"; description "Old".',
+  ],
+  ['training', 'update', '/trainings/trainings/5', { name: 'Old' }, { name: 'New' }, 'name "Old".'],
+  [
+    'training',
+    'update_session',
+    '/trainings/sessions/5',
+    { name: 'Old', starts_at: '2026-01-01T09:00:00Z' },
+    { name: 'New', starts_on: '2026-01-02T09:00:00Z' },
+    'name "Old"; starts_on "2026-01-01T09:00:00Z".',
+  ],
+];
+
+it.each(UPDATES)('%s %s says what it replaced', async (tool, action, path, holds, asked, said) => {
+  records[path] = { id: '5', name: 'Cached', title: 'Cached' };
+  const client = await connect(TOOLS[tool]);
+  const call = (args: object) => callText(client, `factorial_${tool}`, { id: 5, ...args });
+  // A read from some minutes ago must not pass for what is there now
+  await call({ action: action.replace('update', 'get') });
+  records[path] = { id: '5', ...holds };
+  log = [];
+  const text = await call({ action, ...asked });
+  expect(text.split('\n')[0]).toMatch(/^[\w ]+ updated(?:\.| in part\.) /);
+  expect(text.split('\n')[0].replace(/^.*?(?=Before: )/, '')).toBe(`Before: ${said}`);
+  expect(log.map(line => line.split(' ')[0])).toEqual(['GET', expect.not.stringMatching('GET')]);
+});
+
+it('says it for a project whose status was refused after the other changes', async () => {
+  const path = '/project_management/projects/5';
+  records[path] = { id: '5', name: 'Old', status: 'active' };
+  const real = globalThis.fetch;
+  vi.stubGlobal('fetch', async (address: string, init?: RequestInit) =>
+    address.includes('change_status') ? Response.json({}, { status: 403 }) : real(address, init)
+  );
+  const client = await connect(registerProjectsTool);
+  const text = await callText(client, 'factorial_projects', {
+    action: 'update',
+    id: 5,
+    name: 'New',
+    status: 'closed',
+  });
+  expect(text).toMatch(/what was saved\. Before: name "Old"; status "active"\.$/);
 });

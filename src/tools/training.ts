@@ -8,7 +8,7 @@ import { ownEmployeeHint } from '../attendance/identity.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
-import { createdResponse, requireChange, updatedResponse } from './saved.js';
+import { createdResponse, requireChange, updateNoted } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listTrainings,
@@ -19,6 +19,7 @@ import {
   updateTraining,
   deleteTraining,
   createTrainingSession,
+  getTrainingSession,
   updateTrainingSession,
   deleteTrainingSession,
   enrollInTraining,
@@ -103,8 +104,12 @@ export function registerTrainingTool(server: McpServer) {
             if (!args.id) return textResponse('Error: id is required');
             const asked = { name: args.name, description: args.description };
             requireChange(asked);
-            const record = await updateTraining(args.id, asked);
-            return updatedResponse({ what: 'Training', record, asked });
+            const id = args.id;
+            return await updateNoted(
+              { what: 'Training', asked },
+              getTraining(id, { fresh: true }),
+              () => updateTraining(id, asked)
+            );
           }
 
           case 'delete': {
@@ -168,20 +173,24 @@ export function registerTrainingTool(server: McpServer) {
               max_attendees: args.max_attendees,
             };
             requireChange(asked);
-            const record = await updateTrainingSession(args.id, {
-              name: args.name,
-              description: args.description,
-              starts_at: args.starts_on,
-              ends_at: args.ends_on,
-              location: args.location,
-              max_attendees: args.max_attendees,
-            });
-            return updatedResponse({
-              what: 'Session',
-              record,
-              asked,
-              recordField: { starts_on: 'starts_at', ends_on: 'ends_at' },
-            });
+            const id = args.id;
+            return await updateNoted(
+              {
+                what: 'Session',
+                asked,
+                recordField: { starts_on: 'starts_at', ends_on: 'ends_at' },
+              },
+              getTrainingSession(id),
+              () =>
+                updateTrainingSession(id, {
+                  name: args.name,
+                  description: args.description,
+                  starts_at: args.starts_on,
+                  ends_at: args.ends_on,
+                  location: args.location,
+                  max_attendees: args.max_attendees,
+                })
+            );
           }
 
           case 'delete_session': {

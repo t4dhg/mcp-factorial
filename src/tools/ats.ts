@@ -8,7 +8,7 @@ import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { quotedValue } from '../utils.js';
-import { createdResponse, requireChange, updatedResponse } from './saved.js';
+import { createdResponse, requireChange, updateNoted } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listJobPostings,
@@ -164,8 +164,12 @@ export function registerAtsTool(server: McpServer) {
                 );
               }
             }
-            const record = await updateJobPosting(args.id, asked);
-            return updatedResponse({ what: 'Job posting', record, asked });
+            const id = args.id;
+            return await updateNoted(
+              { what: 'Job posting', asked },
+              getJobPosting(id, { fresh: true }),
+              () => updateJobPosting(id, asked)
+            );
           }
 
           case 'delete_posting': {
@@ -240,13 +244,12 @@ export function registerAtsTool(server: McpServer) {
               phone: args.phone,
             };
             requireChange(asked);
-            const record = await updateCandidate(args.id, asked);
-            return updatedResponse({
-              what: 'Candidate',
-              record,
-              asked,
-              recordField: { phone: 'phone_number' },
-            });
+            const id = args.id;
+            return await updateNoted(
+              { what: 'Candidate', asked, recordField: { phone: 'phone_number' } },
+              getCandidate(id),
+              () => updateCandidate(id, asked)
+            );
           }
 
           case 'delete_candidate': {

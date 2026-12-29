@@ -8,7 +8,7 @@
 
 import { formatJson, textResponse, type ToolResult } from '../tool-utils.js';
 import { WriteOutcomeUnknownError } from '../errors.js';
-import { inTime, plainLine, quotedValue } from '../utils.js';
+import { inTime, MISLEADING_CHARACTERS, plainLine } from '../utils.js';
 
 /** Fields where upper and lower case mean the same */
 const ANY_CASE = new Set(['gender', 'nationality', 'country', 'email']);
@@ -103,9 +103,11 @@ export function readBefore<T extends object>(read: Promise<T>): Promise<T | null
 
 /** Whether both are the same to the letter; the order of a list does not count */
 function identical(held: unknown, asked: Value): boolean {
+  // Not shown, which is not the same as empty
+  if (held === undefined) return false;
   if (!Array.isArray(held) || !Array.isArray(asked)) {
     // An ID or a number may come as text
-    return ['string', 'number', 'boolean'].includes(typeof held)
+    return typeof held === 'string' || typeof held === 'number' || typeof held === 'boolean'
       ? String(held) === String(asked)
       : (held ?? '') === (asked ?? '');
   }
@@ -113,26 +115,35 @@ function identical(held: unknown, asked: Value): boolean {
   return sorted(held) === sorted(asked as readonly number[]);
 }
 
+/** A value to put back: a line break stays in it, written as \\n */
+const heldText = (held: unknown): string =>
+  JSON.stringify(held).replace(MISLEADING_CHARACTERS, ' ');
+
 const listed = (ids: unknown[]) => ids.map(id => plainLine(String(id))).join(', ');
 
 /**
  * What an update replaced, in words, so that it can be put back. Who is no
  * longer in a list comes from the answer, because Factorial may ignore a list.
  */
-function replacedBy(before: object | null, asked: Record<string, Value>, answer?: unknown): string {
+function replacedBy(
+  before: object | null,
+  { asked, recordField = {} }: Pick<Save, 'asked' | 'recordField'>,
+  answer?: unknown
+): string {
   if (!before) return 'What it held before could not be read.';
   const [old, now] = [before, answer ?? {}] as Array<Record<string, unknown>>;
   const replaced = Object.entries(asked)
-    .filter(([field, value]) => value !== undefined && !identical(old[field], value))
-    .map(([field]) => {
+    .map(([param, value]) => [param, value, recordField[param] ?? param] as const)
+    .filter(([, value, field]) => value !== undefined && !identical(old[field], value))
+    .map(([param, , field]) => {
       const held = old[field];
-      if (held === undefined) return `${field} not shown`;
-      if (!Array.isArray(held)) return `${field} ${held === null ? 'empty' : quotedValue(held)}`;
+      if (held === undefined) return `${param} not shown`;
+      if (!Array.isArray(held)) return `${param} ${held === null ? 'empty' : heldText(held)}`;
       const left = now[field];
       const kept = new Set(Array.isArray(left) ? left.map(String) : held.map(String));
       const out = held.filter(id => !kept.has(String(id)));
       return (
-        `${field} ${held.length > 0 ? listed(held) : 'empty'}` +
+        `${param} ${held.length > 0 ? listed(held) : 'empty'}` +
         (out.length > 0 ? ` (no longer there: ${listed(out)})` : '')
       );
     });
@@ -152,15 +163,19 @@ export async function noted<T>(write: Promise<T>, note: () => string | undefined
   }
 }
 
-/** An update whose answer says what it replaced */
+/**
+ * An update whose answer says what it replaced. `write` gets that sentence too,
+ * for an error of its own.
+ */
 export async function updateNoted(
   save: Omit<Save, 'record' | 'note'>,
   read: Promise<object>,
-  write: () => Promise<unknown>
+  write: (replaced: string) => Promise<unknown>
 ): Promise<ToolResult> {
   const before = await readBefore(read);
-  const record = await noted(write(), () => replacedBy(before, save.asked));
-  return updatedResponse({ ...save, record, note: replacedBy(before, save.asked, record) });
+  const replaced = replacedBy(before, save);
+  const record = await noted(write(replaced), () => replaced);
+  return updatedResponse({ ...save, record, note: replacedBy(before, save, record) });
 }
 
 /** The answer to an update: an error when nothing shows that it happened */
