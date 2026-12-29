@@ -15,7 +15,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { idParam, inputArray } from '../schemas/shared.js';
 import { checkConfirmation } from './shared.js';
-import { noted, notShown } from './saved.js';
+import { noted, notShown, readBefore } from './saved.js';
 import {
   asJson,
   textResponse,
@@ -96,6 +96,25 @@ function describeFailures(failures: BackfillResult['failed']): string[] {
     .map(({ date, clock_in, clock_out, error }) => `  ${date} ${clock_in}-${clock_out}: ${error}`);
   const more = failures.length - lines.length;
   return more > 0 ? [...lines, `  ... ${countOf(more, 'more record')} not listed ...`] : lines;
+}
+
+/**
+ * One line for each record that was saved with other values: 20 at most, and always
+ * the last one, because that is the one a run stopped at
+ */
+function describeDiffering(
+  records: Array<{ write: PlannedWrite; saved: Shift; missing: string[] }>
+): string[] {
+  const lines = records
+    .filter((_, i) => i < 19 || i === records.length - 1)
+    .map(
+      ({ write, saved, missing }) =>
+        `  ${write.date} ${write.clock_in}-${write.clock_out}: saved as shift ${saved.id}, ` +
+        `${shiftRecord(saved)}. Not as sent: ${missing.join(', ')}`
+    );
+  const more = records.length - lines.length;
+  if (more > 0) lines.splice(-1, 0, `  ... ${countOf(more, 'more record')} not listed ...`);
+  return lines;
 }
 
 /** Every record when there are few; per-month counts when listing them would drown the result */
@@ -211,8 +230,18 @@ function detailLines(details: ShiftDetails): string {
 const timeIn = (value: unknown): unknown =>
   typeof value === 'string' ? value.slice(value.indexOf('T') + 1).slice(0, 5) : value;
 
+type SentValues = Record<string, string | number | boolean | undefined>;
+
 /** A warning when the saved record does not show a value that was sent, else nothing */
-function unsavedNote(answer: unknown, sent: Record<string, string | number | boolean | undefined>) {
+function unsavedNote(answer: unknown, sent: SentValues): string {
+  const missing = unsaved(answer, sent);
+  return missing.length === 0
+    ? ''
+    : `\n\nFactorial's answer does not show the value given for: ${missing.join(', ')}. Check the record before writing again.`;
+}
+
+/** The names of the values that were sent and that the saved record does not show */
+function unsaved(answer: unknown, sent: SentValues): string[] {
   const saved = answer as Record<string, unknown>;
   const record = {
     ...saved,
@@ -225,10 +254,7 @@ function unsavedNote(answer: unknown, sent: Record<string, string | number | boo
   const asked = Object.fromEntries(
     Object.entries(sent).filter(([, value]) => !isoWithOffset.safeParse(value).success)
   );
-  const missing = notShown({ record, asked });
-  return missing.length === 0
-    ? ''
-    : `\n\nFactorial's answer does not show the value given for: ${missing.join(', ')}. Check the record before writing again.`;
+  return notShown({ record, asked });
 }
 
 /** Why an input cannot be sent. Asked before a preview, so none is given a token in vain. */
@@ -734,6 +760,14 @@ export function registerAttendanceTool(server: McpServer) {
             const refused = refusalOf(ClockInputSchema.safeParse(input));
             if (refused) return textResponse(refused);
             const verb = args.action === 'clock_in' ? 'Clock in' : 'Clock out';
+            // What a detail given now replaces. The list of open shifts does not hold the observations.
+            const replaces =
+              openShift !== undefined && Object.values(details).some(value => value !== undefined);
+            const closing =
+              openShift && replaces ? await readBefore(getShift(toId(openShift.id))) : null;
+            const isNow = closing
+              ? shiftRecord(closing)
+              : 'not known, because the shift could not be read. A detail given now replaces what it holds';
             const there =
               args.action === 'clock_in' && declaredDate !== undefined
                 ? await shiftAlreadyThere({
@@ -763,6 +797,7 @@ export function registerAttendanceTool(server: McpServer) {
                 declared: declared ? { date: args.date, time: args.time } : null,
                 // The shift that the preview named, and no other
                 closes: openShift ? { id: openShift.id, start: startOf(openShift) } : null,
+                ...(replaces && { shown: closing ? boundShift(closing) : null }),
                 there,
               }),
               preview:
@@ -774,6 +809,7 @@ export function registerAttendanceTool(server: McpServer) {
                       : '')
                   : '') +
                 detailLines(details) +
+                (replaces ? `\nThe shift is now: ${isNow}.` : '') +
                 note,
               token: args.confirmation_token,
               // With several open, the caller has to see which one this closes
@@ -794,6 +830,8 @@ export function registerAttendanceTool(server: McpServer) {
                 ? { date: declaredDate, clock_in: declaredTime }
                 : { date: openShift?.date, clock_out: declaredTime }
               : {};
+            // One's own shift is closed without a preview, so this is where it is seen
+            const before = replaces ? `Before: ${isNow}.` : '';
             const shift = declared
               ? args.action === 'clock_in'
                 ? await createShift({
@@ -802,17 +840,21 @@ export function registerAttendanceTool(server: McpServer) {
                     clock_in: declaredTime,
                     ...details,
                   })
-                : await updateShift(toId((openShift as OpenShift).id), {
-                    // The shift's own day: a shift closed after midnight keeps it
-                    date: (openShift as OpenShift).date,
-                    clock_out: declaredTime,
-                    ...details,
-                  })
+                : await noted(
+                    updateShift(toId((openShift as OpenShift).id), {
+                      // The shift's own day: a shift closed after midnight keeps it
+                      date: (openShift as OpenShift).date,
+                      clock_out: declaredTime,
+                      ...details,
+                    }),
+                    () => before
+                  )
               : args.action === 'clock_in'
                 ? await clockIn(input, now)
                 : await clockOut(input, now);
             return textResponse(
-              `${verb} recorded for ${name} (${employeeId}) at ${moment}:${unsavedNote(shift, { ...details, ...declaredValues })}${note}\n\n` +
+              `${verb} recorded for ${name} (${employeeId}) at ${moment}:${unsavedNote(shift, { ...details, ...declaredValues })}${note}` +
+                `${before && `\n\n${before}`}\n\n` +
                 `${asJson(shift)}\n\n${ENTRY_TIME_NOTE}`
             );
           }
@@ -1062,13 +1104,40 @@ export function registerAttendanceTool(server: McpServer) {
             if (!gate.proceed) return textResponse(gate.message);
 
             const result = await executeBackfill(employeeId, plan.writes, args.observations);
-            const writtenMinutes = result.written.reduce(
+            const compared = result.written.map((write, index) => {
+              const { date, clock_in, clock_out } = write;
+              const sent = { date, clock_in, clock_out, observations: args.observations };
+              const saved = result.saved[index];
+              return { write, saved, missing: unsaved(saved, sent) };
+            });
+            const asPlanned = compared.filter(c => c.missing.length === 0).map(c => c.write);
+            const differing = compared.filter(c => c.missing.length > 0);
+            const writtenMinutes = asPlanned.reduce(
               (sum, w) => sum + parseHHMM(w.clock_out) - parseHHMM(w.clock_in),
               0
             );
             const lines = [
-              `Wrote ${result.written.length} of ${plan.writes.length} shift record${plan.writes.length === 1 ? '' : 's'} for ${name} (${employeeId}), ${hours(writtenMinutes)}.`,
+              `Wrote ${result.written.length} of ${plan.writes.length} shift record${plan.writes.length === 1 ? '' : 's'} for ${name} (${employeeId})` +
+                (differing.length === 0
+                  ? `, ${hours(writtenMinutes)}.`
+                  : `, but ${differing.length === result.written.length ? '' : `${differing.length} of them `}not as planned.`),
             ];
+            if (differing.length > 0) {
+              lines.push('', "Factorial's answer shows something else than what was sent for:");
+              lines.push(...describeDiffering(differing));
+              lines.push(
+                'These records exist. Look at them in Factorial and tell the person before anything else is ' +
+                  'written. Do not run this again: it could write them a second time.'
+              );
+              if (result.otherDay) {
+                lines.push(
+                  'The last one was saved on another day, so the run stopped there.' +
+                    (result.notAttempted.length > 0
+                      ? ` ${countOf(result.notAttempted.length, 'record')} not attempted.`
+                      : '')
+                );
+              }
+            }
             if (result.failed.length > 0) {
               const refused = result.failed.filter(f => !f.unknown);
               const unknown = result.failed.filter(f => f.unknown);
@@ -1083,10 +1152,12 @@ export function registerAttendanceTool(server: McpServer) {
                     `${unknown.length === 1 ? 'it' : 'some or all of them'}, so the count above may be too low:`
                 );
                 lines.push(...describeFailures(unknown));
-                lines.push(
-                  'Wait a minute before running this again: Factorial may still be saving, and a record ' +
-                    'that is not there yet is not seen as existing.'
-                );
+                if (differing.length === 0) {
+                  lines.push(
+                    'Wait a minute before running this again: Factorial may still be saving, and a record ' +
+                      'that is not there yet is not seen as existing.'
+                  );
+                }
               }
               if (result.abortedEarly) {
                 lines.push('');
@@ -1095,12 +1166,14 @@ export function registerAttendanceTool(server: McpServer) {
                     `request or the connection rather than the records. ${result.notAttempted.length} record${result.notAttempted.length === 1 ? '' : 's'} not attempted.`
                 );
               }
+              if (differing.length === 0) lines.push('', RETRY_NOTE);
+            }
+            if (asPlanned.length > 0) {
               lines.push('');
-              lines.push(RETRY_NOTE);
+              if (differing.length > 0) lines.push(`As planned, ${hours(writtenMinutes)}:`);
+              lines.push(describeWrites(asPlanned));
             }
             if (result.written.length > 0) {
-              lines.push('');
-              lines.push(describeWrites(result.written));
               lines.push('');
               lines.push(ENTRY_TIME_NOTE);
             }

@@ -18,7 +18,7 @@ import {
   listWorkedTimes,
 } from '../api/attendance.js';
 import { listLeavesInRange } from '../api/time-off.js';
-import type { AttendanceReview } from '../schemas.js';
+import type { AttendanceReview, Shift } from '../schemas.js';
 import {
   assertDate,
   buildBackfillPlan,
@@ -30,6 +30,7 @@ import {
   enumerateDates,
   expandLeaves,
   hoursOfLeave,
+  notKnown,
   stillOpen,
   unplacedShifts,
   measureCoverage,
@@ -95,6 +96,7 @@ export async function gatherFacts(
   const isAsked = ({ date }: { date: string }) =>
     date.slice(0, 10) >= startOn && date.slice(0, 10) <= endOn;
   const days = new Map<string, DayFacts>();
+  const types: Array<{ date: string; day_type: string | null }> = worked.filter(isAsked);
   for (const day of worked.filter(isAsked)) {
     days.set(day.date, {
       day_type: day.day_type,
@@ -107,6 +109,7 @@ export async function gatherFacts(
     if (existing) {
       existing.expected_minutes = day.expected_minutes;
     } else {
+      types.push({ date: day.date, day_type: null });
       days.set(day.date, {
         day_type: 'workday',
         expected_minutes: day.expected_minutes,
@@ -123,6 +126,7 @@ export async function gatherFacts(
   }));
   const inWindow = onTheClock.filter(isAsked);
   const open = stillOpen(leaves, inWindow);
+  const unknown = notKnown(types, leaves);
 
   return {
     today: clock.today,
@@ -143,6 +147,7 @@ export async function gatherFacts(
         reviewsError,
         clock.today
       ),
+      ...(unknown && { not_known: unknown }),
       ...(open && { still_open: open }),
       ...(clock.fallback && {
         clock_fallback:
@@ -206,11 +211,15 @@ export const CONSECUTIVE_FAILURE_ABORT = 10;
 
 export interface BackfillResult {
   written: PlannedWrite[];
+  /** What Factorial answered for each of `written`, in the same order */
+  saved: Shift[];
   /** Refused, or without a usable answer: such a record may be in Factorial all the same */
   failed: Array<PlannedWrite & { error: string; unknown: boolean }>;
   /** Records left unattempted because the run aborted */
   notAttempted: PlannedWrite[];
   abortedEarly: boolean;
+  /** The run stopped because the last record was saved on another day than the one sent */
+  otherDay: boolean;
 }
 
 /**
@@ -231,9 +240,11 @@ export async function executeBackfill(
 ): Promise<BackfillResult> {
   const result: BackfillResult = {
     written: [],
+    saved: [],
     failed: [],
     notAttempted: [],
     abortedEarly: false,
+    otherDay: false,
   };
   let consecutiveFailures = 0;
   try {
@@ -244,7 +255,7 @@ export async function executeBackfill(
         break;
       }
       try {
-        await createShift({
+        const saved = await createShift({
           employee_id: employeeId,
           date: write.date,
           clock_in: write.clock_in,
@@ -252,7 +263,14 @@ export async function executeBackfill(
           observations,
         });
         result.written.push(write);
+        result.saved.push(saved);
         consecutiveFailures = 0;
+        // The next ones would land on days that nobody confirmed
+        if (saved.date.slice(0, 10) !== write.date) {
+          result.notAttempted = writes.slice(index + 1);
+          result.otherDay = true;
+          break;
+        }
       } catch (error) {
         const unknown = error instanceof WriteOutcomeUnknownError;
         // The reason alone: what an unknown result means is said once for all of them

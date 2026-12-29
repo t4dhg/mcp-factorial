@@ -107,6 +107,8 @@ export interface FactsCoverage {
    * refused by Factorial.
    */
   reviews_error: string | null;
+  /** Days and leaves with a value that is not known here, see notKnown */
+  not_known?: string;
   /** What can still change these days, see stillOpen */
   still_open?: string;
   /** Set when "today" is the computer's day, not the day at the person's location */
@@ -133,6 +135,9 @@ export interface PlanFacts {
   /** What the reads covered; absent when the facts were not read from the API */
   coverage?: FactsCoverage;
 }
+
+/** The types of a day that this server knows, see DayFacts */
+const DAY_TYPES: ReadonlySet<string> = new Set(['workday', 'saturday', 'sunday', 'bank_holiday']);
 
 /** A day off for everyone, on which it does not matter whether hours are expected */
 const isDayOff = (day: DayFacts | undefined): boolean =>
@@ -189,7 +194,8 @@ export function formatCoverage(coverage: FactsCoverage): string {
     : '';
   const clockWarning = coverage.clock_fallback ? ` ${coverage.clock_fallback}` : '';
   const open = coverage.still_open ? ` ${coverage.still_open}` : '';
-  const warnings = `${reviewsWarning}${clockWarning}${open}`;
+  const notKnownHere = coverage.not_known ? ` ${coverage.not_known}` : '';
+  const warnings = `${notKnownHere}${reviewsWarning}${clockWarning}${open}`;
   if (coverage.first_uncovered === null) return `${base}${warnings}`;
   return (
     `${base} Days without contract data (${coverage.first_uncovered} to ${coverage.last_uncovered}) ` +
@@ -439,15 +445,20 @@ export function leaveText(cover: LeaveCover): string {
     .join(' and ');
 }
 
+/** The half of the day of a leave. Factorial spells the first one wrong, and may correct that. */
+function halfOf({ half_day }: LeaveLike): HalfDay | undefined {
+  if (half_day === 'beginning_of_day') return 'beggining_of_day';
+  return half_day === 'beggining_of_day' || half_day === 'end_of_day' ? half_day : undefined;
+}
+
 /**
  * What one leave takes of each of its days. A leave for some hours has a start
  * time and its total, in hundredths of an hour. Over several days nobody can
  * tell which day has how many, so there it counts as every other leave.
  */
 function coverOf(leave: LeaveLike): LeaveCover {
-  if (leave.half_day === 'beggining_of_day' || leave.half_day === 'end_of_day') {
-    return leave.half_day;
-  }
+  const half = halfOf(leave);
+  if (half) return half;
   const hundredths = leave.hours_amount_in_cents ?? 0;
   return leave.start_time && hundredths > 0 && leave.start_on === leave.finish_on
     ? `${Math.round((hundredths * 60) / 100)}min`
@@ -487,6 +498,42 @@ export function expandLeaves(leaves: LeaveLike[]): Map<string, LeaveCover> {
 const firstFew = (all: string[]): string =>
   all.slice(0, 5).join('; ') + (all.length > 5 ? `; and ${all.length - 5} more` : '');
 
+const daysOf = ({ start_on, finish_on }: LeaveLike): string =>
+  start_on === finish_on ? start_on : `${start_on} to ${finish_on}`;
+
+/**
+ * What was read and is not known here, so that it is not taken for a fact: a day
+ * without a type or with a new one counts as a workday, and a leave for a part of
+ * the day that is not known as the whole day. `types` is null for a day without one.
+ */
+export function notKnown(
+  types: Array<{ date: string; day_type: string | null }>,
+  leaves: Array<LeaveLike & { id: number | string }>
+): string | undefined {
+  const byDate = [...types].sort((a, b) => a.date.localeCompare(b.date));
+  const none = byDate.filter(day => day.day_type === null).map(day => day.date);
+  const other = byDate
+    .filter(day => day.day_type !== null && !DAY_TYPES.has(day.day_type))
+    .map(day => plainLine(`${day.date} (${day.day_type})`));
+  const parts = leaves
+    .filter(leave => leave.approved === true && leave.deleted_at === null)
+    .filter(leave => leave.half_day && !halfOf(leave) && coverOf(leave) === 'full')
+    .map(leave => plainLine(`${daysOf(leave)} (leave ${leave.id}: ${leave.half_day})`))
+    .sort();
+  const sentences = [
+    none.length > 0 &&
+      `Factorial does not say whether these are workdays or bank holidays: ${firstFew(none)}. ` +
+        'Here they count as workdays with no hours tracked. Check them before you write.',
+    other.length > 0 &&
+      `Days of a type that is not known here: ${firstFew(other)}. gaps leaves them out, and ` +
+        'audit and log_range take them as workdays. Check them before you write.',
+    parts.length > 0 &&
+      `Leave for a part of the day that is not known here: ${firstFew(parts)}. Each of ` +
+        'those days counts as a whole day of leave.',
+  ].filter(Boolean);
+  return sentences.length > 0 ? sentences.join(' ') : undefined;
+}
+
 /** Leave that nobody decided yet and shifts that nobody closed, neither of which the days show */
 export function stillOpen(
   leaves: Array<LeaveLike & { id: number | string }>,
@@ -497,12 +544,8 @@ export function stillOpen(
     .sort((a, b) => a.start_on.localeCompare(b.start_on))
     .map(leave => {
       const cover = coverOf(leave);
-      const days =
-        leave.start_on === leave.finish_on
-          ? leave.start_on
-          : `${leave.start_on} to ${leave.finish_on}`;
       return plainLine(
-        `${days}${cover === 'full' ? '' : `, ${leaveText(cover)}`} (leave ${leave.id})`
+        `${daysOf(leave)}${cover === 'full' ? '' : `, ${leaveText(cover)}`} (leave ${leave.id})`
       );
     });
   const open = shifts.filter(shift => shift.clock_in !== null && shift.clock_out === null);
@@ -939,7 +982,8 @@ export function countJudgedDays(dates: string[], facts: PlanFacts): JudgedDays {
   const workdays = dates.filter(date => {
     const day = facts.days.get(date);
     const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
-    const off = day ? isDayOff(day) : weekday === 0 || weekday === 6;
+    // A day of a type that is not known here is no gap either, see computeGaps
+    const off = day ? day.day_type !== 'workday' : weekday === 0 || weekday === 6;
     return date <= facts.today && !off && !wholeDayOff(day, facts.leaves.get(date));
   });
   const known = workdays.filter(date => (facts.days.get(date)?.expected_minutes ?? null) !== null);

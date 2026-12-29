@@ -161,9 +161,11 @@ export function formatGaps(input: GapsReportInput): string {
   if (gaps.length === 0) {
     const who = `${employee.name} (${employee.id}) between ${startOn} and ${endOn}`;
     const { workdays, known } = input.judged;
+    // Days of a type that is not known here were not judged: `Data read` names them
+    const someUnknown = Boolean(coverage.not_known);
     if (workdays === 0) {
       return (
-        `Nothing to compare for ${who}: no past workday in it that is not on full-day leave.\n` +
+        `Nothing to compare for ${who}: no past ${someUnknown ? 'day in it that is known to be a workday and' : 'workday in it that'} is not on full-day leave.\n` +
         formatCoverage(coverage)
       );
     }
@@ -179,7 +181,7 @@ export function formatGaps(input: GapsReportInput): string {
     const within = tolerance > 0 ? `, or is at most ${tolerance} minutes short` : '';
     return (
       `No gaps for ${who}${extent}: ` +
-      `${known < workdays ? 'each of them' : 'every past workday not on leave'} has the expected hours tracked${within}.\n` +
+      `${known < workdays ? 'each of them' : `every past ${someUnknown ? 'day that is known to be a workday and is' : 'workday'} not on leave`} has the expected hours tracked${within}.\n` +
       formatCoverage(coverage)
     );
   }
