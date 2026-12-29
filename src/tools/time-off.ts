@@ -8,6 +8,7 @@
  * checkConfirmation('reject_leave') remains the static policy gate on reject.
  */
 
+import { inTurnOfLeave } from '../attendance/turns.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
@@ -325,7 +326,7 @@ export function registerTimeOffTool(server: McpServer) {
       },
     },
     async args => {
-      try {
+      const answer = async () => {
         switch (args.action) {
           case 'list_leaves': {
             const callerId = getCallerEmployeeId();
@@ -628,6 +629,9 @@ export function registerTimeOffTool(server: McpServer) {
             );
           }
         }
+      };
+      try {
+        return await inTurnOfLeave(args, answer);
       } catch (error) {
         return formatToolError(error);
       }

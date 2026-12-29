@@ -1,5 +1,5 @@
 /**
- * One write about a person's attendance after another
+ * One write about a person's attendance, or about a leave, after another
  *
  * A write reads what is there, compares it with what was confirmed, and then
  * sends. Two calls that run at the same time both read before either has sent,
@@ -10,29 +10,56 @@
 import { callHasEnded } from '../auth/attribution.js';
 import { CallEndedError } from '../errors.js';
 
-/** The last call that waits or runs, for each person, and for everybody */
-const last = new Map<number | 'everybody', Promise<unknown>>();
+type Turns<K> = Map<K, Promise<unknown>>;
 
-/**
- * Run it when every earlier one about this person has ended, however it ended.
- * One whose person is not known yet comes after, and before, those of everybody.
- */
-export function inTurn<T>(person: number | undefined, run: () => Promise<T>): Promise<T> {
-  const about = person === undefined ? [...last.keys()] : [person, 'everybody' as const];
-  const before = about.map(key => last.get(key) ?? Promise.resolve());
+/** The last call that waits or runs, for each person, and for everybody */
+const last: Turns<number | 'everybody'> = new Map();
+
+/** The same for leave, by the leave, or by the person that a new one is for */
+const lastOfLeave: Turns<string> = new Map();
+
+/** Run it as the last of `key` when the last of each of `earlier` has ended, however it ended */
+function after<K, T>(turns: Turns<K>, earlier: K[], key: K, run: () => Promise<T>): Promise<T> {
+  const before = earlier.map(one => turns.get(one) ?? Promise.resolve());
   const turn = Promise.all(before).then(() => {
     // Whoever asked has stopped waiting, so nothing is read for them either
     if (callHasEnded()) throw new CallEndedError();
     return run();
   });
-  const key = person ?? 'everybody';
   const ended: Promise<unknown> = turn
     .catch(() => undefined)
     .then(() => {
-      if (last.get(key) === ended) last.delete(key);
+      if (turns.get(key) === ended) turns.delete(key);
     });
-  last.set(key, ended);
+  turns.set(key, ended);
   return turn;
+}
+
+/**
+ * Run it when every earlier one about this person has ended.
+ * One whose person is not known yet comes after, and before, those of everybody.
+ */
+export function inTurn<T>(person: number | undefined, run: () => Promise<T>): Promise<T> {
+  const about = person === undefined ? [...last.keys()] : [person, 'everybody' as const];
+  return after(last, about, person ?? 'everybody', run);
+}
+
+/**
+ * The same for an action of `factorial_time_off`: a new leave after the others
+ * of that person, and a change or a decision after the others about that leave.
+ * A read waits for nothing. A question waits, and shows what the call before made.
+ */
+export function inTurnOfLeave<T>(
+  args: { action: string; id?: number; employee_id?: number },
+  run: () => Promise<T>
+): Promise<T> {
+  const key =
+    args.action === 'create'
+      ? `person ${args.employee_id}`
+      : ['update', 'cancel', 'approve', 'reject'].includes(args.action)
+        ? `leave ${args.id}`
+        : undefined;
+  return key === undefined ? run() : after(lastOfLeave, [key], key, run);
 }
 
 /**
