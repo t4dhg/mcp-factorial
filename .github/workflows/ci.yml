@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
 
+# Pull requests bring code of others: the token of a run can only read
+permissions:
+  contents: read
+
 jobs:
   quality:
     name: Code Quality

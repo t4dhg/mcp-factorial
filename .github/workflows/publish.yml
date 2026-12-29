@@ -28,14 +28,33 @@ jobs:
           # npm's guidance: never cache in release builds.
           package-manager-cache: false
 
+      # A tag on the wrong commit would stage another version than it names
+      - name: Check that the tag names the version
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "The tag $GITHUB_REF_NAME does not name version $VERSION of package.json."
+            exit 1
+          fi
+
       - name: Install dependencies
         run: npm ci
 
       - name: Audit all dependencies
         run: npm run audit
 
-      - name: Run tests
-        run: npm run test
+      - name: Lint
+        run: npm run lint
+
+      - name: Format check
+        run: npm run format:check
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Run tests with coverage
+        run: npm run test:coverage
 
       - name: Build
         run: npm run build
