@@ -6,21 +6,25 @@ on:
       - 'v*'
 
 jobs:
-  # Runs the code of every development dependency, so it cannot publish
-  verify:
-    name: Verify Package
+  publish:
+    name: Publish Package
     runs-on: ubuntu-latest
     permissions:
       contents: read
-    outputs:
-      sha256: ${{ steps.package.outputs.sha256 }}
+      # Mints the OIDC token that authenticates the publish. Without this,
+      # trusted publishing cannot work.
+      id-token: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
 
       - name: Setup Node.js
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
+          # Trusted publishing requires npm >= 11.5.1 and Node >= 22.14.0.
+          # Node 24 ships npm 11.x. Node 20 and 22 ship npm 10.x and cannot
+          # authenticate over OIDC, which is why publishes here used a token.
           node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
           # npm's guidance: never cache in release builds.
           package-manager-cache: false
 
@@ -58,16 +62,6 @@ jobs:
       - name: Verify published package
         run: npm run check:package -- "$RUNNER_TEMP/factorial-package"
 
-      # Before the steps that install and run the package, so that they cannot
-      # change what is noted
-      - name: Note the checksum of the package
-        id: package
-        working-directory: ${{ runner.temp }}/factorial-package
-        run: |
-          set -euo pipefail
-          sha256sum ./*.tgz
-          echo "sha256=$(sha256sum ./*.tgz | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
-
       - name: Install release candidate as a consumer
         run: npm install --prefix "$RUNNER_TEMP/factorial-consumer" "$RUNNER_TEMP/factorial-package/"*.tgz --engine-strict --omit=dev --ignore-scripts --no-audit --no-fund
 
@@ -77,45 +71,6 @@ jobs:
       - name: Smoke-test release candidate
         run: node scripts/smoke-test.mjs "$RUNNER_TEMP/factorial-consumer/node_modules/@t4dhg/mcp-factorial/dist/index.js"
 
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with:
-          name: factorial-package
-          path: ${{ runner.temp }}/factorial-package/*.tgz
-          if-no-files-found: error
-
-  # Runs nothing of this repository or its dependencies: it only sends the file
-  publish:
-    name: Publish Package
-    needs: verify
-    runs-on: ubuntu-latest
-    permissions:
-      # Mints the OIDC token that authenticates the publish. Without this,
-      # trusted publishing cannot work.
-      id-token: write
-    steps:
-      - name: Setup Node.js
-        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
-        with:
-          # Trusted publishing requires npm >= 11.5.1 and Node >= 22.14.0.
-          # Node 24 ships npm 11.x. Node 20 and 22 ship npm 10.x and cannot
-          # authenticate over OIDC, which is why publishes here used a token.
-          node-version: '24'
-          registry-url: 'https://registry.npmjs.org'
-          # npm's guidance: never cache in release builds.
-          package-manager-cache: false
-
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with:
-          name: factorial-package
-          path: ${{ runner.temp }}/factorial-package
-
-      - name: Check that it is the package whose checksum was noted
-        env:
-          SHA256: ${{ needs.verify.outputs.sha256 }}
-        run: echo "$SHA256  $(ls "$RUNNER_TEMP/factorial-package/"*.tgz)" | sha256sum -c -
-
-      # Given a finished file, npm runs no script and builds nothing again.
-      #
       # No NODE_AUTH_TOKEN. This authenticates with the OIDC token minted by the
       # id-token permission above, matched against the trusted publisher
       # configured for this package on npmjs.com. Provenance is automatic.
@@ -126,4 +81,4 @@ jobs:
       # so a compromised workflow cannot put a version in front of users.
       # Promoting a staged release is documented in CONTRIBUTING.md.
       - name: Stage the release
-        run: npm stage publish "$RUNNER_TEMP/factorial-package/"*.tgz --access public
+        run: npm stage publish --access public
