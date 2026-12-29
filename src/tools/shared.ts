@@ -4,6 +4,7 @@
 
 import { getOperationPolicy, getWarningMessage, type OperationName } from '../write-safety.js';
 import { attributionPreviewNote } from '../auth/attribution.js';
+import { TAKEN_ARGUMENTS } from './taken-arguments.js';
 
 /**
  * Category definitions for tool discovery
@@ -195,9 +196,13 @@ export function formatCategory(category: string): string {
         'starts from and states the exact calls that follow. Each is also readable as the ' +
         `resource factorial://prompts/<name>, for clients that cannot invoke a prompt directly.`
       : '';
+  const parameters = (action: string) => {
+    const taken = TAKEN_ARGUMENTS[`factorial_${category}`]?.[action] ?? [];
+    return taken.length > 0 ? `: ${taken.join(', ')}` : '';
+  };
   return (
-    `## ${cat.name}\n\n${cat.description}\n\n**Available actions:**\n` +
-    `${cat.actions.map(a => `- ${a}`).join('\n')}\n\n` +
+    `## ${cat.name}\n\n${cat.description}\n\n**Available actions**, each with the parameters it takes:\n` +
+    `${cat.actions.map(a => `- ${a}${parameters(a)}`).join('\n')}\n\n` +
     `**Usage:** factorial_${category}(action: "${cat.actions[0]}", ...)${guide}${prompts}`
   );
 }

@@ -1,0 +1,94 @@
+/**
+ * Saying which arguments an action did not use, and refusing an ID that is none
+ *
+ * A tool has one set of parameters for all its actions, so a model can give an
+ * action a parameter that belongs to another. The action would drop it in
+ * silence, and a list that was meant to be filtered would read as if it were. The
+ * same holds for a name that the tool does not have, which the schema would drop.
+ */
+
+import * as z from 'zod';
+import { textResponse, type ToolResult } from '../tool-utils.js';
+import { CONFIRMING, TAKEN_ARGUMENTS } from './taken-arguments.js';
+
+type Arguments = Record<string, unknown>;
+type Handler = (args: Arguments, ...rest: unknown[]) => ToolResult | Promise<ToolResult>;
+
+/**
+ * The names of the IDs that no record can have. An action asks whether an ID
+ * was given, so 0 would count as none and a filter by it would list everybody.
+ */
+function impossibleIds(args: Arguments): string[] {
+  const possible = (id: unknown) => typeof id !== 'number' || (Number.isSafeInteger(id) && id > 0);
+  return Object.entries(args)
+    .filter(([name]) => /(^|_)ids?$/.test(name))
+    .filter(([, value]) => !(Array.isArray(value) ? value : [value]).every(possible))
+    .map(([name]) => name);
+}
+
+const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
+
+function withUnusedNamed(
+  handler: Handler,
+  shape: Record<string, z.ZodType>,
+  tool: string,
+  actions: Record<string, readonly string[]> | undefined
+): Handler {
+  // A default is filled in before the handler, so it does not show that a value was given
+  const defaults = Object.fromEntries(
+    Object.entries(shape).map(([name, schema]) => [name, schema.safeParse(undefined).data])
+  );
+  return async (args, ...rest) => {
+    // A tool with one job takes all of its parameters
+    const action = actions ? String(args.action) : tool;
+    const taken = actions ? actions[action] : Object.keys(shape);
+    if (!taken) return handler(args, ...rest);
+    const given = Object.entries(args).filter(([, value]) => value !== undefined);
+    const used = given.filter(([name]) => taken.includes(name));
+    const impossible = impossibleIds(Object.fromEntries(used));
+    if (impossible.length > 0) {
+      return textResponse(`Error: ${impossible.join(', ')}: an ID is a whole number above 0`);
+    }
+    const result = await handler(args, ...rest);
+    if (result.isError) return result;
+    const unused = given
+      .filter(
+        ([name]) =>
+          !(actions && name === 'action') && !CONFIRMING.includes(name) && !taken.includes(name)
+      )
+      .filter(([name, value]) => !same(value, defaults[name]))
+      .map(([name]) => name);
+    if (unused.length === 0) return result;
+    // First, so that it is read before a list that may be long
+    const text = `Not used, because ${action} does not take it: ${unused.join(', ')}. What follows is the same as without it.`;
+    return { ...result, content: [{ type: 'text', text }, ...result.content] };
+  };
+}
+
+interface ToolRegistrar {
+  // The SDK's own signature is generic per tool; this module only forwards it.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  registerTool: (...registration: any[]) => any;
+}
+
+/** Make every tool registered from now on name the arguments it did not use */
+export function installUnusedArguments(server: ToolRegistrar): void {
+  const register = server.registerTool.bind(server) as (...registration: unknown[]) => unknown;
+  server.registerTool = (
+    name: string,
+    config: { inputSchema?: Record<string, z.ZodType> },
+    handler: Handler
+  ) =>
+    register(
+      name,
+      {
+        ...config,
+        // Loose, so that a name the tool does not have arrives here and is named. The
+        // published schema stays as it was: it does not invite such names.
+        inputSchema: z
+          .looseObject(config.inputSchema ?? {})
+          .meta({ additionalProperties: undefined }),
+      },
+      withUnusedNamed(handler, config.inputSchema ?? {}, name, TAKEN_ARGUMENTS[name])
+    );
+}

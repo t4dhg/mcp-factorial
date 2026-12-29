@@ -42,6 +42,7 @@ import { registerAtsTool } from './ats.js';
 import { registerPayrollTool } from './payroll.js';
 import { registerEmployeeResources } from '../resources/employees.js';
 import { registerAttendancePrompts, GUIDE_URI } from '../prompts/attendance.js';
+import { installUnusedArguments } from './unused-arguments.js';
 import { installAttribution } from '../auth/attribution.js';
 import { isCliCommand, runCli } from '../cli.js';
 
@@ -58,6 +59,7 @@ const server = new McpServer({
 // description, and says so in the result of a write made with a company API
 // key. This has to come before the first registerTool.
 installAttribution(server);
+installUnusedArguments(server);
 
 // ============================================================================
 // Discovery Tool

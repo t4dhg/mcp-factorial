@@ -159,37 +159,6 @@ describe('a preview', () => {
     }
     for (const value of Object.values(args)) expect(preview).toContain(String(value));
   });
-
-  it.each<[string, Body]>([
-    ['log_range', { start_on: '2027-01-14', end_on: '2027-01-14' }],
-    ['log_days', { days: [{ date: '2027-01-14', segments: [day] }] }],
-    ['create_edit_request', { ...day, reason: 'Forgot' }],
-  ])('of %s names what it does not write', async (action, args) => {
-    const text = await call({ action, segments: [day], ...args, ...DETAILS });
-    expect(text).toContain(
-      `Not written, ${action} does not take it: reference_date, location_type, workplace_id, half_day, workable.`
-    );
-  });
-});
-
-it.each(['clock_in', 'clock_out'])('%s names what it does not write', async action => {
-  const args = { action, half_day: 'end_of_day', workable: false, reference_date: '2027-01-14' };
-  const note = `Not written, ${action} does not take it: reference_date, half_day, workable.`;
-  const preview = await call(args);
-  expect(preview).toContain(note);
-  expect(await call({ ...args, confirmation_token: tokenOf(preview) })).toContain(note);
-});
-
-it('a bulk result names what was not written', async () => {
-  const args = {
-    action: 'log_days',
-    days: [{ date: '2027-01-14', segments: [day] }],
-    workable: true,
-  };
-  const preview = await call(args);
-  const result = await call({ ...args, confirmation_token: tokenOf(preview) });
-  expect(result).toContain('Wrote 1 of 1');
-  expect(result).toContain('log_days does not take it: workable.');
 });
 
 describe('the answer to a write', () => {

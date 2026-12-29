@@ -158,16 +158,6 @@ function unsavedNote(answer: unknown, sent: Record<string, string | number | boo
     : `\n\nFactorial's answer does not show the value given for: ${missing.join(', ')}. Check the record before writing again.`;
 }
 
-/** A line naming the details an action does not write, else nothing */
-function notWrittenNote(action: string, details: ShiftDetails): string {
-  const given = Object.entries(details)
-    .filter(([, value]) => value !== undefined)
-    .map(([field]) => field);
-  return given.length === 0
-    ? ''
-    : `\n\nNot written, ${action} does not take it: ${given.join(', ')}.`;
-}
-
 /** Why an input cannot be sent. Asked before a preview, so none is given a token in vain. */
 function refusalOf({ error }: { error?: z.ZodError }): string | undefined {
   if (!error) return undefined;
@@ -451,8 +441,12 @@ export function registerAttendanceTool(server: McpServer) {
                     observations: s.observations,
                   }
             );
+            const both =
+              args.employee_ids && args.employee_id
+                ? 'employee_ids decided whose shifts are listed, not employee_id.\n\n'
+                : '';
             return textResponse(
-              `Found ${result.meta.total} shift${result.meta.total === 1 ? '' : 's'} ${scope} (${formatPaginationInfo(result.meta)}; paging is ` +
+              `${both}Found ${result.meta.total} shift${result.meta.total === 1 ? '' : 's'} ${scope} (${formatPaginationInfo(result.meta)}; paging is ` +
                 `client-side, the API returned everything in range). Times are HH:MM at the person's location.\n\n` +
                 JSON.stringify(summary, null, 2)
             );
@@ -626,11 +620,6 @@ export function registerAttendanceTool(server: McpServer) {
               observations: args.observations,
             };
             const input = { employee_id: employeeId, ...details };
-            const ignored = notWrittenNote(args.action, {
-              reference_date: args.reference_date,
-              half_day: args.half_day,
-              workable: args.workable,
-            });
             const refused = refusalOf(ClockInputSchema.safeParse(input));
             if (refused) return textResponse(refused);
             const verb = args.action === 'clock_in' ? 'Clock in' : 'Clock out';
@@ -659,8 +648,7 @@ export function registerAttendanceTool(server: McpServer) {
                       ? '. Other shifts are open too: to close another one, use action update with its id'
                       : '')
                   : '') +
-                detailLines(details) +
-                ignored,
+                detailLines(details),
               token: args.confirmation_token,
               // With several open, the caller has to see which one this closes
               always: severalOpen,
@@ -698,7 +686,7 @@ export function registerAttendanceTool(server: McpServer) {
                 ? await clockIn(input, now)
                 : await clockOut(input, now);
             return textResponse(
-              `${verb} recorded for ${name} (${employeeId}) at ${moment}:${unsavedNote(shift, { ...details, ...declaredValues })}${ignored}\n\n` +
+              `${verb} recorded for ${name} (${employeeId}) at ${moment}:${unsavedNote(shift, { ...details, ...declaredValues })}\n\n` +
                 `${JSON.stringify(shift, null, 2)}\n\n${ENTRY_TIME_NOTE}`
             );
           }
@@ -772,16 +760,19 @@ export function registerAttendanceTool(server: McpServer) {
               args.tolerance_minutes
             );
             return textResponse(
-              formatAudit({
-                employee: { id: employeeId, name },
-                startOn: args.start_on,
-                endOn: args.end_on,
-                ledger,
-                coverage,
-                toleranceMinutes: args.tolerance_minutes,
-                format: args.format,
-                statuses: args.statuses,
-              })
+              (args.statuses?.length && args.format && args.format !== 'summary'
+                ? 'statuses narrows only the summary, so every day is listed here.\n\n'
+                : '') +
+                formatAudit({
+                  employee: { id: employeeId, name },
+                  startOn: args.start_on,
+                  endOn: args.end_on,
+                  ledger,
+                  coverage,
+                  toleranceMinutes: args.tolerance_minutes,
+                  format: args.format,
+                  statuses: args.statuses,
+                })
             );
           }
 
@@ -790,9 +781,13 @@ export function registerAttendanceTool(server: McpServer) {
             const employeeIds =
               args.employee_ids ??
               (args.employee_id ? [args.employee_id] : configured ? [configured] : undefined);
+            const both =
+              args.employee_ids && args.employee_id
+                ? 'employee_ids decided whose requests are listed, not employee_id.\n\n'
+                : '';
             const requests = await listEditTimesheetRequests(employeeIds);
             if (requests.length === 0) {
-              return textResponse('No edit timesheet requests on record.');
+              return textResponse(`${both}No edit timesheet requests on record.`);
             }
             const lines = requests.map(
               r =>
@@ -801,7 +796,7 @@ export function registerAttendanceTool(server: McpServer) {
                 }  ${r.clock_in ?? '-'}-${r.clock_out ?? '-'}  ${r.reason ?? ''}`
             );
             return textResponse(
-              `${requests.length} edit timesheet request${requests.length === 1 ? '' : 's'}:\n\n${lines.join('\n')}`
+              `${both}${requests.length} edit timesheet request${requests.length === 1 ? '' : 's'}:\n\n${lines.join('\n')}`
             );
           }
 
@@ -838,10 +833,6 @@ export function registerAttendanceTool(server: McpServer) {
               attendance_shift_id: args.attendance_shift_id,
             };
             // Before the preview: a request that cannot be sent gets no token
-            const ignored = notWrittenNote('create_edit_request', {
-              ...shiftDetails(args),
-              observations: undefined,
-            });
             const refused = refusalOf(CreateEditTimesheetRequestInputSchema.safeParse(input));
             if (refused) return textResponse(refused);
             const name = await resolveEmployeeName(employeeId);
@@ -858,8 +849,7 @@ export function registerAttendanceTool(server: McpServer) {
                 (args.observations === undefined
                   ? ''
                   : `Observations: ${JSON.stringify(args.observations)}\n`) +
-                'A person approves this request in Factorial and is notified of it.' +
-                ignored,
+                'A person approves this request in Factorial and is notified of it.',
               token: args.confirmation_token,
               always: true,
             });
@@ -867,7 +857,7 @@ export function registerAttendanceTool(server: McpServer) {
             const created = await createEditTimesheetRequest(input);
             return textResponse(
               `Edit request ${created.id} filed for ${name} (${employeeId}). ` +
-                `It takes effect only once someone approves it in Factorial.${unsavedNote(created, input)}${ignored}\n\n` +
+                `It takes effect only once someone approves it in Factorial.${unsavedNote(created, input)}\n\n` +
                 JSON.stringify(created, null, 2)
             );
           }
@@ -911,19 +901,14 @@ export function registerAttendanceTool(server: McpServer) {
             }
             const window = requestWindow(request);
             const { plan, facts } = await planBackfill(request, window.start, window.end);
-            const ignored = notWrittenNote(args.action, {
-              ...shiftDetails(args),
-              observations: undefined,
-            });
-            const preview =
-              formatPlanPreview(
-                plan,
-                { id: employeeId, name },
-                window,
-                request,
-                args.observations,
-                facts.coverage
-              ) + ignored;
+            const preview = formatPlanPreview(
+              plan,
+              { id: employeeId, name },
+              window,
+              request,
+              args.observations,
+              facts.coverage
+            );
 
             if (plan.writes.length === 0) {
               return textResponse(`${preview}\n\nNothing to write.`);
@@ -979,7 +964,7 @@ export function registerAttendanceTool(server: McpServer) {
               lines.push('');
               lines.push(ENTRY_TIME_NOTE);
             }
-            const answer = lines.join('\n') + ignored;
+            const answer = lines.join('\n');
             return result.written.length === 0 && result.failed.length > 0
               ? refusalResponse(answer)
               : textResponse(answer);

@@ -15,6 +15,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **An answer names the arguments that the action did not use.** A tool has one set of parameters for all its actions, and an action dropped the ones of the others in silence: `factorial_projects` `list` with a `status` listed every project as if it had been filtered. The names now come before the answer, also those of parameters that the tool does not have. An answer that is an error does not name them.
+- `factorial_discover` with a `category` lists the parameters that each action takes.
+- An ID that is 0, negative or not a whole number is refused by an action that takes it. `factorial_time_off` `list_leaves` with `employee_id: 0` listed the leaves of everybody.
 - `factorial_attendance` `gaps` no longer answers "No gaps" for days on which Factorial gives no expected hours. It says on how many past workdays the hours are known, and that missing hours cannot be told when there are none. `audit` calls such a day `no_contract_data`, where it said `not_workable`, shows `?` for its expected hours, and marks it `expected_known: false` in the JSON.
 - `gaps` expects half of the hours on a day with half a day of leave, as the `audit` totals do, and says how many minutes short a day may be without being listed.
 - `log_range` and `log_days` see a shift that began the evening before and ends on the day they write, and the preview names the shift in the way. In the JSON of `audit` the minutes of a shift that ends after midnight were negative.
