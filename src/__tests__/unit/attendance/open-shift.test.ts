@@ -3,6 +3,7 @@ import shifts from '../../fixtures/shifts.json' with { type: 'json' };
 import openShifts from '../../fixtures/open-shifts.json' with { type: 'json' };
 import { clearCache } from '../../../api/index.js';
 import { clearResolvedNames } from '../../../attendance/identity.js';
+import { inTurnOfClock } from '../../../attendance/turns.js';
 import { registerAttendanceTool } from '../../../tools/attendance.js';
 import {
   callText,
@@ -78,6 +79,49 @@ describe('clock_in now', () => {
       'There was already an open shift: shift 90, since 2026-03-01 09:00.'
     );
     expect(sent()).toHaveLength(2);
+  });
+
+  it('names the open shift to the second of two that are sent at the same moment', async () => {
+    const [first, second] = await Promise.all([
+      attendance({ action: 'clock_in' }),
+      attendance({ action: 'clock_in' }),
+    ]);
+    const all = [first, second].filter(text => text.includes('already an open shift: shift 90'));
+    expect(all).toHaveLength(1);
+    expect(sent()).toHaveLength(2);
+  });
+
+  it('records the moment of the call, also when it waits, and only for the same person', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-02T09:00:00Z') });
+    try {
+      let release = () => {};
+      const held = inTurnOfClock(1, () => new Promise<void>(resolve => (release = resolve)));
+      const waiting = attendance({ action: 'clock_in' });
+      await new Promise(resolve => setTimeout(resolve, 20));
+      const other = await attendance({ action: 'clock_in', employee_id: 2 });
+      expect(other).toContain('confirmation_token');
+      expect(sent()).toEqual([]);
+      vi.setSystemTime(new Date('2026-03-02T09:05:00Z'));
+      release();
+      await held;
+      expect(await waiting).toMatch(/^Clock in recorded for Person 1/);
+      const [{ body }] = sent() as Array<{ body: { now: string } }>;
+      expect(new Date(body.now).toISOString()).toBe('2026-03-02T09:00:00.000Z');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('lets a clock-out wait for the clock-in before it', async () => {
+    let release = () => {};
+    const held = inTurnOfClock(1, () => new Promise<void>(resolve => (release = resolve)));
+    const waiting = attendance({ action: 'clock_out' });
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(sent()).toEqual([]);
+    release();
+    await held;
+    await waiting;
+    expect(sent()).toHaveLength(1);
   });
 
   it('names several, and not those of others', async () => {

@@ -19,6 +19,9 @@ const last: Turns<Id> = new Map();
 /** The same for leave, by the leave, or by the person that a new one is for */
 const lastOfLeave: Turns<string> = new Map();
 
+/** The same for clocking in or out now, by the person */
+const lastOfClock: Turns<Id> = new Map();
+
 /** Run it as the last of `key` when the last of each of `earlier` has ended, however it ended */
 function after<K, T>(turns: Turns<K>, earlier: K[], key: K, run: () => Promise<T>): Promise<T> {
   const before = earlier.map(one => turns.get(one) ?? Promise.resolve());
@@ -64,9 +67,17 @@ export function inTurnOfLeave<T>(
 }
 
 /**
+ * The same for clocking in or out now: after the others of that person that
+ * record the moment of their call, and after nothing else, which can be long.
+ * The caller takes the moment before it waits.
+ */
+export const inTurnOfClock = <T>(person: Id | undefined, run: () => Promise<T>): Promise<T> =>
+  person === undefined ? run() : after(lastOfClock, [person], person, run);
+
+/**
  * Whether a call has to wait for the others. Reads and the previews of plans,
  * requests and deletes do not. Nor does clocking in or out now, which records the moment of
- * the call. The other previews wait too, and show what the call before has made.
+ * the call and waits in `inTurnOfClock`. The other previews wait too, and show what the call before has made.
  */
 export function waitsItsTurn(args: {
   action: string;

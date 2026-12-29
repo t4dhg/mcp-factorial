@@ -24,7 +24,7 @@ import {
   narrowedBy,
 } from '../tool-utils.js';
 import { openAlready, requestAlreadyThere, shiftAlreadyThere } from '../already-there.js';
-import { inTurn, waitsItsTurn } from '../attendance/turns.js';
+import { inTurn, inTurnOfClock, waitsItsTurn } from '../attendance/turns.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listShifts,
@@ -481,6 +481,8 @@ export function registerAttendanceTool(server: McpServer) {
       },
     },
     async args => {
+      // What clocking in or out now records, also when it waits for another call
+      const arrived = new Date();
       const answer = async () => {
         switch (args.action) {
           case 'list': {
@@ -653,8 +655,7 @@ export function registerAttendanceTool(server: McpServer) {
           case 'clock_out': {
             const employeeId = resolveTargetEmployeeId(args.employee_id);
             const name = await resolveEmployeeName(employeeId);
-            const wallClock = new Date();
-            let now = wallClock;
+            let now = arrived;
             const declared = args.date !== undefined || args.time !== undefined;
             // Both are set together whenever declared is true; the block below
             // returns before this point otherwise. Narrowed once here so the
@@ -680,7 +681,7 @@ export function registerAttendanceTool(server: McpServer) {
               // This also refuses a date or time that does not exist.
               now = declaredMoment(declaredDate, declaredTime);
               // A declared moment in the future is never a record of work done.
-              const clock = await clockOf(employeeId, wallClock);
+              const clock = await clockOf(employeeId, arrived);
               // Compared as text: a Date of this computer moves the hour that its
               // own zone skips in spring.
               if (`${declaredDate}T${declaredTime}` > `${clock.today}T${clock.time}`) {
@@ -1111,9 +1112,13 @@ export function registerAttendanceTool(server: McpServer) {
         }
       };
       try {
-        if (!waitsItsTurn(args)) return await answer();
+        const person = args.employee_id ?? getConfiguredEmployeeId();
+        if (!waitsItsTurn(args)) {
+          const clocks = args.action === 'clock_in' || args.action === 'clock_out';
+          return clocks ? await inTurnOfClock(person, answer) : await answer();
+        }
         const byShift = args.action === 'update' || args.action === 'delete';
-        if (!byShift) return await inTurn(args.employee_id ?? getConfiguredEmployeeId(), answer);
+        if (!byShift) return await inTurn(person, answer);
         if (!args.id) return await answer();
         // Whose it is. When that cannot be read, it waits for the calls about everybody
         const shift = await getShift(args.id).catch(() => undefined);
