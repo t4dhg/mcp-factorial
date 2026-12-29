@@ -3,7 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { connect } from '../helpers/stand-in.js';
-import { CATEGORIES } from '../../tools/shared.js';
+import { CATEGORIES, formatCategory, NOT_WORKING } from '../../tools/shared.js';
 
 /**
  * What README.md, llms.txt, package.json, CONTRIBUTING.md and factorial_discover
@@ -29,6 +29,7 @@ const sources = [
 
 /** The `action` values each tool accepts, from the schema a client receives */
 const actions = new Map<string, string[]>();
+const descriptions = new Map<string, string>();
 let total = 0;
 
 beforeAll(async () => {
@@ -44,6 +45,7 @@ beforeAll(async () => {
   for (const tool of tools) {
     const { action } = tool.inputSchema.properties as { action: { enum: string[] } };
     actions.set(tool.name, action.enum);
+    descriptions.set(tool.name, tool.description ?? '');
     total += action.enum.length;
   }
 });
@@ -59,6 +61,25 @@ describe('the documented tools', () => {
     const table = section(read('README.md'), '### Actions by Category');
     const rows = [...table.matchAll(/^\| `(factorial_\w+)` +\| ([^|]+?) +\|$/gm)];
     expect(new Map(rows.map(r => [r[1], r[2].split(', ')]))).toEqual(new Map(actions));
+  });
+
+  it('that do not work are named as such wherever their actions are listed', () => {
+    const readme = section(read('README.md'), '### Actions by Category');
+    const words = 'not work at present';
+    // Every sentence that says so, with the actions it names
+    const said = (text: string): string[] =>
+      text
+        .split(/\n|\. /)
+        .filter(sentence => sentence.includes(words))
+        .flatMap(sentence => [...sentence.matchAll(/\b(enroll|\w+_application)\b/g)])
+        .map(m => m[1])
+        .sort();
+    const failing = [...NOT_WORKING].map(name => name.split(' ')[1]).sort();
+    expect(failing).toHaveLength(3);
+    expect(said([...descriptions.values()].join('\n'))).toEqual(failing);
+    expect(said(readme)).toEqual(failing);
+    expect(said(read('llms.txt'))).toEqual(failing);
+    expect(said(Object.keys(CATEGORIES).map(formatCategory).join('\n'))).toEqual(failing);
   });
 
   it('have the right number of actions in the README overview', () => {

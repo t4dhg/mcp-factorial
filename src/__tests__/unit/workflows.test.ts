@@ -1,6 +1,16 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
+it('the package runs nothing on the computer of whoever installs it', () => {
+  const { scripts } = JSON.parse(
+    readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')
+  ) as { scripts: Record<string, string> };
+  expect(scripts).toHaveProperty('build');
+  expect(Object.keys(scripts).filter(name => /^(pre|post)?(install|prepare)$/.test(name))).toEqual(
+    []
+  );
+});
+
 const directory = new URL('../../../.github/workflows/', import.meta.url);
 const workflows = readdirSync(directory)
   .filter(name => /\.ya?ml$/.test(name))

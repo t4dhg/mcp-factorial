@@ -175,6 +175,13 @@ export const CATEGORIES = {
   },
 } as const;
 
+/** Actions that are offered and cannot succeed at present, as the description of their tool says */
+export const NOT_WORKING = new Set([
+  'factorial_training enroll',
+  'factorial_ats update_application',
+  'factorial_ats advance_application',
+]);
+
 /**
  * Render one category for factorial_discover.
  *
@@ -197,6 +204,9 @@ export function formatCategory(category: string): string {
         `resource factorial://prompts/<name>, for clients that cannot invoke a prompt directly.`
       : '';
   const parameters = (action: string) => {
+    if (NOT_WORKING.has(`factorial_${category} ${action}`)) {
+      return ': does not work at present and answers with an error';
+    }
     const taken = TAKEN_ARGUMENTS[`factorial_${category}`]?.[action] ?? [];
     return taken.length > 0 ? `: ${taken.join(', ')}` : '';
   };

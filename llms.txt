@@ -53,12 +53,14 @@ Each category is one tool; the names below are values of its `action` parameter.
 
 ### Training (`factorial_training`, 12 actions)
 - list, get, create, update, delete, list_sessions, create_session, update_session, delete_session, list_enrollments, enroll, unenroll
+- enroll does not work at present and answers with an error
 
 ### Work Areas (`factorial_work_areas`, 6 actions)
 - list, get, create, update, archive, unarchive
 
 ### ATS/Recruiting (`factorial_ats`, 17 actions)
 - list_postings, get_posting, create_posting, update_posting, delete_posting, list_candidates, get_candidate, create_candidate, update_candidate, delete_candidate, list_applications, get_application, create_application, update_application, delete_application, advance_application, list_stages
+- update_application and advance_application do not work at present and answer with an error
 
 ### Payroll (`factorial_payroll`, 6 actions, read-only)
 - list_supplements, get_supplement, list_tax_ids, get_tax_id, list_family, get_family

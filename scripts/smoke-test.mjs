@@ -61,6 +61,24 @@ try {
   );
   const listed = await request('tools/list');
   assert.equal(listed.result?.tools.length, 14);
+  // Every conversation pays for the list. More than this is a decision, not an accident.
+  const size = JSON.stringify(listed.result.tools).length;
+  assert(size < 33_000, `The tool list has ${size} characters`);
+  const actions = listed.result.tools.flatMap(
+    tool => tool.inputSchema.properties.action?.enum ?? []
+  );
+  const overview = await request('tools/call', { name: 'factorial_discover', arguments: {} });
+  const text = overview.result.content[0].text;
+  assert.match(text, new RegExp(`Total: 13 category tools covering ${actions.length} actions`));
+  const counts = [...text.matchAll(/^- \*\*(\w+)\*\*.*\((\d+) actions\)$/gm)];
+  assert.deepEqual(
+    Object.fromEntries(counts.map(match => [match[1], Number(match[2])])),
+    Object.fromEntries(
+      listed.result.tools
+        .filter(tool => tool.inputSchema.properties.action)
+        .map(tool => [tool.name, tool.inputSchema.properties.action.enum.length])
+    )
+  );
   const teams = listed.result.tools.find(tool => tool.name === 'factorial_teams');
   assert.equal(teams.inputSchema.properties.employee_ids.maxItems, 1000);
   // A tool that can write says who the write is recorded under; one that cannot does not.

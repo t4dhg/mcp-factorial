@@ -611,6 +611,14 @@ describe('planFingerprint', () => {
     expect(planFingerprint(1, writes)).not.toBe(planFingerprint(1, writes.slice(1)));
   });
 
+  it.each([{ date: '2026-12-30' }, { clock_in: '09:01' }, { clock_out: '13:01' }])(
+    'changes when one record of the plan has %j',
+    other => {
+      const changed = [writes[0], { ...writes[1], ...other }];
+      expect(planFingerprint(1, changed)).not.toBe(planFingerprint(1, writes));
+    }
+  );
+
   it('covers the note written onto every record', () => {
     expect(planFingerprint(1, writes, 'migrated')).not.toBe(planFingerprint(1, writes));
     expect(planFingerprint(1, writes, 'migrated')).toBe(planFingerprint(1, writes, 'migrated'));
