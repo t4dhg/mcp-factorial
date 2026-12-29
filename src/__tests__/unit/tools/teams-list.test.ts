@@ -67,6 +67,10 @@ describe('the teams of one person', () => {
     const text = await list({ employee_id: 5 }, some);
     expect(text).toContain('Found 1 teams with employee_id 5');
     expect(text).toContain('no members for team(s) 2, 3, so whether employee 5 is in them');
+    // All of them, whatever page is asked for
+    for (const page of [1, 2]) {
+      expect(await list({ employee_id: 5, page, limit: 1 }, some)).toContain('for team(s) 2, 3,');
+    }
     expect(await list({ employee_id: 5 }, teams)).not.toContain('is not known');
     expect(await list({}, some)).not.toContain('is not known');
   });
