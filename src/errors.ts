@@ -50,7 +50,7 @@ const LONGEST_REASON = 500;
 /** The longest list of refused fields, each of which says what to correct */
 const LONGEST_FIELD_LIST = 5000;
 
-/** Every key, token and secret that this process has sent, in each form it can come back in */
+/** Every key, token and secret that this process has sent or been given, in each form it can come back in */
 const sent = new Set<string>();
 
 /** A shorter text is no real secret, and would blank out ordinary words */
@@ -88,13 +88,16 @@ export function neverQuote(secret: string): void {
   for (const form of forms) if (form.length >= SHORTEST_SECRET) sent.add(form);
 }
 
-/** What Factorial said, short enough to quote, without a credential it repeated */
-export function quote(reason: string, longest = LONGEST_REASON): string {
-  let told = reason;
+/** A text without the credentials that this process knows */
+export function withoutCredentials(text: string): string {
   // The longest first: one can be a part of another
   const longestFirst = [...sent].sort((a, b) => b.length - a.length);
-  for (const secret of longestFirst) told = told.replaceAll(secret, '[credential]');
-  const line = plainLine(told).replace(/\s+/g, ' ').replace(/\.$/, '');
+  return longestFirst.reduce((told, secret) => told.replaceAll(secret, '[credential]'), text);
+}
+
+/** What Factorial said, short enough to quote, without a credential it repeated */
+export function quote(reason: string, longest = LONGEST_REASON): string {
+  const line = plainLine(withoutCredentials(reason)).replace(/\s+/g, ' ').replace(/\.$/, '');
   return line.length > longest ? `${line.slice(0, longest)}...` : line;
 }
 

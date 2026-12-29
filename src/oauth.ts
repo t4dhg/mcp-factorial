@@ -16,7 +16,7 @@
 
 import { credentialedFetch } from './credentialed-fetch.js';
 import { debug, getRequestSettings } from './config.js';
-import { quote } from './errors.js';
+import { neverQuote, quote } from './errors.js';
 import { getUserLogin } from './auth/mode.js';
 import { getUserAccessToken } from './auth/user-token.js';
 
@@ -173,6 +173,9 @@ async function refreshAccessToken(config: OAuth2Config): Promise<CachedToken> {
   if (!tokenData?.access_token) {
     throw new Error('Factorial answered the token request without a readable access token.');
   }
+
+  neverQuote(tokenData.access_token);
+  neverQuote(tokenData.refresh_token ?? '');
 
   const newToken: CachedToken = {
     accessToken: tokenData.access_token,

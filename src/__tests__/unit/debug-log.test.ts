@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
@@ -11,8 +11,10 @@ import {
   terminateEmployee,
 } from '../../api.js';
 import { auditLogger } from '../../audit.js';
-import { writeStoredLogin } from '../../auth/token-store.js';
-import { clearOAuth2Cache } from '../../oauth.js';
+import { readStoredLogin, writeStoredLogin } from '../../auth/token-store.js';
+import { requestToken } from '../../auth/user-token.js';
+import { debug, getApiKey } from '../../config.js';
+import { clearOAuth2Cache, getOAuth2AccessToken } from '../../oauth.js';
 
 /** Everything a person typed or Factorial holds about them in these tests */
 const PRIVATE = /invented|1990-02-03/i;
@@ -270,6 +272,120 @@ describe('the debug log', () => {
     expect(log).toContain('Refreshing the user access token');
     expect(log).toContain('Downloaded document 7');
     expect(log).not.toContain('sentinel');
+  });
+
+  it('takes a credential out of a line that holds one by mistake, before it is even sent', () => {
+    const folder = mkdtempSync(path.join(tmpdir(), 'debug-log-'));
+    vi.stubEnv('FACTORIAL_API_KEY', 'mistake-api-key');
+    vi.stubEnv('FACTORIAL_TOKEN_FILE', path.join(folder, 'login.json'));
+    try {
+      writeStoredLogin({
+        version: 1,
+        client_id: 'client',
+        access_token: 'mistake-access',
+        refresh_token: 'mistake-refresh',
+        expires_at: Date.now() + 3_600_000,
+        scope: null,
+        employee_id: '2',
+        employee_name: null,
+        email: null,
+        obtained_at: '2026-01-01T00:00:00Z',
+      });
+      debug(`GET with ${getApiKey()}`, { headers: { 'x-api-key': getApiKey() } });
+      debug('The login', readStoredLogin());
+    } finally {
+      rmSync(folder, { recursive: true });
+    }
+    const log = written.join('\n');
+    expect(log).toContain('GET with [credential]');
+    expect(log).toContain('"access_token": "[credential]"');
+    expect(log).toContain('"client_id": "client"');
+    expect(log).not.toContain('mistake-');
+  });
+
+  it('does not fail on data that JSON cannot hold', () => {
+    vi.stubEnv('FACTORIAL_API_KEY', 'mistake-api-key');
+    getApiKey();
+    expect(() => debug('A function', () => 1)).not.toThrow();
+    expect(written.join()).toContain('A function');
+  });
+
+  it('takes out a token that was only received', async () => {
+    const tokens = { access_token: 'received-access', refresh_token: 'received-refresh' };
+    answer = json({ ...tokens, expires_in: 3600 });
+    debug('Before', tokens);
+    expect(written.join()).toContain('received-access');
+    written = [];
+    await requestToken({ grant_type: 'authorization_code', code: 'received-code' });
+    debug('After', { ...tokens, code: 'received-code' });
+    expect(written.join()).toContain('After');
+    expect(written.join()).not.toContain('received-');
+  });
+
+  it('takes out a token of the older route that was only received', async () => {
+    vi.stubEnv('FACTORIAL_OAUTH_CLIENT_ID', 'client');
+    vi.stubEnv('FACTORIAL_OAUTH_CLIENT_SECRET', 'client-secret');
+    vi.stubEnv('FACTORIAL_OAUTH_REFRESH_TOKEN', 'first-refresh');
+    clearOAuth2Cache();
+    const tokens = { access_token: 'older-access', refresh_token: 'older-refresh' };
+    answer = json({ ...tokens, expires_in: 3600 });
+    await getOAuth2AccessToken();
+    clearOAuth2Cache();
+    debug('After', tokens);
+    expect(written.join()).toContain('After');
+    expect(written.join()).not.toContain('older-');
+  });
+
+  it('is the only thing that prints, apart from the commands and an error at the start', () => {
+    const src = path.resolve(import.meta.dirname, '../..');
+    const files = readdirSync(src, { recursive: true, encoding: 'utf8' }).filter(
+      file => file.endsWith('.ts') && !file.includes('__tests__')
+    );
+    expect(files.length).toBeGreaterThan(50);
+    const prints = files.flatMap(file =>
+      readFileSync(path.join(src, file), 'utf8')
+        .split('\n')
+        .filter(line =>
+          /\bconsole\b|\bstd(out|err)\b|\bwriteSync\(\s*[12]\b|util.*(debuglog|inspect)/.test(line)
+        )
+        .filter(line => !/^\s*(\/\/|\/?\*)/.test(line))
+        .map(line => `${file.replaceAll(path.sep, '/')}: ${line.trim()}`)
+    );
+    expect(prints.sort()).toEqual([
+      'cli.ts: const reader = createInterface({ input: process.stdin, output: process.stdout });',
+      'cli.ts: process.stdout.write(`${line}\\n`);',
+      'config.ts: console.error(...parts.map(withoutCredentials));',
+      'tools/index.ts: console.error(`Fatal error: ${withoutCredentials(reason)}`);',
+      "tools/index.ts: process.stdout.write('', () => process.exit(code));",
+    ]);
+  });
+
+  it.each([
+    ['is not https', 'http://files.example.com/a?signed-address'],
+    ['cannot be reached', 'https://files.example.com/a?signed-address'],
+  ])('holds no signed address that %s', async (_, url) => {
+    const folder = mkdtempSync(path.join(tmpdir(), 'debug-log-'));
+    vi.stubEnv('FACTORIAL_OAUTH_CLIENT_ID', 'client');
+    vi.stubEnv('FACTORIAL_OAUTH_CLIENT_SECRET', 'client-secret');
+    vi.stubEnv('FACTORIAL_OAUTH_REFRESH_TOKEN', 'first-refresh');
+    clearOAuth2Cache();
+    vi.mocked(fetch).mockImplementation(async input => {
+      if (String(input).includes('/oauth/token'))
+        return json({ access_token: 'access', refresh_token: 'refresh', expires_in: 3600 })();
+      if (String(input).includes('download_urls')) return json([{ id: '7', url }])();
+      throw new TypeError(`fetch failed: ${String(input)}`);
+    });
+    try {
+      const file = { id: 7, filename: 'a.pdf' } as never;
+      const failed = await downloadDocument(file, folder).catch((error: Error) => error.message);
+      expect(failed).toEqual(expect.any(String));
+      expect(failed).not.toContain('signed-address');
+    } finally {
+      clearOAuth2Cache();
+      rmSync(folder, { recursive: true });
+    }
+    expect(written.join('\n')).toContain('download URLs retrieved');
+    expect(written.join('\n')).not.toContain('signed-address');
   });
 
   describe('when requests are refused', () => {

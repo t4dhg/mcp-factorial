@@ -12,6 +12,7 @@
  */
 
 import { loadEnv } from '../config.js';
+import { withoutCredentials } from '../errors.js';
 
 // Imports are hoisted above this call, so no module may read the environment
 // while it is being loaded: settings are read when they are used.
@@ -162,7 +163,8 @@ async function main() {
 }
 
 main().catch(error => {
-  console.error(`Fatal error: ${error instanceof Error ? error.message : 'unknown'}`);
+  const reason = error instanceof Error ? error.message : 'unknown';
+  console.error(`Fatal error: ${withoutCredentials(reason)}`);
   process.exit(1);
 });
 

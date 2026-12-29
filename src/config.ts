@@ -7,7 +7,7 @@
 import { config } from 'dotenv';
 import { existsSync } from 'fs';
 import { join } from 'path';
-import { ConfigurationError } from './errors.js';
+import { ConfigurationError, neverQuote, withoutCredentials } from './errors.js';
 
 /**
  * Configuration interface for FactorialHR API client
@@ -184,6 +184,7 @@ export function getApiKey(): string {
         'See https://github.com/t4dhg/mcp-factorial for setup instructions.'
     );
   }
+  neverQuote(apiKey);
   return apiKey;
 }
 
@@ -293,10 +294,9 @@ export function isDebugEnabled(): boolean {
 export function debug(message: string, data?: unknown): void {
   if (isDebugEnabled()) {
     const timestamp = new Date().toISOString();
-    if (data !== undefined) {
-      console.error(`[${timestamp}] [mcp-factorial] ${message}`, JSON.stringify(data, null, 2));
-    } else {
-      console.error(`[${timestamp}] [mcp-factorial] ${message}`);
-    }
+    // No call hands over a credential. This is for the one that does by mistake
+    const parts = [`[${timestamp}] [mcp-factorial] ${message}`];
+    if (data !== undefined) parts.push(JSON.stringify(data, null, 2) ?? '');
+    console.error(...parts.map(withoutCredentials));
   }
 }

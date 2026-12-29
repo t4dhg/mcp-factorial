@@ -15,7 +15,7 @@ import { credentialedFetch } from '../credentialed-fetch.js';
 import { randomBytes } from 'node:crypto';
 import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { addressSetting, debug, getBaseUrl } from '../config.js';
-import { ConfigurationError, FactorialError, quote } from '../errors.js';
+import { ConfigurationError, FactorialError, neverQuote, quote } from '../errors.js';
 import { getUserLogin, LOGIN_COMMAND, LoginRequiredError } from './mode.js';
 import { tokenFilePath, writeStoredLogin, type StoredLogin } from './token-store.js';
 
@@ -150,6 +150,8 @@ export async function requestToken(params: Record<string, string>): Promise<Toke
   if (typeof data?.access_token !== 'string' || data.access_token === '') {
     throw new FactorialError('Factorial answered the token request without an access token.');
   }
+  neverQuote(data.access_token);
+  neverQuote(data.refresh_token ?? '');
   return data;
 }
 

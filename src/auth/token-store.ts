@@ -24,7 +24,7 @@ import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import * as z from 'zod';
 import { fileSetting } from '../config.js';
-import { ConfigurationError } from '../errors.js';
+import { ConfigurationError, neverQuote } from '../errors.js';
 
 const StoredLoginSchema = z.object({
   version: z.literal(1),
@@ -113,6 +113,8 @@ export function readStoredLogin(): StoredLogin | undefined {
       `The login file ${path} is not a valid login. Run the login command to login again.`
     );
   }
+  neverQuote(result.data.access_token);
+  neverQuote(result.data.refresh_token);
   memo = {
     path,
     ino: stats.ino,
