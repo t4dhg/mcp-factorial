@@ -77,6 +77,7 @@ export function registerContractsTool(server: McpServer) {
               employee_id: c.employee_id,
               job_title: c.job_title,
               effective_on: c.effective_on,
+              ...(c.ends_on && { ends_on: c.ends_on }),
             }));
             return textResponse(
               `Found ${result.data.length} contracts${narrowedBy({ employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`

@@ -239,6 +239,7 @@ export function registerAtsTool(server: McpServer) {
                 [c.first_name, c.last_name].filter(part => part !== undefined).join(' ') ||
                 undefined,
               email: c.email,
+              ...(c.inactive_since && { inactive_since: c.inactive_since }),
             }));
             return textResponse(
               `${note}Found ${result.data.length} candidates${narrowedBy({ email })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
@@ -318,6 +319,10 @@ export function registerAtsTool(server: McpServer) {
               ats_job_posting_id: a.ats_job_posting_id,
               ats_candidate_id: a.ats_candidate_id,
               ats_application_phase_id: a.ats_application_phase_id,
+              ...(a.qualified === false && { qualified: false }),
+              ...(a.ats_rejection_reason_id && {
+                ats_rejection_reason_id: a.ats_rejection_reason_id,
+              }),
             }));
             const { rows, note } = await withNames(summary);
             return textResponse(

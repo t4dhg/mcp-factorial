@@ -1336,6 +1336,18 @@ describe('create_edit_request and list_edit_requests', () => {
     expect(text).toContain('2 edit timesheet requests for employee 2 (');
   });
 
+  it('says of a requested break that it is not work, and of nothing else', async () => {
+    const ask = { employee_id: '2', request_type: 'create_shift', clock_in: '09:00' };
+    const asked = [false, true, null, undefined].map((workable, i) => ({
+      ...ask,
+      ...{ id: `${i + 1}`, clock_out: `09:3${i}`, workable },
+    }));
+    mockFetch.mockImplementation(async () => jsonResponse({ data: asked }));
+    const text = (await call({ action: 'list_edit_requests', employee_id: 2 })).content[0].text;
+    expect(text).toContain('09:00-09:30 (not counted as work)');
+    expect(text.match(/not counted as work/g)).toHaveLength(1);
+  });
+
   it('reports no edit timesheet requests on record when there are none', async () => {
     mockFetch.mockImplementation(async (input: string) => {
       const path = new URL(input).pathname;

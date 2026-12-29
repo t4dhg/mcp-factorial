@@ -140,6 +140,7 @@ export function registerDocumentsTool(server: McpServer) {
               id: f.id,
               name: f.name,
               parent_folder_id: f.parent_folder_id,
+              ...(f.active === false && { active: false }),
             }));
             // None inside a folder reads like "it is empty", also when there is no such folder
             const unknown =
@@ -172,6 +173,7 @@ export function registerDocumentsTool(server: McpServer) {
               employee_id: d.employee_id,
               mime_type: d.content_type,
               created_on: dayAdded(d),
+              ...(d.deleted_at && { deleted_at: d.deleted_at }),
             }));
             return textResponse(
               `Found ${result.data.length} documents${narrowedBy({ folder_id: args.folder_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
@@ -201,6 +203,7 @@ export function registerDocumentsTool(server: McpServer) {
               folder_id: d.folder_id,
               mime_type: d.content_type,
               created_on: dayAdded(d),
+              ...(d.deleted_at && { deleted_at: d.deleted_at }),
             }));
             return textResponse(
               `Found ${result.data.length} documents for employee ${args.employee_id}${inFolder(args.folder_id)} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
@@ -236,6 +239,7 @@ export function registerDocumentsTool(server: McpServer) {
               ...(found.get(String(d.employee_id))?.active === false && { employee_active: false }),
               folder_id: d.folder_id,
               created_on: dayAdded(d),
+              ...(d.deleted_at && { deleted_at: d.deleted_at }),
             }));
             // Two people can share a name: say how many were looked at.
             const people = `${employees.length} ${employees.length === 1 ? 'employee matches' : 'employees match'} "${args.employee_name}".`;

@@ -89,6 +89,7 @@ export function registerEmployeesTool(server: McpServer) {
               location_id: e.location_id,
               manager_id: e.manager_id,
               active: e.active,
+              ...(e.terminated_on && { terminated_on: e.terminated_on }),
             }));
             const hidden = result.unlistedTeamMembers;
             const note =

@@ -149,6 +149,9 @@ function shiftLine(shift: {
   return plainLine(`${shift.date} ${shift.clock_in ?? '?'}-${shift.clock_out ?? 'open'}`);
 }
 
+/** A break is in the list with its minutes, and without this they read as worked */
+const aBreak = (shift: Shift) => shift.workable === false && { workable: false };
+
 /**
  * A shift as a preview shows it: the day, the times and every detail that this
  * tool can set, so that none is overwritten that the person confirming has not seen.
@@ -474,7 +477,7 @@ export function registerAttendanceTool(server: McpServer) {
           .describe(
             'list: "compact" returns date, clock_in, clock_out, minutes and in_source only, with employee_id unless the list is of one person; ' +
               '"full" (default) returns id, employee_id, date, clock_in, clock_out, minutes, ' +
-              'in_source and observations. Neither is every field of the raw record; use ' +
+              'in_source and observations. Both add workable: false to a break. Neither is every field of the raw record; use ' +
               'action: "get" for the complete record.'
           ),
         confirmation_token: z
@@ -541,6 +544,7 @@ export function registerAttendanceTool(server: McpServer) {
                     clock_out: s.clock_out,
                     minutes: s.minutes,
                     in_source: s.in_source,
+                    ...aBreak(s),
                   }
                 : {
                     id: s.id,
@@ -550,6 +554,7 @@ export function registerAttendanceTool(server: McpServer) {
                     clock_out: s.clock_out,
                     minutes: s.minutes,
                     in_source: s.in_source,
+                    ...aBreak(s),
                     observations: s.observations,
                   }
             );
@@ -979,7 +984,7 @@ export function registerAttendanceTool(server: McpServer) {
               r =>
                 `  ${r.id}  employee ${r.employee_id}  ${r.date ?? '-'}  ${quotedValue(r.request_type).slice(1, -1).padEnd(12)} ${
                   r.approved === true ? 'approved' : r.approved === false ? 'rejected' : 'pending'
-                }  ${r.clock_in ?? '-'}-${r.clock_out ?? '-'}  ${plainLine(r.reason ?? '').replace(/\s+/g, ' ')}`
+                }  ${r.clock_in ?? '-'}-${r.clock_out ?? '-'}${r.workable === false ? ' (not counted as work)' : ''}  ${plainLine(r.reason ?? '').replace(/\s+/g, ' ')}`
             );
             return textResponse(
               `${both}${requests.length} edit timesheet request${requests.length === 1 ? '' : 's'} ${scope} (request, employee, day, what, state, hours, reason):\n\n${lines.join('\n')}`

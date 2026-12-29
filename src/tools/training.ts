@@ -88,6 +88,8 @@ export function registerTrainingTool(server: McpServer) {
             const summary = result.data.map(t => ({
               id: t.id,
               name: t.name,
+              // An active one needs no remark
+              ...(t.status && t.status !== 'active' && { status: t.status }),
             }));
             return textResponse(
               `Found ${result.data.length} trainings (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`

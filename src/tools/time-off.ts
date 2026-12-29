@@ -477,6 +477,7 @@ export function registerTimeOffTool(server: McpServer) {
             const summary = types.map(t => ({
               id: t.id,
               name: t.name,
+              ...(t.active === false && { active: false }),
             }));
             return textResponse(`Found ${types.length} leave types:\n\n${asJson(summary)}`);
           }
