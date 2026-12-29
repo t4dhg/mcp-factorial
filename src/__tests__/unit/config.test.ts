@@ -425,6 +425,15 @@ describe('Config Module', () => {
       }
     );
 
+    it.each(['person:hidden-word', ':hidden-word', 'hidden-word'])(
+      'refuses an address with %s in it, without repeating it',
+      part => {
+        process.env.FACTORIAL_BASE_URL = `https://${part}@api.example.test`;
+        expect(() => getBaseUrl()).toThrow(/^FACTORIAL_BASE_URL must not hold/);
+        expect(() => getBaseUrl()).not.toThrow(/hidden-word/);
+      }
+    );
+
     it('names the variable when the base URL is not a URL', () => {
       process.env.FACTORIAL_BASE_URL = 'api.example.test';
       expect(() => getBaseUrl()).toThrow(ConfigurationError);

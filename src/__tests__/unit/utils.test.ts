@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, readFileSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, statSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import {
@@ -263,6 +263,11 @@ describe('Utils', () => {
 
       expect(written).toBe(target);
       expect(readFileSync(target, 'utf8')).toBe('first');
+    });
+
+    it.skipIf(process.platform === 'win32')('writes a file only its owner can read', async () => {
+      const written = await writeWithoutOverwriting(path.join(dir, 'a.pdf'), Buffer.from('a'));
+      expect(statSync(written).mode & 0o777).toBe(0o600);
     });
 
     it('never overwrites an existing file', async () => {

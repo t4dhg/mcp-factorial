@@ -279,6 +279,22 @@ describe('Cache Module', () => {
     });
   });
 
+  describe('a read overtaken by a write', () => {
+    it.each<[string, () => void]>([
+      ['one entry', () => cache.invalidate('overtaken')],
+      ['a prefix', () => cache.invalidatePrefix('over')],
+      ['everything', () => cache.clear()],
+    ])('is given to its caller but not kept, after clearing %s', async (_, invalidate) => {
+      let answer: (value: string) => void = () => {};
+      const early = cached('overtaken', () => new Promise<string>(resolve => (answer = resolve)));
+      invalidate();
+      answer('before');
+      expect(await early).toBe('before');
+      expect(await cached('overtaken', async () => 'after')).toBe('after');
+      expect(await cached('overtaken', async () => 'later')).toBe('after');
+    });
+  });
+
   describe('getTTL', () => {
     it('should return correct TTL for employees', () => {
       expect(getTTL('employees')).toBe(5 * 60 * 1000);

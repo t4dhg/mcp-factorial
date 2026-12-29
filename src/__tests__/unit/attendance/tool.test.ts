@@ -782,6 +782,21 @@ describe('create_edit_request and list_edit_requests', () => {
     expect(text).not.toMatch(TOKEN);
   });
 
+  it.each([
+    [{ clock_in: '2025-02-03T09:00:00+01:00' }, 'Error: clock_in: Time must be HH:MM'],
+    [{ observations: 'a'.repeat(501) }, 'Error: observations: '],
+  ])('refuses an edit request Factorial cannot be sent, before any token', async (part, error) => {
+    const result = await call({
+      action: 'create_edit_request',
+      employee_id: 2,
+      date: '2025-02-03',
+      reason: 'Forgot to clock in',
+      ...part,
+    });
+    expect(result.content[0].text).toContain(error);
+    expect(result.content[0].text).not.toMatch(TOKEN);
+  });
+
   it('refuses to file an update_shift edit request with no attendance_shift_id', async () => {
     const text = (
       await call({

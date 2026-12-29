@@ -9,6 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A write whose result is unknown no longer says "Please try again".** When Factorial did not answer a write in time, or answered with a server error or something unreadable, the change may have been made all the same, and a repeat could create the record twice. The error now says so and asks to read the record or list first, and that read is a fresh one. A read is still tried again.
+- `FACTORIAL_TIMEOUT_MS` also covers the arrival of the answer. An answer that stopped halfway could hold a request for minutes.
+- A failed connection says why, for example "Could not reach Factorial (ENOTFOUND)", and a read is tried again after one.
+- `factorial_attendance` `create_edit_request` refuses a time it cannot send before the preview instead of after the confirmation, and a shift that needs approval points to that action.
+- Downloaded documents, and folders created for them, can be read only by the user account that asked for them, on macOS and Linux.
+- An address setting with a user name or password in it is refused without repeating it. Such an address never worked, and the error showed the password. An API key that cannot be sent, for example with a line break in it, is refused the same way; the error showed the key.
 - **`factorial://org-chart` holds everybody.** When somebody is recorded as their own manager, or several people as each other's, they and everyone under them were missing from the chart. One of them is now at the top of it.
 - **`FACTORIAL_MAX_RETRIES=0` no longer stops every read.** With `0`, or with text that is not a number, no request was sent and each read failed with "Request failed after all retries". `0` now means one attempt. A `FACTORIAL_MAX_RETRIES` or `FACTORIAL_TIMEOUT_MS` that is not a usable number leaves the default in place.
 - **Long lists are read whole.** When a list had more than 100 records, the first request went out without a page number and the next ones with it. Factorial gives leaves and contract versions in another order without a page number, so some records came twice and as many were never read. A missing contract could give somebody the wrong job. Every page is now read in the same order.

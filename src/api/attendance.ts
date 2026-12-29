@@ -46,7 +46,7 @@ import {
   type UpdateShiftInput,
   type ClockInput,
 } from '../schemas.js';
-import { parseData, parseArray } from '../schemas/shared.js';
+import { parseData, parseArray, parseWritten } from '../schemas/shared.js';
 import { AuditAction, auditedOperation } from '../audit.js';
 import { validateId } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
@@ -95,8 +95,7 @@ function rewriteShiftWriteError(error: unknown, employeeId: number | undefined):
     ) {
       throw new Error(
         `${error.message}\n\nThis tenant appears to require approval for attendance edits. ` +
-          'Factorial offers an edit-timesheet-request flow (POST /attendance/edit_timesheet_requests) ' +
-          'that a manager approves; this server does not implement it yet.'
+          'File a request that a manager approves instead, with action create_edit_request.'
       );
     }
   }
@@ -169,7 +168,7 @@ export async function createShift(input: CreateShiftInput): Promise<Shift> {
     try {
       const shift = await postOne<unknown>(ENDPOINTS.shifts, { ...body, source: 'api' });
       cache.invalidatePrefix('shifts');
-      return parseData('Shift', ShiftSchema, shift);
+      return parseWritten('Shift', ShiftSchema, shift);
     } catch (error) {
       rewriteShiftWriteError(error, body.employee_id);
     }
@@ -183,7 +182,7 @@ export async function updateShift(id: number, input: UpdateShiftInput): Promise<
   return auditedOperation(AuditAction.UPDATE, 'shift', id, async () => {
     const shift = await patchOne<unknown>(endpointWithId(ENDPOINTS.shifts, id), body);
     cache.invalidatePrefix('shifts');
-    return parseData('Shift', ShiftSchema, shift);
+    return parseWritten('Shift', ShiftSchema, shift);
   });
 }
 
@@ -273,7 +272,7 @@ export async function createEditTimesheetRequest(
     async () => {
       const created = await postOne<unknown>(ENDPOINTS.editTimesheetRequests, body);
       cache.invalidatePrefix('shifts');
-      return parseData('EditTimesheetRequest', EditTimesheetRequestSchema, created);
+      return parseWritten('EditTimesheetRequest', EditTimesheetRequestSchema, created);
     }
   );
 }
@@ -292,7 +291,7 @@ async function clockAction(
         body: { ...body, now: formatLocalIso(now) },
       });
       cache.invalidatePrefix('shifts');
-      return parseData('Shift', ShiftSchema, shift);
+      return parseWritten('Shift', ShiftSchema, shift);
     } catch (error) {
       rewriteShiftWriteError(error, body.employee_id);
     }

@@ -3,6 +3,7 @@
  */
 
 import { z } from 'zod';
+import { unknownOutcome } from '../cache.js';
 import { SchemaValidationError } from '../errors.js';
 
 /**
@@ -63,6 +64,18 @@ export function parseData<T>(schemaName: string, schema: z.ZodSchema<T>, data: u
     throw new SchemaValidationError(schemaName, issues, { data });
   }
   return result.data;
+}
+
+/**
+ * Parse the answer to a write. It was accepted, so an answer in another shape
+ * is not a failure that may be repeated.
+ */
+export function parseWritten<T>(schemaName: string, schema: z.ZodSchema<T>, data: unknown): T {
+  try {
+    return parseData(schemaName, schema, data);
+  } catch (error) {
+    throw unknownOutcome(error as Error);
+  }
 }
 
 /**

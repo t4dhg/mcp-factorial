@@ -158,7 +158,9 @@ export async function writeWithoutOverwriting(
       attempt === 0 ? preferredPath : path.join(directory, `${stem} (${attempt})${extension}`);
 
     try {
-      await fs.writeFile(candidate, buffer, { flag: 'wx' });
+      // A payslip or a contract is for the person who asked for it, and not for
+      // every account of the computer.
+      await fs.writeFile(candidate, buffer, { flag: 'wx', mode: 0o600 });
       return candidate;
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;

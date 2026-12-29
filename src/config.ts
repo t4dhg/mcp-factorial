@@ -223,6 +223,10 @@ export function secureUrl(name: string, value: string): string {
   } catch {
     throw new ConfigurationError(`${name} is not a valid URL.`);
   }
+  // fetch refuses such an address, and its error repeats it with the password
+  if (url.username || url.password) {
+    throw new ConfigurationError(`${name} must not hold a user name or a password.`);
+  }
   if (url.protocol === 'https:') return value;
   if (url.protocol === 'http:' && LOOPBACK_HOSTS.includes(url.hostname)) return value;
   throw new ConfigurationError(

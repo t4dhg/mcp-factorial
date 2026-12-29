@@ -515,6 +515,7 @@ Document names come from Factorial metadata rather than from the caller, so down
 - The name is reduced to a single path segment, so a name containing path separators cannot redirect the download outside `output_dir`.
 - Control characters are dropped and over-long names are shortened, keeping the extension.
 - **Nothing is ever overwritten.** If the target name is already taken, the file is saved as `name (1).ext`, `name (2).ext` and so on. This protects existing files in `output_dir` and stops two documents that share a name from collapsing into one.
+- On macOS and Linux, a file, and a folder created for it, can be read only by your user account on the computer.
 
 Downloads still write wherever you point `output_dir`, so point it at a directory meant for downloads rather than a source tree or your home directory.
 

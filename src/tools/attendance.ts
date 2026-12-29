@@ -37,6 +37,7 @@ import {
   HALF_DAY_VALUES,
   SegmentInputSchema,
   DayInputSchema,
+  CreateEditTimesheetRequestInputSchema,
 } from '../schemas.js';
 import { clockOf } from '../attendance/zone.js';
 import {
@@ -65,8 +66,8 @@ import {
 import { payloadFingerprint, requireTargetConfirmation } from '../attendance/gate.js';
 
 const RETRY_NOTE =
-  'Re-running the identical call is safe against this run: the planner re-reads existing shifts ' +
-  'and skips whatever overlaps, so it writes only the missing records. This also covers a POST ' +
+  'Re-running the identical call is safe against this run, also for a record whose result is not ' +
+  'known: the planner re-reads existing shifts and skips whatever overlaps, so it writes only the missing records. This also covers a POST ' +
   'that timed out after Factorial committed it. It does not protect against another writer ' +
   'between the read and the writes (another session, a colleague clocking in through the app).';
 
@@ -713,7 +714,6 @@ export function registerAttendanceTool(server: McpServer) {
               );
             }
             const employeeId = resolveTargetEmployeeId(args.employee_id);
-            const name = await resolveEmployeeName(employeeId);
             const input = {
               employee_id: employeeId,
               request_type: requestType,
@@ -724,6 +724,13 @@ export function registerAttendanceTool(server: McpServer) {
               observations: args.observations,
               attendance_shift_id: args.attendance_shift_id,
             };
+            // Before the preview: a request that cannot be sent gets no token
+            const refused = CreateEditTimesheetRequestInputSchema.safeParse(input).error;
+            if (refused) {
+              const [{ path, message }] = refused.issues;
+              return textResponse(`Error: ${path.join('.')}: ${message}`);
+            }
+            const name = await resolveEmployeeName(employeeId);
             const gate = requireTargetConfirmation({
               operation: 'create_edit_request',
               employeeId,

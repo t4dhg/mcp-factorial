@@ -2,7 +2,13 @@
  * Document API endpoints: Folders, Documents, Downloads
  */
 
-import { extractApiMessage, fetchList, fetchOne, fetchPage } from '../http-client.js';
+import {
+  assertSendable,
+  extractApiMessage,
+  fetchList,
+  fetchOne,
+  fetchPage,
+} from '../http-client.js';
 import { cached, CACHE_TTL } from '../cache.js';
 import { debug, getApiVersion, getRequestSettings } from '../config.js';
 import { getUserLogin, LOGIN_COMMAND, LoginRequiredError } from '../auth/mode.js';
@@ -202,17 +208,16 @@ export async function getDocumentDownloadUrls(
 
   debug('Requesting document download URLs with OAuth2', { documentIds });
 
-  const request = (accessToken: string): Promise<Response> =>
-    fetch(`${resources}${ENDPOINTS.documentDownloadUrls}`, {
+  const request = async (accessToken: string): Promise<Response> => {
+    const headers = { Authorization: `Bearer ${accessToken}` };
+    assertSendable({ kind: 'user', headers });
+    return fetch(`${resources}${ENDPOINTS.documentDownloadUrls}`, {
       method: 'POST',
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        'Content-Type': 'application/json',
-        Accept: 'application/json',
-      },
+      headers: { ...headers, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ ids: documentIds }),
       signal: AbortSignal.timeout(timeout),
     });
+  };
 
   const accessToken = await getOAuth2AccessToken();
   let response = await request(accessToken);
@@ -328,7 +333,7 @@ export async function downloadDocument(
 
   // Ensure output directory exists
   const fs = await import('fs/promises');
-  await fs.mkdir(outputDir, { recursive: true });
+  await fs.mkdir(outputDir, { recursive: true, mode: 0o700 });
 
   // Generate filename from document name or ID with appropriate extension.
   // The document name is tenant-controlled metadata, so it is sanitized before

@@ -30,11 +30,11 @@ describe('factorial_documents downloads', () => {
   /** The access tokens the login has been refreshed to */
   let refreshed: number;
 
-  const logIn = () =>
+  const logIn = (accessToken = 'login-token-0') =>
     writeStoredLogin({
       version: 1,
       client_id: 'client-1',
-      access_token: 'login-token-0',
+      access_token: accessToken,
       refresh_token: 'refresh-0',
       expires_at: Date.now() + 30 * 60 * 1000,
       scope: null,
@@ -226,6 +226,14 @@ describe('factorial_documents downloads', () => {
       .filter(s => s.url.endsWith('/bulk_create'))
       .map(s => (s.init?.headers as Record<string, string>).Authorization);
     expect(used).toEqual(['Bearer login-token-0', 'Bearer login-token-1']);
+  });
+
+  it('sends no token that cannot be sent, and does not repeat it', async () => {
+    logIn('damaged\ntoken');
+    const text = await call({ action: 'download', id: 201 });
+    expect(text).toContain('The token of your login holds a character that cannot be sent');
+    expect(text).not.toContain('damaged');
+    expect(sent.filter(s => s.init?.method === 'POST')).toEqual([]);
   });
 
   it('asks for a new login when the fresh token is refused too', async () => {

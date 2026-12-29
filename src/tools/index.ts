@@ -186,7 +186,7 @@ async function main() {
 }
 
 main().catch(error => {
-  console.error('Fatal error:', error);
+  console.error(`Fatal error: ${error instanceof Error ? error.message : 'unknown'}`);
   process.exit(1);
 });
 

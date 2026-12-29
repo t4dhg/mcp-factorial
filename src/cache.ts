@@ -5,6 +5,7 @@
  */
 
 import { debug } from './config.js';
+import { WriteOutcomeUnknownError } from './errors.js';
 
 /**
  * Cache entry with data and expiration
@@ -38,6 +39,8 @@ export type ResourceType = keyof typeof CACHE_TTL;
 export class CacheManager {
   private cache = new Map<string, CacheEntry<unknown>>();
   private cleanupInterval: ReturnType<typeof setInterval> | null = null;
+  /** Grows each time something is invalidated, so a read that began before is not kept */
+  generation = 0;
 
   constructor() {
     // Run cleanup every minute
@@ -99,6 +102,7 @@ export class CacheManager {
    * Invalidate a specific cache entry
    */
   invalidate(key: string): boolean {
+    this.generation++;
     const deleted = this.cache.delete(key);
     if (deleted) {
       debug(`Cache invalidated: ${key}`);
@@ -110,6 +114,7 @@ export class CacheManager {
    * Invalidate all cache entries matching a prefix
    */
   invalidatePrefix(prefix: string): number {
+    this.generation++;
     let count = 0;
     for (const key of this.cache.keys()) {
       if (key.startsWith(prefix)) {
@@ -127,6 +132,7 @@ export class CacheManager {
    * Clear all cache entries
    */
   clear(): void {
+    this.generation++;
     const size = this.cache.size;
     this.cache.clear();
     debug(`Cache cleared (${size} entries)`);
@@ -176,6 +182,15 @@ export class CacheManager {
 export const cache = new CacheManager();
 
 /**
+ * The error of a write whose result is not known. It asks for the record to be
+ * read again, so nothing read before the write may answer that.
+ */
+export function unknownOutcome(cause: Error): WriteOutcomeUnknownError {
+  cache.clear();
+  return new WriteOutcomeUnknownError(cause);
+}
+
+/**
  * Helper to get cached data or fetch it
  * @param key - Cache key
  * @param fetcher - Function to fetch data if not cached
@@ -191,8 +206,10 @@ export async function cached<T>(
     return cachedValue;
   }
 
+  const { generation } = cache;
   const data = await fetcher();
-  cache.set(key, data, ttlMs);
+  // A write finished meanwhile: this answer may be from before it
+  if (cache.generation === generation) cache.set(key, data, ttlMs);
   return data;
 }
 

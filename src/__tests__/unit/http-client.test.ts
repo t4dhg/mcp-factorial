@@ -321,7 +321,7 @@ describe('HTTP Client', () => {
           method: 'POST',
           body: {},
         })
-      ).rejects.toThrow(ServerError);
+      ).rejects.toMatchObject({ name: 'WriteOutcomeUnknownError', cause: { name: 'ServerError' } });
 
       // Should only call once (no retry for non-idempotent POST)
       expect(mockFetch).toHaveBeenCalledTimes(1);

@@ -7,8 +7,10 @@
 import { getRequestSettings, debug, getApiKey } from './config.js';
 import { getUserLogin, LOGIN_COMMAND, LoginRequiredError, writeActor } from './auth/mode.js';
 import { getUserAccessToken } from './auth/user-token.js';
+import { unknownOutcome } from './cache.js';
 import { noteCompanyKeyWrite } from './auth/attribution.js';
 import {
+  ConfigurationError,
   AuthenticationError,
   AuthorizationError,
   NotFoundError,
@@ -19,6 +21,7 @@ import {
   ValidationError,
   ConflictError,
   UnprocessableEntityError,
+  FactorialError,
   isRetryableError,
   formatValidationErrors,
 } from './errors.js';
@@ -170,6 +173,21 @@ async function credentialFor(method: HttpMethod, rejected?: string): Promise<Cre
 }
 
 /**
+ * Refuse a credential that cannot be a header, for example a key pasted with a
+ * line break in it. fetch would refuse it too, with an error that repeats it.
+ */
+export function assertSendable(credential: Pick<Credential, 'kind' | 'headers'>): void {
+  try {
+    new Headers(credential.headers);
+  } catch {
+    throw new ConfigurationError(
+      `${credential.kind === 'user' ? 'The token of your login' : 'FACTORIAL_API_KEY'} holds a ` +
+        'character that cannot be sent, such as a line break. Nothing was sent.'
+    );
+  }
+}
+
+/**
  * Handle HTTP response and throw appropriate errors
  */
 async function handleResponse<T>(
@@ -188,7 +206,8 @@ async function handleResponse<T>(
     return data;
   }
 
-  const errorText = await response.text();
+  // The status alone says that it was refused, also when the text never arrives
+  const errorText = await response.text().catch(() => '');
   const errorData = parseErrorBody(errorText);
   const validationBody = errorData as {
     errors?: Record<string, string[]>;
@@ -299,6 +318,7 @@ export async function factorialRequest<T>(
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     // Resolved outside the timed section: a token refresh is its own request.
     const credential = await credentialFor(method, rejectedToken);
+    assertSendable(credential);
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeout);
 
@@ -326,13 +346,10 @@ export async function factorialRequest<T>(
         signal: controller.signal,
       });
 
-      clearTimeout(timeoutId);
       const result = await handleResponse<T>(response, endpoint, method, credential.kind);
       if (method !== 'GET' && credential.kind === 'company') noteCompanyKeyWrite();
       return result;
     } catch (error) {
-      clearTimeout(timeoutId);
-
       // A 401 means the request was not carried out, so repeating it is safe
       // for a write too. It does not count against the retry budget.
       if (error instanceof AuthenticationError && credential.kind === 'user') {
@@ -350,6 +367,12 @@ export async function factorialRequest<T>(
       // Convert abort to timeout error
       if (error instanceof Error && error.name === 'AbortError') {
         lastError = new TimeoutError(timeout, endpoint);
+      } else if (error instanceof TypeError && error.cause) {
+        const { code } = error.cause as { code?: string };
+        lastError = new NetworkError(
+          `Could not reach Factorial${code ? ` (${code})` : ''}. Please try again.`,
+          error
+        );
       } else if (error instanceof Error) {
         lastError = error;
       } else {
@@ -376,10 +399,36 @@ export async function factorialRequest<T>(
       } else {
         break;
       }
+    } finally {
+      // Only now: the body can stop arriving after the headers have
+      clearTimeout(timeoutId);
     }
   }
 
+  if (lastError && method !== 'GET' && !wasRefused(lastError)) {
+    throw unknownOutcome(lastError);
+  }
   throw lastError ?? new NetworkError('Request failed after all retries');
+}
+
+/** Failures of a connection that was never made, so nothing was sent */
+function wasNotSent(error: Error): boolean {
+  const { code = '', syscall } = ((error.cause as Error | undefined)?.cause ?? {}) as {
+    code?: string;
+    syscall?: string;
+  };
+  // These two can also end a connection that was in use
+  if (code === 'ENETUNREACH' || code === 'EHOSTUNREACH') return syscall === 'connect';
+  return ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'UND_ERR_CONNECT_TIMEOUT'].includes(code);
+}
+
+/** Whether a failed write certainly changed nothing */
+function wasRefused(error: Error): boolean {
+  if (error instanceof ServerError || error instanceof TimeoutError) return false;
+  if (error instanceof NetworkError) return wasNotSent(error);
+  // Any other error of ours is an answer of Factorial that refuses the request.
+  // The rest is what fetch or the JSON parser threw.
+  return error instanceof FactorialError || error.message.startsWith('FactorialHR API error');
 }
 
 /**
