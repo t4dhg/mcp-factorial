@@ -120,13 +120,13 @@ describe('factorial_employees update', () => {
     expect(text).toMatch(
       /^Employee updated in part\. .*not show the new value of: email, manager_id\./
     );
-    expect(text).not.toContain('Employee updated:');
+    expect(text).not.toMatch(/^Employee updated[.:]/);
   });
 
   it('says updated when the answer shows every value, ids as text included', async () => {
     answer = person({ first_name: 'New', manager_id: '8' });
     const text = await call({ action: 'update', first_name: 'New', manager_id: 8 });
-    expect(text).toMatch(/^Employee updated:/);
+    expect(text).toMatch(/^Employee updated\. /);
   });
 
   it('says nothing was updated when no value was taken', async () => {
@@ -165,7 +165,7 @@ describe('factorial_employees update', () => {
   it('takes the same name with other spacing or accents stored another way', async () => {
     answer = person({ first_name: 'Jos\u00e9 Test' });
     const text = await call({ action: 'update', first_name: ' Jose\u0301  Test ' });
-    expect(text).toMatch(/^Employee updated:/);
+    expect(text).toMatch(/^Employee updated\. /);
   });
 
   it('shows the record next to what was not taken', async () => {

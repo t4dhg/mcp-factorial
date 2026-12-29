@@ -7,7 +7,7 @@ import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
-import { createdResponse, requireChange, updatedResponse } from './saved.js';
+import { createdResponse, requireChange, updateNoted } from './saved.js';
 import { employeeAlreadyThere } from '../already-there.js';
 import { isCalendarDate } from '../utils.js';
 import { formatPaginationInfo } from '../pagination.js';
@@ -153,8 +153,12 @@ export function registerEmployeesTool(server: McpServer) {
               location_id: args.location_id,
             };
             requireChange(changes);
-            const record = await updateEmployee(args.id, changes);
-            return updatedResponse({ what: 'Employee', record, asked: changes });
+            const id = args.id;
+            return await updateNoted(
+              { what: 'Employee', asked: changes },
+              getEmployee(id, { fresh: true }),
+              () => updateEmployee(id, changes)
+            );
           }
 
           case 'terminate': {

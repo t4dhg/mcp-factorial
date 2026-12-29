@@ -7,6 +7,8 @@
  */
 
 import { formatJson, textResponse, type ToolResult } from '../tool-utils.js';
+import { WriteOutcomeUnknownError } from '../errors.js';
+import { inTime, plainLine, quotedValue } from '../utils.js';
 
 /** Fields where upper and lower case mean the same */
 const ANY_CASE = new Set(['gender', 'nationality', 'country', 'email']);
@@ -88,12 +90,90 @@ export function requireChange(asked: Record<string, Value>): void {
   }
 }
 
+/**
+ * How long a write waits for a read that only adds to its answer. The client
+ * gives up on the call after about a minute, and then the write is not sent.
+ */
+const EXTRA_READ_MS = 5_000;
+
+/** The record that a write is about to touch, or null when it cannot be read in time */
+export function readBefore<T extends object>(read: Promise<T>): Promise<T | null> {
+  return inTime(read, EXTRA_READ_MS).catch(() => null);
+}
+
+/** Whether both are the same to the letter; the order of a list does not count */
+function identical(held: unknown, asked: Value): boolean {
+  if (!Array.isArray(held) || !Array.isArray(asked)) {
+    // An ID or a number may come as text
+    return ['string', 'number', 'boolean'].includes(typeof held)
+      ? String(held) === String(asked)
+      : (held ?? '') === (asked ?? '');
+  }
+  const sorted = (list: readonly unknown[]) => list.map(String).sort().join();
+  return sorted(held) === sorted(asked as readonly number[]);
+}
+
+const listed = (ids: unknown[]) => ids.map(id => plainLine(String(id))).join(', ');
+
+/**
+ * What an update replaced, in words, so that it can be put back. Who is no
+ * longer in a list comes from the answer, because Factorial may ignore a list.
+ */
+function replacedBy(before: object | null, asked: Record<string, Value>, answer?: unknown): string {
+  if (!before) return 'What it held before could not be read.';
+  const [old, now] = [before, answer ?? {}] as Array<Record<string, unknown>>;
+  const replaced = Object.entries(asked)
+    .filter(([field, value]) => value !== undefined && !identical(old[field], value))
+    .map(([field]) => {
+      const held = old[field];
+      if (held === undefined) return `${field} not shown`;
+      if (!Array.isArray(held)) return `${field} ${held === null ? 'empty' : quotedValue(held)}`;
+      const left = now[field];
+      const kept = new Set(Array.isArray(left) ? left.map(String) : held.map(String));
+      const out = held.filter(id => !kept.has(String(id)));
+      return (
+        `${field} ${held.length > 0 ? listed(held) : 'empty'}` +
+        (out.length > 0 ? ` (no longer there: ${listed(out)})` : '')
+      );
+    });
+  return replaced.length > 0
+    ? `Before: ${replaced.join('; ')}.`
+    : 'It held these values before as well.';
+}
+
+/** Send a write. When nobody knows what became of it, the error also says `note`. */
+export async function noted<T>(write: Promise<T>, note: () => string | undefined): Promise<T> {
+  try {
+    return await write;
+  } catch (error) {
+    const more = error instanceof WriteOutcomeUnknownError && note();
+    // Another one, because calls that wait for the same answer share the first
+    throw more ? new Error(`${(error as Error).message} ${more}`, { cause: error }) : error;
+  }
+}
+
+/** An update whose answer says what it replaced */
+export async function updateNoted(
+  save: Omit<Save, 'record' | 'note'>,
+  read: Promise<object>,
+  write: () => Promise<unknown>
+): Promise<ToolResult> {
+  const before = await readBefore(read);
+  const record = await noted(write(), () => replacedBy(before, save.asked));
+  return updatedResponse({ ...save, record, note: replacedBy(before, save.asked, record) });
+}
+
 /** The answer to an update: an error when nothing shows that it happened */
 export function updatedResponse(save: Save): ToolResult {
   const missing = notShown(save);
-  if (missing.length === 0) return textResponse(formatJson(save.record, `${save.what} updated:`));
+  if (missing.length === 0) {
+    return textResponse(
+      formatJson(save.record, `${save.what} updated${save.note ? `. ${save.note}` : ':'}`)
+    );
+  }
 
-  const what = `Factorial's answer does not show the new value of: ${missing.join(', ')}. Read the ${save.what.toLowerCase()} again to see what was saved.`;
+  const before = save.note ? ` ${save.note}` : '';
+  const what = `Factorial's answer does not show the new value of: ${missing.join(', ')}. Read the ${save.what.toLowerCase()} again to see what was saved.${before}`;
   const given = Object.values(save.asked).filter(value => value !== undefined).length;
   if (missing.length === given) {
     throw new Error(`Nothing shows that the ${save.what.toLowerCase()} was updated. ${what}`);

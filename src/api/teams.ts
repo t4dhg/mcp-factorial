@@ -30,8 +30,9 @@ export async function listTeams(options?: PaginationInput): Promise<PaginatedRes
 /**
  * Get a specific team by ID
  */
-export async function getTeam(id: number): Promise<Team> {
+export async function getTeam(id: number, options?: { fresh?: boolean }): Promise<Team> {
   validateId(id, 'team');
+  if (options?.fresh) cache.invalidate(`team:${id}`);
 
   return cached(
     `team:${id}`,

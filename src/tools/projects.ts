@@ -9,14 +9,16 @@ import { checkConfirmation } from './shared.js';
 import { aboutTarget } from './targets.js';
 import { asJson, textResponse, formatToolError, formatJson, narrowedBy } from '../tool-utils.js';
 import { ProjectSchema, UpdateProjectTaskInputSchema } from '../schemas.js';
-import { isCalendarDate } from '../utils.js';
-import { createdResponse, requireChange, updatedResponse } from './saved.js';
+import { isCalendarDate, plainLine } from '../utils.js';
+import { createdResponse, noted, readBefore, requireChange, updatedResponse } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listProjects,
   getProject,
   listProjectTasks,
   listProjectWorkers,
+  getProjectWorker,
+  getShift,
   listTimeRecords,
   createProject,
   updateProject,
@@ -35,6 +37,23 @@ import {
 const taskStatus = UpdateProjectTaskInputSchema.shape.status;
 const PROJECT_STATUSES = ['active', 'closed', 'draft'];
 const TASK_STATUS_ERROR = 'Error: a task status is one of todo, in_progress, done, discarded';
+
+/** Factorial's reference does not say that it checks that the two go together */
+async function otherPersonNote(workerId: number, shiftId: number): Promise<string | undefined> {
+  const [worker, shift] = await Promise.all([
+    readBefore(getProjectWorker(workerId)),
+    readBefore(getShift(shiftId)),
+  ]);
+  if (!worker?.employee_id || !shift) {
+    return 'Whether the project worker and the shift are of the same person could not be read.';
+  }
+  const [works, clocked] = [worker.employee_id, shift.employee_id].map(id => plainLine(String(id)));
+  if (works === clocked) return undefined;
+  return (
+    `CHECK THIS: project worker ${workerId} is employee ${works}, but shift ${shiftId} is of ` +
+    `employee ${clocked}. If that is not meant, remove the record with delete_time.`
+  );
+}
 
 export function registerProjectsTool(server: McpServer) {
   server.registerTool(
@@ -383,14 +402,16 @@ export function registerProjectsTool(server: McpServer) {
               date: args.date,
               description: args.description,
             };
-            const record = await createTimeRecord({
-              ...asked,
-              project_worker_id: args.project_worker_id,
-            });
+            const note = await otherPersonNote(args.project_worker_id, args.attendance_shift_id);
+            const record = await noted(
+              createTimeRecord({ ...asked, project_worker_id: args.project_worker_id }),
+              () => note
+            );
             return createdResponse({
               what: 'Time record',
               record,
               asked,
+              note,
               recordField: { minutes: 'imputed_minutes', description: 'observations' },
             });
           }

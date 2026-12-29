@@ -8,7 +8,7 @@ import { inputArray } from '../schemas/shared.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget } from './targets.js';
 import { asJson, textResponse, formatToolError } from '../tool-utils.js';
-import { createdResponse, requireChange, updatedResponse } from './saved.js';
+import { createdResponse, requireChange, updateNoted } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import { listTeams, getTeam, createTeam, updateTeam, deleteTeam } from '../api/index.js';
 
@@ -25,8 +25,16 @@ export function registerTeamsTool(server: McpServer) {
         limit: z.number().optional().default(100).describe('Items per page'),
         name: z.string().optional().describe('Team name'),
         description: z.string().optional().describe('Team description'),
-        lead_ids: inputArray(z.number()).optional().describe('Team lead employee IDs'),
-        employee_ids: inputArray(z.number()).optional().describe('Member employee IDs'),
+        lead_ids: inputArray(z.number())
+          .optional()
+          .describe(
+            'Team lead employee IDs. An update sends them as the whole list, so include who stays'
+          ),
+        employee_ids: inputArray(z.number())
+          .optional()
+          .describe(
+            'Member employee IDs. An update sends them as the whole list, so include who stays'
+          ),
         confirm: z.boolean().optional().describe('Confirm delete'),
       },
     },
@@ -73,8 +81,10 @@ export function registerTeamsTool(server: McpServer) {
               employee_ids: args.employee_ids,
             };
             requireChange(asked);
-            const record = await updateTeam(args.id, asked);
-            return updatedResponse({ what: 'Team', record, asked });
+            const id = args.id;
+            return await updateNoted({ what: 'Team', asked }, getTeam(id, { fresh: true }), () =>
+              updateTeam(id, asked)
+            );
           }
 
           case 'delete': {

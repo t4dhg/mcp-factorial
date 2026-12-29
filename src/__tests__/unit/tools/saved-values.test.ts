@@ -365,7 +365,9 @@ describe('values Factorial did not take', () => {
 
   it('are not named when the members are the same in another order', async () => {
     answers = [{ id: '1', name: 'Team', employee_ids: ['10', '9'] }];
-    expect(await teams('update', { id: 1, employee_ids: [9, 10] })).toMatch(/^Team updated:/);
+    expect(await teams('update', { id: 1, employee_ids: [9, 10] })).toMatch(
+      /^Team updated\. It held these values before as well\./
+    );
   });
 
   it('are not named when only the way of writing them differs', async () => {
@@ -431,8 +433,11 @@ describe('values Factorial did not take', () => {
     answers = [{ id: '2', project_worker_id: '4', attendance_shift_id: '12' }];
     expect(
       await projects('create_time', { project_worker_id: 4, attendance_shift_id: 12 })
-    ).toMatch(/^Time record created:/);
-    expect(requests[0].body).toEqual({ project_worker_id: '4', attendance_shift_id: '12' });
+    ).toMatch(/^Time record created\. Whether .* could not be read\./);
+    expect(requests.find(({ method }) => method === 'POST')?.body).toEqual({
+      project_worker_id: '4',
+      attendance_shift_id: '12',
+    });
   });
 
   it('include the attendees of a session and the description of a work area', async () => {
