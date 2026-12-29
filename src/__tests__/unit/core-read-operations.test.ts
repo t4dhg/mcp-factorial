@@ -448,6 +448,94 @@ describe('Core Read Operations', () => {
       expect(mockFetch).not.toHaveBeenCalled();
     });
 
+    it.each([
+      ['ids', { ids: [5, 1] }],
+      ['start_on', { start_on: '2025-01-10' }],
+      ['end_on', { end_on: '2025-01-20' }],
+      ['workable', { workable: true }],
+      ['not workable', { workable: false }],
+      ['updated_at', { updated_at: '2025-01-16' }],
+      ['half_day', { half_day: 'end_of_day' as const }],
+    ])('keeps to %s also when the API ignores it', async (name, filter) => {
+      const right = {
+        ...shift,
+        id: '1',
+        date: '2025-01-15',
+        reference_date: '2025-01-15',
+        workable: filter.workable ?? true,
+        updated_at: '2025-01-16T10:00:00Z',
+        half_day: 'end_of_day',
+      };
+      const other = {
+        ids: {},
+        start_on: { date: '2025-01-09', reference_date: '2025-01-09' },
+        end_on: { date: '2025-01-21', reference_date: '2025-01-21' },
+        workable: { workable: false },
+        'not workable': { workable: true },
+        updated_at: { updated_at: '2025-01-17T00:00:00Z' },
+        half_day: { half_day: 'beggining_of_day' },
+      }[name];
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ data: [{ ...right, id: '2', ...other }, right] }),
+      });
+
+      const result = await listShifts({ start_on: '2025-01-01', end_on: '2025-01-31', ...filter });
+
+      expect(result.data).toEqual([expect.objectContaining(right)]);
+    });
+
+    it('leaves a day written another way to the API', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ data: [shift] }),
+      });
+
+      const result = await listShifts({
+        start_on: '2025-1-2',
+        end_on: '2025-01-31T00:00:00Z',
+        updated_at: '15/01/2025',
+      });
+
+      expect(result.data).toHaveLength(1);
+    });
+
+    it('keeps a shift whose day or reference day is in the range', async () => {
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: [{ ...shift, date: '2025-02-01', reference_date: '2025-01-31' }],
+        }),
+      });
+      const result = await listShifts({ start_on: '2025-01-31', end_on: '2025-01-31' });
+      expect(result.data).toHaveLength(1);
+    });
+
+    it('keeps the first and the last day, and a shift with no moment of change', async () => {
+      const days = ['2025-01-01', '2025-01-31'].map((date, i) => ({
+        ...shift,
+        id: `${i}`,
+        date,
+        updated_at: null,
+      }));
+      mockFetch.mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({ data: days }),
+      });
+
+      const result = await listShifts({
+        start_on: '2025-01-01',
+        end_on: '2025-01-31',
+        updated_at: '2025-01-16',
+      });
+
+      expect(result.data.map(s => s.date)).toEqual(['2025-01-01', '2025-01-31']);
+    });
+
     it('pages client-side because the API ignores page and limit', async () => {
       const many = Array.from({ length: 7 }, (_, i) => ({ ...shift, id: String(i + 1) }));
       mockFetch.mockResolvedValueOnce({

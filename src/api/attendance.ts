@@ -140,8 +140,25 @@ export async function listShifts(
 
   // The reference spells the first half both ways
   const half = (value: string | null) => value?.replace('beginning', 'beggining');
+  const { ids, workable, half_day } = options;
+  // Factorial may read a day that is written another way, which cannot be compared as text
+  const [start_on, end_on, updated_at] = [options.start_on, options.end_on, options.updated_at].map(
+    day => (/^\d{4}-\d{2}-\d{2}$/.test(day ?? '') ? day : undefined)
+  );
+  const wanted = new Set(ids?.map(String));
+  // Factorial applies all of these. One that it stopped knowing would be ignored
+  // without an error, and the answer would still say that it was applied.
   const parsed = parseArray('Shift', ShiftSchema, shifts).filter(
-    shift => options.half_day === undefined || half(shift.half_day) === options.half_day
+    shift =>
+      (half_day === undefined || half(shift.half_day) === half_day) &&
+      (wanted.size === 0 || wanted.has(shift.id)) &&
+      // The two days differ for a shift that belongs to the day before
+      [shift.date, shift.reference_date ?? shift.date].some(
+        day => (!start_on || day >= start_on) && (!end_on || day <= end_on)
+      ) &&
+      (workable === undefined || shift.workable === workable) &&
+      // Factorial gives the moment in UTC, and takes a day
+      (updated_at === undefined || !shift.updated_at || shift.updated_at.startsWith(updated_at))
   );
   return sliceForPagination(ofEmployees(parsed, options.employee_ids), params);
 }

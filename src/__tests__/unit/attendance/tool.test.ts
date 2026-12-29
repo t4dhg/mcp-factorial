@@ -139,7 +139,7 @@ describe('factorial_attendance tool', () => {
 
   it('list defaults to the configured identity and says so; [] asks for the whole company', async () => {
     vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '2');
-    routeFetch({ shifts: [shiftsFixture.data[0]] });
+    routeFetch({ shifts: [{ ...shiftsFixture.data[0], date: '2026-12-01' }] });
     const mine = await call({ action: 'list', start_on: '2026-12-01', end_on: '2026-12-31' });
     expect(mine.content[0].text).toContain(
       'Found 1 shift for employee 2 with start_on 2026-12-01 and end_on 2026-12-31 ('

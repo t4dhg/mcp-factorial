@@ -8,6 +8,7 @@
  */
 
 import * as z from 'zod';
+import { buildPaginationParams } from '../pagination.js';
 import { textResponse, type ToolResult } from '../tool-utils.js';
 import { CONFIRMING, TAKEN_ARGUMENTS } from './taken-arguments.js';
 
@@ -24,6 +25,21 @@ function impossibleIds(args: Arguments): string[] {
     .filter(([name]) => /(^|_)ids?$/.test(name))
     .filter(([, value]) => !(Array.isArray(value) ? value : [value]).every(possible))
     .map(([name]) => name);
+}
+
+/** A page or limit that the pager does not take as it was given, and what it took */
+function changedPaging(args: Arguments): string {
+  // These two read every page, and say so themselves
+  const { action, employee_id, pending_for_me } = args;
+  if (action === 'list_leaves' && pending_for_me) return '';
+  if (action === 'list_allowances' && employee_id !== undefined) return '';
+  const asked = args as { page?: number; limit?: number };
+  const taken = buildPaginationParams(asked);
+  const changed = (['page', 'limit'] as const)
+    .filter(name => asked[name] !== undefined && asked[name] !== taken[name])
+    .map(name => `${name} ${asked[name]} was taken as ${taken[name]}`);
+  if (changed.length === 0) return '';
+  return `${changed.join(', and ')}: both are whole numbers from 1, and a page holds at most 100.`;
 }
 
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
@@ -58,9 +74,15 @@ function withUnusedNamed(
       )
       .filter(([name, value]) => !same(value, defaults[name]))
       .map(([name]) => name);
-    if (unused.length === 0) return result;
+    const text = [
+      unused.length > 0 &&
+        `Not used, because ${action} does not take it: ${unused.join(', ')}. What follows is the same as without it.`,
+      changedPaging({ ...Object.fromEntries(used), action }),
+    ]
+      .filter(Boolean)
+      .join('\n');
+    if (!text) return result;
     // First, so that it is read before a list that may be long
-    const text = `Not used, because ${action} does not take it: ${unused.join(', ')}. What follows is the same as without it.`;
     return { ...result, content: [{ type: 'text', text }, ...result.content] };
   };
 }

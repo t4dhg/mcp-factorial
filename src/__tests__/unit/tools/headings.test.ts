@@ -273,6 +273,7 @@ describe('records of somebody else', () => {
     const shift = (id: string, half_day: string | null) => ({
       ...shiftsFixture.data[0],
       id,
+      date: days.start_on,
       half_day,
     });
     vi.stubGlobal(

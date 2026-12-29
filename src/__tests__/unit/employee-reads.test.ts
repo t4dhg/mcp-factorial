@@ -42,7 +42,7 @@ const reads: Array<[string, string, object, Read]> = [
   [
     'listShifts',
     '/attendance/shifts',
-    shiftsFixture.data[0],
+    { ...shiftsFixture.data[0], date: from },
     async ids => (await listShifts(range(ids))).data,
   ],
   [

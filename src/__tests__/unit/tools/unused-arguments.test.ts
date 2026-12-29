@@ -221,3 +221,70 @@ it('publishes a schema that does not invite names the tool does not have', async
   for (const { name, inputSchema } of (await client.listTools()).tools)
     expect(inputSchema, name).not.toHaveProperty('additionalProperties');
 });
+
+it.each([
+  [{ limit: 500 }, 'limit 500 was taken as 100'],
+  [{ limit: 0 }, 'limit 0 was taken as 1'],
+  [{ page: 0, limit: 2.5 }, 'page 0 was taken as 1, and limit 2.5 was taken as 2'],
+])('says that %j was changed, before the list', async (paging, said) => {
+  const { texts } = await call('factorial_employees', { action: 'list', ...paging });
+  expect(texts[0]).toBe(`${said}: both are whole numbers from 1, and a page holds at most 100.`);
+  expect(texts[1]).toContain('Found');
+});
+
+it('says nothing of a page and limit that are taken as they are, or not taken at all', async () => {
+  const right = await call('factorial_employees', { action: 'list', page: 2, limit: 100 });
+  expect(right.texts[0]).toContain('Found');
+  const { texts } = await call('factorial_employees', { action: 'get', id: 1, limit: 500 });
+  expect(texts[0]).toBe(
+    'Not used, because get does not take it: limit. What follows is the same as without it.'
+  );
+});
+
+it('names an argument that is not taken as well as a limit that was changed', async () => {
+  const { texts } = await call('factorial_employees', { action: 'list', limit: 500, id: 1 });
+  expect(texts[0]).toMatch(/^Not used, because list does not take it: id\..*\nlimit 500 was taken/);
+});
+
+it.each([
+  [{ action: 'list_allowances', employee_id: 1 }, 'every balance of the employee is here'],
+  [{ action: 'list_leaves', pending_for_me: true }, '(every page read)'],
+])('says nothing of a limit where %j reads every page', async (args, list) => {
+  vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '1');
+  const reports = inventEmployees(4).map(person => ({ ...person, timeoff_manager_id: '1' }));
+  const standIn = globalThis.fetch;
+  vi.stubGlobal(
+    'fetch',
+    standInFetch(
+      {
+        '/employees/employees': reports,
+        '/timeoff/leaves': [],
+        '/timeoff/allowances': [],
+        '/timeoff/allowance_stats': [],
+      },
+      requests
+    )
+  );
+  const { texts, isError } = await call('factorial_time_off', { ...args, limit: 500, page: 0 });
+  vi.stubGlobal('fetch', standIn);
+  vi.stubEnv('FACTORIAL_EMPLOYEE_ID', undefined);
+  expect(isError).toBeFalsy();
+  expect(texts.join('\n')).toContain(list);
+  expect(texts.join('\n')).not.toContain('was taken as');
+});
+
+it('gives the reason of Factorial for a day that does not exist', async () => {
+  const standIn = globalThis.fetch;
+  const reason = 'Could not coerce value ("2026-02-30") of type (String) to desired type (Date)';
+  vi.stubGlobal('fetch', async () =>
+    Response.json({ errors: { errors: [reason] } }, { status: 400 })
+  );
+  const { texts } = await call('factorial_time_off', {
+    action: 'list_leaves',
+    start_on: '2026-02-30',
+    finish_on: '2026-03-02',
+  });
+  vi.stubGlobal('fetch', standIn);
+  expect(texts.join('\n')).toContain(reason);
+  expect(texts.join('\n')).not.toContain('Found');
+});
