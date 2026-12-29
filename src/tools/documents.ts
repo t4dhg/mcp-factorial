@@ -2,6 +2,7 @@
  * Documents tool registration
  */
 
+import { ownEmployeeHint } from '../attendance/identity.js';
 import { basename } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { MISLEADING_CHARACTERS, validateId } from '../utils.js';
@@ -74,7 +75,12 @@ export function registerDocumentsTool(server: McpServer) {
           ])
           .describe('Action'),
         id: z.number().optional().describe('Folder/document ID'),
-        employee_id: z.number().optional().describe('Employee ID'),
+        employee_id: z
+          .number()
+          .optional()
+          .describe(
+            'Employee ID. If you leave it out where it is needed, the answer says which is yours, if the server knows'
+          ),
         folder_id: z
           .number()
           .optional()
@@ -141,7 +147,10 @@ export function registerDocumentsTool(server: McpServer) {
           }
 
           case 'get_by_employee': {
-            if (!args.employee_id) return textResponse('Error: employee_id is required');
+            if (!args.employee_id)
+              return textResponse(
+                `Error: employee_id is required.${ownEmployeeHint(args.employee_id)}`
+              );
             const result = await listDocuments({
               employee_id: args.employee_id,
               folder_id: args.folder_id,
@@ -193,7 +202,10 @@ export function registerDocumentsTool(server: McpServer) {
           }
 
           case 'download_payslips': {
-            if (!args.employee_id) return textResponse('Error: employee_id is required');
+            if (!args.employee_id)
+              return textResponse(
+                `Error: employee_id is required.${ownEmployeeHint(args.employee_id)}`
+              );
             if (!args.output_dir)
               return textResponse('Error: output_dir is required for downloads');
             const { downloaded, failures } = await downloadEmployeePayslips(

@@ -123,6 +123,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Outside `factorial_attendance`, where you are the default, an action that needs an `employee_id` and gets none, and the list of allowances, name the caller's own ID when the server knows it: from the login, or from `FACTORIAL_EMPLOYEE_ID`. It is not taken by itself, because somebody else may be meant.
 - A list in an answer has one line for each record instead of one for each field, and the org chart has one for each person. The fields and values are the same.
 
 ### Documentation

@@ -4,6 +4,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
+import { ownEmployeeHint } from '../attendance/identity.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget } from './targets.js';
 import { asJson, textResponse, formatToolError, formatJson, narrowedBy } from '../tool-utils.js';
@@ -305,7 +306,9 @@ export function registerProjectsTool(server: McpServer) {
 
           case 'assign_worker': {
             if (!args.project_id || !args.employee_id) {
-              return textResponse('Error: project_id and employee_id are required');
+              return textResponse(
+                `Error: project_id and employee_id are required.${ownEmployeeHint(args.employee_id)}`
+              );
             }
             const worker = await assignProjectWorker({
               project_id: args.project_id,

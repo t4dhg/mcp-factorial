@@ -58,6 +58,27 @@ export function resolveTargetEmployeeId(explicit: number | undefined): number {
   return configured;
 }
 
+/**
+ * For an action that needs an employee: when none was given, whose ID is the
+ * caller's. It is named and not taken, because the one who was meant may be
+ * somebody else, and it is not named beside an ID that was given.
+ */
+export function ownEmployeeHint(given?: number): string {
+  if (given !== undefined) return '';
+  let own: number | undefined;
+  let problem = '';
+  try {
+    own = getConfiguredEmployeeId();
+  } catch (error) {
+    // Its first sentence: the rest is advice on attendance
+    const reason = error instanceof Error ? error.message : String(error);
+    problem = ` (${reason.split('. ')[0].replace(/\.$/, '')})`;
+  }
+  return own === undefined
+    ? ` This server does not know which employee you are${problem}: find the ID with factorial_employees search.`
+    : ` This server is set up with ${own} as your own employee ID; for anybody else, find the ID with factorial_employees search.`;
+}
+
 /** True when the target is the configured identity (never true when unset) */
 export function isConfiguredIdentity(employeeId: number): boolean {
   const configured = getConfiguredEmployeeId();

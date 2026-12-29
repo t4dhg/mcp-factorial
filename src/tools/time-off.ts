@@ -38,7 +38,7 @@ import {
   rejectLeave,
 } from '../api/index.js';
 import { leaveAlreadyThere } from '../already-there.js';
-import { resolveEmployeeName } from '../attendance/identity.js';
+import { resolveEmployeeName, ownEmployeeHint } from '../attendance/identity.js';
 import { requireTargetConfirmation } from '../attendance/gate.js';
 import {
   checkLeaveApprover,
@@ -228,7 +228,12 @@ export function registerTimeOffTool(server: McpServer) {
           ])
           .describe('Action'),
         id: z.number().optional().describe('Leave/type ID'),
-        employee_id: z.number().optional().describe('Employee ID'),
+        employee_id: z
+          .number()
+          .optional()
+          .describe(
+            'Employee ID. If you leave it out, create and list_allowances say which is yours, if the server knows'
+          ),
         leave_type_id: z
           .number()
           .optional()
@@ -414,7 +419,7 @@ export function registerTimeOffTool(server: McpServer) {
             const result = await listAllowances({ page: args.page, limit: args.limit });
             return textResponse(
               "Allowances defined by the time-off policies. These are rules, not anybody's balance: " +
-                'pass employee_id for the balances of one employee. ' +
+                `pass employee_id for the balances of one employee.${ownEmployeeHint()} ` +
                 `Found ${result.data.length} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data)}`
             );
           }
@@ -422,7 +427,7 @@ export function registerTimeOffTool(server: McpServer) {
           case 'create': {
             if (!args.employee_id || !args.leave_type_id || !args.start_on || !args.finish_on) {
               return textResponse(
-                'Error: employee_id, leave_type_id, start_on, and finish_on are required'
+                `Error: employee_id, leave_type_id, start_on, and finish_on are required.${ownEmployeeHint(args.employee_id)}`
               );
             }
             const there = await leaveAlreadyThere({

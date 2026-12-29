@@ -4,6 +4,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
+import { ownEmployeeHint } from '../attendance/identity.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
@@ -205,7 +206,9 @@ export function registerTrainingTool(server: McpServer) {
 
           case 'enroll': {
             if (!args.training_id || !args.employee_id) {
-              return textResponse('Error: training_id and employee_id are required');
+              return textResponse(
+                `Error: training_id and employee_id are required.${ownEmployeeHint(args.employee_id)}`
+              );
             }
             const enrollment = await enrollInTraining({
               training_id: args.training_id,

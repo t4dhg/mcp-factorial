@@ -4,6 +4,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
+import { ownEmployeeHint } from '../attendance/identity.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
@@ -45,7 +46,12 @@ export function registerContractsTool(server: McpServer) {
         action: z
           .enum(['list', 'get_with_employee', 'by_job_role', 'by_job_level'])
           .describe('Action'),
-        employee_id: z.number().optional().describe('Employee ID (for list/get_with_employee)'),
+        employee_id: z
+          .number()
+          .optional()
+          .describe(
+            'Employee ID (for list/get_with_employee). get_with_employee without it says which is yours, if the server knows'
+          ),
         job_role_id: z
           .number()
           .optional()
@@ -78,7 +84,10 @@ export function registerContractsTool(server: McpServer) {
           }
 
           case 'get_with_employee': {
-            if (!args.employee_id) return textResponse('Error: employee_id is required');
+            if (!args.employee_id)
+              return textResponse(
+                `Error: employee_id is required.${ownEmployeeHint(args.employee_id)}`
+              );
             const data = await getEmployeeWithContract(args.employee_id);
             const state = data.contract && contractState(data.contract);
             const heading =
