@@ -24,6 +24,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Security
 
+- When Factorial refuses a request (400 or 422), its answer can hold a record or the refused value. The error no longer repeats what is in a field whose name is one of a person's data, such as a name, an address, a salary or a bank number: it gives the name of the field, and the reason if it reads as one. It repeated the whole answer.
 - A name, description or reason that somebody typed in Factorial stays on its line in prompts, in the list of resources, in the texts of `factorial_attendance` and of leave decisions, and in an error that quotes Factorial, without line breaks, control characters or marks that turn the direction of the text. Records given as JSON keep it as it is, except `timeoff_manager_name`, which this server adds. In a prompt, an employee's name with a line break read as an instruction to the model.
 - An error no longer repeats a key, a token or a secret (of 8 characters or more) that this server sent, when Factorial's reason contains it. It says `[credential]` in its place.
 - **A redirect no longer takes the API key, a token or the body of a request to another host.** Node's `fetch` sends the `x-api-key` header, and the body of a POST after a 307 or 308, on to whatever host a redirect names. Now a redirect is followed only on the same scheme, host and port, a write follows it only when it keeps its method and body, and the error names the address that was refused.

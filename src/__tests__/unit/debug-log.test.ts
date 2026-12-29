@@ -65,7 +65,10 @@ describe('the debug log', () => {
   });
 
   it('names the fields Factorial refused, without its text', async () => {
-    answer = json({ errors: { email: ['invented@example.com is taken'] } }, 422);
+    answer = json(
+      { errors: { email: ['is taken'], base: ['invented@example.com is taken'] } },
+      422
+    );
     await expect(createEmployee(person)).rejects.toThrow('invented@example.com is taken');
 
     const log = written.join('\n');
@@ -126,7 +129,10 @@ describe('the debug log', () => {
   });
 
   it('keeps the values and the error in memory, where nothing outside the process reads them', async () => {
-    answer = json({ errors: { email: ['invented@example.com is taken'] } }, 422);
+    answer = json(
+      { errors: { email: ['is taken'], base: ['invented@example.com is taken'] } },
+      422
+    );
     await expect(createEmployee(person)).rejects.toThrow();
 
     const [entry] = auditLogger.getRecentLogs(1);

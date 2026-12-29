@@ -501,22 +501,88 @@ function wholeSentenceIn(error: unknown): string | undefined {
 /** How deep a list of refused fields is followed; Factorial's have one or two levels */
 const DEEPEST_FIELD = 5;
 
-/** What an answer says about the refused fields: by field, in a list, or as a text */
-function refusalsIn(errors: unknown, depth = 0): string {
-  if (typeof errors === 'string') return quote(errors);
-  if (errors === null || typeof errors !== 'object' || depth === DEEPEST_FIELD) {
-    return quote(JSON.stringify(errors));
+/** Fields that hold something about a person, what somebody wrote about one, or the refused value */
+const PERSONAL =
+  /name|mail|phone|address|street|city|postal|zip|birth|gender|national|country|identifier|tax|social|security|bank|iban|swift|bic|salary|amount|contact|disab|description|observation|comment|note|born|value|input|given|medical|(?:^|_)(?:dni|nif|nie|nss|sex)(?:_|$)/i;
+
+const NEGATION = "(?:not|n't)";
+
+/**
+ * How the reason starts for which a value was refused, in English or Spanish.
+ * Only what refuses a value: "Has diabetes" or "Is not well" is about a person.
+ */
+const REASON = new RegExp(
+  '^(?:' +
+    [
+      '(?:(?:is|are|was|has|have|already) )*(?:been )?(?:taken|used|in use|empty|blank|required|invalid|missing|reserved|unknown|unsupported|refused|duplicated?|too (?:long|short|big|small|large|many|few|low|high|weak))',
+      `(?:is|are) ?${NEGATION} (?:valid|included|allowed|permitted|unique|supported|recogni[sz]ed|an? (?:valid|number|email|date))`,
+      `(?:must|should|may|can|could|ca)(?: ?${NEGATION}|not)? (?:not )?(?:be|have|match|contain|start|end|exist|belong|include)`,
+      `(?:does|do) ?${NEGATION} (?:match|exist|belong|contain)`,
+      'already (?:exists|assigned|registered)',
+      '(?:needs|has) to be',
+      '(?:no )?(?:es|está|son) (?:válid|inválid|obligatori|requerid|vací|demasiado|en uso)',
+      '(?:no )?(?:puede|debe|tiene que|existe|coincide)',
+      'ya (?:existe|está en uso|ha sido)',
+      'falta',
+    ].join('|') +
+    ')',
+  'iu'
+);
+
+/** What an error says, beside the value it is about */
+const SAYS = new Set(['message', 'error', 'title', 'detail', 'code', 'type', 'status']);
+
+/** An address, or a number as long as that of a phone, a person or an account */
+const TELLS_WHO = /@|\d(?:[\s.-]?\d){4}/;
+
+const NOT_REPEATED = '(a value, not repeated here)';
+
+/** Whether an object is a record of Factorial, and not an error or the refused fields */
+const isRecord = (errors: object): boolean => {
+  const { id } = errors as { id?: unknown };
+  return (
+    (typeof id === 'number' || (typeof id === 'string' && /\d/.test(id))) &&
+    !sentenceIn(errors) &&
+    Object.keys(errors).some(field => /_id$|_at$/.test(field) || PERSONAL.test(field))
+  );
+};
+
+/**
+ * What an answer says about the refused fields: by field, in a list, or as a
+ * text. An answer can hold the refused values too, or a whole record, so below
+ * a personal field only a reason is repeated.
+ */
+function refusalsIn(errors: unknown, depth = 0, personal = false): string {
+  if (errors === null || typeof errors !== 'object') {
+    const text = typeof errors === 'string' ? errors : JSON.stringify(errors);
+    const told =
+      !personal ||
+      errors === null ||
+      (REASON.test(text.trim().replace(/’/g, "'")) && !TELLS_WHO.test(text));
+    return told ? quote(text) : NOT_REPEATED;
   }
+  if (depth === DEEPEST_FIELD) return '(more, not repeated here)';
   if (Array.isArray(errors)) {
     return errors
       .map(error => {
         const sentence = wholeSentenceIn(error);
-        return sentence ? quote(sentence) : refusalsIn(error, depth + 1);
+        return sentence ? quote(sentence) : refusalsIn(error, depth + 1, personal);
       })
       .join(', ');
   }
-  return Object.entries(errors)
-    .map(([field, value]) => `${field}: ${refusalsIn(value, depth + 1)}`)
+  const named = Object.entries(errors).map(
+    ([field, value]) =>
+      [TELLS_WHO.test(field) ? '(a name, not repeated here)' : field, value] as const
+  );
+  if (isRecord(errors)) {
+    return `(a record, not repeated here, with ${quote(named.map(([field]) => field).join(', '))})`;
+  }
+  const said = sentenceIn(errors) !== undefined;
+  return named
+    .map(([field, value]) => {
+      const below = PERSONAL.test(field) || (personal && !(said && SAYS.has(field)));
+      return `${field}: ${refusalsIn(value, depth + 1, below)}`;
+    })
     .join('; ');
 }
 

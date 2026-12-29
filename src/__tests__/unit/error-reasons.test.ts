@@ -134,7 +134,10 @@ it.each([400, 422])('%i reads each shape of a refusal', async status => {
     ],
     // The names of fields, which are never left out
     [{ errors: { title: 'is empty', detail: 'is long' } }, 'title: is empty; detail: is long'],
-    [{ errors: [{ message: 'is empty', salary: 'is low' }] }, 'message: is empty; salary: is low'],
+    [
+      { errors: [{ message: 'is empty', salary: 'is too low' }] },
+      'message: is empty; salary: is too low',
+    ],
     [{ errors: [{ title: 'is empty' }] }, 'title: is empty'],
     [{ errors: { base: [7, null, true] } }, 'base: 7, null, true'],
   ] as const) {
@@ -148,4 +151,106 @@ it('follows a refusal without end only so far', async () => {
   for (let i = 0; i < 3000; i++) errors = { again: errors };
   answer = () => Response.json({ errors }, { status: 422 });
   expect((await message()).length).toBeLessThan(700);
+});
+
+const person = {
+  first_name: 'Invented',
+  email: 'person@example.com',
+  address: 'Elm Street West',
+  gender: 'female',
+  social_security_number: '28 1234567890',
+  bank: { number: 'ES00 0000 0000 0000', holder: 'Invented Person' },
+  salary: 41000,
+  phone_numbers: ['+34 600 000 000'],
+  observations: 'Often ill',
+};
+const PRIVATE = /Invented|person@|1234567890|ES00|Elm|female|41000|600|ill\b/;
+
+it.each([400, 422])('%i does not repeat a record', async status => {
+  const record = { ...person, id: 5, employee_id: 3, reason: 'Has the flu, is ill' };
+  for (const errors of [
+    record,
+    [record],
+    { ...record, id: '5' },
+    { ...record, id: '0b6f8c1e-0000-4000-8000-000000000000' },
+    { employee: record },
+    { base: ['is refused', record] },
+    { a: { b: { c: { d: { e: record } } } } },
+    // Without an ID, or as a part of an error, by field
+    person,
+    [person],
+    { id: 5, message: 'is refused', ...person },
+    { id: 5, title: 'Refused', detail: 'is refused', ...person },
+    [{ code: 'refused', message: 'is refused', ...person }],
+    { email: ['is taken', 'person@example.com', 'is taken by person@example.com'] },
+    { email: [{ error: 'taken', value: 'person@example.com' }] },
+    { dni: ['ill'], nss: 'ill', sex: 'ill', employee_nif: ['ill'], medical_note: 'ill' },
+    { salary: [{ error: 'too_big', value: 41000, count: 41000 }] },
+    [{ field: 'salary', message: 'is too big', value: 41000 }],
+    {
+      first_name: ['Invented is taken'],
+      observations: ['Has diabetes, is ill', 'Is not well, ill'],
+    },
+    { note: 'Already on sick leave, ill', description: 'Is pregnant and ill' },
+    // By its ID and the one of the employee, though no field is about a person
+    { id: 5, employee_id: 3, hours: 8, kind: 'ill' },
+    { 'person@example.com': ['is taken'], '28 1234567890': ['is taken'] },
+  ]) {
+    answer = () => Response.json({ errors }, { status });
+    expect(await message()).not.toMatch(PRIVATE);
+  }
+  answer = () => Response.json({ errors: { base: ['is refused'], employee: record } }, { status });
+  expect(await message()).toBe(
+    'Validation failed: base: is refused; employee: (a record, not repeated here, with ' +
+      `${Object.keys(record).join(', ')})`
+  );
+});
+
+it.each([
+  [{ id: 'is invalid', email: 'is taken' }, 'id: is invalid; email: is taken'],
+  [{ name: null, day: ['is closed'] }, 'name: null; day: is closed'],
+  [
+    { email: ['Taken'], city: ['is too long (at most 50)'] },
+    'email: Taken; city: is too long (at most 50)',
+  ],
+  [
+    { email: ["can't be blank"], name: ['No es válido'] },
+    "email: can't be blank; name: No es válido",
+  ],
+  [
+    { email: ["doesn't match", 'doesn’t match', "isn't valid", 'is not a valid email'] },
+    "email: doesn't match, doesn’t match, isn't valid, is not a valid email",
+  ],
+  [
+    {
+      name: [
+        'has already been taken',
+        'may not be blank',
+        'must not have spaces',
+        'tiene que ser único',
+      ],
+    },
+    'name: has already been taken, may not be blank, must not have spaces, tiene que ser único',
+  ],
+  [
+    {
+      description: [
+        'is required',
+        "can't be empty",
+        'cannot be empty',
+        'is too short (minimum is 5)',
+      ],
+    },
+    "description: is required, can't be empty, cannot be empty, is too short (minimum is 5)",
+  ],
+  [{ email: [{ message: 'Use another', code: 'E1' }] }, 'email: message: Use another; code: E1'],
+  [
+    { start: '2026-01-01 no', days: ['máximo 30', '日付が無効です'] },
+    'start: 2026-01-01 no; days: máximo 30, 日付が無効です',
+  ],
+  [[{ id: 5, reason: 'overlaps', count: 2 }], 'id: 5; reason: overlaps; count: 2'],
+  [[{ id: 5, errors: ['overlaps'] }], 'id: 5; errors: overlaps'],
+])('repeats the reasons of %j', async (errors, said) => {
+  answer = () => Response.json({ errors }, { status: 422 });
+  expect(await message()).toBe(`Validation failed: ${said}`);
 });
