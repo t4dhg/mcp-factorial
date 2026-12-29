@@ -6,8 +6,9 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { recordAlreadyThere } from '../already-there.js';
 import { formatPaginationInfo } from '../pagination.js';
 import * as z from 'zod';
+import { oneAtATime } from './one-at-a-time.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
-import { createdResponse, noted, requireChange, updateNoted } from './saved.js';
+import { createdResponse, noted, readBefore, requireChange, updateNoted } from './saved.js';
 import {
   listWorkAreas,
   getWorkArea,
@@ -38,7 +39,7 @@ export function registerWorkAreasTool(server: McpServer) {
         limit: z.number().optional().default(100).describe('Items per page'),
       },
     },
-    async args => {
+    oneAtATime('factorial_work_areas', async args => {
       try {
         switch (args.action) {
           case 'list': {
@@ -100,19 +101,29 @@ export function registerWorkAreasTool(server: McpServer) {
 
           case 'archive': {
             if (!args.id) return textResponse('Error: id is required');
-            const workArea = await archiveWorkArea(args.id);
-            return textResponse(`Work area archived:\n\n${asJson(workArea)}`);
+            const before = await readBefore(getWorkArea(args.id, { fresh: true }));
+            const already = before?.archived_at ? ' It was archived before as well.' : '';
+            const workArea = await noted(archiveWorkArea(args.id), () => already.trim());
+            return textResponse(
+              `Work area archived${already ? `.${already}` : ':'}\n\n${asJson(workArea)}`
+            );
           }
 
           case 'unarchive': {
             if (!args.id) return textResponse('Error: id is required');
-            const workArea = await unarchiveWorkArea(args.id);
-            return textResponse(`Work area unarchived:\n\n${asJson(workArea)}`);
+            const before = await readBefore(getWorkArea(args.id, { fresh: true }));
+            // Factorial does not promise the field, so only an empty one says it
+            const already =
+              before?.archived_at === null ? ' It was not archived before either.' : '';
+            const workArea = await noted(unarchiveWorkArea(args.id), () => already.trim());
+            return textResponse(
+              `Work area unarchived${already ? `.${already}` : ':'}\n\n${asJson(workArea)}`
+            );
           }
         }
       } catch (error) {
         return formatToolError(error);
       }
-    }
+    })
   );
 }

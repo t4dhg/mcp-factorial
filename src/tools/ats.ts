@@ -5,6 +5,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { recordAlreadyThere } from '../already-there.js';
 import * as z from 'zod';
+import { oneAtATime } from './one-at-a-time.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
@@ -131,7 +132,7 @@ export function registerAtsTool(server: McpServer) {
           ),
       },
     },
-    async args => {
+    oneAtATime('factorial_ats', async args => {
       try {
         switch (args.action) {
           case 'list_postings': {
@@ -388,6 +389,6 @@ export function registerAtsTool(server: McpServer) {
       } catch (error) {
         return formatToolError(error);
       }
-    }
+    })
   );
 }

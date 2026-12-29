@@ -5,6 +5,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { recordAlreadyThere } from '../already-there.js';
 import * as z from 'zod';
+import { oneAtATime } from './one-at-a-time.js';
 import { NotFoundError } from '../errors.js';
 import { ownEmployeeHint } from '../attendance/identity.js';
 import { checkConfirmation } from './shared.js';
@@ -79,7 +80,7 @@ export function registerTrainingTool(server: McpServer) {
         confirm: z.boolean().optional().describe('Confirm delete'),
       },
     },
-    async args => {
+    oneAtATime('factorial_training', async args => {
       try {
         switch (args.action) {
           case 'list': {
@@ -259,6 +260,6 @@ export function registerTrainingTool(server: McpServer) {
       } catch (error) {
         return formatToolError(error);
       }
-    }
+    })
   );
 }

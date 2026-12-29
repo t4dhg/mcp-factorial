@@ -5,13 +5,21 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { recordAlreadyThere, taskAlreadyThere } from '../already-there.js';
 import * as z from 'zod';
+import { oneAtATime } from './one-at-a-time.js';
 import { ownEmployeeHint } from '../attendance/identity.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { ProjectSchema, UpdateProjectTaskInputSchema } from '../schemas.js';
 import { isCalendarDate, plainLine, type Id } from '../utils.js';
-import { createdResponse, noted, readBefore, requireChange, updateNoted } from './saved.js';
+import {
+  createdResponse,
+  noted,
+  notShown,
+  readBefore,
+  requireChange,
+  updateNoted,
+} from './saved.js';
 import { changeTask, taskCreated } from './task-values.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
@@ -131,7 +139,7 @@ export function registerProjectsTool(server: McpServer) {
         confirm: z.boolean().optional().describe('Confirm delete'),
       },
     },
-    async args => {
+    oneAtATime('factorial_projects', async args => {
       try {
         switch (args.action) {
           case 'list': {
@@ -337,7 +345,14 @@ export function registerProjectsTool(server: McpServer) {
             const wanted = { project_id: args.project_id, employee_id: args.employee_id };
             const note = await recordAlreadyThere('project worker', wanted);
             const worker = await noted(assignProjectWorker(wanted), () => note);
-            return textResponse(`Worker assigned${note ? `. ${note}` : ':'}\n\n${asJson(worker)}`);
+            const missing = notShown({ record: worker, asked: wanted });
+            const other =
+              missing.length > 0
+                ? `, but Factorial's answer does not show the value given for: ${missing.join(', ')}. Do not assign it again; check with list_workers`
+                : '';
+            return textResponse(
+              `Worker assigned${other}${note ? `. ${note}` : other ? '.' : ':'}\n\n${asJson(worker)}`
+            );
           }
 
           case 'remove_worker': {
@@ -455,6 +470,6 @@ export function registerProjectsTool(server: McpServer) {
       } catch (error) {
         return formatToolError(error);
       }
-    }
+    })
   );
 }

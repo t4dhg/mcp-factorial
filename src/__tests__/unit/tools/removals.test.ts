@@ -165,12 +165,12 @@ describe('factorial_work_areas archive', () => {
   });
 
   it.each([
-    { action: 'archive', done: archived, not: active, said: 'Work area archived:' },
-    { action: 'unarchive', done: active, not: archived, said: 'Work area unarchived:' },
+    { action: 'archive', done: archived, not: active, said: 'Work area archived. It was' },
+    { action: 'unarchive', done: active, not: archived, said: 'Work area unarchived. It was not' },
   ])('$action sends the id in the body and checks the answer', async row => {
     answer = row.done;
     expect(await workAreas({ action: row.action, id: 9 })).toContain(row.said);
-    expect(requests).toEqual([
+    expect(requests.filter(({ method }) => method !== 'GET')).toEqual([
       { path: `/locations/work_areas/${row.action}`, method: 'POST', body: { id: '9' } },
     ]);
 

@@ -176,6 +176,14 @@ describe.each(CREATIONS)(
       expect(await callText(client, tool, args)).toContain(said);
     });
 
+    it('names the first one to the second of two that are sent at the same moment', async () => {
+      fill(...others);
+      const answers = await Promise.all([1, 2].map(() => callText(client, tool, args)));
+      expect(answers.map(text => ALREADY.test(text))).toEqual([false, true]);
+      expect(answers[1]).toMatch(/There was already one [^:]*: [\w ]+ 900\b/);
+      expect(writes()).toBe(2);
+    });
+
     it('says nothing of records that only look like it', async () => {
       fill(...others);
       expect(await callText(client, tool, args)).not.toMatch(ALREADY);

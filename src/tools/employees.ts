@@ -4,6 +4,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
+import { oneAtATime } from './one-at-a-time.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
@@ -62,7 +63,7 @@ export function registerEmployeesTool(server: McpServer) {
         confirm: z.boolean().optional().describe('Confirm high-risk operation'),
       },
     },
-    async args => {
+    oneAtATime('factorial_employees', async args => {
       try {
         switch (args.action) {
           case 'list':
@@ -193,6 +194,6 @@ export function registerEmployeesTool(server: McpServer) {
       } catch (error) {
         return formatToolError(error);
       }
-    }
+    })
   );
 }

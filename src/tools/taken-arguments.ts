@@ -6,7 +6,7 @@
  * A test reads the same from the source of the handlers and compares, so an
  * argument that a handler starts or stops using has to change here too.
  */
-export const TAKEN_ARGUMENTS: Record<string, Record<string, readonly string[]>> = {
+const TABLE = {
   factorial_ats: {
     list_postings: ['limit', 'page', 'status'],
     get_posting: ['id'],
@@ -294,7 +294,10 @@ export const TAKEN_ARGUMENTS: Record<string, Record<string, readonly string[]>> 
     archive: ['id'],
     unarchive: ['id'],
   },
-};
+} satisfies Record<string, Record<string, readonly string[]>>;
+
+export type ToolName = keyof typeof TABLE;
+export const TAKEN_ARGUMENTS: Record<string, Record<string, readonly string[]>> = TABLE;
 
 /** The two that a gate reads: never named as unused, because a model may add them to be safe */
 export const CONFIRMING = ['confirm', 'confirmation_token'];

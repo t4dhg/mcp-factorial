@@ -5,6 +5,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { recordAlreadyThere } from '../already-there.js';
 import * as z from 'zod';
+import { oneAtATime } from './one-at-a-time.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError } from '../tool-utils.js';
@@ -47,7 +48,7 @@ export function registerLocationsTool(server: McpServer) {
         confirm: z.boolean().optional().describe('Confirm delete'),
       },
     },
-    async args => {
+    oneAtATime('factorial_locations', async args => {
       try {
         switch (args.action) {
           case 'list': {
@@ -123,6 +124,6 @@ export function registerLocationsTool(server: McpServer) {
       } catch (error) {
         return formatToolError(error);
       }
-    }
+    })
   );
 }

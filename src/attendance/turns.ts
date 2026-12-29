@@ -1,5 +1,5 @@
 /**
- * One write about a person's attendance, or about a leave, after another
+ * One write about a person's attendance, a leave or another record, after another
  *
  * A write reads what is there, compares it with what was confirmed, and then
  * sends. Two calls that run at the same time both read before either has sent,
@@ -21,6 +21,9 @@ const lastOfLeave: Turns<string> = new Map();
 
 /** The same for clocking in or out now, by the person */
 const lastOfClock: Turns<Id> = new Map();
+
+/** The same for any other record, see src/tools/one-at-a-time.ts */
+const lastOfRecord: Turns<string> = new Map();
 
 /** Run it as the last of `key` when the last of each of `earlier` has ended, however it ended */
 function after<K, T>(turns: Turns<K>, earlier: K[], key: K, run: () => Promise<T>): Promise<T> {
@@ -73,6 +76,10 @@ export function inTurnOfLeave<T>(
  */
 export const inTurnOfClock = <T>(person: Id | undefined, run: () => Promise<T>): Promise<T> =>
   person === undefined ? run() : after(lastOfClock, [person], person, run);
+
+/** The same for a creation or an update of another record. Without one it waits for nothing. */
+export const inTurnOfRecord = <T>(record: string | undefined, run: () => Promise<T>): Promise<T> =>
+  record === undefined ? run() : after(lastOfRecord, [record], record, run);
 
 /**
  * Whether a call has to wait for the others. Reads and the previews of plans,

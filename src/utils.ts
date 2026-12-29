@@ -299,3 +299,7 @@ export const withoutAccents = (text: string): string =>
     .replace(/(?<=[\p{Script=Latin}\p{Script=Greek}])[\u0300-\u036f]+/gu, '')
     .normalize('NFC')
     .replace(/[łøđðıßæœþё]/g, letter => TYPED_AS[letter]);
+
+/** Text as two records are compared by it: capitals and spaces at the ends or in a row do not count */
+export const sameText = (value: unknown): string =>
+  typeof value === 'string' ? value.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase() : '';

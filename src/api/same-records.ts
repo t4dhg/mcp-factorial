@@ -4,7 +4,7 @@
 
 import { ENDPOINTS } from '../endpoints.js';
 import { fetchList, type QueryParamValue, type RequestOptions } from '../http-client.js';
-import type { Id } from '../utils.js';
+import { sameText, type Id } from '../utils.js';
 import { withField } from './filtered-list.js';
 import { getTaskNames } from './projects.js';
 import type { ProjectTask } from '../schemas.js';
@@ -75,9 +75,6 @@ export interface SameRecord {
   /** What Factorial says of its state, unless it is active; empty when nothing */
   state: string;
 }
-
-const sameText = (value: unknown): string =>
-  typeof value === 'string' ? value.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase() : '';
 
 /**
  * The days that a value can mean: the one it is written with and, for a moment
