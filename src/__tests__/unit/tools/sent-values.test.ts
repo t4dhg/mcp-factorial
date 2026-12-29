@@ -7,8 +7,7 @@
  * drops a field, or puts it in the place of another, changes what is found.
  *
  * Not here: `log_range` and `log_days`, which write many shifts, and a clocking
- * at the present moment (attendance/tool.test.ts), the path of each request
- * (reference.test.ts), and whether Factorial knows a field that it is sent.
+ * at the present moment (attendance/tool.test.ts), and whether Factorial knows a field that it is sent.
  */
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
@@ -30,7 +29,7 @@ interface Property {
 const client = new Client({ name: 'test-client', version: '0.0.0' });
 const schemas: Record<string, Record<string, Property>> = {};
 let openShift: object[] = [];
-let writes: Array<{ path: string; body: Record<string, unknown> }> = [];
+let writes: Array<{ method: string; path: string; body: Record<string, unknown> }> = [];
 
 beforeAll(async () => {
   // Importing the server connects it to standard input and output
@@ -57,9 +56,10 @@ beforeEach(() => {
         ? { ...leaves.data[0], approved: null }
         : { full_name: 'Person', status: 'active' };
     const record = { ...shape, id, employee_id: '7' };
-    if ((init?.method ?? 'GET') !== 'GET') {
+    const method = init?.method ?? 'GET';
+    if (method !== 'GET') {
       const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
-      writes.push({ path, body });
+      writes.push({ method, path, body });
       return Promise.resolve(Response.json({ ...record, ...body }));
     }
     const list = {
@@ -155,6 +155,65 @@ const ELSEWHERE: Record<string, Record<string, string> | typeof MOVES_NOTHING> =
   'factorial_time_off reject': { override_approver: 'nowhere', override_reason: 'nowhere' },
 };
 
+/** Where each write goes. The reference has no such request for three of them. */
+const ADDRESSES: Record<string, string> = {
+  'factorial_ats create_posting': 'POST /ats/job_postings',
+  'factorial_ats update_posting': 'PATCH /ats/job_postings/{id}',
+  'factorial_ats delete_posting': 'DELETE /ats/job_postings/{id}',
+  'factorial_ats create_candidate': 'POST /ats/candidates',
+  'factorial_ats update_candidate': 'PATCH /ats/candidates/{id}',
+  'factorial_ats delete_candidate': 'DELETE /ats/candidates/{id}',
+  'factorial_ats create_application': 'POST /ats/applications',
+  'factorial_ats delete_application': 'DELETE /ats/applications/{id}',
+  'factorial_attendance create': 'POST /attendance/shifts',
+  'factorial_attendance update': 'PATCH /attendance/shifts/{id}',
+  'factorial_attendance delete': 'DELETE /attendance/shifts/{id}',
+  'factorial_attendance clock_in': 'POST /attendance/shifts',
+  'factorial_attendance clock_out': 'PATCH /attendance/shifts/{id}',
+  'factorial_attendance create_edit_request': 'POST /attendance/edit_timesheet_requests',
+  // Not in the reference
+  'factorial_employees create': 'POST /employees/employees',
+  'factorial_employees update': 'PATCH /employees/employees/{id}',
+  'factorial_employees terminate': 'POST /employees/employees/terminate',
+  'factorial_locations create': 'POST /locations/locations',
+  'factorial_locations update': 'PATCH /locations/locations/{id}',
+  'factorial_locations delete': 'DELETE /locations/locations/{id}',
+  'factorial_projects create': 'POST /project_management/projects',
+  'factorial_projects update':
+    'PATCH /project_management/projects/{id}, POST /project_management/projects/change_status',
+  'factorial_projects delete': 'POST /project_management/projects/soft_delete',
+  'factorial_projects create_task': 'POST /project_management/project_tasks',
+  'factorial_projects update_task': 'PATCH /project_management/project_tasks/{id}',
+  'factorial_projects delete_task': 'POST /project_management/project_tasks/bulk_destroy',
+  'factorial_projects assign_worker': 'POST /project_management/project_workers',
+  'factorial_projects remove_worker': 'POST /project_management/project_workers/unassign',
+  'factorial_projects create_time': 'POST /project_management/time_records',
+  // Not in the reference
+  'factorial_projects update_time': 'PATCH /project_management/time_records/{id}',
+  'factorial_projects delete_time': 'DELETE /project_management/time_records/{id}',
+  'factorial_teams create': 'POST /teams/teams',
+  'factorial_teams update': 'PATCH /teams/teams/{id}',
+  'factorial_teams delete': 'DELETE /teams/teams/{id}',
+  'factorial_time_off create': 'POST /timeoff/leaves',
+  'factorial_time_off update': 'PATCH /timeoff/leaves/{id}',
+  'factorial_time_off cancel': 'DELETE /timeoff/leaves/{id}',
+  'factorial_time_off approve': 'POST /timeoff/leaves/approve',
+  'factorial_time_off reject': 'POST /timeoff/leaves/reject',
+  'factorial_training create': 'POST /trainings/trainings',
+  'factorial_training update': 'PATCH /trainings/trainings/{id}',
+  'factorial_training delete': 'DELETE /trainings/trainings/{id}',
+  'factorial_training create_session': 'POST /trainings/sessions',
+  'factorial_training update_session': 'PATCH /trainings/sessions/{id}',
+  'factorial_training delete_session': 'DELETE /trainings/sessions/{id}',
+  // Not in the reference; answers 404
+  'factorial_training enroll': 'POST /trainings/memberships',
+  'factorial_training unenroll': 'POST /trainings/training_memberships/bulk_destroy',
+  'factorial_work_areas create': 'POST /locations/work_areas',
+  'factorial_work_areas update': 'PATCH /locations/work_areas/{id}',
+  'factorial_work_areas archive': 'POST /locations/work_areas/archive',
+  'factorial_work_areas unarchive': 'POST /locations/work_areas/unarchive',
+};
+
 const writesOneRecord = ([, action]: [string, string]) =>
   !/^(list|get|by|search|download|status$|gaps$|audit$|log_)/.test(action);
 const actions = Object.entries(TAKEN_ARGUMENTS)
@@ -164,6 +223,8 @@ const actions = Object.entries(TAKEN_ARGUMENTS)
 it('knows only actions that exist', () => {
   const known = new Set(actions.map(([tool, action]) => `${tool} ${action}`));
   expect(Object.keys(ELSEWHERE).filter(name => !known.has(name))).toEqual([]);
+  const moving = [...known].filter(name => ELSEWHERE[name] !== MOVES_NOTHING);
+  expect(Object.keys(ADDRESSES).sort()).toEqual(moving.sort());
   expect(actions.length).toBeGreaterThan(40);
 });
 
@@ -193,6 +254,8 @@ it.each(actions)('%s %s sends every argument in its place', async (tool, action)
   const expected = ELSEWHERE[`${tool} ${action}`] ?? {};
   if (expected === MOVES_NOTHING) return expect(writes).toEqual([]);
   expect(writes, text).not.toEqual([]);
+  const addresses = writes.map(({ method, path }) => `${method} ${path.replace(/\d+/, '{id}')}`);
+  expect(addresses.join(', ')).toBe(ADDRESSES[`${tool} ${action}`]);
   delete args.confirm;
   const places = Object.entries(args).map(([name, value]) => [name, placeOf(name, value)]);
   expect(Object.fromEntries(places.filter(([name, place]) => name !== place))).toEqual(expected);
