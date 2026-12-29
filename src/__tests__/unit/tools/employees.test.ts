@@ -128,4 +128,17 @@ describe('factorial_employees list, for a company of 300', () => {
     const people = resources.filter(r => r.uri.startsWith('factorial://employees/'));
     expect(people).toHaveLength(300);
   });
+
+  it('still lists the other resources when the employees cannot be read', async () => {
+    clearCache();
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve(Response.json({ errors: ['Unauthorized'] }, { status: 401 }))
+    );
+    const client = await connect(registerEmployeeResources);
+    const { resources } = await client.listResources();
+    expect(resources.map(r => r.uri)).toEqual(['factorial://org-chart']);
+    await expect(client.readResource({ uri: 'factorial://org-chart' })).rejects.toThrow(
+      /Invalid API key/
+    );
+  });
 });

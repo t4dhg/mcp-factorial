@@ -7,6 +7,7 @@
  */
 
 import { ResourceTemplate, type McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { debug } from '../config.js';
 import { getEmployee, listAllEmployees } from '../api/index.js';
 
 export function registerEmployeeResources(server: McpServer) {
@@ -70,7 +71,17 @@ export function registerEmployeeResources(server: McpServer) {
     'employee_directory',
     new ResourceTemplate('factorial://employees/{id}', {
       list: async () => {
-        const employees = await listAllEmployees();
+        let employees: Awaited<ReturnType<typeof listAllEmployees>>;
+        try {
+          employees = await listAllEmployees();
+        } catch (error) {
+          // One error here would take every other resource out of the client's
+          // list, the guides included. The tools and the chart report it.
+          debug('The employee directory could not be listed', {
+            error: error instanceof Error ? error.name : 'unknown',
+          });
+          return { resources: [] };
+        }
         return {
           resources: employees.map(e => ({
             name: e.full_name || `Employee ${e.id}`,
