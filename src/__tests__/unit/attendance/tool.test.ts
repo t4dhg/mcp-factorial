@@ -638,6 +638,47 @@ describe('factorial_attendance tool', () => {
     expect(preview).not.toMatch(/not workable under the contract/);
   });
 
+  describe('what can still change the days', () => {
+    const day = { start_on: '2026-12-28', finish_on: '2026-12-28', deleted_at: null };
+    const leave = { id: '61', employee_id: '2', leave_type_id: '3', half_day: null, ...day };
+    const pending = { ...leave, approved: null, description: null };
+    const shift = { ...shiftsFixture.data[0], employee_id: '2', clock_in: '09:00' };
+    const window = { employee_id: 2, start_on: '2026-12-28', end_on: '2026-12-28' };
+    const ways = [
+      { action: 'gaps' },
+      { action: 'audit' },
+      { action: 'log_range', segments: [{ clock_in: '09:00', clock_out: '13:00' }] },
+    ];
+
+    it.each(ways)('$action names leave not decided yet, and an open shift', async way => {
+      routeFetch({
+        leaves: [pending],
+        shifts: [
+          { ...shift, id: '71', date: '2026-12-28', clock_out: null },
+          { ...shift, id: '72', date: '2026-12-27', clock_out: null },
+        ],
+      });
+      const text = (await call({ ...way, ...window })).content[0].text;
+      expect(text).toContain(
+        'Leave asked for and not decided yet: 2026-12-28 (leave 61). Here it does not count as leave.'
+      );
+      expect(text).toContain('Shifts without a clock-out: 2026-12-28 from 09:00. Their hours');
+    });
+
+    it.each(ways)('$action says nothing of what is decided, deleted or closed', async way => {
+      routeFetch({
+        leaves: [
+          { ...pending, approved: false },
+          { ...pending, id: '62', deleted_at: '2026-12-20T10:00:00Z' },
+        ],
+        shifts: [{ ...shift, id: '71', date: '2026-12-28', clock_out: '10:00' }],
+      });
+      const text = (await call({ ...way, ...window })).content[0].text;
+      expect(text).toContain('Data read: ');
+      expect(text).not.toMatch(/not decided yet|without a clock-out/);
+    });
+  });
+
   it('gaps and audit take off only the hours of a leave for some hours', async () => {
     const leave = {
       id: '1',

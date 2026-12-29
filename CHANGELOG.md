@@ -32,6 +32,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- `factorial_attendance` `gaps`, `audit` and the previews of `log_range` and `log_days` name the leave that was asked for and not decided yet, and the shifts without a clock-out. They called those days missing hours without a word about either.
 - `factorial_teams` `list` takes `employee_id` and gives only the teams that this person is in. It took one request for each team to find out.
 - Some descriptions now say that Factorial does not document a request, so that its answer is checked: creating an employee without a contract, one family situation, the members and leads of a team, and the description of a work area.
 - The README no longer tells you to use an action that does not exist (`list_teams`), to find the members of teams in their list, or to avoid parameters that the server never had.

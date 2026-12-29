@@ -8,7 +8,7 @@
  * a unit test in src/__tests__/unit/attendance/planner.test.ts.
  */
 
-import { quotedValue } from '../utils.js';
+import { plainLine, quotedValue } from '../utils.js';
 import { createHash } from 'node:crypto';
 
 /**
@@ -100,6 +100,8 @@ export interface FactsCoverage {
    * refused by Factorial.
    */
   reviews_error: string | null;
+  /** What can still change these days, see stillOpen */
+  still_open?: string;
   /** Set when "today" is the computer's day, not the day at the person's location */
   clock_fallback?: string;
 }
@@ -177,11 +179,13 @@ export function formatCoverage(coverage: FactsCoverage): string {
       'Factorial.'
     : '';
   const clockWarning = coverage.clock_fallback ? ` ${coverage.clock_fallback}` : '';
-  if (coverage.first_uncovered === null) return `${base}${reviewsWarning}${clockWarning}`;
+  const open = coverage.still_open ? ` ${coverage.still_open}` : '';
+  const warnings = `${reviewsWarning}${clockWarning}${open}`;
+  if (coverage.first_uncovered === null) return `${base}${warnings}`;
   return (
     `${base} Days without contract data (${coverage.first_uncovered} to ${coverage.last_uncovered}) ` +
     'have no expected hours, and log_range never writes them; they are usually before the start or after the end of ' +
-    `employment. If that is not the case here, the read is incomplete and the result must not be trusted.${reviewsWarning}${clockWarning}`
+    `employment. If that is not the case here, the read is incomplete and the result must not be trusted.${warnings}`
   );
 }
 
@@ -453,6 +457,41 @@ export function expandLeaves(leaves: LeaveLike[]): Map<string, LeaveCover> {
     }
   }
   return cover;
+}
+
+/** The first few of a list, and how many more there are */
+const firstFew = (all: string[]): string =>
+  all.slice(0, 5).join('; ') + (all.length > 5 ? `; and ${all.length - 5} more` : '');
+
+/** Leave that nobody decided yet and shifts that nobody closed, neither of which the days show */
+export function stillOpen(
+  leaves: Array<LeaveLike & { id: number | string }>,
+  shifts: Array<{ date: string; clock_in: string | null; clock_out: string | null }>
+): string | undefined {
+  const asked = leaves
+    .filter(leave => leave.approved === null && leave.deleted_at === null)
+    .sort((a, b) => a.start_on.localeCompare(b.start_on))
+    .map(leave => {
+      const cover = coverOf(leave);
+      const days =
+        leave.start_on === leave.finish_on
+          ? leave.start_on
+          : `${leave.start_on} to ${leave.finish_on}`;
+      return plainLine(
+        `${days}${cover === 'full' ? '' : `, ${leaveText(cover)}`} (leave ${leave.id})`
+      );
+    });
+  const unclosed = shifts
+    .filter(shift => shift.clock_in !== null && shift.clock_out === null)
+    .map(shift => plainLine(`${shift.date} from ${shift.clock_in}`))
+    .sort();
+  const parts = [
+    asked.length > 0 &&
+      `Leave asked for and not decided yet: ${firstFew(asked)}. Here it does not count as leave.`,
+    unclosed.length > 0 &&
+      `Shifts without a clock-out: ${firstFew(unclosed)}. Their hours may be missing from the tracked time.`,
+  ].filter(Boolean);
+  return parts.length > 0 ? parts.join(' ') : undefined;
 }
 
 /** The approved leaves for some hours of each date, as `1h30 from 09:00`, in the order of the day */

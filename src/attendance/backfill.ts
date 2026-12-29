@@ -28,6 +28,7 @@ import {
   enumerateDates,
   expandLeaves,
   hoursOfLeave,
+  stillOpen,
   measureCoverage,
   type BackfillPlan,
   type DayFacts,
@@ -107,6 +108,9 @@ export async function gatherFacts(
     }
   }
 
+  const inWindow = shifts.filter(s => s.date >= startOn);
+  const open = stillOpen(leaves, inWindow);
+
   return {
     today: clock.today,
     zone: clock.zone,
@@ -127,11 +131,12 @@ export async function gatherFacts(
         enumerateDates(startOn, endOn),
         days,
         leaves.length,
-        shifts.filter(s => s.date >= startOn).length,
+        inWindow.length,
         reviews.length,
         reviewsError,
         clock.today
       ),
+      ...(open && { still_open: open }),
       ...(clock.fallback && {
         clock_fallback:
           "The time zone of the person's location is not known, so today is taken as " +
