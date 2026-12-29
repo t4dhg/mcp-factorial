@@ -88,11 +88,11 @@ describe('token store', () => {
     }
   );
 
-  it.skipIf(process.platform === 'win32')(
-    'refuses to read a file other users can read, without echoing it',
-    () => {
+  it.skipIf(process.platform === 'win32').each([0o644, 0o640, 0o620, 0o604, 0o601])(
+    'refuses to read a file with mode %o, open to other users, without echoing it',
+    mode => {
       writeStoredLogin(login);
-      chmodSync(tokenFilePath(), 0o644);
+      chmodSync(tokenFilePath(), mode);
       let message = '';
       try {
         readStoredLogin();

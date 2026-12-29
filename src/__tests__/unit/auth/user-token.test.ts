@@ -1,5 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { chmodSync, existsSync, mkdtempSync, rmSync, utimesSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  rmSync,
+  statSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -200,6 +208,17 @@ describe('user access token', () => {
     expect((error as Error).message).toContain('503');
     // The login is still there to try again with.
     expect(readStoredLogin()?.refresh_token).toBe('refresh-old');
+  });
+
+  it.skipIf(process.platform === 'win32')('keeps its lock file to itself', async () => {
+    writeStoredLogin(loginWith({ expires_at: NOW - 1 }));
+    let mode = 0;
+    mockFetch.mockImplementationOnce(async () => {
+      mode = statSync(`${tokenFilePath()}.lock`).mode & 0o777;
+      return tokenResponse({ access_token: 'a', refresh_token: 'r', expires_in: 3600 });
+    });
+    await getUserAccessToken();
+    expect(mode).toBe(0o600);
   });
 
   it('releases the refresh lock after a failure', async () => {
