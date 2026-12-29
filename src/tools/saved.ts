@@ -121,6 +121,8 @@ const heldText = (held: unknown): string =>
 
 const listed = (ids: unknown[]) => ids.map(id => plainLine(String(id))).join(', ');
 
+export const SAME_BEFORE = 'It held these values before as well.';
+
 /**
  * What an update replaced, in words, so that it can be put back. Who is no
  * longer in a list comes from the answer, because Factorial may ignore a list.
@@ -147,9 +149,7 @@ export function replacedBy(
         (out.length > 0 ? ` (no longer there: ${listed(out)})` : '')
       );
     });
-  return replaced.length > 0
-    ? `Before: ${replaced.join('; ')}.`
-    : 'It held these values before as well.';
+  return replaced.length > 0 ? `Before: ${replaced.join('; ')}.` : SAME_BEFORE;
 }
 
 /** Send a write. When nobody knows what became of it, the error also says `note`. */

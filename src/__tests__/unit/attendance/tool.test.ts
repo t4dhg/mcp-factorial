@@ -882,6 +882,20 @@ describe('factorial_attendance tool', () => {
     expect(text).toContain(
       '6 records without a usable answer. Factorial may have saved some or all of them, so the count above may be too low:\n  2026-12-04 09:00-17:00: '
     );
+    expect(text).toContain('Wait a minute before running this again');
+  });
+
+  it('says to wait a minute also when a run without answers stops early', async () => {
+    const days = Array.from({ length: 15 }, (_, i) => ({
+      date: `2026-12-${String(i + 1).padStart(2, '0')}`,
+      segments: [{ clock_in: '09:00', clock_out: '17:00' }],
+    }));
+    routeFetch({ shifts: [], onPost: () => Response.json({}, { status: 502 }) });
+    const args = { action: 'log_days', employee_id: 2, days };
+    const token = TOKEN.exec((await call(args)).content[0].text)?.[1];
+    const { text } = (await call({ ...args, confirmation_token: token })).content[0];
+    expect(text).toContain('Stopped after 10 failures in a row');
+    expect(text).toContain('Wait a minute before running this again');
   });
 
   it('surfaces abortedEarly and notAttempted when failures abort the run', async () => {

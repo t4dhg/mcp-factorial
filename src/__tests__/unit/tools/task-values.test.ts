@@ -17,6 +17,9 @@ let writes: Array<{ method: string; path: string; body: Json }>;
 let named: ((ids: string[]) => Response) | undefined;
 /** The tasks of projects that a new one is compared with */
 let links: Json[];
+/** Whether a write is answered with an error of the server, and whether the task is gone after it */
+let refusesWrites: boolean;
+let vanishes: boolean;
 let client: Awaited<ReturnType<typeof connect>>;
 
 beforeEach(async () => {
@@ -24,6 +27,7 @@ beforeEach(async () => {
   writes = [];
   links = [];
   named = undefined;
+  refusesWrites = vanishes = false;
   task = { id: '9', name: 'Old', content: 'Before', due_on: '2026-03-02', status: 'todo' };
   saves = body => body;
   vi.stubEnv('FACTORIAL_API_KEY', 'test-key');
@@ -33,8 +37,10 @@ beforeEach(async () => {
     if (method !== 'GET') {
       const body = JSON.parse(init.body as string) as Json;
       writes.push({ method, path, body });
+      if (refusesWrites) return new Response('{}', { status: 500 });
       const { name, content, due_on, status } = { ...task, ...saves(body) } as Json;
       if (task) task = { id: '9', name, content, due_on, status };
+      if (vanishes) task = undefined;
       return Response.json(link);
     }
     if (path === '/tasks/tasks') {
@@ -215,11 +221,15 @@ describe('a task that is there already', () => {
 describe('a changed task', () => {
   it('sends a project and a task whose ID is too large for a number as they were given', async () => {
     const project_id = '9007199254740993';
-    links = [{ ...link, project_id }];
+    // Its number is the one that the other rounds to
+    links = [
+      { ...link, id: '70', project_id: '9007199254740992' },
+      { ...link, project_id },
+    ];
     task = { ...task, name: 'New' };
     const made = await call('create_task', { ...NEW, project_id });
     expect(made.text).toMatch(/^Task created/);
-    expect(made.text).toContain('There was already one');
+    expect(made.text).toMatch(/There was already one[^.]*: task 7,/);
     await call('update_task', { id: '9007199254740995', name: 'New' });
     expect(writes.map(({ path, body }) => [path, body.project_id])).toEqual([
       ['/project_management/project_tasks', project_id],
@@ -275,9 +285,34 @@ describe('a changed task', () => {
     saves = ({ status: _, ...body }) => body;
     const same = await call('update_task', { id: 7, status: 'todo' });
     expect(same.text).toContain(doubt);
+    expect(same.text).not.toContain('held these values before');
+    const both = await call('update_task', { id: 7, name: 'Old', status: 'todo' });
+    expect(both.text).toContain(doubt);
+    expect(both.text).not.toContain('held these values before');
+    refusesWrites = true;
+    const unknown = await call('update_task', { id: 7, status: 'done' });
+    expect(unknown.text).toMatch(/may have made this change.*Before: status "todo"\. A task/s);
+    expect(unknown.text).toContain(doubt);
+    refusesWrites = false;
+    vanishes = true;
+    const unread = await call('update_task', { id: 7, status: 'done' });
+    expect(unread.text).toContain('could not be read afterwards');
+    expect(unread.text).toContain(doubt);
+    vanishes = false;
+    task = { id: '9', name: 'Old', content: null, due_on: null, status: 'todo' };
     saves = body => body;
     expect((await call('update_task', { id: 7, status: 'done' })).text).toContain(doubt);
     expect((await call('update_task', { id: 7, name: 'New' })).text).not.toContain(doubt);
+    writes = [];
+    named = () => Response.json({ data: writes.length > 0 ? [task] : [], meta: {} });
+    const unseen = await call('update_task', { id: 7, status: 'done' });
+    expect(unseen.text).toContain('What it held before could not be read. A task');
+    expect(unseen.text).toContain(doubt);
+    writes = [];
+    refusesWrites = true;
+    expect((await call('update_task', { id: 7, status: 'done' })).text).toContain(doubt);
+    refusesWrites = false;
+    named = undefined;
     expect((await call('create_task', { ...NEW, status: 'todo' })).text).not.toContain(doubt);
   });
 

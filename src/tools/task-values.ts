@@ -9,7 +9,14 @@ import { getProjectTask, getTaskValues } from '../api/index.js';
 import type { ProjectTask } from '../schemas.js';
 import { formatJson, textResponse, type ToolResult } from '../tool-utils.js';
 import { plainLine, type Id } from '../utils.js';
-import { createdResponse, noted, readBefore, replacedBy, updatedResponse } from './saved.js';
+import {
+  createdResponse,
+  noted,
+  readBefore,
+  replacedBy,
+  SAME_BEFORE,
+  updatedResponse,
+} from './saved.js';
 
 /** What was asked for, under the names of the tool's parameters */
 interface Asked {
@@ -22,7 +29,7 @@ interface Asked {
 }
 
 /** The statuses that a task was seen with (verified live on 2026-07-01) */
-const SHOWN = ['todo', 'done'];
+const SHOWN: unknown[] = ['todo', 'done'];
 
 const recordField = { description: 'content', ends_on: 'due_on' };
 
@@ -83,6 +90,15 @@ export async function taskCreated(
   });
 }
 
+/** What an update replaced. A status that was shown is not said to be the exact one. */
+function heldBefore(before: Record<string, unknown> | null, given: Asked, record?: object): string {
+  const replaced = replacedBy(before, { asked: { ...given }, recordField }, record);
+  const exact = before?.status !== undefined && !SHOWN.includes(before.status);
+  if (given.status === undefined || exact) return replaced;
+  // Whether it held the same status before cannot be told
+  return replaced === SAME_BEFORE ? MAY_DIFFER : `${replaced} ${MAY_DIFFER}`;
+}
+
 /** Change a task, and say what it held before and what it holds now */
 export async function changeTask(
   id: Id,
@@ -96,13 +112,9 @@ export async function changeTask(
       return { ...task, ...held };
     })
   );
-  const save = { asked: { ...given }, recordField };
-  const answer = await noted(write(), () => replacedBy(before, save));
+  const answer = await noted(write(), () => heldBefore(before, given));
   const { held, record, asked, others } = await confirm(answer, given);
-  const replaced = replacedBy(before, save, record);
-  const statusDoubt =
-    given.status !== undefined && (!held || SHOWN.includes(String(held.status))) && MAY_DIFFER;
-  const note = [others, replaced, statusDoubt].filter(Boolean).join(' ');
+  const note = [others, heldBefore(before, given, record)].filter(Boolean).join(' ');
   if (!held) return textResponse(formatJson(answer, `Task update sent. ${NOT_READ} ${note}`));
   if (Object.values(asked).every(value => value === undefined)) {
     return textResponse(formatJson(record, `Task update sent. ${note}`));

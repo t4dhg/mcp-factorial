@@ -126,6 +126,12 @@ describe('a write with no usable answer', () => {
     expect(requests).toEqual(['POST']);
   });
 
+  it('tells two people apart whose IDs are too large for a number', async () => {
+    respond = (_, response) =>
+      void response.writeHead(200).end('{"id":"1","employee_id":"9007199254740992"}');
+    expect(await failure(clockIn({ employee_id: '9007199254740993' }))).toContain('another person');
+  });
+
   it.each(aboutOnePerson)('does not doubt %s of the person asked for', async (_, write) => {
     for (const employee of ['"7"', '7']) {
       respond = (_, response) =>
