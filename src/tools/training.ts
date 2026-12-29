@@ -49,7 +49,10 @@ export function registerTrainingTool(server: McpServer) {
           .describe('Action'),
         id: z.number().optional().describe('Training/session/enrollment ID'),
         training_id: z.number().optional().describe('Training ID'),
-        employee_id: z.number().optional().describe('Employee ID'),
+        employee_id: z
+          .number()
+          .optional()
+          .describe('Employee ID. list_enrollments shows only that person'),
         name: z
           .string()
           .optional()
@@ -186,6 +189,7 @@ export function registerTrainingTool(server: McpServer) {
 
           case 'list_enrollments': {
             const result = await listTrainingEnrollments(args.training_id, {
+              employee_id: args.employee_id,
               page: args.page,
               limit: args.limit,
             });

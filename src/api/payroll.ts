@@ -23,13 +23,15 @@ export async function listPayrollSupplements(
 ): Promise<PaginatedResponse<PayrollSupplement>> {
   return fetchFilteredList<PayrollSupplement>(
     ENDPOINTS.payrollSupplements,
-    {
-      resource: 'employee',
-      id: employeeId,
-      param: 'employee_ids',
-      takes: 'many',
-      field: 'employee_id',
-    },
+    [
+      {
+        resource: 'employee',
+        id: employeeId,
+        param: 'employee_ids',
+        takes: 'many',
+        field: 'employee_id',
+      },
+    ],
     options
   );
 }
@@ -91,13 +93,15 @@ export async function listFamilySituations(
 ): Promise<PaginatedResponse<FamilySituation>> {
   return fetchFilteredList<FamilySituation>(
     ENDPOINTS.familySituations,
-    {
-      resource: 'employee',
-      id: employeeId,
-      param: 'employee_ids',
-      takes: 'many',
-      field: 'employee_id',
-    },
+    [
+      {
+        resource: 'employee',
+        id: employeeId,
+        param: 'employee_ids',
+        takes: 'many',
+        field: 'employee_id',
+      },
+    ],
     options
   );
 }

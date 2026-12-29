@@ -65,13 +65,15 @@ export async function listTrainingSessions(
 ): Promise<PaginatedResponse<TrainingSession>> {
   return fetchFilteredList<TrainingSession>(
     ENDPOINTS.trainingSessions,
-    {
-      resource: 'training',
-      id: trainingId,
-      param: 'training_ids',
-      takes: 'many',
-      field: 'training_id',
-    },
+    [
+      {
+        resource: 'training',
+        id: trainingId,
+        param: 'training_ids',
+        takes: 'many',
+        field: 'training_id',
+      },
+    ],
     options
   );
 }
@@ -89,17 +91,26 @@ export async function getTrainingSession(id: number): Promise<TrainingSession> {
  */
 export async function listTrainingEnrollments(
   trainingId?: number,
-  options?: PaginationInput
+  options?: PaginationInput & { employee_id?: number }
 ): Promise<PaginatedResponse<TrainingMembership>> {
   return fetchFilteredList<TrainingMembership>(
     ENDPOINTS.trainingMemberships,
-    {
-      resource: 'training',
-      id: trainingId,
-      param: 'training_id',
-      takes: 'one',
-      field: 'training_id',
-    },
+    [
+      {
+        resource: 'training',
+        id: trainingId,
+        param: 'training_id',
+        takes: 'one',
+        field: 'training_id',
+      },
+      {
+        resource: 'employee',
+        id: options?.employee_id,
+        param: 'employee_id',
+        takes: 'one',
+        field: 'employee_id',
+      },
+    ],
     options
   );
 }

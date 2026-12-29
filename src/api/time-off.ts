@@ -15,6 +15,7 @@ import { cached, CACHE_TTL } from '../cache.js';
 import {
   buildPaginationParams,
   paginateResponse,
+  sliceForPagination,
   type PaginatedResponse,
   type PaginationInput,
 } from '../pagination.js';
@@ -47,6 +48,23 @@ export async function listLeaves(
   options: ListLeavesOptions = {}
 ): Promise<PaginatedResponse<Leave>> {
   const params = buildPaginationParams(options);
+
+  // Every page, so that the filter can be applied here as well
+  if (options.leave_type_id !== undefined) {
+    validateId(options.leave_type_id, 'leave type');
+    const { employee_ids, from, to, leave_type_id } = options;
+    const leaves = await fetchList<unknown>(ENDPOINTS.leaves, {
+      params: { employee_ids, from, to, leave_type_id: [leave_type_id] },
+    });
+    return sliceForPagination(
+      parseArray('Leave', LeaveSchema, leaves).filter(
+        leave =>
+          String(leave.leave_type_id) === String(leave_type_id) &&
+          (!employee_ids || employee_ids.map(String).includes(String(leave.employee_id)))
+      ),
+      params
+    );
+  }
 
   const page = await fetchPage<unknown>(ENDPOINTS.leaves, {
     params: {

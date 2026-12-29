@@ -164,7 +164,10 @@ export function registerTimeOffTool(server: McpServer) {
           .describe('Action'),
         id: z.number().optional().describe('Leave/type ID'),
         employee_id: z.number().optional().describe('Employee ID'),
-        leave_type_id: z.number().optional().describe('Leave type ID'),
+        leave_type_id: z
+          .number()
+          .optional()
+          .describe('Leave type ID. list_leaves shows only that type'),
         start_on: z
           .string()
           .optional()
@@ -192,7 +195,7 @@ export function registerTimeOffTool(server: McpServer) {
             'For list_leaves: only leaves still awaiting a decision whose time-off approver is ' +
               'you (the logged-in user, or FACTORIAL_EMPLOYEE_ID). Reads every page, so page ' +
               'and limit are ignored; ' +
-              'start_on, finish_on and employee_id still narrow it'
+              'start_on, finish_on, employee_id and leave_type_id still narrow it'
           ),
         override_approver: z
           .boolean()
@@ -248,18 +251,26 @@ export function registerTimeOffTool(server: McpServer) {
                         'is pending for you.'
                 );
               }
-              const leaves = await listPendingLeaves(reportIds, args.start_on, args.finish_on);
+              const pendingForMe = await listPendingLeaves(
+                reportIds,
+                args.start_on,
+                args.finish_on
+              );
+              const leaves = pendingForMe.filter(
+                l => !args.leave_type_id || String(l.leave_type_id) === String(args.leave_type_id)
+              );
               const rows = leaves.map(l =>
                 leaveRow(l, routeLeave(l, directory, callerId), directory)
               );
               return textResponse(
                 `Found ${rows.length} pending ${rows.length === 1 ? 'leave' : 'leaves'} routed to ` +
-                  `you, ${me} (every page read):\n\n${JSON.stringify(rows, null, 2)}`
+                  `you, ${me} (every page read${args.leave_type_id ? `, only of leave type ${args.leave_type_id}` : ''}):\n\n${JSON.stringify(rows, null, 2)}`
               );
             }
 
             const result = await listLeaves({
               employee_ids: args.employee_id ? [args.employee_id] : undefined,
+              leave_type_id: args.leave_type_id,
               from: args.start_on,
               to: args.finish_on,
               page: args.page,

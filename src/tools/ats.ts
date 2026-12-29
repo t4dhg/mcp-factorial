@@ -59,8 +59,14 @@ export function registerAtsTool(server: McpServer) {
           ])
           .describe('Action'),
         id: z.number().optional().describe('Posting/candidate/application ID'),
-        job_posting_id: z.number().optional().describe('Job posting ID'),
-        candidate_id: z.number().optional().describe('Candidate ID'),
+        job_posting_id: z
+          .number()
+          .optional()
+          .describe('Job posting ID. list_applications shows only those to it'),
+        candidate_id: z
+          .number()
+          .optional()
+          .describe('Candidate ID. list_applications shows only those of that person'),
         hiring_stage_id: z.number().optional().describe('Hiring stage ID'),
         title: z.string().optional().describe('Job title'),
         description: z.string().optional().describe('Description'),
@@ -68,11 +74,16 @@ export function registerAtsTool(server: McpServer) {
           .enum(['archived', 'draft', 'published', 'unlisted', 'cancelled', 'closed'])
           .optional()
           .describe(
-            'Posting status (draft when not given). Factorial has no closed: use unlisted or archived'
+            'Posting status (a new one is draft when not given); list_postings shows only those with it. Factorial has no closed: use unlisted or archived'
           ),
         first_name: z.string().optional().describe('First name'),
         last_name: z.string().optional().describe('Last name'),
-        email: z.string().optional().describe('Email'),
+        email: z
+          .string()
+          .optional()
+          .describe(
+            'Email. list_candidates shows only those with this whole address, whatever its capitals'
+          ),
         phone: z.string().optional().describe('Phone'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
@@ -88,14 +99,22 @@ export function registerAtsTool(server: McpServer) {
       try {
         switch (args.action) {
           case 'list_postings': {
-            const result = await listJobPostings({ page: args.page, limit: args.limit });
+            const closed = args.status === 'closed';
+            const note = closed
+              ? 'status was not applied, so postings of every status are listed: Factorial has no closed. Ask for unlisted, archived or cancelled.\n\n'
+              : '';
+            const result = await listJobPostings({
+              status: closed ? undefined : args.status,
+              page: args.page,
+              limit: args.limit,
+            });
             const summary = result.data.map(p => ({
               id: p.id,
               title: p.title,
               status: p.status,
             }));
             return textResponse(
-              `Found ${result.data.length} job postings (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `${note}Found ${result.data.length} job postings (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
             );
           }
 
@@ -138,14 +157,20 @@ export function registerAtsTool(server: McpServer) {
           }
 
           case 'list_candidates': {
-            const result = await listCandidates({ page: args.page, limit: args.limit });
+            const email = args.email?.trim();
+            const note = email === '' ? 'email was not applied, because it is empty.\n\n' : '';
+            const result = await listCandidates({
+              email: email || undefined,
+              page: args.page,
+              limit: args.limit,
+            });
             const summary = result.data.map(c => ({
               id: c.id,
               name: `${c.first_name} ${c.last_name}`,
               email: c.email,
             }));
             return textResponse(
-              `Found ${result.data.length} candidates (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `${note}Found ${result.data.length} candidates (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
             );
           }
 
@@ -206,6 +231,7 @@ export function registerAtsTool(server: McpServer) {
 
           case 'list_applications': {
             const result = await listApplications(args.job_posting_id, {
+              candidate_id: args.candidate_id,
               page: args.page,
               limit: args.limit,
             });

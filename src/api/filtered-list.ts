@@ -11,7 +11,7 @@ import {
 } from '../pagination.js';
 import { validateId } from '../utils.js';
 
-interface ListFilter<T> {
+export interface ListFilter<T> {
   /** What the id identifies, for the message when it is not valid */
   resource: string;
   /** The id asked for; undefined lists everything */
@@ -25,30 +25,29 @@ interface ListFilter<T> {
 }
 
 /**
- * Read every page of a list, keep the records the filter asks for, and return
- * the page asked for.
+ * Read every page of a list and keep the records that every filter asks for.
  *
  * Factorial answers a filter it does not know with every record and no error,
  * so the filter is sent to keep the answer small and applied again here to keep
  * it true: a record of somebody else must never be shown as this person's.
  */
+export async function readFiltered<T>(endpoint: string, filters: ListFilter<T>[]): Promise<T[]> {
+  const given = filters.filter(filter => filter.id !== undefined);
+  given.forEach(({ id, resource }) => validateId(id, resource));
+  const params = Object.fromEntries(
+    given.map(({ id, param, takes }) => [param, takes === 'many' ? [id as number] : id])
+  );
+  const records = await fetchList<T>(endpoint, given.length > 0 ? { params } : undefined);
+  return records.filter(record =>
+    given.every(({ id, field }) => String(record[field]) === String(id))
+  );
+}
+
+/** The page asked for of what readFiltered gives */
 export async function fetchFilteredList<T>(
   endpoint: string,
-  filter: ListFilter<T>,
+  filters: ListFilter<T>[],
   options?: PaginationInput
 ): Promise<PaginatedResponse<T>> {
-  const { id, param, takes, field, resource } = filter;
-  const page = buildPaginationParams(options);
-  if (id === undefined) {
-    return sliceForPagination(await fetchList<T>(endpoint), page);
-  }
-
-  validateId(id, resource);
-  const records = await fetchList<T>(endpoint, {
-    params: { [param]: takes === 'many' ? [id] : id },
-  });
-  return sliceForPagination(
-    records.filter(record => String(record[field]) === String(id)),
-    page
-  );
+  return sliceForPagination(await readFiltered(endpoint, filters), buildPaginationParams(options));
 }

@@ -56,9 +56,12 @@ async function call(name: string, args: Record<string, unknown>) {
 }
 
 it('names a filter that was not applied, before the list', async () => {
-  const { texts, isError } = await call('factorial_projects', { action: 'list', status: 'active' });
+  const { texts, isError } = await call('factorial_projects', {
+    action: 'list',
+    starts_on: '2026-03-02',
+  });
   expect(texts[0]).toBe(
-    'Not used, because list does not take it: status. What follows is the same as without it.'
+    'Not used, because list does not take it: starts_on. What follows is the same as without it.'
   );
   expect(texts[1]).toContain('Found 2 projects');
   expect(isError).toBeFalsy();
@@ -152,7 +155,9 @@ it('does not refuse an ID in an argument that the action does not take', async (
 
 it('discover says which parameters each action takes', async () => {
   const { texts } = await call('factorial_discover', { category: 'projects' });
-  expect(texts[0]).toContain('- list_time: limit, page, project_worker_id\n');
+  expect(texts[0]).toContain(
+    '- list_time: employee_id, ends_on, limit, page, project_id, project_worker_id, starts_on\n'
+  );
   const catalog = await call('factorial_discover', { category: 'job_catalog' });
   expect(catalog.texts[0]).toContain('- list_roles\n');
 });

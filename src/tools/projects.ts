@@ -6,7 +6,8 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
 import { textResponse, formatToolError, formatJson } from '../tool-utils.js';
-import { UpdateProjectTaskInputSchema } from '../schemas.js';
+import { ProjectSchema, UpdateProjectTaskInputSchema } from '../schemas.js';
+import { isCalendarDate } from '../utils.js';
 import { createdResponse, requireChange, updatedResponse } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
@@ -62,17 +63,35 @@ export function registerProjectsTool(server: McpServer) {
           ])
           .describe('Action'),
         id: z.number().optional().describe('Project/task/worker/time record ID'),
-        project_id: z.number().optional().describe('Project ID'),
-        employee_id: z.number().optional().describe('Employee ID'),
+        project_id: z
+          .number()
+          .optional()
+          .describe('Project ID. The lists of tasks, workers and time show only that project'),
+        employee_id: z
+          .number()
+          .optional()
+          .describe('Employee ID. list_workers and list_time show only that person'),
         project_worker_id: z.number().optional().describe('Project worker ID'),
         name: z.string().optional().describe('Name'),
         description: z.string().optional().describe('Description'),
         status: z
           .string()
           .optional()
-          .describe('Project: active, closed or draft. Task: todo, in_progress, done or discarded'),
-        starts_on: z.string().optional().describe('Start date (YYYY-MM-DD)'),
-        ends_on: z.string().optional().describe('End date (YYYY-MM-DD)'),
+          .describe(
+            'Project: active or closed for a new one, or also draft on update; list shows only those with the status given (active, closed, draft or processing). Task: todo, in_progress, done or discarded'
+          ),
+        starts_on: z
+          .string()
+          .optional()
+          .describe(
+            'Start date (YYYY-MM-DD). For list_time the first day, which leaves out records without a day'
+          ),
+        ends_on: z
+          .string()
+          .optional()
+          .describe(
+            'End date (YYYY-MM-DD). For list_time the last day, which leaves out records without a day'
+          ),
         attendance_shift_id: z
           .number()
           .optional()
@@ -93,14 +112,24 @@ export function registerProjectsTool(server: McpServer) {
       try {
         switch (args.action) {
           case 'list': {
-            const result = await listProjects({ page: args.page, limit: args.limit });
+            const statuses = ProjectSchema.shape.status;
+            const status = statuses.safeParse(args.status).data;
+            const unknown = args.status !== undefined && status === undefined;
+            const note = unknown
+              ? `status was not applied, so projects of every status are listed: a project is ${statuses.options.join(', ')}.\n\n`
+              : '';
+            const result = await listProjects({
+              status,
+              page: args.page,
+              limit: args.limit,
+            });
             const summary = result.data.map(p => ({
               id: p.id,
               name: p.name,
               status: p.status,
             }));
             return textResponse(
-              `Found ${result.data.length} projects (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
+              `${note}Found ${result.data.length} projects (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
             );
           }
 
@@ -259,6 +288,7 @@ export function registerProjectsTool(server: McpServer) {
 
           case 'list_workers': {
             const result = await listProjectWorkers(args.project_id, {
+              employee_id: args.employee_id,
               page: args.page,
               limit: args.limit,
             });
@@ -287,12 +317,36 @@ export function registerProjectsTool(server: McpServer) {
           }
 
           case 'list_time': {
+            const day = (given: string | undefined) =>
+              given !== undefined && isCalendarDate(given) ? given : undefined;
+            const [from, to] = [day(args.starts_on), day(args.ends_on)];
+            const ignored = [
+              args.starts_on !== from && 'starts_on',
+              args.ends_on !== to && 'ends_on',
+            ].filter(name => name !== false);
             const result = await listTimeRecords(args.project_worker_id, {
+              project_id: args.project_id,
+              employee_id: args.employee_id,
+              starts_on: from,
+              ends_on: to,
               page: args.page,
               limit: args.limit,
             });
+            const leftOut = [
+              ignored.length > 0 &&
+                `Not applied, because it is not a day that exists, YYYY-MM-DD: ${ignored.join(', ')}.`,
+              from !== undefined &&
+                to !== undefined &&
+                from > to &&
+                `No day is in this range: starts_on ${from} is after ends_on ${to}.`,
+              result.undated > 0 &&
+                `Left out because Factorial gives them no day: ${result.undated}.`,
+              result.unplaced > 0 &&
+                `Left out because Factorial does not list their project worker, so the project and the person are not known: ${result.unplaced}.`,
+            ].filter(line => line !== false);
+            const note = leftOut.length > 0 ? `${leftOut.join('\n')}\n\n` : '';
             return textResponse(
-              `Found ${result.data.length} time records (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
+              `${note}Found ${result.data.length} time records (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
             );
           }
 

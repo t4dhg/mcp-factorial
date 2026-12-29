@@ -40,7 +40,10 @@ export function registerEmployeesTool(server: McpServer) {
         birthday_on: z.string().optional().describe('Birthday (YYYY-MM-DD)'),
         gender: z.enum(['male', 'female', 'other']).optional().describe('Gender'),
         nationality: z.string().optional().describe('Nationality'),
-        manager_id: z.number().optional().describe('Manager ID'),
+        manager_id: z
+          .number()
+          .optional()
+          .describe('Manager ID. list shows only the people of that manager'),
         terminated_on: z.string().optional().describe('Termination date (YYYY-MM-DD)'),
         termination_reason: z.string().optional().describe('Reason for termination'),
         confirm: z.boolean().optional().describe('Confirm high-risk operation'),
@@ -53,6 +56,7 @@ export function registerEmployeesTool(server: McpServer) {
             const result = await listEmployees({
               team_id: args.team_id,
               location_id: args.location_id,
+              manager_id: args.manager_id,
               page: args.page,
               limit: args.limit,
             });

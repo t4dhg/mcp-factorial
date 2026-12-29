@@ -3,7 +3,7 @@
  */
 
 import { fetchList, fetchOne, postOne, patchOne, postAction, deleteOne } from '../http-client.js';
-import { cache, cached, CACHE_TTL, CacheManager } from '../cache.js';
+import { cache, cached, CACHE_TTL } from '../cache.js';
 import {
   buildPaginationParams,
   sliceForPagination,
@@ -25,7 +25,7 @@ import type {
 } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
 import { validateId } from '../utils.js';
-import { fetchFilteredList } from './filtered-list.js';
+import { fetchFilteredList, readFiltered, type ListFilter } from './filtered-list.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 
 // ============================================================================
@@ -35,14 +35,20 @@ import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 /**
  * List all projects
  */
-export async function listProjects(options?: PaginationInput): Promise<PaginatedResponse<Project>> {
+export async function listProjects(
+  options?: PaginationInput & { status?: string }
+): Promise<PaginatedResponse<Project>> {
   const params = buildPaginationParams(options);
   const projects = await cached(
-    CacheManager.key('projects', options),
+    'projects:all',
     () => fetchList<Project>(ENDPOINTS.projects),
     CACHE_TTL.default
   );
-  return sliceForPagination(projects, params);
+  const { status } = options ?? {};
+  return sliceForPagination(
+    projects.filter(project => status === undefined || project.status === status),
+    params
+  );
 }
 
 /**
@@ -66,13 +72,15 @@ export async function listProjectTasks(
 ): Promise<PaginatedResponse<ProjectTask>> {
   return fetchFilteredList<ProjectTask>(
     ENDPOINTS.projectTasks,
-    {
-      resource: 'project',
-      id: projectId,
-      param: 'project_ids',
-      takes: 'many',
-      field: 'project_id',
-    },
+    [
+      {
+        resource: 'project',
+        id: projectId,
+        param: 'project_ids',
+        takes: 'many',
+        field: 'project_id',
+      },
+    ],
     options
   );
 }
@@ -85,22 +93,33 @@ export async function getProjectTask(id: number): Promise<ProjectTask> {
   return fetchOne<ProjectTask>(endpointWithId(ENDPOINTS.projectTasks, id));
 }
 
+const workerFilters = (projectId?: number, employeeId?: number): ListFilter<ProjectWorker>[] => [
+  {
+    resource: 'project',
+    id: projectId,
+    param: 'project_ids',
+    takes: 'many',
+    field: 'project_id',
+  },
+  {
+    resource: 'employee',
+    id: employeeId,
+    param: 'employee_ids',
+    takes: 'many',
+    field: 'employee_id',
+  },
+];
+
 /**
  * List project workers
  */
 export async function listProjectWorkers(
   projectId?: number,
-  options?: PaginationInput
+  options?: PaginationInput & { employee_id?: number }
 ): Promise<PaginatedResponse<ProjectWorker>> {
-  return fetchFilteredList<ProjectWorker>(
+  return fetchFilteredList(
     ENDPOINTS.projectWorkers,
-    {
-      resource: 'project',
-      id: projectId,
-      param: 'project_ids',
-      takes: 'many',
-      field: 'project_id',
-    },
+    workerFilters(projectId, options?.employee_id),
     options
   );
 }
@@ -113,15 +132,43 @@ export async function getProjectWorker(id: number): Promise<ProjectWorker> {
   return fetchOne<ProjectWorker>(endpointWithId(ENDPOINTS.projectWorkers, id));
 }
 
+export interface TimeRecordFilters {
+  project_id?: number;
+  employee_id?: number;
+  /** First and last day, YYYY-MM-DD */
+  starts_on?: string;
+  ends_on?: string;
+}
+
 /**
  * List time records
+ *
+ * A record names a project worker, which is one person on one project, and
+ * neither the project nor the person. Two counts say what a filter had to leave
+ * out: `undated`, records without a day when a range is asked for, and
+ * `unplaced`, records of a project worker that Factorial does not list (a person
+ * taken off the project, perhaps) when a project or a person is asked for. A
+ * record that is both counts as unplaced.
  */
 export async function listTimeRecords(
   projectWorkerId?: number,
-  options?: PaginationInput
-): Promise<PaginatedResponse<TimeRecord>> {
-  return fetchFilteredList<TimeRecord>(
-    ENDPOINTS.timeRecords,
+  options: PaginationInput & TimeRecordFilters = {}
+): Promise<PaginatedResponse<TimeRecord> & { undated: number; unplaced: number }> {
+  const { project_id, employee_id, starts_on, ends_on } = options;
+  if (project_id !== undefined) validateId(project_id, 'project');
+  if (employee_id !== undefined) validateId(employee_id, 'employee');
+  const placed = project_id !== undefined || employee_id !== undefined;
+  const workers = new Map(
+    placed
+      ? (await readFiltered<ProjectWorker>(ENDPOINTS.projectWorkers, [])).map(
+          (worker): [string, ProjectWorker] => [String(worker.id), worker]
+        )
+      : []
+  );
+  const isAsked = (worker: ProjectWorker): boolean =>
+    (project_id === undefined || String(worker.project_id) === String(project_id)) &&
+    (employee_id === undefined || String(worker.employee_id) === String(employee_id));
+  const all = await readFiltered<TimeRecord>(ENDPOINTS.timeRecords, [
     {
       resource: 'project worker',
       id: projectWorkerId,
@@ -129,8 +176,24 @@ export async function listTimeRecords(
       takes: 'many',
       field: 'project_worker_id',
     },
-    options
-  );
+  ]);
+  const ranged = starts_on !== undefined || ends_on !== undefined;
+  const inRange = (record: TimeRecord) => {
+    const date = record.date?.slice(0, 10);
+    return !ranged || (!!date && (starts_on ?? date) <= date && date <= (ends_on ?? date));
+  };
+  const workerOf = (record: TimeRecord) => workers.get(String(record.project_worker_id));
+  const theirs = all.filter(record => {
+    const worker = workerOf(record);
+    return !placed || (worker !== undefined && isAsked(worker));
+  });
+  return {
+    ...sliceForPagination(theirs.filter(inRange), buildPaginationParams(options)),
+    undated: ranged ? theirs.filter(({ date }) => !date).length : 0,
+    unplaced: placed
+      ? all.filter(record => !workerOf(record) && (!record.date || inRange(record))).length
+      : 0,
+  };
 }
 
 /**

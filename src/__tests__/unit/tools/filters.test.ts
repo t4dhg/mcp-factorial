@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   callText,
   connect,
+  inventEmployees,
   listedIds,
   standInFetch,
   type StandInRequest,
@@ -10,7 +11,10 @@ import { registerPayrollTool } from '../../../tools/payroll.js';
 import { registerAtsTool } from '../../../tools/ats.js';
 import { registerTrainingTool } from '../../../tools/training.js';
 import { registerProjectsTool } from '../../../tools/projects.js';
+import { registerEmployeesTool } from '../../../tools/employees.js';
+import { registerTimeOffTool } from '../../../tools/time-off.js';
 import { clearCache } from '../../../api.js';
+import { cache } from '../../../cache.js';
 
 /**
  * 150 records: every third belongs to 5, the rest to 6. The stand-in ignores
@@ -97,6 +101,30 @@ const lists = [
     'project_worker_id',
     '/project_management/time_records',
     'project_worker_ids[]',
+  ],
+  [
+    'factorial_ats',
+    'list_applications',
+    'candidate_id',
+    'ats_candidate_id',
+    '/ats/applications',
+    'ats_candidate_ids[]',
+  ],
+  [
+    'factorial_training',
+    'list_enrollments',
+    'employee_id',
+    'employee_id',
+    '/trainings/training_memberships',
+    'employee_id',
+  ],
+  [
+    'factorial_projects',
+    'list_workers',
+    'employee_id',
+    'employee_id',
+    '/project_management/project_workers',
+    'employee_ids[]',
   ],
 ] as const;
 
@@ -193,5 +221,240 @@ describe('factorial_payroll list_tax_ids without a country', () => {
     const text = await list();
     expect(text).toMatch(/^Error/);
     expect(text).not.toContain('Found');
+  });
+});
+
+/** What Factorial has no parameter for, or what needs more than one list */
+describe('filters applied here', () => {
+  let requests: StandInRequest[];
+  const serve = (records: Parameters<typeof standInFetch>[0]) => {
+    clearCache();
+    requests = [];
+    vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
+    vi.stubGlobal('fetch', standInFetch(records, requests));
+  };
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+  const call = async (tool: string, args: Record<string, unknown>) =>
+    callText(
+      await connect(
+        registerProjectsTool,
+        registerAtsTool,
+        registerEmployeesTool,
+        registerTimeOffTool
+      ),
+      tool,
+      args
+    );
+
+  /** 150 records, every third with `value` in `field`, the rest with `other` */
+  const mixed = (field: string, value: string, other: string) =>
+    Array.from({ length: 150 }, (_, i) => ({
+      id: String(i + 1),
+      [field]: (i + 1) % 3 === 0 ? value : other,
+    }));
+
+  it.each([
+    ['factorial_projects', 'list', '/project_management/projects', 'status', 'closed', 'active'],
+    ['factorial_ats', 'list_postings', '/ats/job_postings', 'status', 'archived', 'published'],
+    ['factorial_ats', 'list_candidates', '/ats/candidates', 'email', 'A@example.com', 'b@x.test'],
+  ])('%s %s looks through every page', async (tool, action, path, field, value, other) => {
+    serve({ [path]: mixed(field, value, other) });
+    const text = await call(tool, { action, [field]: value, limit: 20 });
+    expect(listedIds(text)).toEqual(mine.slice(0, 20));
+    expect(text).toContain('50 total items');
+    expect(listedIds(await call(tool, { action }))).toHaveLength(100);
+  });
+
+  it('finds a candidate whatever the capitals of the address', async () => {
+    serve({ '/ats/candidates': mixed('email', 'A@example.com', 'b@x.test') });
+    const args = { action: 'list_candidates', email: 'a@EXAMPLE.com' };
+    expect(listedIds(await call('factorial_ats', args))).toEqual(mine);
+  });
+
+  it('says so when a value cannot be a filter, and lists everything', async () => {
+    serve({
+      '/project_management/projects': mixed('status', 'closed', 'active'),
+      '/ats/job_postings': mixed('status', 'archived', 'published'),
+      '/ats/candidates': mixed('email', 'a@example.com', 'b@x.test'),
+    });
+    const cases = [
+      ['factorial_projects', { action: 'list', status: 'done' }, 'status was not applied, so'],
+      [
+        'factorial_ats',
+        { action: 'list_postings', status: 'closed' },
+        'status was not applied, so',
+      ],
+      [
+        'factorial_ats',
+        { action: 'list_candidates', email: ' ' },
+        'email was not applied, because',
+      ],
+    ] as const;
+    for (const [tool, args, note] of cases) {
+      const text = await call(tool, args);
+      expect(text.startsWith(note), text.slice(0, 80)).toBe(true);
+      expect(text).toContain('150 total items');
+    }
+  });
+
+  it('ignores spaces around an address', async () => {
+    serve({ '/ats/candidates': mixed('email', ' a@example.com', 'b@x.test') });
+    const args = { action: 'list_candidates', email: 'a@example.com ' };
+    expect(listedIds(await call('factorial_ats', args))).toEqual(mine);
+  });
+
+  it('lists what a write to a posting or a project changed', async () => {
+    serve({ '/ats/job_postings': mixed('status', 'archived', 'published') });
+    const args = { action: 'list_postings', status: 'archived' };
+    await call('factorial_ats', args);
+    cache.invalidatePrefix('job_postings');
+    requests.length = 0;
+    await call('factorial_ats', args);
+    expect(requests.length).toBeGreaterThan(0);
+  });
+
+  it('lists the employees of a manager', async () => {
+    serve({ '/employees/employees': inventEmployees(120) });
+    const text = await call('factorial_employees', { action: 'list', manager_id: 1 });
+    expect(text).toContain('119 total items');
+    expect(listedIds(text)).not.toContain('1');
+  });
+
+  const leave = (id: number, type: string, approved: boolean | null = true) => ({
+    id: String(id),
+    company_id: '1',
+    employee_id: '2',
+    leave_type_id: type,
+    start_on: '2026-03-02',
+    finish_on: '2026-03-02',
+    half_day: null,
+    description: null,
+    approved,
+    deleted_at: null,
+  });
+
+  it('lists the leaves of one type', async () => {
+    serve({
+      '/timeoff/leaves': Array.from({ length: 150 }, (_, i) =>
+        leave(i + 1, (i + 1) % 3 === 0 ? '5' : '6')
+      ),
+      '/employees/employees': inventEmployees(3),
+    });
+    const text = await call('factorial_time_off', { action: 'list_leaves', leave_type_id: 5 });
+    expect(text).toContain('Found 50 leaves (Page 1 of 1 (50 total items))');
+    expect(text).not.toContain('"leave_type_id": "6"');
+    const sent = requests.filter(r => r.path === '/timeoff/leaves');
+    expect(sent[0].query.getAll('leave_type_id[]')).toEqual(['5']);
+  });
+
+  it('lists the leaves of one type of one person in some days', async () => {
+    serve({
+      '/timeoff/leaves': [leave(1, '5'), { ...leave(2, '5'), employee_id: '3' }, leave(3, '6')],
+      '/employees/employees': inventEmployees(3),
+    });
+    const text = await call('factorial_time_off', {
+      action: 'list_leaves',
+      leave_type_id: 5,
+      employee_id: 2,
+      start_on: '2026-03-01',
+      finish_on: '2026-03-31',
+    });
+    expect(text).toContain('Found 1 leaves');
+    const { query } = requests.filter(r => r.path === '/timeoff/leaves')[0];
+    expect(query.getAll('employee_ids[]')).toEqual(['2']);
+    expect([query.get('from'), query.get('to')]).toEqual(['2026-03-01', '2026-03-31']);
+  });
+
+  it('lists the pending leaves of one type', async () => {
+    serve({
+      '/timeoff/leaves': [leave(1, '5', null), leave(2, '6', null)],
+      '/employees/employees': inventEmployees(3).map(person => ({
+        ...person,
+        timeoff_manager_id: '1',
+      })),
+    });
+    vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '1');
+    const args = { action: 'list_leaves', pending_for_me: true };
+    expect(await call('factorial_time_off', args)).toContain('Found 2 pending leaves');
+    const one = await call('factorial_time_off', { ...args, leave_type_id: 5 });
+    expect(one).toContain('Found 1 pending leave routed');
+    expect(one).toContain('only of leave type 5');
+  });
+
+  describe('list_time', () => {
+    const path = '/project_management/time_records';
+    let records: Array<{ id: string; project_worker_id: string; date: string | null }>;
+    beforeEach(() => {
+      records = [
+        { id: '1', project_worker_id: '11', date: '2026-03-01' },
+        { id: '2', project_worker_id: '12', date: '2026-03-02' },
+        { id: '3', project_worker_id: '13', date: '2026-03-03' },
+        { id: '4', project_worker_id: '11', date: '2026-03-04' },
+        { id: '5', project_worker_id: '11', date: null },
+        { id: '6', project_worker_id: '99', date: '2026-03-02T00:00:00Z' },
+      ];
+      serve({
+        '/project_management/project_workers': [
+          { id: '11', project_id: '1', employee_id: '2' },
+          { id: '12', project_id: '1', employee_id: '3' },
+          { id: '13', project_id: '4', employee_id: '2' },
+        ],
+        [path]: records,
+      });
+    });
+    const ids = async (args: Record<string, unknown>) =>
+      listedIds(await call('factorial_projects', { action: 'list_time', ...args }));
+
+    it('goes by the project workers for a project and a person', async () => {
+      expect(await ids({ project_id: 1 })).toEqual(['1', '2', '4', '5']);
+      expect(await ids({ employee_id: 2 })).toEqual(['1', '3', '4', '5']);
+      expect(await ids({ project_id: 1, employee_id: 2 })).toEqual(['1', '4', '5']);
+      expect(await ids({ project_id: 9 })).toEqual([]);
+      expect(await ids({ project_worker_id: 13, project_id: 1 })).toEqual([]);
+    });
+
+    it('takes the first and the last day, and counts what has no day', async () => {
+      expect(await ids({ starts_on: '2026-03-02' })).toEqual(['2', '3', '4', '6']);
+      expect(await ids({ ends_on: '2026-03-02' })).toEqual(['1', '2', '6']);
+      const text = await call('factorial_projects', {
+        action: 'list_time',
+        project_id: 1,
+        starts_on: '2026-03-02',
+        ends_on: '2026-03-04',
+      });
+      expect(listedIds(text)).toEqual(['2', '4']);
+      expect(text).toMatch(/^Left out because Factorial gives them no day: 1\./);
+      expect(text).toContain(
+        'does not list their project worker, so the project and the person are not known: 1.'
+      );
+      const all = await call('factorial_projects', { action: 'list_time' });
+      expect(all).not.toContain('Left out');
+    });
+
+    const text = (args: Record<string, unknown>) =>
+      call('factorial_projects', { action: 'list_time', ...args });
+    const unplaced = (count: number) => `the project and the person are not known: ${count}.`;
+
+    it.each([
+      [{ project_id: 4, starts_on: '2026-03-01' }, 'no day', false],
+      [{ project_id: 4, starts_on: '2026-03-01' }, unplaced(2), true],
+      [{ project_id: 1, starts_on: '2026-03-03' }, unplaced(1), true],
+      [{ project_id: 1 }, unplaced(2), true],
+    ])('counts each record left out once: %j', async (args, note, told) => {
+      records.push({ id: '7', project_worker_id: '99', date: null });
+      expect((await text(args)).includes(note)).toBe(told);
+    });
+
+    it('says when a day does not exist, and when the range is empty', async () => {
+      const wrong = await text({ starts_on: '2026-02-30', ends_on: '2026-3-1' });
+      expect(wrong).toMatch(/^Not applied, because .*: starts_on, ends_on\./);
+      expect(listedIds(wrong)).toHaveLength(6);
+      const reversed = await text({ starts_on: '2026-03-04', ends_on: '2026-03-01' });
+      expect(reversed).toContain('No day is in this range: starts_on 2026-03-04 is after');
+      expect(listedIds(reversed)).toEqual([]);
+    });
   });
 });

@@ -41,6 +41,7 @@ export type HalfDay = 'beggining_of_day' | 'end_of_day';
 export interface ListEmployeesOptions {
   team_id?: number;
   location_id?: number;
+  manager_id?: number;
   page?: number;
   limit?: number;
 }
@@ -49,6 +50,7 @@ export interface ListEmployeesOptions {
  * Options for listing leaves
  */
 export interface ListLeavesOptions {
+  leave_type_id?: number;
   /** Filter by employee IDs (employee_ids[]) */
   employee_ids?: number[];
   /** Leaves overlapping the window starting on this date (YYYY-MM-DD) */

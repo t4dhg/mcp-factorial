@@ -46,6 +46,10 @@ export async function listEmployees(options?: ListEmployeesOptions): Promise<Emp
     employees = employees.filter(e => members.has(e.id));
     unlistedTeamMembers = members.size - employees.length;
   }
+  if (options?.manager_id !== undefined) {
+    const managerId = String(options.manager_id);
+    employees = employees.filter(e => e.manager_id === managerId);
+  }
   if (options?.location_id !== undefined) {
     const locationId = String(options.location_id);
     employees = employees.filter(e => e.location_id === locationId);

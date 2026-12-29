@@ -3,7 +3,7 @@
  */
 
 import { fetchList, fetchOne, postOne, patchOne, deleteOne } from '../http-client.js';
-import { cache, cached, CACHE_TTL, CacheManager } from '../cache.js';
+import { cache, cached, CACHE_TTL } from '../cache.js';
 import {
   buildPaginationParams,
   sliceForPagination,
@@ -40,15 +40,19 @@ function candidateBody({ phone, ...candidate }: UpdateCandidateInput) {
  * List all job postings
  */
 export async function listJobPostings(
-  options?: PaginationInput
+  options?: PaginationInput & { status?: string }
 ): Promise<PaginatedResponse<JobPosting>> {
   const params = buildPaginationParams(options);
   const postings = await cached(
-    CacheManager.key('job_postings', options),
+    'job_postings:all',
     () => fetchList<JobPosting>(ENDPOINTS.jobPostings),
     CACHE_TTL.default
   );
-  return sliceForPagination(postings, params);
+  const { status } = options ?? {};
+  return sliceForPagination(
+    postings.filter(posting => status === undefined || posting.status === status),
+    params
+  );
 }
 
 /**
@@ -67,11 +71,18 @@ export async function getJobPosting(id: number): Promise<JobPosting> {
  * List all candidates
  */
 export async function listCandidates(
-  options?: PaginationInput
+  options?: PaginationInput & { email?: string }
 ): Promise<PaginatedResponse<Candidate>> {
   const params = buildPaginationParams(options);
+  const email = options?.email?.trim().toLowerCase();
+  // Not sent: whether Factorial compares capitals is not known
   const candidates = await fetchList<Candidate>(ENDPOINTS.candidates);
-  return sliceForPagination(candidates, params);
+  return sliceForPagination(
+    candidates.filter(
+      candidate => email === undefined || candidate.email?.trim().toLowerCase() === email
+    ),
+    params
+  );
 }
 
 /**
@@ -87,17 +98,26 @@ export async function getCandidate(id: number): Promise<Candidate> {
  */
 export async function listApplications(
   jobPostingId?: number,
-  options?: PaginationInput
+  options?: PaginationInput & { candidate_id?: number }
 ): Promise<PaginatedResponse<Application>> {
   return fetchFilteredList<Application>(
     ENDPOINTS.applications,
-    {
-      resource: 'job posting',
-      id: jobPostingId,
-      param: 'ats_job_posting_id',
-      takes: 'one',
-      field: 'ats_job_posting_id',
-    },
+    [
+      {
+        resource: 'job posting',
+        id: jobPostingId,
+        param: 'ats_job_posting_id',
+        takes: 'one',
+        field: 'ats_job_posting_id',
+      },
+      {
+        resource: 'candidate',
+        id: options?.candidate_id,
+        param: 'ats_candidate_ids',
+        takes: 'many',
+        field: 'ats_candidate_id',
+      },
+    ],
     options
   );
 }
