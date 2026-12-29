@@ -489,11 +489,38 @@ export async function fetchPage<T>(
  * A list of several pages is read with `page` on every request, the first page
  * included. Without `page`, leaves and contract versions come in another order
  * (found 2026-12-29).
+ *
+ * A record added or removed between two pages moves the others, so one can be
+ * read twice and another never. Such a list is read once more, and if it does
+ * not add up again this throws. One change is not seen: a record removed and
+ * another added between the same two pages leave the count and the ids right.
+ * `meta.total` agreed with the records on every list compared on 2026-12-29,
+ * with and without filters.
  */
 export async function fetchList<T>(endpoint: string, options?: RequestOptions): Promise<T[]> {
+  let read = await readAllPages<T>(endpoint, options);
+  if (read.problem) {
+    debug(`fetchList(${endpoint}): ${read.problem}, reading it again`);
+    read = await readAllPages<T>(endpoint, options);
+  }
+  if (read.problem) {
+    throw new Error(
+      `The whole list could not be read from ${endpoint}: ${read.problem}. ` +
+        'It may be changing at this moment. Try again.'
+    );
+  }
+  return read.records;
+}
+
+/** Read every page once, and say what does not add up */
+async function readAllPages<T>(
+  endpoint: string,
+  options?: RequestOptions
+): Promise<{ records: T[]; problem?: string }> {
   const params = options?.params ?? {};
   const startPage = typeof params.page === 'number' && params.page > 0 ? params.page : 1;
-  const all: T[] = [];
+  const records: T[] = [];
+  const totals = new Set<number>();
   let page = startPage;
   // The first request goes out exactly as the caller built it, so an endpoint
   // that does not page never sees `page`.
@@ -503,7 +530,8 @@ export async function fetchList<T>(endpoint: string, options?: RequestOptions): 
       endpoint,
       numbered ? { ...options, params: { ...params, page } } : options
     );
-    if (!numbered && response?.meta?.has_next_page === true) {
+    const more = response?.meta?.has_next_page === true;
+    if (!numbered && more) {
       // More than one page: start again with the page number. Some lists have
       // another order without it, and a first page in one order followed by
       // the rest in the other repeats some records and never reads others.
@@ -511,9 +539,10 @@ export async function fetchList<T>(endpoint: string, options?: RequestOptions): 
       continue;
     }
     const batch = response?.data ?? [];
-    all.push(...batch);
-    const more = response?.meta?.has_next_page === true && batch.length > 0;
+    records.push(...batch);
+    if (typeof response?.meta?.total === 'number') totals.add(response.meta.total);
     if (!more) break;
+    if (batch.length === 0) return { records, problem: `page ${page} was empty and not the last` };
     page += 1;
     if (page - startPage >= MAX_LIST_PAGES) {
       throw new Error(
@@ -523,10 +552,25 @@ export async function fetchList<T>(endpoint: string, options?: RequestOptions): 
   }
   if (page > startPage) {
     debug(
-      `fetchList(${endpoint}): read ${all.length} records across ${page - startPage + 1} pages`
+      `fetchList(${endpoint}): read ${records.length} records across ${page - startPage + 1} pages`
     );
   }
-  return all;
+
+  const ids = records
+    .map(record => {
+      // Job tree nodes have a uuid and no id
+      const { id, uuid } = (record ?? {}) as { id?: unknown; uuid?: unknown };
+      return id ?? uuid;
+    })
+    .filter(id => id !== undefined && id !== null);
+  if (new Set(ids.map(String)).size < ids.length)
+    return { records, problem: 'a record came twice' };
+  if (totals.size > 1) return { records, problem: 'the number of records changed' };
+  const [total] = totals;
+  if (startPage === 1 && total !== undefined && total !== records.length) {
+    return { records, problem: `${records.length} records came of ${total}` };
+  }
+  return { records };
 }
 
 // ============================================================================

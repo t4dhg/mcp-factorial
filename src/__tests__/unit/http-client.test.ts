@@ -510,6 +510,87 @@ describe('HTTP Client', () => {
       expect(urls[2].searchParams.get('end_on')).toBe('2026-09-06');
     });
 
+    describe('when the pages do not add up', () => {
+      const page = (ids: number[], hasNext: boolean, total?: number) => ({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          data: ids.map(id => ({ id: String(id) })),
+          meta: { has_next_page: hasNext, total },
+        }),
+      });
+      type Page = ReturnType<typeof page>;
+      /** Two pages; the first is asked for twice, once without its number */
+      const read = (first: Page, second: Page) => [first, first, second];
+      const answer = (...pages: Page[]) =>
+        pages.forEach(one => mockFetch.mockResolvedValueOnce(one));
+      const good = read(page([1, 2], true, 3), page([3], false, 3));
+
+      it.each([
+        ['a record came twice', read(page([1, 2], true), page([2], false))],
+        ['the number of records changed', read(page([1, 2], true, 4), page([4], false, 3))],
+        ['3 records came of 4', read(page([1, 2], true, 4), page([3], false, 4))],
+        ['page 2 was empty and not the last', read(page([1, 2], true), page([], true))],
+      ])('reads once more, then fails: %s', async (problem, pages) => {
+        answer(...pages, ...good);
+        const result = await fetchList<{ id: string }>('/teams/teams');
+        expect(result.map(r => r.id)).toEqual(['1', '2', '3']);
+        expect(mockFetch).toHaveBeenCalledTimes(6);
+
+        answer(...pages, ...pages);
+        await expect(fetchList('/teams/teams')).rejects.toThrow(
+          `The whole list could not be read from /teams/teams: ${problem}.`
+        );
+        expect(mockFetch).toHaveBeenCalledTimes(12);
+      });
+
+      it('fails for a single page that is short of its total', async () => {
+        answer(page([1], false, 2), page([1], false, 2));
+        await expect(fetchList('/teams/teams')).rejects.toThrow('1 records came of 2');
+      });
+
+      it('fails for more records than the total', async () => {
+        answer(page([1, 2], false, 1), page([1, 2], false, 1));
+        await expect(fetchList('/teams/teams')).rejects.toThrow('2 records came of 1');
+      });
+
+      it('knows a record without an id by its uuid', async () => {
+        const nodes = (uuids: string[], more: boolean) => ({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            data: uuids.map(uuid => ({ uuid })),
+            meta: { has_next_page: more, total: 3 },
+          }),
+        });
+        const pages = [nodes(['a', 'b'], true), nodes(['a', 'b'], true), nodes(['b'], false)];
+        [...pages, ...pages].forEach(one => mockFetch.mockResolvedValueOnce(one));
+        await expect(fetchList('/job_catalog/tree_nodes')).rejects.toThrow('a record came twice');
+      });
+
+      it('asks the same question when it reads again', async () => {
+        answer(...read(page([1, 2], true), page([2], false)), ...good);
+        await fetchList('/teams/teams', { params: { employee_ids: [7], from: '2026-01-01' } });
+        const asked = mockFetch.mock.calls.map(([url]) => {
+          const query = new URL(String(url)).searchParams;
+          return [query.get('employee_ids[]'), query.get('from'), query.get('page')];
+        });
+        const once = [null, '1', '2'].map(number => ['7', '2026-01-01', number]);
+        expect(asked).toEqual([...once, ...once]);
+      });
+
+      it('does not compare the total when the caller starts later', async () => {
+        answer(page([3], false, 3));
+        expect(await fetchList('/teams/teams', { params: { page: 2 } })).toHaveLength(1);
+      });
+
+      it('takes records without an id, as many as the total', async () => {
+        const plain = { data: [{ name: 'A' }, { name: 'A' }], meta: { total: 2 } };
+        mockFetch.mockResolvedValueOnce({ ok: true, status: 200, json: async () => plain });
+        expect(await fetchList('/teams/teams')).toHaveLength(2);
+      });
+    });
+
     it('keeps the page a caller starts from', async () => {
       mockFetch
         .mockResolvedValueOnce({

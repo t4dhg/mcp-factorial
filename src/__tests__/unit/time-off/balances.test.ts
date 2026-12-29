@@ -111,7 +111,7 @@ describe('time-off balances and half days', () => {
 
   it('reads every page of balances, allowances and leaves', async () => {
     company['/timeoff/allowance_stats'].unshift(
-      ...Array.from({ length: 100 }, () => stat(3, '10', '1.0'))
+      ...Array.from({ length: 100 }, (_, i) => stat(300 + i, '10', '1.0'))
     );
     company['/timeoff/allowances'].unshift(
       ...Array.from({ length: 100 }, (_, i) => ({ id: String(500 + i), name: 'Other' }))
