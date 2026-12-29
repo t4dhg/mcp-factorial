@@ -84,8 +84,7 @@ export type LeaveType = z.infer<typeof LeaveTypeSchema>;
  * /timeoff/allowances returns the allowance *definitions* of a time-off
  * policy (cycle, accrual, carry-over and rounding rules), not per-employee
  * balances. Field set verified against a live response on API version
- * 2026-07-01. Per-employee balances live in /timeoff/allowance_stats, which
- * this server does not call.
+ * 2026-07-01. Per-employee balances are AllowanceStatSchema.
  */
 export const AllowanceSchema = z.object({
   id: resourceId,
@@ -127,6 +126,22 @@ export const AllowanceSchema = z.object({
 });
 
 export type Allowance = z.infer<typeof AllowanceSchema>;
+
+/**
+ * What one employee has of one allowance on a date (/timeoff/allowance_stats)
+ *
+ * The amounts are decimal text, in the unit of the allowance (days or hours),
+ * except `used_days`, which the reference gives as converted to days.
+ */
+export const AllowanceStatSchema = z.looseObject({
+  allowance_id: resourceId,
+  employee_id: resourceId,
+  available_days: z.string().nullable().optional(),
+  used_days: z.string().nullable().optional(),
+  total: z.string().nullable().optional(),
+});
+
+export type AllowanceStat = z.infer<typeof AllowanceStatSchema>;
 
 // ============================================================================
 // Write Input Schemas

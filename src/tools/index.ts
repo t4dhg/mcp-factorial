@@ -22,7 +22,8 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import * as z from 'zod';
 import { cache } from '../cache.js';
 import { textResponse } from '../tool-utils.js';
-import { getEmployee, getTeam, listLeaves, listAllowances } from '../api/index.js';
+import { getEmployee, getTeam } from '../api/index.js';
+import { registerTimeOffPrompts } from '../prompts/time-off.js';
 
 // Tool registration imports
 import { CATEGORIES, formatCategory } from './shared.js';
@@ -150,32 +151,7 @@ server.registerPrompt(
   }
 );
 
-server.registerPrompt(
-  'time_off_report',
-  {
-    description: 'Generate a time off report for an employee',
-    argsSchema: {
-      employee_id: z.string().describe('The employee ID'),
-    },
-  },
-  async ({ employee_id }) => {
-    const employee = await getEmployee(Number(employee_id));
-    const leaves = await listLeaves({ employee_ids: [Number(employee_id)] });
-    const allowances = await listAllowances({ employee_id: Number(employee_id) });
-
-    return {
-      messages: [
-        {
-          role: 'user',
-          content: {
-            type: 'text',
-            text: `Generate a time off report for ${employee.full_name}:\n\nAllowances:\n${JSON.stringify(allowances.data, null, 2)}\n\nRecent Leaves:\n${JSON.stringify(leaves.data.slice(0, 10), null, 2)}`,
-          },
-        },
-      ],
-    };
-  }
-);
+registerTimeOffPrompts(server);
 
 // Attendance (registro horario): its prompts and resources
 registerAttendancePrompts(server);

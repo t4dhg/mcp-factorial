@@ -53,6 +53,8 @@ export {
   type LeaveType,
   AllowanceSchema,
   type Allowance,
+  AllowanceStatSchema,
+  type AllowanceStat,
   CreateLeaveInputSchema,
   type CreateLeaveInput,
   UpdateLeaveInputSchema,

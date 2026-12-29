@@ -20,6 +20,8 @@ import {
   listLeaveTypes,
   getLeaveType,
   listAllowances,
+  listAllowanceBalances,
+  hasHalfDay,
   createLeave,
   updateLeave,
   cancelLeave,
@@ -114,6 +116,19 @@ function describeDecision(
   return `${sent} its answer does not show the leave as ${done}. Read the leave with get_leave before you report it or try again.${record}`;
 }
 
+/** Says so when the record does not have the half day that was asked for */
+function halfDayNote(leave: Leave, asked: 'all_day' | 'start' | 'finish' | undefined): string {
+  return hasHalfDay(leave, asked)
+    ? ''
+    : `, but not with half_day ${asked}: Factorial answers with ${JSON.stringify(leave.half_day ?? null)}`;
+}
+
+/** How to read a balance: Factorial mixes units, and an unlimited allowance has no amount left */
+export const BALANCE_NOTE =
+  'Amounts are in the unit of the allowance, except used_days, which is in days; ' +
+  'used_units_until_reference_date is the used amount in the unit. ' +
+  'When unlimited is true, available_days is not a limit.';
+
 export function registerTimeOffTool(server: McpServer) {
   server.registerTool(
     'factorial_time_off',
@@ -161,7 +176,10 @@ export function registerTimeOffTool(server: McpServer) {
           .describe(
             'End date (YYYY-MM-DD). For list_leaves: leaves overlapping a window to this date'
           ),
-        half_day: z.enum(['all_day', 'start', 'finish']).optional().describe('Half day option'),
+        half_day: z
+          .enum(['all_day', 'start', 'finish'])
+          .optional()
+          .describe('Part of the day: start (first half), finish (second half) or all_day'),
         description: z.string().optional().describe('Leave description'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
@@ -293,13 +311,19 @@ export function registerTimeOffTool(server: McpServer) {
           }
 
           case 'list_allowances': {
-            const result = await listAllowances({
-              employee_id: args.employee_id,
-              page: args.page,
-              limit: args.limit,
-            });
+            if (args.employee_id !== undefined) {
+              const balances = await listAllowanceBalances(args.employee_id);
+              return textResponse(
+                balances.length === 0
+                  ? `Factorial returned no time-off balance for employee ${args.employee_id}.`
+                  : `Time-off balances of employee ${args.employee_id} today (${balances.length}). ${BALANCE_NOTE}\n\n${JSON.stringify(balances, null, 2)}`
+              );
+            }
+            const result = await listAllowances({ page: args.page, limit: args.limit });
             return textResponse(
-              `Found ${result.data.length} allowances:\n\n${JSON.stringify(result.data, null, 2)}`
+              "Allowances defined by the time-off policies. These are rules, not anybody's balance: " +
+                'pass employee_id for the balances of one employee. ' +
+                `Found ${result.data.length} (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(result.data, null, 2)}`
             );
           }
 
@@ -317,7 +341,9 @@ export function registerTimeOffTool(server: McpServer) {
               half_day: args.half_day,
               description: args.description,
             });
-            return textResponse(`Leave created:\n\n${JSON.stringify(leave, null, 2)}`);
+            return textResponse(
+              `Leave created${halfDayNote(leave, args.half_day)}:\n\n${JSON.stringify(leave, null, 2)}`
+            );
           }
 
           case 'update': {
@@ -328,7 +354,9 @@ export function registerTimeOffTool(server: McpServer) {
               half_day: args.half_day,
               description: args.description,
             });
-            return textResponse(`Leave updated:\n\n${JSON.stringify(leave, null, 2)}`);
+            return textResponse(
+              `Leave updated${halfDayNote(leave, args.half_day)}:\n\n${JSON.stringify(leave, null, 2)}`
+            );
           }
 
           case 'cancel': {

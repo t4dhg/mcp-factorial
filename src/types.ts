@@ -60,15 +60,6 @@ export interface ListLeavesOptions {
 }
 
 /**
- * Options for listing allowances
- */
-export interface ListAllowancesOptions {
-  employee_id?: number;
-  page?: number;
-  limit?: number;
-}
-
-/**
  * Options for listing shifts
  *
  * Only filters the API honours are listed. /attendance/shifts ignores

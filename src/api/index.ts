@@ -55,6 +55,8 @@ export {
   listLeaveTypes,
   getLeaveType,
   listAllowances,
+  listAllowanceBalances,
+  hasHalfDay,
   createLeave,
   updateLeave,
   cancelLeave,

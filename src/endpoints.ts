@@ -28,6 +28,7 @@ export const ENDPOINTS = {
   rejectLeave: '/timeoff/leaves/reject',
   leaveTypes: '/timeoff/leave-types',
   allowances: '/timeoff/allowances',
+  allowanceStats: '/timeoff/allowance_stats',
 
   // Attendance endpoints
   shifts: '/attendance/shifts',

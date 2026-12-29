@@ -19,7 +19,12 @@ const section = (text: string, heading: string): string => {
   const end = rest.search(new RegExp(`\\n#{1,${level}} `));
   return end === -1 ? rest : rest.slice(0, end);
 };
-const sources = ['src/tools/index.ts', 'src/prompts/attendance.ts', 'src/resources/employees.ts'];
+const sources = [
+  'src/tools/index.ts',
+  'src/prompts/attendance.ts',
+  'src/prompts/time-off.ts',
+  'src/resources/employees.ts',
+];
 
 /** The `action` values each tool accepts, from the schema a client receives */
 const actions = new Map<string, string[]>();

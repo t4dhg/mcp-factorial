@@ -12,12 +12,19 @@ import {
   postAction,
 } from '../http-client.js';
 import { cached, CACHE_TTL } from '../cache.js';
-import { buildPaginationParams, paginateResponse, type PaginatedResponse } from '../pagination.js';
+import {
+  buildPaginationParams,
+  paginateResponse,
+  type PaginatedResponse,
+  type PaginationInput,
+} from '../pagination.js';
 import {
   LeaveSchema,
   type Leave,
   type LeaveType,
   type Allowance,
+  AllowanceStatSchema,
+  type AllowanceStat,
   type CreateLeaveInput,
   type UpdateLeaveInput,
   type LeaveDecisionInput,
@@ -26,7 +33,7 @@ import { parseArray, parseData } from '../schemas/shared.js';
 import { AuditAction, auditedOperation } from '../audit.js';
 import { validateId } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
-import type { ListLeavesOptions, ListAllowancesOptions } from '../types.js';
+import type { ListLeavesOptions } from '../types.js';
 
 /**
  * List leaves with optional filtering
@@ -60,14 +67,15 @@ export async function listLeaves(
 }
 
 /**
- * Every leave of some employees overlapping a date window, across all pages.
+ * Every leave of some employees, across all pages, overlapping a date window
+ * when one is given.
  * The planner reads leave cover with this so that an employee with more than
  * a page of leave records in the window is never silently under-covered.
  */
 export async function listLeavesInRange(
   employeeIds: number[],
-  from: string,
-  to: string
+  from?: string,
+  to?: string
 ): Promise<Leave[]> {
   const leaves = await fetchList<unknown>(ENDPOINTS.leaves, {
     params: { employee_ids: employeeIds, from, to },
@@ -125,23 +133,68 @@ export async function getLeaveType(id: number): Promise<LeaveType> {
 }
 
 /**
- * List allowances with optional filtering by employee
+ * List the allowances the time-off policies define. They are the company's
+ * rules, the same for everybody under a policy: nobody's balance is in them.
  */
 export async function listAllowances(
-  options?: ListAllowancesOptions
+  options?: PaginationInput
 ): Promise<PaginatedResponse<Allowance>> {
   const params = buildPaginationParams(options);
-
-  const queryParams: Record<string, string | number | undefined> = {
-    page: params.page,
-    limit: params.limit,
-  };
-
-  if (options?.employee_id) queryParams.employee_id = options.employee_id;
-
-  const page = await fetchPage<Allowance>(ENDPOINTS.allowances, { params: queryParams });
-
+  const page = await fetchPage<Allowance>(ENDPOINTS.allowances, { params });
   return paginateResponse(page.data, params.page, params.limit, page.meta?.total);
+}
+
+/**
+ * One employee's balance of an allowance, with the allowance's name and unit.
+ * An unlimited allowance has no meaningful amount available.
+ */
+export type AllowanceBalance = {
+  allowance_name: string | null;
+  unit: string | null;
+  unlimited: boolean | null;
+} & AllowanceStat;
+
+/**
+ * The balance of one employee in each of their allowances, as of today
+ */
+export async function listAllowanceBalances(employeeId: number): Promise<AllowanceBalance[]> {
+  validateId(employeeId, 'employee');
+
+  const [stats, allowances] = await Promise.all([
+    fetchList<unknown>(ENDPOINTS.allowanceStats, { params: { employee_ids: [employeeId] } }),
+    fetchList<Allowance>(ENDPOINTS.allowances),
+  ]);
+  const definitions = new Map(allowances.map(a => [String(a.id), a]));
+  return parseArray('AllowanceStat', AllowanceStatSchema, stats)
+    .filter(stat => stat.employee_id === String(employeeId))
+    .map(stat => {
+      const definition = definitions.get(stat.allowance_id);
+      return {
+        allowance_name: definition?.name ?? null,
+        unit: definition?.allowance_type ?? null,
+        unlimited: definition
+          ? Boolean(definition.unlimited_holidays || definition.unlimited_accrued_hours)
+          : null,
+        ...stat,
+      };
+    });
+}
+
+/**
+ * The words Factorial has for the two halves of a day. The first is misspelt in
+ * its API. No value means a full day, which an update has to say.
+ */
+const HALF_DAYS = { start: 'beggining_of_day', finish: 'end_of_day', all_day: null } as const;
+
+/** A leave input with `half_day` in the words of the API */
+function leaveBody(input: UpdateLeaveInput): Record<string, unknown> {
+  const { half_day: half, ...rest } = input;
+  return half === undefined ? rest : { ...rest, half_day: HALF_DAYS[half] };
+}
+
+/** Whether a leave covers the part of the day that was asked for */
+export function hasHalfDay(leave: Leave, asked: UpdateLeaveInput['half_day']): boolean {
+  return asked === undefined || (leave.half_day ?? null) === HALF_DAYS[asked];
 }
 
 /**
@@ -149,7 +202,7 @@ export async function listAllowances(
  */
 export async function createLeave(input: CreateLeaveInput): Promise<Leave> {
   return auditedOperation(AuditAction.CREATE, 'leave', undefined, async () => {
-    const leave = await postOne<Leave>(ENDPOINTS.leaves, input);
+    const leave = await postOne<Leave>(ENDPOINTS.leaves, leaveBody(input));
     return leave;
   });
 }
@@ -161,7 +214,7 @@ export async function updateLeave(id: number, input: UpdateLeaveInput): Promise<
   validateId(id, 'leave');
 
   return auditedOperation(AuditAction.UPDATE, 'leave', id, async () => {
-    const leave = await patchOne<Leave>(endpointWithId(ENDPOINTS.leaves, id), input);
+    const leave = await patchOne<Leave>(endpointWithId(ENDPOINTS.leaves, id), leaveBody(input));
     return leave;
   });
 }

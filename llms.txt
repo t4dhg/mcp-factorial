@@ -83,7 +83,7 @@ Each category is one tool; the names below are values of its `action` parameter.
 
 - attendance_audit, attendance_fill, attendance_today, attendance_reconcile, attendance_fill_days - Registro horario workflows
 - summarize_team - Team summary with its members
-- time_off_report - Allowances and recent leaves of an employee
+- time_off_report - Balances and latest leaves of an employee
 
 ## Who a write is recorded under
 
