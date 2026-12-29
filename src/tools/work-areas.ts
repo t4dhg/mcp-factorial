@@ -3,6 +3,7 @@
  */
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { formatPaginationInfo } from '../pagination.js';
 import * as z from 'zod';
 import { textResponse, formatToolError } from '../tool-utils.js';
 import { createdResponse, requireChange, updatedResponse } from './saved.js';
@@ -37,20 +38,19 @@ export function registerWorkAreasTool(server: McpServer) {
       try {
         switch (args.action) {
           case 'list': {
-            const result = await listWorkAreas({ page: args.page, limit: args.limit });
-            // Filter by location_id client-side if specified
-            let data = result.data;
-            if (args.location_id) {
-              data = data.filter(w => w.location_id === String(args.location_id));
-            }
-            const summary = data.map(w => ({
+            const result = await listWorkAreas({
+              location_id: args.location_id,
+              page: args.page,
+              limit: args.limit,
+            });
+            const summary = result.data.map(w => ({
               id: w.id,
               name: w.name,
               location_id: w.location_id,
               archived: Boolean(w.archived_at),
             }));
             return textResponse(
-              `Found ${summary.length} work areas:\n\n${JSON.stringify(summary, null, 2)}`
+              `Found ${summary.length} work areas (${formatPaginationInfo(result.meta)}):\n\n${JSON.stringify(summary, null, 2)}`
             );
           }
 

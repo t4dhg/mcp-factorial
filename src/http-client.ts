@@ -538,6 +538,25 @@ export async function fetchOne<T>(endpoint: string, options?: RequestOptions): P
 }
 
 /**
+ * The records in the answer of a list endpoint. Factorial answers some empty
+ * lists with `{ "errors": null }`. Any other answer without a list says
+ * nothing about how many records there are, so it is never read as none.
+ */
+function listIn<T>(response: unknown, endpoint: string): ApiPage<T> {
+  if (Array.isArray(response)) return { data: response as T[] };
+  const answer = (response ?? {}) as { data?: unknown; meta?: ApiListMeta; errors?: unknown };
+  const meta = answer.meta ?? undefined;
+  if (Array.isArray(answer.data)) return { data: answer.data as T[], meta };
+  const none = (answer.data ?? null) === null && answer.errors === null && !meta?.total;
+  if (none && meta?.has_next_page !== true) return { data: [], meta };
+  const said = extractApiMessage(response);
+  throw new Error(
+    `Factorial's answer for ${endpoint} holds no list, so it does not say whether there are any records.` +
+      (said ? ` Factorial said: ${said}` : '')
+  );
+}
+
+/**
  * Read exactly one page of a list endpoint and return it with its meta.
  * This is for user-facing pagers that expose page and limit to the caller.
  * Anything that needs the whole result set must use fetchList.
@@ -546,8 +565,8 @@ export async function fetchPage<T>(
   endpoint: string,
   options?: RequestOptions
 ): Promise<ApiPage<T>> {
-  const response = await factorialRequest<ApiListResponse<T>>(endpoint, options);
-  return { data: response?.data ?? [], meta: response?.meta };
+  const response = await factorialRequest<unknown>(endpoint, options);
+  return listIn<T>(response, endpoint);
 }
 
 /**
@@ -602,11 +621,14 @@ async function readAllPages<T>(
   // that does not page never sees `page`.
   let numbered = params.page !== undefined;
   for (;;) {
-    const response = await factorialRequest<ApiListResponse<T>>(
-      endpoint,
-      numbered ? { ...options, params: { ...params, page } } : options
+    const response = listIn<T>(
+      await factorialRequest<unknown>(
+        endpoint,
+        numbered ? { ...options, params: { ...params, page } } : options
+      ),
+      endpoint
     );
-    const more = response?.meta?.has_next_page === true;
+    const more = response.meta?.has_next_page === true;
     if (!numbered && more) {
       // More than one page: start again with the page number. Some lists have
       // another order without it, and a first page in one order followed by
@@ -614,9 +636,9 @@ async function readAllPages<T>(
       numbered = true;
       continue;
     }
-    const batch = response?.data ?? [];
+    const batch = response.data;
     records.push(...batch);
-    if (typeof response?.meta?.total === 'number') totals.add(response.meta.total);
+    if (typeof response.meta?.total === 'number') totals.add(response.meta.total);
     if (!more) break;
     if (batch.length === 0) return { records, problem: `page ${page} was empty and not the last` };
     page += 1;

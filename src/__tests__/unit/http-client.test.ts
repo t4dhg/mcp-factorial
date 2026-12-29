@@ -474,16 +474,35 @@ describe('HTTP Client', () => {
       expect(result[0].name).toBe('Employee 1');
     });
 
-    it('should return empty array when data is undefined', async () => {
-      mockFetch.mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        json: async () => ({}),
-      });
+    it.each([[{ errors: null }], [{ data: [] }], [[]]])(
+      'reads %j as an empty list',
+      async answer => {
+        mockFetch.mockResolvedValue({ ok: true, status: 200, json: async () => answer });
+        expect(await fetchList('/employees/employees')).toEqual([]);
+        expect((await fetchPage('/employees/employees')).data).toEqual([]);
+      }
+    );
 
-      const result = await fetchList('/employees/employees');
+    it('reads an array without a wrapper as the list', async () => {
+      mockFetch.mockResolvedValue({ ok: true, status: 200, json: async () => [{ id: '1' }] });
+      expect(await fetchList('/employees/employees')).toEqual([{ id: '1' }]);
+      expect((await fetchPage('/employees/employees')).data).toEqual([{ id: '1' }]);
+    });
 
-      expect(result).toEqual([]);
+    it.each([
+      [{}],
+      [null],
+      ['maintenance'],
+      [{ data: null }],
+      [{ data: {} }],
+      [{ data: { id: '1' }, errors: null }],
+      [{ errors: ['The list is not ready'] }],
+      [{ errors: null, meta: { total: 3 } }],
+      [{ errors: null, meta: { has_next_page: true } }],
+    ])('does not read %j as no records', async answer => {
+      mockFetch.mockResolvedValue({ ok: true, status: 200, json: async () => answer });
+      await expect(fetchList('/employees/employees')).rejects.toThrow('holds no list');
+      await expect(fetchPage('/employees/employees')).rejects.toThrow('holds no list');
     });
 
     // Factorial pages list endpoints at 100 items and says so in

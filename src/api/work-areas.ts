@@ -16,18 +16,25 @@ import { validateId } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 
 /**
- * List all work areas
+ * List work areas, all or those of one location. Factorial has no filter for
+ * the location, so it is applied to the whole list, before the paging.
  */
 export async function listWorkAreas(
-  options?: PaginationInput
+  options?: PaginationInput & { location_id?: number }
 ): Promise<PaginatedResponse<WorkArea>> {
   const params = buildPaginationParams(options);
   const workAreas = await cached(
-    CacheManager.key('work_areas', options),
+    CacheManager.key('work_areas'),
     () => fetchList<WorkArea>(ENDPOINTS.workAreas),
     CACHE_TTL.locations
   );
-  return sliceForPagination(workAreas, params);
+  const asked = options?.location_id;
+  return sliceForPagination(
+    asked === undefined
+      ? workAreas
+      : workAreas.filter(area => String(area.location_id) === String(asked)),
+    params
+  );
 }
 
 /**
