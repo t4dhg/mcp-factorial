@@ -235,6 +235,28 @@ describe('list_leaves approver fields', () => {
     expect(decisions()).toEqual([]);
   });
 
+  it('says when the person whose leave it is is not active', async () => {
+    const { handler } = capture();
+    const ask = async (args: Record<string, unknown>) => (await handler(args)).content[0].text;
+    const list = await ask({ action: 'list_leaves' });
+    const of12 = rows(list).find(({ id }) => id === '12')?.employee_id as string;
+    const person = employees.findIndex(({ id }) => id === of12);
+    for (const active of [undefined, null, true, false]) {
+      clearCache();
+      employees[person] = { ...employees[person], active } as (typeof employees)[number];
+      const marked = rows(await ask({ action: 'list_leaves' })).filter(r => 'employee_active' in r);
+      const one = await ask({ action: 'get_leave', id: 12 });
+      if (active === false) {
+        expect(marked.length).toBeGreaterThan(0);
+        expect(marked.every(r => r.employee_id === of12 && r.employee_active === false)).toBe(true);
+        expect(one).toMatch(/"employee_active": ?false/);
+      } else {
+        expect(marked).toEqual([]);
+        expect(one).not.toContain('employee_active');
+      }
+    }
+  });
+
   it('does not call an approver who cannot be read not active', async () => {
     employees = employees.filter(({ id }) => id !== '5');
     const { handler } = capture();

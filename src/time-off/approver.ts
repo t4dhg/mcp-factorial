@@ -40,6 +40,8 @@ export interface LeaveRouting {
   /** The employee's time-off approver; null when their record names none or it could not be read */
   timeoff_manager_id: string | null;
   timeoff_manager_name: string | null;
+  /** Only when the person whose leave it is is not active, such as one who has left */
+  employee_active?: false;
   /** Only when the approver is not active, such as one who has left */
   timeoff_manager_active?: false;
   /** true or false when it can be told; null when the caller or the employee is unknown */
@@ -82,6 +84,7 @@ export function routeLeave(
   const approverId = employee.timeoff_manager_id ?? null;
   const approver = approverId ? directory.get(approverId) : undefined;
   return {
+    ...(employee.active === false && { employee_active: false }),
     timeoff_manager_id: approverId,
     timeoff_manager_name: displayName(approver),
     ...(approver?.active === false && { timeoff_manager_active: false }),
@@ -124,6 +127,7 @@ export async function routeSingleLeave(leave: Leave): Promise<LeaveRouting> {
   const approverId = employee.timeoff_manager_id ?? null;
   const callerId = getCallerEmployeeId();
   return {
+    ...(employee.active === false && { employee_active: false }),
     timeoff_manager_id: approverId,
     timeoff_manager_name: approverId ? await nameOrNull(approverId) : null,
     ...(approverId && (await hasLeft(approverId)) && { timeoff_manager_active: false }),

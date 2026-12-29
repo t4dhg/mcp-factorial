@@ -32,6 +32,7 @@ import {
   isCalendarDate,
   validateId,
   withoutAccents,
+  quotedValue,
   resolveOutputDir,
   resolveSafeOutputPath,
   writeWithoutOverwriting,
@@ -403,7 +404,13 @@ export async function downloadDocument(
   // Ensure output directory exists
   const fs = await import('fs/promises');
   const directory = resolveOutputDir(outputDir);
-  await fs.mkdir(directory, { recursive: true, mode: 0o700 });
+  await fs.mkdir(directory, { recursive: true, mode: 0o700 }).catch((error: unknown) => {
+    const { code } = error as NodeJS.ErrnoException;
+    if (code !== 'EEXIST' && code !== 'ENOTDIR') throw error;
+    throw new Error(
+      `output_dir ${quotedValue(outputDir)} cannot be used: it, or a part of its path, is not a folder. Nothing was saved there.`
+    );
+  });
 
   // Generate filename from document name or ID with appropriate extension.
   // The document name is tenant-controlled metadata, so it is sanitized before

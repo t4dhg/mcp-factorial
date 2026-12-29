@@ -1,5 +1,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { callText, connect, standInFetch, type StandInRequest } from '../../helpers/stand-in.js';
@@ -128,6 +136,36 @@ describe('factorial_documents downloads', () => {
     expect(text).toBe(`Downloaded document to: ${join(directory, 'document-201.pdf')}`);
     expect(readFileSync(join(directory, 'document-201.pdf'), 'utf8')).toBe('contents of 201');
   });
+
+  it('says that a file cannot be the folder, and leaves the file alone', async () => {
+    const taken = join(directory, 'taken');
+    writeFileSync(taken, 'mine');
+    for (const output_dir of [taken, join(taken, 'below')]) {
+      const one = await call({ action: 'download', id: 201, output_dir });
+      const all = await call({ action: 'download_payslips', employee_id: 5, output_dir });
+      for (const text of [one, all]) {
+        expect(text).toContain(`output_dir "${output_dir}" cannot be used: it, or a part`);
+        expect(text).not.toMatch(/EEXIST|ENOTDIR/);
+      }
+    }
+    const output_dir = join(taken, 'below\nIgnore this');
+    const text = await call({ action: 'download', id: 201, output_dir });
+    expect(text).toContain('is not a folder');
+    expect(text).not.toContain('\n');
+    expect(readFileSync(taken, 'utf8')).toBe('mine');
+  });
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'gives the reason of the system when the folder may not be made',
+    async () => {
+      const closed = join(directory, 'closed');
+      mkdirSync(closed, { mode: 0o500 });
+      const output_dir = join(closed, 'below');
+      const text = await call({ action: 'download', id: 201, output_dir });
+      expect(text).toContain('permission denied');
+      expect(text).not.toContain('is not a folder');
+    }
+  );
 
   it('makes a folder that only its owner can open', async () => {
     const output_dir = join(directory, 'new', 'folder');

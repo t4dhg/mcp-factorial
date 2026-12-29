@@ -37,6 +37,8 @@ What may need a change in how you use the server. Each point is described furthe
 - `factorial_documents` `list_folders` takes `folder_id` and gives only the folders directly inside it. It gave every folder.
 - `factorial_employees` `search`, and `factorial_documents` `search` by a person's name, stop with an error when Factorial no longer sends the names of people under the fields that this server knows. An empty preferred name was enough to say that nobody was found.
 - `factorial_time_off` `list_leaves` with `pending_for_me` says that `page` and `limit` do not apply.
+- `list_leaves` and `get_leave` give `employee_active: false` for the leave of a person who is not active, such as one who has left.
+- A download into an `output_dir` that is a file says that it is not a folder. It gave the error of the system, such as `EEXIST: file already exists`.
 - A download that arrives empty is named when Factorial lists no size for the document. It read like any other download.
 - The README's older route to a refresh token for downloads registers an `https` redirect address. It gave an `http` one, which Factorial's production environment refuses.
 - `log_range` and `log_days` count a record without a usable answer apart from one that Factorial refused, and say that Factorial may have saved it. Until now both were "failed".
