@@ -548,11 +548,11 @@ All write operations (create, update, delete, approve, reject) are recorded with
 - Timestamp
 - Operation type
 - Entity type and ID
-- Changes made
+- The values sent, when an employee is created or terminated
 - Success or failure, and duration
 - For a leave decided on another approver's behalf: the approver, the caller and the reason given
 
-**Scope of this log.** The trail is held in memory in the running server process, capped at the most recent 1000 entries, and is not exposed through any tool or resource. It is lost when the process exits. Set `DEBUG=true` to have each entry written to the server's stderr, which is the only way to retain it today. It is a debugging aid, not a compliance record: if you need a durable, queryable audit trail, use FactorialHR's own activity log as the system of record.
+**Scope of this log.** The trail is held in memory in the running server process, capped at the most recent 1000 entries, and is not exposed through any tool or resource. It is lost when the process exits. Set `DEBUG=true` to have a line for each entry written to the server's stderr: the operation, the entity and its ID, the names of the fields recorded and the outcome. The values are left out, because they are personal data. It is a debugging aid, not a compliance record: if you need a durable, queryable audit trail, use FactorialHR's own activity log as the system of record.
 
 ## Development
 

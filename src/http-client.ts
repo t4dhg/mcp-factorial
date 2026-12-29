@@ -190,12 +190,18 @@ async function handleResponse<T>(
 
   const errorText = await response.text();
   const errorData = parseErrorBody(errorText);
-  debug(`API error (${response.status})`, { endpoint, method, error: errorText });
-
   const validationBody = errorData as {
     errors?: Record<string, string[]>;
     message?: string;
   } | null;
+
+  // The text can quote what was sent or a stored value. The caller gets it in
+  // the error; the log gets the names of the fields it is about.
+  debug(`API error (${response.status})`, {
+    endpoint,
+    method,
+    fields: Object.keys(validationBody?.errors ?? {}),
+  });
 
   switch (response.status) {
     case 400:
@@ -364,7 +370,7 @@ export async function factorialRequest<T>(
         }
 
         debug(`Retry attempt ${attempt}/${maxRetries} after ${delay}ms`, {
-          error: lastError.message,
+          error: lastError.name,
         });
         await sleep(delay);
       } else {

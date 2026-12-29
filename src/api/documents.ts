@@ -350,7 +350,8 @@ export async function downloadDocument(
   // path exists, so the loop settles on the first free "name (n).ext".
   const writtenPath = await writeWithoutOverwriting(outputPath, buffer);
 
-  debug(`Downloaded document ${id} to ${writtenPath}`, {
+  // The name of the file is often the name of a person
+  debug(`Downloaded document ${id}`, {
     size: buffer.length,
     mime: document.content_type,
   });
@@ -442,7 +443,7 @@ export async function downloadEmployeePayslips(
       results.push(result);
     } catch (error) {
       const reason = error instanceof Error ? error.message : 'Unknown error';
-      debug(`Failed to download payslip ${doc.id}: ${reason}`);
+      debug(`Failed to download payslip ${doc.id}`);
       failures.push(`document ${doc.id}: ${reason}`);
     }
   }
@@ -457,7 +458,7 @@ export async function downloadEmployeePayslips(
   }
 
   if (failures.length > 0) {
-    debug(`Partial payslip download for employee ${employeeId}`, { failures });
+    debug(`Partial payslip download for employee ${employeeId}`, { failures: failures.length });
   }
 
   return { downloaded: results, failures };

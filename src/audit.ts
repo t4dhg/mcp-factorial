@@ -39,6 +39,8 @@ export interface AuditEntry {
   changes?: Record<string, { from?: unknown; to: unknown }>;
   success: boolean;
   error?: string;
+  /** The class of the error, which holds no value of the record */
+  errorType?: string;
   durationMs: number;
   idempotencyKey?: string;
 }
@@ -64,14 +66,16 @@ class AuditLogger {
       this.logs = this.logs.slice(-this.maxEntries);
     }
 
-    // Always debug log write operations
+    // The debug log leaves this process, so it gets the names of the fields that
+    // changed and never their values, which are somebody's personal data. The
+    // text of an error can quote them too.
     const status = entry.success ? 'SUCCESS' : 'FAILED';
     const entityRef = entry.entityId ? ` #${entry.entityId}` : '';
     debug(
       `[AUDIT] ${status} ${entry.action} ${entry.entityType}${entityRef} (${entry.durationMs}ms)`,
       {
-        changes: entry.changes,
-        error: entry.error,
+        fields: entry.changes && Object.keys(entry.changes),
+        error: entry.errorType,
       }
     );
   }
@@ -153,6 +157,7 @@ export async function auditedOperation<T>(
       changes,
       success: false,
       error: error instanceof Error ? error.message : 'Unknown error',
+      errorType: error instanceof Error ? error.name : 'unknown',
       durationMs: Date.now() - startTime,
       idempotencyKey,
     });
