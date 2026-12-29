@@ -47,10 +47,12 @@ const ADDRESS_SETTINGS = [
 const FILE_SETTINGS = ['FACTORIAL_TOKEN_FILE'] as const;
 
 /**
- * Directories the login file's default place is worked out from. They are not
- * this server's settings, so one a found .env file supplies is dropped quietly.
+ * What a found .env file may set at all. The rest is not this server's: a home
+ * directory says where the login is kept, and NODE_TLS_REJECT_UNAUTHORIZED=0
+ * would let anybody on the network answer as Factorial. It is dropped quietly.
+ * TZ stays, because it is the clock of a server whose machine runs in UTC.
  */
-const DIRECTORY_VARIABLES = ['XDG_CONFIG_HOME', 'APPDATA', 'HOME', 'USERPROFILE'] as const;
+const OWN_SETTING = /^(FACTORIAL_|DEBUG$|TZ$)/i;
 
 /** Settings a found .env file may supply, whose source `login` shows before it is used */
 const SHOWN_SETTINGS = ['FACTORIAL_OAUTH_CLIENT_ID', 'FACTORIAL_OAUTH_REDIRECT_URI'] as const;
@@ -68,25 +70,21 @@ const foundSettings = new Map<string, string>();
  * name when it is asked for.
  */
 function loadFoundEnv(path?: string): void {
-  const watched = [
-    ...ADDRESS_SETTINGS,
-    ...FILE_SETTINGS,
-    ...DIRECTORY_VARIABLES,
-    ...SHOWN_SETTINGS,
-  ] as const;
-  const alreadySet = new Set<string>(watched.filter(name => process.env[name] !== undefined));
+  // Windows does not tell the names of variables apart by case
+  const key = (name: string) => (process.platform === 'win32' ? name.toUpperCase() : name);
+  const alreadySet = new Set(Object.keys(process.env).map(key));
   if (path) config({ path });
   else config();
   const source = path ?? join(process.cwd(), '.env');
   const supplied = (name: string): boolean =>
-    !alreadySet.has(name) && process.env[name] !== undefined;
+    !alreadySet.has(key(name)) && process.env[name] !== undefined;
   for (const name of [...ADDRESS_SETTINGS, ...FILE_SETTINGS]) {
     if (!supplied(name)) continue;
     delete process.env[name];
     refusedSettings.set(name, source);
   }
-  for (const name of DIRECTORY_VARIABLES) {
-    if (supplied(name)) delete process.env[name];
+  for (const name of Object.keys(process.env)) {
+    if (supplied(name) && !OWN_SETTING.test(name)) delete process.env[name];
   }
   for (const name of SHOWN_SETTINGS) {
     if (supplied(name)) foundSettings.set(name, source);

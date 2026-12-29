@@ -7,8 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- **A redirect no longer takes the API key, a token or the body of a request to another host.** Node's `fetch` sends the `x-api-key` header, and the body of a POST after a 307 or 308, on to whatever host a redirect names. Now a redirect is followed only on the same scheme, host and port, a write follows it only when it keeps its method and body, and the error names the address that was refused.
+- **A `.env` file the server found by itself supplies only `FACTORIAL_*` settings, `DEBUG` and `TZ`.** It could set any variable of the process, and `NODE_TLS_REJECT_UNAUTHORIZED=0` switched off the check of certificates. A file named by `ENV_FILE_PATH` works as before.
+- An error quotes the reason Factorial gave, up to 500 characters, or up to 5,000 for a list of refused fields, and no longer a whole page or a whole record.
+
 ### Fixed
 
+- The errors for 401, 404 and 409 say the reason Factorial gave. It was dropped.
 - `factorial_attendance` `clock_out` with a `date` and a `time` closes the open shift that its preview named, and no other. It looked for the open shift again after the confirmation. A shift that began the day before keeps its own day: it was moved to the day of the clock-out. With several shifts open it always asks first, and 24 hours or more after the start it writes nothing, because Factorial records only the time and would count other hours.
 - `factorial_attendance` previews show every value they write. They left out `observations`, `location_type`, `workplace_id`, `half_day`, `workable` and `reference_date`. An action that does not write one of them says so, and when Factorial's answer does not show a value, day or declared time that was sent, the result names it. A value that cannot be sent is refused before the preview.
 - A write with a day that does not exist, such as 2026-02-30, is refused.

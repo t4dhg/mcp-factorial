@@ -255,11 +255,13 @@ describe('Error Classes', () => {
       expect(error.isRetryable).toBe(true);
     });
 
-    it('should create 503 error with custom message', () => {
+    it('says what Factorial said before asking to try again', () => {
       const error = new ServerError(503, '/api/teams', 'Service temporarily unavailable');
 
       expect(error.statusCode).toBe(503);
-      expect(error.message).toBe('Service temporarily unavailable');
+      expect(error.message).toBe(
+        'Server error (503). Factorial said: Service temporarily unavailable. Please try again later.'
+      );
       expect(error.isRetryable).toBe(true);
     });
 

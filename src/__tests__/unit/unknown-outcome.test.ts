@@ -66,7 +66,7 @@ describe('a write with no usable answer', () => {
     [
       'is an error of the server',
       (_, response) => void response.writeHead(502).end('Bad'),
-      /^Bad\. /,
+      /^Server error \(502\)\. Factorial said: Bad\. Factorial may/,
     ],
     ['cannot be read', (_, response) => void response.writeHead(200).end('<html>'), /JSON/],
     ['is empty', (_, response) => void response.writeHead(200).end(), /JSON/],

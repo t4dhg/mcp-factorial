@@ -239,6 +239,16 @@ describe('OAuth2 Module', () => {
         'OAuth2 error: Client credentials are invalid'
       );
     });
+
+    it('keeps a long reason short', async () => {
+      vi.stubEnv('FACTORIAL_OAUTH_CLIENT_ID', 'test-client-id');
+      vi.stubEnv('FACTORIAL_OAUTH_CLIENT_SECRET', 'test-client-secret');
+      vi.stubEnv('FACTORIAL_OAUTH_REFRESH_TOKEN', 'test-refresh-token');
+      const body = { error: 'invalid_scope', error_description: 'x'.repeat(5000) };
+      vi.stubGlobal('fetch', () => Promise.resolve(Response.json(body, { status: 400 })));
+      const error = (await getOAuth2AccessToken().catch((e: unknown) => e)) as Error;
+      expect(error.message).toMatch(/^OAuth2 error: x{500}\.\.\.$/);
+    });
   });
 
   describe('clearOAuth2Cache', () => {

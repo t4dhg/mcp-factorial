@@ -11,10 +11,11 @@
  * as such, and the caller is never handed a different credential in its place.
  */
 
+import { credentialedFetch } from '../credentialed-fetch.js';
 import { randomBytes } from 'node:crypto';
 import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { addressSetting, debug, getBaseUrl } from '../config.js';
-import { ConfigurationError, FactorialError } from '../errors.js';
+import { ConfigurationError, FactorialError, quote } from '../errors.js';
 import { getUserLogin, LOGIN_COMMAND, LoginRequiredError } from './mode.js';
 import { tokenFilePath, writeStoredLogin, type StoredLogin } from './token-store.js';
 
@@ -103,8 +104,8 @@ export class OAuthTokenError extends FactorialError {
     description: string | undefined
   ) {
     super(
-      `Factorial refused the token request (${status}${code ? ` ${code}` : ''})` +
-        (description ? `: ${description}` : '')
+      `Factorial refused the token request (${status}${code ? ` ${quote(code)}` : ''})` +
+        (description ? `: ${quote(description)}` : '')
     );
     this.name = 'OAuthTokenError';
   }
@@ -122,7 +123,7 @@ export async function requestToken(params: Record<string, string>): Promise<Toke
   // A confidential client proves itself with its secret; a public one has none.
   if (secret) form.set('client_secret', secret);
 
-  const response = await fetch(oauthEndpoints().token, {
+  const response = await credentialedFetch(oauthEndpoints().token, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
     body: form.toString(),

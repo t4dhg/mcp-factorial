@@ -292,6 +292,20 @@ describe('factorial_documents downloads', () => {
     expect(saved()).toEqual([]);
   });
 
+  it('keeps any other reason short too', async () => {
+    links = () => Response.json({ error: 'x'.repeat(3000) }, { status: 400 });
+    const text = await call({ action: 'download', id: 201 });
+    expect(text).toMatch(/Failed to get download URLs: HTTP 400, x{500}\.\.\./);
+  });
+
+  it('keeps the status and a short reason when something is not found', async () => {
+    const error = `route not found ${'x'.repeat(3000)}`;
+    links = () => Response.json({ error }, { status: 400 });
+    const text = await call({ action: 'download', id: 201 });
+    expect(text).toContain('(HTTP 400). Document IDs: 201. Factorial said: route not found x');
+    expect(text.length).toBeLessThan(800);
+  });
+
   it('repeats what Factorial said, whatever shape the error has', async () => {
     links = () => Response.json({ errors: { errors: ['Ids is not valid'] } }, { status: 400 });
     const text = await call({ action: 'download', id: 201 });

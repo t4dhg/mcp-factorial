@@ -30,6 +30,35 @@ export class FactorialError extends Error {
 }
 
 /**
+ * A redirect that was not followed, because it would have sent credentials on
+ */
+export class RedirectError extends FactorialError {
+  constructor(
+    public readonly statusCode: number,
+    message: string
+  ) {
+    super(message);
+    this.name = 'RedirectError';
+  }
+}
+
+/** The longest reason quoted from an answer: a sentence, never a page or a record */
+const LONGEST_REASON = 500;
+
+/** The longest list of refused fields, each of which says what to correct */
+const LONGEST_FIELD_LIST = 5000;
+
+/** What Factorial said, short enough to quote */
+export function quote(reason: string, longest = LONGEST_REASON): string {
+  const line = reason.replace(/\s+/g, ' ').trim().replace(/\.$/, '');
+  return line.length > longest ? `${line.slice(0, longest)}...` : line;
+}
+
+/** "Factorial said: ..." after a message, when there is a reason */
+export const withReason = (message: string, reason?: string): string =>
+  reason ? `${message} Factorial said: ${quote(reason)}.` : message;
+
+/**
  * HTTP-related errors with status code
  */
 export class HttpError extends FactorialError {
@@ -56,11 +85,13 @@ export class HttpError extends FactorialError {
  * Authentication error (401)
  */
 export class AuthenticationError extends HttpError {
-  constructor(endpoint: string, context?: Record<string, unknown>) {
-    super(401, endpoint, 'Invalid API key. Please check your FACTORIAL_API_KEY.', {
-      isRetryable: false,
-      context,
-    });
+  constructor(endpoint: string, context?: Record<string, unknown>, reason?: string) {
+    super(
+      401,
+      endpoint,
+      withReason('Invalid API key. Please check your FACTORIAL_API_KEY.', reason),
+      { isRetryable: false, context }
+    );
     this.name = 'AuthenticationError';
   }
 }
@@ -81,7 +112,9 @@ export class AuthorizationError extends HttpError {
     /** Which credential was refused; the likely causes differ */
     credential: 'company' | 'user' = 'company'
   ) {
-    const reason = apiMessage ? `Factorial said: ${apiMessage}.` : 'It returned no explanation.';
+    const reason = apiMessage
+      ? `Factorial said: ${quote(apiMessage)}.`
+      : 'It returned no explanation.';
     const causes =
       credential === 'user'
         ? 'Common causes: your permission group in Factorial does not allow this, the OAuth ' +
@@ -102,11 +135,11 @@ export class AuthorizationError extends HttpError {
  * Resource not found error (404)
  */
 export class NotFoundError extends HttpError {
-  constructor(endpoint: string, context?: Record<string, unknown>) {
+  constructor(endpoint: string, context?: Record<string, unknown>, reason?: string) {
     super(
       404,
       endpoint,
-      'Resource not found. The requested employee, team, or location may not exist.',
+      withReason('Resource not found. The requested record may not exist.', reason),
       {
         isRetryable: false,
         context,
@@ -141,7 +174,7 @@ export class RateLimitError extends HttpError {
  */
 export class ValidationError extends HttpError {
   constructor(endpoint: string, message: string, context?: Record<string, unknown>) {
-    super(400, endpoint, message, {
+    super(400, endpoint, quote(message, LONGEST_FIELD_LIST), {
       isRetryable: false,
       context,
     });
@@ -154,7 +187,7 @@ export class ValidationError extends HttpError {
  */
 export class ConflictError extends HttpError {
   constructor(endpoint: string, message: string, context?: Record<string, unknown>) {
-    super(409, endpoint, message, {
+    super(409, endpoint, quote(message), {
       isRetryable: false,
       context,
     });
@@ -195,7 +228,7 @@ export class UnprocessableEntityError extends HttpError {
   public readonly validationErrors: Record<string, string[]>;
 
   constructor(endpoint: string, message: string, context?: Record<string, unknown>) {
-    super(422, endpoint, message, {
+    super(422, endpoint, quote(message, LONGEST_FIELD_LIST), {
       isRetryable: false,
       context,
     });
@@ -211,13 +244,13 @@ export class ServerError extends HttpError {
   constructor(
     statusCode: number,
     endpoint: string,
-    message?: string,
+    reason?: string,
     context?: Record<string, unknown>
   ) {
     super(
       statusCode,
       endpoint,
-      message || `Server error (${statusCode}). Please try again later.`,
+      `${withReason(`Server error (${statusCode}).`, reason)} Please try again later.`,
       {
         isRetryable: true,
         context,
@@ -369,7 +402,7 @@ export function formatValidationErrors(
     const text = (value: unknown): string =>
       [value]
         .flat()
-        .map(part => (typeof part === 'string' ? part : JSON.stringify(part)))
+        .map(part => quote(typeof part === 'string' ? part : JSON.stringify(part)))
         .join(', ');
     const messages =
       typeof errors === 'object' && !Array.isArray(errors)
@@ -380,5 +413,5 @@ export function formatValidationErrors(
     return `Validation failed: ${messages}`;
   }
 
-  return errorData.message || 'Validation failed';
+  return errorData.message ? quote(errorData.message) : 'Validation failed';
 }

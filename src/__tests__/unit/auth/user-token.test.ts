@@ -10,7 +10,7 @@ import {
 } from '../../../auth/token-store.js';
 import { LoginRequiredError } from '../../../auth/mode.js';
 import { ConfigurationError } from '../../../errors.js';
-import { getUserAccessToken, oauthEndpoints } from '../../../auth/user-token.js';
+import { getUserAccessToken, oauthEndpoints, OAuthTokenError } from '../../../auth/user-token.js';
 
 const mockFetch = vi.fn();
 
@@ -179,6 +179,11 @@ describe('user access token', () => {
     expect(message).toContain('npx -y @t4dhg/mcp-factorial login');
     expect(message).not.toContain('refresh-old');
     expect(message).not.toContain('access-old');
+  });
+
+  it('keeps what a refusal says short', () => {
+    const long = 'x'.repeat(5000);
+    expect(new OAuthTokenError(400, long, long).message.length).toBeLessThan(1100);
   });
 
   it('does not call a server failure an expired login', async () => {

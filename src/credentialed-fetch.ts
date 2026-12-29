@@ -1,0 +1,46 @@
+/**
+ * The one way out for a request that carries a key, a token or a secret.
+ */
+
+import { RedirectError } from './errors.js';
+
+const MAX_REDIRECTS = 5;
+
+/**
+ * fetch, without letting a redirect choose where a credential goes.
+ *
+ * fetch itself sends headers such as x-api-key, and the body of a POST, on to
+ * whatever host a redirect names. Here a redirect is followed on the same
+ * origin only, and by a request that changes something only when the redirect
+ * keeps its method and its body (307 and 308).
+ */
+export async function credentialedFetch(
+  address: string,
+  init: RequestInit = {}
+): Promise<Response> {
+  let url = address;
+  for (let redirects = 0; ; redirects++) {
+    const response = await fetch(url, { ...init, redirect: 'manual' });
+    const location = response.headers?.get('location');
+    if (response.status < 300 || response.status > 399 || !location) return response;
+
+    // The answer is not read, so let the connection go
+    await response.body?.cancel();
+    const from = new URL(url);
+    const next = URL.canParse(location, url) ? new URL(location, url) : undefined;
+    const same = (init.method ?? 'GET') === 'GET' || [307, 308].includes(response.status);
+    if (!same || next?.origin !== from.origin || redirects === MAX_REDIRECTS) {
+      throw new RedirectError(
+        response.status,
+        `${from.origin} answered with a redirect (${response.status}) to ` +
+          `${next ? next.origin : 'an address that cannot be read'}, which was not followed, so ` +
+          'your credentials were not sent there. Check the address settings (FACTORIAL_BASE_URL and ' +
+          'FACTORIAL_OAUTH_*_URL) and the network between this computer and Factorial.'
+      );
+    }
+    // fetch refuses an address with a name and password in it, and quotes it
+    next.username = '';
+    next.password = '';
+    url = next.href;
+  }
+}

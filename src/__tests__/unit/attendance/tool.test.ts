@@ -291,7 +291,7 @@ describe('factorial_attendance tool', () => {
     expect(second.isError).toBeUndefined();
     expect(text).toContain('Wrote 2 of 3 shift records');
     expect(text).toContain('1 record failed:');
-    expect(text).toMatch(/2026-12-29 09:00-13:00: boom/);
+    expect(text).toMatch(/2026-12-29 09:00-13:00: Server error \(500\)\. Factorial said: boom\./);
     expect(text).not.toMatch(/Stopped at/);
     expect(text).not.toMatch(/not attempted/);
     expect(text).toMatch(/Re-running the identical call is safe/);

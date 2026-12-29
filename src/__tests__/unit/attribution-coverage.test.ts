@@ -101,7 +101,7 @@ describe('attribution coverage', () => {
 
   it('sends requests to Factorial from a known set of files only', () => {
     const callers = sourceFiles(srcDir)
-      .filter(file => /(^|[^.\w])fetch\(/.test(readFileSync(file, 'utf8')))
+      .filter(file => /(^|[^.\w])(credentialedF|f)etch\(/.test(readFileSync(file, 'utf8')))
       .map(file => path.relative(srcDir, file).split(path.sep).join('/'))
       .sort();
     // http-client.ts carries every resource request and reports company-key
@@ -111,9 +111,18 @@ describe('attribution coverage', () => {
       'api/documents.ts',
       'auth/login.ts',
       'auth/user-token.ts',
+      'credentialed-fetch.ts',
       'http-client.ts',
       'oauth.ts',
     ]);
+  });
+
+  it('sends every credential through the request that follows no redirect to another host', () => {
+    const plain = sourceFiles(srcDir)
+      .flatMap(file => readFileSync(file, 'utf8').match(/(?<![.\w])fetch\([^,)]*/g) ?? [])
+      .sort();
+    // The first is that request itself, the second a signed link, which gets no credential
+    expect(plain).toEqual(['fetch(next', 'fetch(url']);
   });
 
   it('reports a company-key write in exactly one place', () => {

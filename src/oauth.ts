@@ -14,7 +14,9 @@
  * Access tokens last one hour.
  */
 
+import { credentialedFetch } from './credentialed-fetch.js';
 import { debug, getRequestSettings } from './config.js';
+import { quote } from './errors.js';
 import { getUserLogin } from './auth/mode.js';
 import { getUserAccessToken } from './auth/user-token.js';
 
@@ -134,7 +136,7 @@ async function refreshAccessToken(config: OAuth2Config): Promise<CachedToken> {
     grant_type: 'refresh_token',
   });
 
-  const response = await fetch(OAUTH_TOKEN_URL, {
+  const response = await credentialedFetch(OAUTH_TOKEN_URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
@@ -157,7 +159,7 @@ async function refreshAccessToken(config: OAuth2Config): Promise<CachedToken> {
           'with `npx -y @t4dhg/mcp-factorial login`, which keeps its tokens fresh.\n' +
           'See https://apidoc.factorialhr.com/docs/request-an-authorization-code';
       } else if (errorData.error_description) {
-        errorMessage = `OAuth2 error: ${errorData.error_description}`;
+        errorMessage = `OAuth2 error: ${quote(errorData.error_description)}`;
       }
     } catch {
       // Use generic error message

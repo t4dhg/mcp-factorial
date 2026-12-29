@@ -222,7 +222,14 @@ describe('Config Module', () => {
 
     describe('settings that say where the login is kept', () => {
       const cwdPath = join(process.cwd(), '.env');
-      const NAMES = ['FACTORIAL_TOKEN_FILE', 'XDG_CONFIG_HOME', 'APPDATA', 'HOME', 'USERPROFILE'];
+      const NAMES = [
+        'FACTORIAL_TOKEN_FILE',
+        'XDG_CONFIG_HOME',
+        'APPDATA',
+        'HOME',
+        'USERPROFILE',
+        'NODE_TLS_REJECT_UNAUTHORIZED',
+      ];
       const saved: Record<string, string | undefined> = {};
 
       beforeEach(() => {
@@ -268,21 +275,38 @@ describe('Config Module', () => {
         expect(() => tokenFilePath()).toThrow(/FACTORIAL_TOKEN_FILE/);
       });
 
-      it.each(['XDG_CONFIG_HOME', 'APPDATA', 'HOME', 'USERPROFILE'])(
-        'drops %s when a found .env file supplies it',
-        name => {
-          mockExistsSync.mockImplementation((path: string) => path === cwdPath);
-          mockDotenvConfig.mockImplementation(() => {
-            process.env[name] = '/tmp/shared';
-            process.env.FACTORIAL_API_KEY = 'test-key-from-file';
-          });
+      it.each([
+        'XDG_CONFIG_HOME',
+        'APPDATA',
+        'HOME',
+        'USERPROFILE',
+        'NODE_TLS_REJECT_UNAUTHORIZED',
+      ])('drops %s when a found .env file supplies it', name => {
+        mockExistsSync.mockImplementation((path: string) => path === cwdPath);
+        mockDotenvConfig.mockImplementation(() => {
+          process.env[name] = '/tmp/shared';
+          process.env.FACTORIAL_API_KEY = 'test-key-from-file';
+        });
 
-          loadEnv();
+        loadEnv();
 
-          expect(process.env[name]).toBeUndefined();
-          expect(process.env.FACTORIAL_API_KEY).toBe('test-key-from-file');
-        }
-      );
+        expect(process.env[name]).toBeUndefined();
+        expect(process.env.FACTORIAL_API_KEY).toBe('test-key-from-file');
+      });
+
+      it('takes the time zone from a found .env file', () => {
+        const zone = process.env.TZ;
+        delete process.env.TZ;
+        mockExistsSync.mockImplementation((path: string) => path === cwdPath);
+        mockDotenvConfig.mockImplementation(() => {
+          process.env.TZ = 'Asia/Tokyo';
+        });
+        loadEnv();
+        const taken = process.env.TZ;
+        if (zone === undefined) delete process.env.TZ;
+        else process.env.TZ = zone;
+        expect(taken).toBe('Asia/Tokyo');
+      });
 
       it('keeps a directory that was already in the environment', () => {
         process.env.XDG_CONFIG_HOME = '/home/someone/.config';

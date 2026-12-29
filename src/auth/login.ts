@@ -12,6 +12,7 @@
  * server has no way to show a URL or wait for a browser mid-conversation.
  */
 
+import { credentialedFetch } from '../credentialed-fetch.js';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
@@ -97,7 +98,7 @@ interface Identity {
 
 /** Who a token acts as, from /api_public/credentials */
 async function fetchIdentity(accessToken: string): Promise<Identity> {
-  const response = await fetch(`${getBaseUrl()}/api_public/credentials`, {
+  const response = await credentialedFetch(`${getBaseUrl()}/api_public/credentials`, {
     headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
   });
   if (!response.ok) {
@@ -430,7 +431,7 @@ export async function runLogout(io: Pick<LoginIo, 'print'>): Promise<void> {
     if (new URL(revokeUrl).origin !== issuedOrigins(login).token_origin) {
       throw new Error('revoke endpoint is not the issuer');
     }
-    const response = await fetch(revokeUrl, {
+    const response = await credentialedFetch(revokeUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: form.toString(),

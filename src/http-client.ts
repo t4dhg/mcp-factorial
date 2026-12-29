@@ -4,6 +4,7 @@
  * Implements exponential backoff retry for transient failures.
  */
 
+import { credentialedFetch } from './credentialed-fetch.js';
 import { getRequestSettings, debug, getApiKey } from './config.js';
 import { getUserLogin, LOGIN_COMMAND, LoginRequiredError, writeActor } from './auth/mode.js';
 import { getUserAccessToken } from './auth/user-token.js';
@@ -20,6 +21,9 @@ import {
   NetworkError,
   ValidationError,
   ConflictError,
+  HttpError,
+  RedirectError,
+  withReason,
   UnprocessableEntityError,
   FactorialError,
   isRetryableError,
@@ -142,8 +146,9 @@ function parseErrorBody(errorText: string): unknown {
  */
 export function extractApiMessage(body: unknown): string | undefined {
   if (body === null || typeof body !== 'object') return undefined;
-  const record = body as { errors?: unknown; message?: unknown };
+  const record = body as { errors?: unknown; message?: unknown; error?: unknown };
   if (typeof record.message === 'string' && record.message !== '') return record.message;
+  if (typeof record.error === 'string' && record.error !== '') return record.error;
   const errors = record.errors;
   if (Array.isArray(errors) && typeof errors[0] === 'string') return errors[0];
   if (errors !== null && typeof errors === 'object') {
@@ -219,7 +224,11 @@ async function handleResponse<T>(
     if (response.status === 204) {
       return undefined as T;
     }
-    const data = (await response.json()) as T;
+    const data = (await response.json().catch((error: unknown) => {
+      // The parser's own message quotes the body, which can hold a record
+      if (!(error instanceof SyntaxError)) throw error;
+      throw new Error("Factorial's answer could not be read: it is not JSON.");
+    })) as T;
     debug('Response received', { endpoint, method, status: response.status });
     return data;
   }
@@ -231,6 +240,9 @@ async function handleResponse<T>(
     errors?: Record<string, string[]>;
     message?: string;
   } | null;
+  // A short text is a reason too; a page of a proxy or a whole record is not
+  const plain = /^[^<{[]{1,200}$/.test(errorText.trim()) ? errorText.trim() : undefined;
+  const reason = extractApiMessage(errorData) ?? plain;
 
   // The text can quote what was sent or a stored value. The caller gets it in
   // the error; the log gets the names of the fields it is about.
@@ -246,18 +258,13 @@ async function handleResponse<T>(
         raw: errorData,
       });
     case 401:
-      throw new AuthenticationError(endpoint);
+      throw new AuthenticationError(endpoint, undefined, reason);
     case 403:
-      throw new AuthorizationError(
-        endpoint,
-        extractApiMessage(errorData),
-        { raw: errorData },
-        credential
-      );
+      throw new AuthorizationError(endpoint, reason, { raw: errorData }, credential);
     case 404:
-      throw new NotFoundError(endpoint);
+      throw new NotFoundError(endpoint, undefined, reason);
     case 409:
-      throw new ConflictError(endpoint, validationBody?.message || 'Resource conflict');
+      throw new ConflictError(endpoint, reason ?? 'Resource conflict');
     case 422:
       throw new UnprocessableEntityError(endpoint, formatValidationErrors(validationBody), {
         raw: errorData,
@@ -266,9 +273,13 @@ async function handleResponse<T>(
       throw new RateLimitError(endpoint, retryAfterSeconds(response));
     default:
       if (response.status >= 500) {
-        throw new ServerError(response.status, endpoint, errorText);
+        throw new ServerError(response.status, endpoint, reason);
       }
-      throw new Error(`FactorialHR API error (${response.status}): ${errorText}`);
+      throw new HttpError(
+        response.status,
+        endpoint,
+        withReason(`FactorialHR API error (${response.status}).`, reason)
+      );
   }
 }
 
@@ -355,7 +366,7 @@ export async function factorialRequest<T>(
         headers['Idempotency-Key'] = options.idempotencyKey;
       }
 
-      const response = await fetch(url, {
+      const response = await credentialedFetch(url, {
         method,
         headers,
         body,
@@ -440,9 +451,11 @@ function wasNotSent(error: Error): boolean {
 function wasRefused(error: Error): boolean {
   if (error instanceof ServerError || error instanceof TimeoutError) return false;
   if (error instanceof NetworkError) return wasNotSent(error);
+  // After 301 to 303 the write may have been carried out; 307 and 308 say it was not
+  if (error instanceof RedirectError) return error.statusCode >= 307;
   // Any other error of ours is an answer of Factorial that refuses the request.
   // The rest is what fetch or the JSON parser threw.
-  return error instanceof FactorialError || error.message.startsWith('FactorialHR API error');
+  return error instanceof FactorialError;
 }
 
 /**

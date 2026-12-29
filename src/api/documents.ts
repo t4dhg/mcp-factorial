@@ -2,6 +2,7 @@
  * Document API endpoints: Folders, Documents, Downloads
  */
 
+import { credentialedFetch } from '../credentialed-fetch.js';
 import {
   assertSendable,
   extractApiMessage,
@@ -26,7 +27,7 @@ import {
 import type { Folder, Document } from '../schemas.js';
 import { validateId, resolveSafeOutputPath, writeWithoutOverwriting } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
-import { NotFoundError, RateLimitError } from '../errors.js';
+import { NotFoundError, quote, RateLimitError, withReason } from '../errors.js';
 import type { ListDocumentsOptions } from '../types.js';
 
 /**
@@ -220,7 +221,7 @@ export async function getDocumentDownloadUrls(
   const request = async (accessToken: string): Promise<Response> => {
     const headers = { Authorization: `Bearer ${accessToken}` };
     assertSendable({ kind: 'user', headers });
-    return fetch(`${resources}${ENDPOINTS.documentDownloadUrls}`, {
+    return credentialedFetch(`${resources}${ENDPOINTS.documentDownloadUrls}`, {
       method: 'POST',
       headers: { ...headers, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ ids: documentIds }),
@@ -280,12 +281,16 @@ export async function getDocumentDownloadUrls(
 
     if (message?.includes('not found')) {
       throw new Error(
-        `Documents not found or not accessible. Document IDs: ${documentIds.join(', ')}`
+        withReason(
+          `Documents not found or not accessible (HTTP ${response.status}). Document IDs: ${documentIds.join(', ')}.`,
+          message
+        )
       );
     }
 
     throw new Error(
-      `Failed to get download URLs: HTTP ${response.status}` + (message ? `, ${message}` : '')
+      `Failed to get download URLs: HTTP ${response.status}` +
+        (message ? `, ${quote(message)}` : '')
     );
   }
 
