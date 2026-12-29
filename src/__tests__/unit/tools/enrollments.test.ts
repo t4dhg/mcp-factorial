@@ -35,7 +35,7 @@ describe('factorial_training unenroll', () => {
   });
 
   it('names the one enrollment and never asks for all of them', async () => {
-    expect(await unenroll({ confirm: true })).toBe('Enrollment 31 removed.');
+    expect(await unenroll({ confirm: true })).toMatch(/^Enrollment 31 removed\. /);
     expect(requests).toHaveLength(1);
     expect(requests[0].method).toBe('POST');
     expect(requests[0].url).toMatch(/\/trainings\/training_memberships\/bulk_destroy$/);
@@ -56,7 +56,7 @@ describe('factorial_training unenroll', () => {
 
   it('knows the enrollment by its id, written as a number or as text', async () => {
     answer = [{ id: 31 }];
-    expect(await unenroll({ confirm: true })).toBe('Enrollment 31 removed.');
+    expect(await unenroll({ confirm: true })).toMatch(/^Enrollment 31 removed\. /);
   });
 
   it.each([-1, 1.5])('sends nothing for the id %d', async id => {

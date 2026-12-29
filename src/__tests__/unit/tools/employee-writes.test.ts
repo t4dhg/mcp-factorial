@@ -24,6 +24,8 @@ beforeEach(() => {
   requests = [];
   vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
   vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+    // What the employee was is read once more, and is not what is tested here
+    if ((init.method ?? 'GET') === 'GET') return Promise.resolve(Response.json(person()));
     requests.push({
       path: new URL(url).pathname.replace(/^.*\/resources/, ''),
       method: init.method,
@@ -53,7 +55,7 @@ describe('factorial_employees terminate', () => {
   it('uses the documented request, with the reason', async () => {
     answer = person({ terminated_on: '2026-03-31' });
     expect(await terminate({ termination_reason: 'End of project' })).toMatch(
-      /^Employee terminated:/
+      /^Employee terminated\. It was: "Test Person", "test.person@example.com"\.\n\n/
     );
     expect(requests).toEqual([
       {
@@ -87,7 +89,9 @@ describe('factorial_employees terminate', () => {
 
   it('takes a date with a time after it for that date', async () => {
     answer = person({ terminated_on: '2026-03-31T00:00:00Z' });
-    expect(await terminate()).toMatch(/^Employee terminated:/);
+    expect(await terminate()).toMatch(
+      /^Employee terminated\. It was: "Test Person", "test.person@example.com"\.\n\n/
+    );
   });
 
   it.each([

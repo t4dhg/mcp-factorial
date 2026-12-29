@@ -11,7 +11,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
-import { aboutTarget } from './targets.js';
+import { aboutTarget, forgetQuestion, whatItWas } from './targets.js';
 import { notShown, requireChange } from './saved.js';
 import { inTime, quotedValue } from '../utils.js';
 import {
@@ -537,8 +537,9 @@ export function registerTimeOffTool(server: McpServer) {
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('cancel_leave', args.id, check.message));
             }
+            const was = await whatItWas('cancel_leave', args.id);
             await cancelLeave(args.id);
-            return textResponse(`Leave ${args.id} cancelled successfully.`);
+            return textResponse(`Leave ${args.id} cancelled successfully. ${was}`);
           }
 
           case 'approve': {
@@ -594,7 +595,10 @@ export function registerTimeOffTool(server: McpServer) {
                 entityType: 'leave',
                 previewOperation: 'reject',
               });
-              if (!gate.proceed) return textResponse(gate.message);
+              if (!gate.proceed) {
+                forgetQuestion('reject_leave', args.id);
+                return textResponse(gate.message);
+              }
             } else if (args.confirmation_token) {
               return refusalResponse(TOKEN_OF_AN_OVERRIDE);
             } else {
@@ -603,13 +607,15 @@ export function registerTimeOffTool(server: McpServer) {
                 return textResponse(await aboutTarget('reject_leave', args.id, check.message));
               }
             }
+            const was = await whatItWas('reject_leave', args.id);
             const leave = await saying(
               routing.before,
               rejectLeave(args.id, undefined, routing.override)
             );
             return textResponse(
               unusedReason(args.override_reason, routing.override) +
-                describeDecision('reject', leave, Boolean(routing.override), routing.before)
+                describeDecision('reject', leave, Boolean(routing.override), routing.before) +
+                `\n\n${was}`
             );
           }
         }

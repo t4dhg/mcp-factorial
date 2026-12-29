@@ -5,7 +5,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
-import { aboutTarget } from './targets.js';
+import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError } from '../tool-utils.js';
 import { createdResponse, requireChange, updatedResponse } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
@@ -108,8 +108,9 @@ export function registerLocationsTool(server: McpServer) {
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('delete_location', args.id, check.message));
             }
+            const was = await whatItWas('delete_location', args.id);
             await deleteLocation(args.id);
-            return textResponse(`Location ${args.id} deleted successfully.`);
+            return textResponse(`Location ${args.id} deleted successfully. ${was}`);
           }
         }
       } catch (error) {

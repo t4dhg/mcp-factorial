@@ -6,7 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { ownEmployeeHint } from '../attendance/identity.js';
 import { checkConfirmation } from './shared.js';
-import { aboutTarget } from './targets.js';
+import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { createdResponse, requireChange, updatedResponse } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
@@ -113,8 +113,9 @@ export function registerTrainingTool(server: McpServer) {
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('delete_training', args.id, check.message));
             }
+            const was = await whatItWas('delete_training', args.id);
             await deleteTraining(args.id);
-            return textResponse(`Training ${args.id} deleted successfully.`);
+            return textResponse(`Training ${args.id} deleted successfully. ${was}`);
           }
 
           case 'list_sessions': {
@@ -189,8 +190,9 @@ export function registerTrainingTool(server: McpServer) {
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('delete_session', args.id, check.message));
             }
+            const was = await whatItWas('delete_session', args.id);
             await deleteTrainingSession(args.id);
-            return textResponse(`Session ${args.id} deleted successfully.`);
+            return textResponse(`Session ${args.id} deleted successfully. ${was}`);
           }
 
           case 'list_enrollments': {
@@ -223,8 +225,9 @@ export function registerTrainingTool(server: McpServer) {
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('remove_enrollment', args.id, check.message));
             }
+            const was = await whatItWas('remove_enrollment', args.id);
             await unenrollFromTraining(args.id);
-            return textResponse(`Enrollment ${args.id} removed.`);
+            return textResponse(`Enrollment ${args.id} removed. ${was}`);
           }
         }
       } catch (error) {

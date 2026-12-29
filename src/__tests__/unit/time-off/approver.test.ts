@@ -392,7 +392,8 @@ describe('approve', () => {
     expect(text).toContain(`accepted the request to ${action} the leave, but`);
     expect(text).toContain('get_leave before you report it or try again');
     expect(text).not.toMatch(/^Leave (approved|rejected)/);
-    expect(text).not.toContain('pending');
+    // What it was before may be pending, what it is now is not known
+    expect(text.replace(/It was: .*/, '')).not.toContain('pending');
   });
 
   it('refuses a leave routed to someone else and names the approver', async () => {

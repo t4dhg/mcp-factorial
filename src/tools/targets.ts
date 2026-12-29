@@ -29,10 +29,17 @@ import { cache } from '../cache.js';
 import { inTime, MISLEADING_CHARACTERS, quotedValue } from '../utils.js';
 import type { OperationName } from '../write-safety.js';
 
-type Fact = string | false | null | undefined;
+/**
+ * A fact as it is shown. Where the text can be missing or change without the
+ * record being another one, such as a name behind an ID, `is` says what counts.
+ */
+type Fact = string | false | null | undefined | { text: string; is: string | undefined };
+
+/** In the place of a fact that could not be read, which says nothing about a change */
+const NOT_KNOWN: Fact = { text: '', is: undefined };
 
 /** Text somebody typed into Factorial, on one line and between quotes */
-const quoted = (text: string | null | undefined): Fact =>
+const quoted = (text: string | null | undefined): string | null =>
   text ? quotedValue(text.slice(0, 200)) : null;
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;
@@ -67,7 +74,10 @@ async function named(
 ): Promise<Fact> {
   if (!id) return null;
   const name = quoted(await inTime(read(Number(id)), NAME_WAIT_MS).catch(() => null));
-  return name ? `${kind} ${name} (ID ${id})` : `${kind} ID ${id} (name not read)`;
+  return {
+    text: name ? `${kind} ${name} (ID ${id})` : `${kind} ID ${id} (name not read)`,
+    is: String(id),
+  };
 }
 
 const employee = (id: string | null | undefined) =>
@@ -87,10 +97,16 @@ async function leave(id: number): Promise<Fact[]> {
   const { start_on, finish_on } = record;
   return [
     record.employee_full_name
-      ? `employee ${quoted(record.employee_full_name)} (ID ${record.employee_id})`
+      ? {
+          text: `employee ${quoted(record.employee_full_name)} (ID ${record.employee_id})`,
+          is: String(record.employee_id),
+        }
       : await employee(record.employee_id),
     start_on === finish_on ? start_on : `${start_on} to ${finish_on}`,
-    typeName ? quoted(typeName) : `leave type ${record.leave_type_id}`,
+    {
+      text: quoted(typeName) ?? `leave type ${record.leave_type_id}`,
+      is: String(record.leave_type_id),
+    },
     record.half_day && `half day (${record.half_day})`,
     record.start_time && `from ${record.start_time}`,
     record.hours_amount_in_cents ? `${record.hours_amount_in_cents / 100} hours` : null,
@@ -166,7 +182,8 @@ const TARGETS: Partial<
         getTaskNames([record]),
         project(record.project_id),
       ]);
-      return [quoted(names.get(String(record.task_id))) ?? 'name not read', where];
+      const name = quoted(names.get(String(record.task_id)));
+      return [name ?? { text: 'name not read', is: undefined }, where];
     },
   },
   remove_project_worker: {
@@ -188,10 +205,15 @@ const TARGETS: Partial<
         getProjectWorker(Number(record.project_worker_id)),
         NAME_WAIT_MS
       ).catch(() => null);
+      const workerId = String(record.project_worker_id);
       return [
+        {
+          text: worker ? '' : `project worker ID ${workerId}, who could not be read`,
+          is: workerId,
+        },
         ...(worker
           ? await Promise.all([employee(worker.employee_id), project(worker.project_id)])
-          : [`project worker ID ${record.project_worker_id}, who could not be read`]),
+          : [NOT_KNOWN, NOT_KNOWN]),
         record.date,
         minutes(record.imputed_minutes),
         quoted(record.observations),
@@ -249,6 +271,39 @@ const TARGETS: Partial<
   },
 };
 
+/** What a record holds that matters to whoever confirms */
+const factsOf = (operation: OperationName, id: number, wait: number): Promise<Fact[]> =>
+  inTime(TARGETS[operation]!.facts(id), wait);
+
+const textOf = (fact: Fact): string => (typeof fact === 'object' ? fact?.text : fact) || '';
+
+/** The same on one line */
+const inWords = (facts: Fact[]): string =>
+  facts.map(textOf).filter(Boolean).join(', ').replace(MISLEADING_CHARACTERS, ' ') ||
+  'Factorial says nothing more about it';
+
+/** Whether a fact is another one. What could not be read once is no change */
+function isOther(one: Fact, other: Fact): boolean {
+  const [was, is] = [one, other].map(fact =>
+    fact !== null && typeof fact === 'object' ? fact.is : textOf(fact)
+  );
+  return was !== undefined && is !== undefined && was !== is;
+}
+
+/** What the last questions showed, to say it when the record was another by the time it was confirmed */
+const shown = new Map<string, { facts: Fact[]; at: number }>();
+const MOST_SHOWN = 100;
+/** After this, a confirmation is hardly the answer to that question any more */
+const SHOWN_FOR_MS = 60 * 60_000;
+
+/** Forget what the question about a record showed, because a later preview showed it again */
+export const forgetQuestion = (operation: OperationName, id: number): void => {
+  shown.delete(`${operation} ${id}`);
+};
+
+/** Forget what the questions showed (tests) */
+export const clearShown = (): void => shown.clear();
+
 /** The question for a confirmation, with the record it is about in front */
 export async function aboutTarget(
   operation: OperationName,
@@ -258,16 +313,33 @@ export async function aboutTarget(
 ): Promise<string> {
   const target = TARGETS[operation];
   if (!target) return question;
+  const key = `${operation} ${id}`;
+  shown.delete(key);
   let line: string;
   try {
-    const facts = (await inTime(target.facts(id), LONGEST_WAIT_MS)).filter(
-      fact => typeof fact === 'string' && fact !== ''
-    );
-    const said = facts.join(', ').replace(MISLEADING_CHARACTERS, ' ');
-    line = `${target.what} ${id}: ${said || 'Factorial says nothing more about it'}.`;
+    const facts = await factsOf(operation, id, LONGEST_WAIT_MS);
+    shown.set(key, { facts, at: Date.now() });
+    if (shown.size > MOST_SHOWN) shown.delete([...shown.keys()][0]);
+    line = `${target.what} ${id}: ${inWords(facts)}.`;
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     line = `${target.what} ${id} could not be read, so check the ID before you confirm: ${reason.replace(MISLEADING_CHARACTERS, ' ')}`;
   }
   return `${line}${change ? `\n${change}` : ''}\n\n${question}`;
+}
+
+/**
+ * What a record is, read just before it is changed or removed, for the answer
+ * afterwards: a wrong ID shows there, also when nobody was asked. It says when
+ * the last question had shown something else, also when an earlier try failed.
+ * The change does not wait for it long.
+ */
+export async function whatItWas(operation: OperationName, id: number): Promise<string> {
+  const asked = shown.get(`${operation} ${id}`);
+  const now = await factsOf(operation, id, NAME_WAIT_MS).catch(() => null);
+  if (now === null) return 'What it was could not be read.';
+  const was = `It was: ${inWords(now)}.`;
+  if (!asked || Date.now() - asked.at > SHOWN_FOR_MS) return was;
+  const changed = asked.facts.some((fact, i) => isOther(fact, now[i]));
+  return changed ? `${was} The question showed: ${inWords(asked.facts)}.` : was;
 }

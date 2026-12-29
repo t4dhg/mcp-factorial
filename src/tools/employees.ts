@@ -5,7 +5,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
-import { aboutTarget } from './targets.js';
+import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { createdResponse, requireChange, updateNoted } from './saved.js';
 import { employeeAlreadyThere } from '../already-there.js';
@@ -182,12 +182,13 @@ export function registerEmployeesTool(server: McpServer) {
                 )
               );
             }
+            const was = await whatItWas('terminate_employee', args.id);
             const employee = await terminateEmployee(
               args.id,
               args.terminated_on,
               args.termination_reason
             );
-            return textResponse(`Employee terminated:\n\n${asJson(employee)}`);
+            return textResponse(`Employee terminated. ${was}\n\n${asJson(employee)}`);
           }
         }
       } catch (error) {

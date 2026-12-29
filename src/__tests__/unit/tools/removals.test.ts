@@ -87,7 +87,9 @@ describe('removals of factorial_projects', () => {
     const { action, path, body, removed, said } = removal;
     answer = removed;
     expect(await projects({ action, id: 6, confirm: true })).toContain(said);
-    expect(requests).toEqual([{ path, method: 'POST', body }]);
+    expect(requests.filter(({ method }) => method !== 'GET')).toEqual([
+      { path, method: 'POST', body },
+    ]);
   });
 
   it.each(removals)('$action removes nothing before it is confirmed', async ({ action, said }) => {

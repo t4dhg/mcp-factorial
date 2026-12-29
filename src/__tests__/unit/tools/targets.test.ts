@@ -9,6 +9,7 @@ import { registerAtsTool } from '../../../tools/ats.js';
 import { registerEmployeesTool } from '../../../tools/employees.js';
 import { registerLocationsTool } from '../../../tools/locations.js';
 import { registerProjectsTool } from '../../../tools/projects.js';
+import { aboutTarget, clearShown } from '../../../tools/targets.js';
 import { registerTeamsTool } from '../../../tools/teams.js';
 import { registerTimeOffTool } from '../../../tools/time-off.js';
 import { registerTrainingTool } from '../../../tools/training.js';
@@ -41,6 +42,7 @@ const ask = async (tool: string, action: string, more: object = {}) => {
 
 beforeEach(() => {
   clearCache();
+  clearShown();
   requests = [];
   vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
   vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '1');
@@ -384,5 +386,222 @@ describe('a question for a confirmation', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('the answer after a confirmation', () => {
+  /** Factorial takes every write, and answers with the record it was about */
+  const takeWrites = (during: () => void = () => undefined) => {
+    const answer = standInFetch(company, requests);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string | URL, init?: RequestInit) => {
+        if ((init?.method ?? 'GET') === 'GET') return answer(url, init);
+        during();
+        const { pathname } = new URL(String(url));
+        requests.push({ method: init!.method!, path: pathname } as StandInRequest);
+        const [path] = Object.keys(company).filter(name => pathname.includes(name));
+        const record = company[path].find(({ id }) => id === '7');
+        const answered = {
+          ...record,
+          approved: false,
+          deleted_at: '2026-03-03',
+          terminated_on: TERMINATE.terminated_on,
+          assigned: false,
+        };
+        // A removal of several at once is answered with a list
+        return Response.json(pathname.includes('bulk') ? [answered] : answered);
+      })
+    );
+  };
+  // This one changes nothing that was there
+  const removing = questions.filter(([operation]) => operation !== 'create_public_job_posting');
+
+  it.each(removing)('%s: says what it was', async (_operation, tool, action, line, more) => {
+    takeWrites();
+    const was = line.split('\n')[0].replace(/^[\w ]+ 7: /, 'It was: ');
+    // Also when it was confirmed at once, so that nobody saw the question
+    const text = await ask(tool, action, { ...more, confirm: true });
+    expect(text).toContain(was);
+    expect(text).not.toContain('The question showed');
+    // Read before the change: afterwards there may be nothing left to read
+    expect(requests.at(-1)!.method).not.toBe('GET');
+    await ask(tool, action, more);
+    clearCache();
+    const after = await ask(tool, action, { ...more, confirm: true });
+    expect(after).toContain(was);
+    expect(after).not.toContain('The question showed');
+  });
+
+  it.each(['cancel', 'reject'])('%s: says when the leave changed meanwhile', async action => {
+    takeWrites();
+    await ask('time_off', action);
+    Object.assign(company['/timeoff/leaves'][0], { finish_on: '2026-04-30' });
+    const text = await ask('time_off', action, { confirm: true });
+    expect(text).toContain('It was: employee "Person 5" (ID 5), 2026-04-01 to 2026-04-30');
+    expect(text).toContain(
+      'The question showed: employee "Person 5" (ID 5), 2026-04-01 to 2026-04-03'
+    );
+  });
+
+  it('says it for a job posting', async () => {
+    takeWrites();
+    await ask('ats', 'delete_posting');
+    Object.assign(company['/ats/job_postings'][0], { title: 'Another' });
+    expect(await ask('ats', 'delete_posting', { confirm: true })).toMatch(
+      /It was: "Another".* The question showed: /
+    );
+  });
+
+  it('still says it when the first try failed, but not an hour after the question', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      let fail = true;
+      takeWrites(() => {
+        if (fail) throw new Error('no connection');
+      });
+      await ask('teams', 'delete');
+      Object.assign(company['/teams/teams'][0], { name: 'Other' });
+      await ask('teams', 'delete', { confirm: true });
+      fail = false;
+      const changed = 'It was: "Other", 2 members. The question showed: "Crew", 2 members.';
+      expect(await ask('teams', 'delete', { confirm: true })).toContain(changed);
+      vi.setSystemTime(Date.now() + 61 * 60_000);
+      const late = await ask('teams', 'delete', { confirm: true });
+      expect(late).toContain('It was: "Other", 2 members.');
+      expect(late).not.toContain('The question showed');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not take a name that could not be read for a change', async () => {
+    takeWrites();
+    await ask('projects', 'delete_time');
+    const answer = globalThis.fetch;
+    const without = (path: string) =>
+      vi.stubGlobal('fetch', (url: string | URL, init?: RequestInit) =>
+        String(url).includes(path) && (init?.method ?? 'GET') === 'GET'
+          ? Promise.resolve(new Response('{}', { status: 403 }))
+          : answer(url, init)
+      );
+    for (const path of ['/employees/employees', '/project_workers']) {
+      clearCache();
+      without(path);
+      const text = await ask('projects', 'delete_time', { confirm: true });
+      expect(text).toMatch(/name not read|could not be read/);
+      expect(text).not.toContain('The question showed');
+    }
+    vi.stubGlobal('fetch', answer);
+    Object.assign(company['/timeoff/leaves'][0], { leave_type_name: null });
+    await ask('time_off', 'cancel');
+    clearCache();
+    without('/leave-types');
+    const same = await ask('time_off', 'cancel', { confirm: true });
+    expect(same).toContain('leave type 2, pending');
+    expect(same).not.toContain('The question showed');
+  });
+
+  it.each([
+    ['time_off', 'cancel', '/timeoff/leaves', { leave_type_id: '3' }, '/leave-types'],
+    ['time_off', 'cancel', '/timeoff/leaves', { employee_id: '6' }, '/employees/employees'],
+    [
+      'projects',
+      'delete_time',
+      '/project_management/time_records',
+      { project_worker_id: '8' },
+      '/project_workers',
+    ],
+  ])('%s %s: another ID is a change, named or not', async (tool, action, path, change, names) => {
+    takeWrites();
+    const answer = globalThis.fetch;
+    vi.stubGlobal('fetch', (url: string | URL, init?: RequestInit) =>
+      String(url).includes(names)
+        ? Promise.resolve(new Response('{}', { status: 403 }))
+        : answer(url, init)
+    );
+    await ask(tool, action);
+    Object.assign(company[path][0], change);
+    expect(await ask(tool, action, { confirm: true })).toContain('The question showed');
+  });
+
+  it('compares with the last question only, also when that one showed nothing', async () => {
+    takeWrites();
+    const answer = globalThis.fetch;
+    await ask('teams', 'delete');
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response('{}', { status: 403 })));
+    expect(await ask('teams', 'delete')).toContain('could not be read');
+    vi.stubGlobal('fetch', answer);
+    Object.assign(company['/teams/teams'][0], { name: 'Other' });
+    expect(await ask('teams', 'delete', { confirm: true })).not.toContain('The question showed');
+  });
+
+  it.each([
+    ['attendance', 'delete', '/attendance/shifts', { observations: 'Later' }, {}],
+    [
+      'time_off',
+      'reject',
+      '/timeoff/leaves',
+      { finish_on: '2026-04-30' },
+      { override_approver: true, override_reason: 'Asked to' },
+    ],
+  ])(
+    '%s %s: a preview with a token takes the place of it',
+    async (tool, action, path, change, more) => {
+      takeWrites();
+      vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '2');
+      // As if it had been asked while the caller was the one who decides
+      await aboutTarget(action === 'reject' ? 'reject_leave' : 'delete_shift', 7, '');
+      Object.assign(company[path][0], change);
+      clearCache();
+      const preview = await ask(tool, action, { ...more, confirm: true });
+      const [, confirmation_token] = /confirmation_token: "?([\w-]+)/.exec(preview)!;
+      const text = await ask(tool, action, { ...more, confirm: true, confirmation_token });
+      expect(text).toContain('It was: ');
+      expect(text).not.toContain('The question showed');
+    }
+  );
+
+  it('waits five seconds for it at most', async () => {
+    vi.useFakeTimers();
+    try {
+      takeWrites();
+      const answer = globalThis.fetch;
+      vi.stubGlobal('fetch', (url: string | URL, init?: RequestInit) =>
+        (init?.method ?? 'GET') === 'GET' ? new Promise(() => undefined) : answer(url, init)
+      );
+      const removing = ask('teams', 'delete', { confirm: true });
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(writes()).toHaveLength(1);
+      expect(await removing).toContain('What it was could not be read.');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not mix up two records, nor two questions about one', async () => {
+    takeWrites();
+    company['/teams/teams'].push({ id: '8', name: 'Other', employee_ids: [] });
+    await ask('teams', 'delete');
+    await ask('teams', 'delete', { id: 8 });
+    const text = await ask('teams', 'delete', { confirm: true });
+    expect(text).toContain('It was: "Crew", 2 members.');
+    expect(text).not.toContain('Other');
+    await ask('time_off', 'cancel');
+    Object.assign(company['/timeoff/leaves'][0], { finish_on: '2026-04-30' });
+    expect(await ask('time_off', 'reject', { confirm: true })).not.toContain('question showed');
+  });
+
+  it('removes it all the same when it cannot be read, and says so', async () => {
+    takeWrites();
+    company['/teams/teams'] = [{ id: '8' }];
+    const text = await ask('teams', 'delete', { confirm: true });
+    expect(text).toBe('Team 7 deleted successfully. What it was could not be read.');
+    expect(writes()).toHaveLength(1);
+  });
+
+  it('reads it before the change, not after', async () => {
+    takeWrites(() => Object.assign(company['/teams/teams'][0], { name: 'Gone' }));
+    expect(await ask('teams', 'delete', { confirm: true })).toContain('It was: "Crew"');
   });
 });

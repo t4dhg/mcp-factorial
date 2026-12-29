@@ -5,7 +5,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation } from './shared.js';
-import { aboutTarget } from './targets.js';
+import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { quotedValue } from '../utils.js';
 import { createdResponse, requireChange, updatedResponse } from './saved.js';
@@ -174,8 +174,9 @@ export function registerAtsTool(server: McpServer) {
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('delete_job_posting', args.id, check.message));
             }
+            const was = await whatItWas('delete_job_posting', args.id);
             await deleteJobPosting(args.id);
-            return textResponse(`Job posting ${args.id} deleted successfully.`);
+            return textResponse(`Job posting ${args.id} deleted successfully. ${was}`);
           }
 
           case 'list_candidates': {
@@ -254,8 +255,9 @@ export function registerAtsTool(server: McpServer) {
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('delete_candidate', args.id, check.message));
             }
+            const was = await whatItWas('delete_candidate', args.id);
             await deleteCandidate(args.id);
-            return textResponse(`Candidate ${args.id} deleted successfully.`);
+            return textResponse(`Candidate ${args.id} deleted successfully. ${was}`);
           }
 
           case 'list_applications': {
@@ -312,8 +314,9 @@ export function registerAtsTool(server: McpServer) {
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('delete_application', args.id, check.message));
             }
+            const was = await whatItWas('delete_application', args.id);
             await deleteApplication(args.id);
-            return textResponse(`Application ${args.id} deleted successfully.`);
+            return textResponse(`Application ${args.id} deleted successfully. ${was}`);
           }
 
           case 'advance_application': {

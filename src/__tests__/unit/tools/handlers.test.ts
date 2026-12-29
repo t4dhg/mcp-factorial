@@ -269,7 +269,8 @@ describe('the actions of the record tools', () => {
     requests.length = 0;
     const second = await call(tool, { action, id: 7, confirm: true });
     expect(second.isError).toBe(false);
-    expect(sent()).toEqual([detail]);
+    // It reads once more what it removes, to say it in the answer
+    expect(sent().filter(request => !request.startsWith('GET '))).toEqual([detail]);
   });
 
   it.each(

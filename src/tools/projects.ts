@@ -6,7 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { ownEmployeeHint } from '../attendance/identity.js';
 import { checkConfirmation } from './shared.js';
-import { aboutTarget } from './targets.js';
+import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError, formatJson, narrowedBy } from '../tool-utils.js';
 import { ProjectSchema, UpdateProjectTaskInputSchema } from '../schemas.js';
 import { isCalendarDate, plainLine } from '../utils.js';
@@ -236,8 +236,9 @@ export function registerProjectsTool(server: McpServer) {
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('delete_project', args.id, check.message));
             }
+            const was = await whatItWas('delete_project', args.id);
             await deleteProject(args.id);
-            return textResponse(`Project ${args.id} deleted successfully.`);
+            return textResponse(`Project ${args.id} deleted successfully. ${was}`);
           }
 
           case 'list_tasks': {
@@ -310,8 +311,9 @@ export function registerProjectsTool(server: McpServer) {
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('delete_task', args.id, check.message));
             }
+            const was = await whatItWas('delete_task', args.id);
             await deleteProjectTask(args.id);
-            return textResponse(`Task ${args.id} deleted successfully.`);
+            return textResponse(`Task ${args.id} deleted successfully. ${was}`);
           }
 
           case 'list_workers': {
@@ -346,8 +348,9 @@ export function registerProjectsTool(server: McpServer) {
                 await aboutTarget('remove_project_worker', args.id, check.message)
               );
             }
+            const was = await whatItWas('remove_project_worker', args.id);
             await removeProjectWorker(args.id);
-            return textResponse(`Worker ${args.id} removed from project.`);
+            return textResponse(`Worker ${args.id} removed from project. ${was}`);
           }
 
           case 'list_time': {
@@ -437,8 +440,9 @@ export function registerProjectsTool(server: McpServer) {
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('delete_time', args.id, check.message));
             }
+            const was = await whatItWas('delete_time', args.id);
             await deleteTimeRecord(args.id);
-            return textResponse(`Time record ${args.id} deleted successfully.`);
+            return textResponse(`Time record ${args.id} deleted successfully. ${was}`);
           }
         }
       } catch (error) {

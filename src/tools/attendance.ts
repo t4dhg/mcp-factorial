@@ -77,7 +77,7 @@ import {
   resolveEmployeeName,
   resolveTargetEmployeeId,
 } from '../attendance/identity.js';
-import { aboutTarget } from './targets.js';
+import { aboutTarget, forgetQuestion, whatItWas } from './targets.js';
 import { payloadFingerprint, requireTargetConfirmation } from '../attendance/gate.js';
 
 const RETRY_NOTE =
@@ -626,9 +626,13 @@ export function registerAttendanceTool(server: McpServer) {
               preview: `Delete shift ${args.id} of ${name} (${employeeId}), ${shiftRecord(existing)}`,
               token: args.confirmation_token,
             });
-            if (!gate.proceed) return textResponse(gate.message);
+            if (!gate.proceed) {
+              forgetQuestion('delete_shift', args.id);
+              return textResponse(gate.message);
+            }
+            const was = await whatItWas('delete_shift', args.id);
             await deleteShift(args.id);
-            return textResponse(`Shift ${args.id} of ${name} deleted successfully.`);
+            return textResponse(`Shift ${args.id} of ${name} deleted successfully. ${was}`);
           }
 
           case 'clock_in':

@@ -6,7 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { inputArray } from '../schemas/shared.js';
 import { checkConfirmation } from './shared.js';
-import { aboutTarget } from './targets.js';
+import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { createdResponse, requireChange, updateNoted } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
@@ -105,8 +105,9 @@ export function registerTeamsTool(server: McpServer) {
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('delete_team', args.id, check.message));
             }
+            const was = await whatItWas('delete_team', args.id);
             await deleteTeam(args.id);
-            return textResponse(`Team ${args.id} deleted successfully.`);
+            return textResponse(`Team ${args.id} deleted successfully. ${was}`);
           }
         }
       } catch (error) {
