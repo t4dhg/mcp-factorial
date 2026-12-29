@@ -17,6 +17,7 @@ import { inputArray } from '../schemas/shared.js';
 import { checkConfirmation } from './shared.js';
 import { notShown } from './saved.js';
 import { textResponse, refusalResponse, formatToolError } from '../tool-utils.js';
+import { shiftAlreadyThere } from '../already-there.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listShifts,
@@ -472,17 +473,20 @@ export function registerAttendanceTool(server: McpServer) {
             };
             const refused = refusalOf(CreateShiftInputSchema.safeParse(input));
             if (refused) return textResponse(refused);
+            const there = await shiftAlreadyThere({ ...input, date: args.date });
+            const note = there && `\n\n${there}`;
             const gate = requireTargetConfirmation({
               operation: 'create_shift',
               employeeId,
-              fingerprint: payloadFingerprint(input),
-              preview: `Create shift for ${name} (${employeeId}) on ${args.date} ${args.clock_in ?? '?'}-${args.clock_out ?? 'open'}${detailLines(details)}`,
+              // With what is there, so that a shift which appeared after the preview is shown first
+              fingerprint: payloadFingerprint({ input, there }),
+              preview: `Create shift for ${name} (${employeeId}) on ${args.date} ${args.clock_in ?? '?'}-${args.clock_out ?? 'open'}${detailLines(details)}${note}`,
               token: args.confirmation_token,
             });
             if (!gate.proceed) return textResponse(gate.message);
             const shift = await createShift(input);
             return textResponse(
-              `Shift created for ${name} (${employeeId}): ${args.date} ${args.clock_in ?? '?'}-${args.clock_out ?? 'open'}.${unsavedNote(shift, input)}\n\n` +
+              `Shift created for ${name} (${employeeId}): ${args.date} ${args.clock_in ?? '?'}-${args.clock_out ?? 'open'}.${unsavedNote(shift, input)}${note}\n\n` +
                 `${JSON.stringify(shift, null, 2)}\n\n${ENTRY_TIME_NOTE}`
             );
           }

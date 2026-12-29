@@ -10,6 +10,7 @@ import {
   patchOne,
   deleteOne,
   postAction,
+  type RequestOptions,
 } from '../http-client.js';
 import { cached, CACHE_TTL } from '../cache.js';
 import {
@@ -94,9 +95,11 @@ export async function listLeaves(
 export async function listLeavesInRange(
   employeeIds: number[],
   from?: string,
-  to?: string
+  to?: string,
+  options: Pick<RequestOptions, 'timeout' | 'noRetry'> = {}
 ): Promise<Leave[]> {
   const leaves = await fetchList<unknown>(ENDPOINTS.leaves, {
+    ...options,
     params: { employee_ids: employeeIds, from, to },
   });
   return parseArray('Leave', LeaveSchema, leaves);
@@ -209,7 +212,11 @@ export async function listAllowanceBalances(employeeId: number): Promise<Allowan
  * The words Factorial has for the two halves of a day. The first is misspelt in
  * its API. No value means a full day, which an update has to say.
  */
-const HALF_DAYS = { start: 'beggining_of_day', finish: 'end_of_day', all_day: null } as const;
+export const HALF_DAYS = {
+  start: 'beggining_of_day',
+  finish: 'end_of_day',
+  all_day: null,
+} as const;
 
 /** A leave input with `half_day` in the words of the API */
 function leaveBody(input: UpdateLeaveInput): Record<string, unknown> {

@@ -29,6 +29,7 @@ import {
   approveLeave,
   rejectLeave,
 } from '../api/index.js';
+import { leaveAlreadyThere } from '../already-there.js';
 import { resolveEmployeeName } from '../attendance/identity.js';
 import { requireTargetConfirmation } from '../attendance/gate.js';
 import {
@@ -345,6 +346,12 @@ export function registerTimeOffTool(server: McpServer) {
                 'Error: employee_id, leave_type_id, start_on, and finish_on are required'
               );
             }
+            const there = await leaveAlreadyThere({
+              employee_id: args.employee_id,
+              start_on: args.start_on,
+              finish_on: args.finish_on,
+              half_day: args.half_day,
+            });
             const leave = await createLeave({
               employee_id: args.employee_id,
               leave_type_id: args.leave_type_id,
@@ -354,7 +361,7 @@ export function registerTimeOffTool(server: McpServer) {
               description: args.description,
             });
             return textResponse(
-              `Leave created${halfDayNote(leave, args.half_day)}:\n\n${JSON.stringify(leave, null, 2)}`
+              `Leave created${halfDayNote(leave, args.half_day)}${there ? `. ${there}` : ':'}\n\n${JSON.stringify(leave, null, 2)}`
             );
           }
 

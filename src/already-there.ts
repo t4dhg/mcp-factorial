@@ -1,0 +1,199 @@
+/**
+ * What a new shift or leave would lie on top of
+ *
+ * Nothing says that Factorial refuses a second record for the same time, and a
+ * request that was sent twice looks like two requests. So each of these creates
+ * reads what is there first and says it. It never stops a write: whether two
+ * records are right is for the person to say.
+ */
+
+import { dayBefore } from './attendance/planner.js';
+import { listShiftsInRange } from './api/attendance.js';
+import { HALF_DAYS, listLeavesInRange } from './api/time-off.js';
+import type { Leave, Shift } from './schemas.js';
+
+const DAY = 24 * 60;
+
+/** Minutes after midnight; null for a time with an offset, which is not what the person's clock says */
+const minutesOf = (time: string | null | undefined): number | null => {
+  const match = /^(\d{2}):(\d{2})(?::\d{2})?$/.exec(time ?? '');
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+};
+
+/** Factorial can write a time of the clock as `2000-01-01T09:00:00Z` */
+const clockTime = (time: string | null | undefined): string | null | undefined =>
+  time?.replace(/^2000-01-01T(\d{2}:\d{2}).*$/, '$1');
+
+const dayAfter = (date: string): string => {
+  const day = new Date(`${date}T00:00:00Z`);
+  day.setUTCDate(day.getUTCDate() + 1);
+  return day.toISOString().slice(0, 10);
+};
+
+type Times = { clock_in?: string | null; clock_out?: string | null };
+
+/** Minutes from the midnight that starts the day; null when a time that is needed is not known */
+function span({ clock_in, clock_out }: Times): [number, number] | null {
+  const start = minutesOf(clock_in);
+  const end = minutesOf(clock_out);
+  if (start === null || (end === null && clock_out)) return null;
+  // Without an end it takes the rest of its day
+  if (end === null) return [start, Math.max(DAY, start)];
+  return [start, end < start ? end + DAY : end];
+}
+
+export interface NewShift extends Times {
+  employee_id: number;
+  date: string;
+}
+
+export interface OnTop<T> {
+  /** They share time with the new one */
+  sure: T[];
+  /** They are near it, and the times do not tell */
+  unsure: T[];
+}
+
+/** Whether a shift with an offset in its times, or without a start, says that it ends the next day */
+function endsNextDay({ date, clock_in, clock_out }: NewShift): boolean {
+  if (!clock_out) return false;
+  const time = (value: string) => value.slice(value.indexOf('T') + 1).slice(0, 5);
+  if (clock_out.includes('T') && clock_out.slice(0, 10) > date) return true;
+  return Boolean(clock_in) && time(clock_out) < time(clock_in ?? '');
+}
+
+/** The shifts whose time the new one shares, and those of which that cannot be told */
+export function shiftsOnTop(shifts: Shift[], wanted: NewShift): OnTop<Shift> {
+  const offsets = new Map([
+    [dayBefore(wanted.date), -DAY],
+    [wanted.date, 0],
+    [dayAfter(wanted.date), DAY],
+  ]);
+  const own = span(wanted);
+  const found: OnTop<Shift> = { sure: [], unsure: [] };
+  for (const shift of shifts) {
+    const offset = offsets.get(shift.date);
+    if (offset === undefined || String(shift.employee_id) !== String(wanted.employee_id)) continue;
+    const times = { clock_in: clockTime(shift.clock_in), clock_out: clockTime(shift.clock_out) };
+    const theirs = span(times);
+    if (!own || !theirs) {
+      // Of the days beside it only one that is reached past midnight can matter
+      const fromBefore = offset < 0 && theirs !== null && (theirs[1] > DAY || !times.clock_out);
+      const intoNext = offset > 0 && (own ? own[1] > DAY : endsNextDay(wanted));
+      if (offset === 0 || fromBefore || intoNext) found.unsure.push(shift);
+      continue;
+    }
+    const [start, end] = [theirs[0] + offset, theirs[1] + offset];
+    const same = start === own[0] && end === own[1];
+    if (same || (start < own[1] && own[0] < end)) found.sure.push(shift);
+    // Open since yesterday: still going on, or somebody forgot to close it
+    else if (offset < 0 && !times.clock_out) found.unsure.push(shift);
+  }
+  return found;
+}
+
+export interface NewLeave {
+  employee_id: number;
+  start_on: string;
+  finish_on: string;
+  /** As the tool takes it: the first or the second half of the day */
+  half_day?: 'all_day' | 'start' | 'finish';
+}
+
+/** The leaves, pending or approved, that share a day with the new one */
+export function leavesOnTop(leaves: Leave[], wanted: NewLeave): Leave[] {
+  const half = HALF_DAYS[wanted.half_day ?? 'all_day'];
+  return leaves.filter(leave => {
+    if (String(leave.employee_id) !== String(wanted.employee_id)) return false;
+    if (leave.approved === false || leave.deleted_at) return false;
+    if (leave.start_on > wanted.finish_on || leave.finish_on < wanted.start_on) return false;
+    // The morning and the afternoon of one day do not meet
+    return !(leave.half_day && half && leave.half_day !== half);
+  });
+}
+
+/** For all of it: a write waits for this answer and can do without it */
+const READ_LIMIT_MS = 5000;
+
+/** What the read gives, or an error when it takes longer than a write should wait */
+async function inTime<T>(read: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Too slow')), READ_LIMIT_MS);
+  });
+  try {
+    return await Promise.race([read, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+const ONCE = { timeout: READ_LIMIT_MS, noRetry: true };
+
+async function described<T>(
+  what: string,
+  read: () => Promise<OnTop<T>>,
+  line: (record: T) => string
+): Promise<string> {
+  let found: OnTop<T>;
+  try {
+    found = await inTime(read());
+  } catch {
+    return `Whether there is already a ${what} at that time could not be read: look at the list of ${what}s.`;
+  }
+  const { sure, unsure } = found;
+  const parts: string[] = [];
+  if (sure.length > 0) {
+    const one = sure.length === 1;
+    parts.push(
+      `There ${one ? `is already a ${what}` : `are already ${sure.length} ${what}s`} at that time: ` +
+        `${sure.map(line).join('; ')}. The new one does not replace ${one ? 'it' : 'them'}.`
+    );
+  }
+  if (unsure.length > 0)
+    parts.push(
+      `There may already be a ${what} at that time, the times do not tell: ${unsure.map(line).join('; ')}.`
+    );
+  return parts.join(' ');
+}
+
+/** One line on the shifts that a new shift would overlap, or nothing */
+export const shiftAlreadyThere = (wanted: NewShift): Promise<string> =>
+  described(
+    'shift',
+    async () =>
+      shiftsOnTop(
+        await listShiftsInRange(
+          [wanted.employee_id],
+          dayBefore(wanted.date),
+          dayAfter(wanted.date),
+          ONCE
+        ),
+        wanted
+      ),
+    shift =>
+      `shift ${shift.id}, ${shift.date} ${clockTime(shift.clock_in) ?? '?'}-${clockTime(shift.clock_out) ?? 'open'}`
+  );
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** One line on the leaves that a new leave would share a day with, or nothing */
+export const leaveAlreadyThere = (wanted: NewLeave): Promise<string> =>
+  described(
+    'leave',
+    async () => {
+      // Dates are compared as text, so one that is written in another way cannot be
+      if (!DATE.test(wanted.start_on) || !DATE.test(wanted.finish_on))
+        throw new Error('Not a date');
+      const leaves = await listLeavesInRange(
+        [wanted.employee_id],
+        wanted.start_on,
+        wanted.finish_on,
+        ONCE
+      );
+      return { sure: leavesOnTop(leaves, wanted), unsure: [] };
+    },
+    leave =>
+      `leave ${leave.id}, ${leave.start_on} to ${leave.finish_on}` +
+      `${leave.half_day ? `, half a day (${leave.half_day})` : ''}, ${leave.approved ? 'approved' : 'pending'}`
+  );

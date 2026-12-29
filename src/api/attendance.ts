@@ -17,6 +17,7 @@ import {
   patchOne,
   deleteOne,
   factorialRequest,
+  type RequestOptions,
 } from '../http-client.js';
 import { cache } from '../cache.js';
 import {
@@ -143,9 +144,11 @@ export async function listShifts(
 export async function listShiftsInRange(
   employeeIds: number[],
   startOn: string,
-  endOn: string
+  endOn: string,
+  options: Pick<RequestOptions, 'timeout' | 'noRetry'> = {}
 ): Promise<Shift[]> {
   const shifts = await fetchList<unknown>(ENDPOINTS.shifts, {
+    ...options,
     params: { employee_ids: employeeIds, start_on: startOn, end_on: endOn },
   });
   return parseArray('Shift', ShiftSchema, shifts);

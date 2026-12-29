@@ -84,6 +84,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `factorial_time_off` `update` without anything to change is refused instead of answered with "Leave updated", and the reasons Factorial gives for refusing a write are shown when they come as a list.
 - **A list that changed while it was read is read again, and refused if it does not add up twice.** When a record is added or removed between two pages, one record can come twice and another not at all. The records are now compared with the total Factorial gives, and none may come twice. A removal and an addition between the same two pages can still go unnoticed.
 - **Resources are listed with a bad key or when Factorial cannot be reached.** The employee directory failed the whole list, so the attendance guide and the other resources disappeared with it. The directory is now left out of the list, and reading the organization chart or calling a tool says what is wrong.
+- `factorial_attendance` `create` and `factorial_time_off` `create` read what is there first and name the shifts or leaves at the same time, so that a request sent twice is seen. A shift whose times cannot be compared, such as one left open the day before, is named as a possible one. The read has five seconds and is not repeated: without an answer the write goes on, and the text says that it could not be read. The confirmation of a shift for somebody else shows a new preview when what is there is not what the first preview showed.
 
 ### Added
 
