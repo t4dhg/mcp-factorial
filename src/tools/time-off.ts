@@ -118,6 +118,13 @@ function describeDecision(
   return `${sent} its answer does not show the leave as ${done}. Read the leave with get_leave before you report it or try again.${record}`;
 }
 
+/** Says so when a reason was given that no override needed, and so nobody kept */
+function unusedReason(reason: string | undefined, override: object | undefined): string {
+  return reason === undefined || override
+    ? ''
+    : 'override_reason was not recorded: you are the approver of this leave, so there was nothing to override.\n\n';
+}
+
 /** Says so when the record does not have the half day that was asked for */
 function halfDayNote(leave: Leave, asked: 'all_day' | 'start' | 'finish' | undefined): string {
   return hasHalfDay(leave, asked)
@@ -326,10 +333,16 @@ export function registerTimeOffTool(server: McpServer) {
           case 'list_allowances': {
             if (args.employee_id !== undefined) {
               const balances = await listAllowanceBalances(args.employee_id);
+              // Both have a default, so what was given is known only when it differs
+              const note =
+                args.page !== 1 || args.limit < balances.length
+                  ? 'page and limit are not used: every balance of the employee is here.\n\n'
+                  : '';
               return textResponse(
-                balances.length === 0
-                  ? `Factorial returned no time-off balance for employee ${args.employee_id}.`
-                  : `Time-off balances of employee ${args.employee_id} today (${balances.length}). ${BALANCE_NOTE}\n\n${JSON.stringify(balances, null, 2)}`
+                note +
+                  (balances.length === 0
+                    ? `Factorial returned no time-off balance for employee ${args.employee_id}.`
+                    : `Time-off balances of employee ${args.employee_id} today (${balances.length}). ${BALANCE_NOTE}\n\n${JSON.stringify(balances, null, 2)}`)
               );
             }
             const result = await listAllowances({ page: args.page, limit: args.limit });
@@ -409,7 +422,10 @@ export function registerTimeOffTool(server: McpServer) {
               if (!gate.proceed) return textResponse(gate.message);
             }
             const leave = await approveLeave(args.id, undefined, check.override);
-            return textResponse(describeDecision('approve', leave, Boolean(check.override)));
+            return textResponse(
+              unusedReason(args.override_reason, check.override) +
+                describeDecision('approve', leave, Boolean(check.override))
+            );
           }
 
           case 'reject': {
@@ -439,7 +455,10 @@ export function registerTimeOffTool(server: McpServer) {
               if (check.needsConfirmation) return textResponse(check.message);
             }
             const leave = await rejectLeave(args.id, undefined, routing.override);
-            return textResponse(describeDecision('reject', leave, Boolean(routing.override)));
+            return textResponse(
+              unusedReason(args.override_reason, routing.override) +
+                describeDecision('reject', leave, Boolean(routing.override))
+            );
           }
         }
       } catch (error) {

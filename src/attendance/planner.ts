@@ -79,6 +79,8 @@ export interface FactsCoverage {
   days_with_contract_data: number;
   /** Weekends and bank holidays without expected hours, which need none */
   days_off_without_data?: number;
+  /** Later days without expected hours, which Factorial may not have planned yet */
+  days_ahead_without_data?: number;
   /** First and last date in the window with no contract data, if any */
   first_uncovered: string | null;
   last_uncovered: string | null;
@@ -125,14 +127,17 @@ export function measureCoverage(
   leaveRecords: number,
   shiftRecords: number,
   reviewRecords: number,
-  reviewsError: string | null = null
+  reviewsError: string | null = null,
+  today?: string
 ): FactsCoverage {
   const unknown = dates.filter(date => (days.get(date)?.expected_minutes ?? null) === null);
-  const uncovered = unknown.filter(date => !isDayOff(days.get(date)));
+  const worked = unknown.filter(date => !isDayOff(days.get(date)));
+  const uncovered = worked.filter(date => today === undefined || date <= today);
   return {
     days_in_window: dates.length,
     days_with_contract_data: dates.length - unknown.length,
-    days_off_without_data: unknown.length - uncovered.length,
+    days_off_without_data: unknown.length - worked.length,
+    days_ahead_without_data: worked.length - uncovered.length,
     first_uncovered: uncovered[0] ?? null,
     last_uncovered: uncovered.length > 0 ? uncovered[uncovered.length - 1] : null,
     leave_records: leaveRecords,
@@ -149,8 +154,12 @@ export function formatCoverage(coverage: FactsCoverage): string {
   const shiftRecord = coverage.shift_records === 1 ? 'shift record' : 'shift records';
   const signedOffDay = coverage.review_records === 1 ? 'signed-off day' : 'signed-off days';
   const off = coverage.days_off_without_data ?? 0;
-  const daysOff =
-    off > 0 ? ` (${off} without it ${off === 1 ? 'is a day off' : 'are days off'})` : '';
+  const ahead = coverage.days_ahead_without_data ?? 0;
+  const excused = [
+    off > 0 && `${off} without it ${off === 1 ? 'is a day off' : 'are days off'}`,
+    ahead > 0 && `${ahead} without it ${ahead === 1 ? 'is' : 'are'} still to come`,
+  ].filter(Boolean);
+  const daysOff = excused.length > 0 ? ` (${excused.join(', ')})` : '';
   const base =
     `Data read: contract data for ${coverage.days_with_contract_data} of ${coverage.days_in_window} ${day}${daysOff}, ` +
     `${coverage.leave_records} ${leaveRecord}, ${coverage.shift_records} ${shiftRecord}, ` +
@@ -223,6 +232,8 @@ export interface BackfillPlan {
   writes: PlannedWrite[];
   skippedDays: SkippedDay[];
   skippedSegments: SkippedSegment[];
+  /** Shifts still open that began the day before a written one, and may go on into it */
+  openBefore: ExistingShift[];
   totals: { days: number; records: number; minutes: number };
 }
 
@@ -649,6 +660,10 @@ export function buildBackfillPlan(request: PlanRequest, facts: PlanFacts): Backf
     writes,
     skippedDays,
     skippedSegments,
+    openBefore: facts.shifts.filter(
+      shift =>
+        shift.clock_out === null && [...writtenDates].some(date => dayBefore(date) === shift.date)
+    ),
     totals: { days: writtenDates.size, records: writes.length, minutes },
   };
 }
@@ -933,6 +948,16 @@ export function formatPlanPreview(
         `    ... ${further} further day${further === 1 ? '' : 's'} not listed; run audit with format: "table" to see them all ...`
       );
     }
+  }
+
+  for (const shift of plan.openBefore) {
+    const next = plan.writes.find(({ date }) => dayBefore(date) === shift.date);
+    lines.push('');
+    lines.push(
+      `  The shift that began on ${shift.date} at ${shift.clock_in} is still open. If it went on past ` +
+        `midnight, the records of ${next?.date} may overlap it. If it is over, close it ` +
+        'first with clock_out and the date and time it ended: without them, now is recorded as its end. Ask when it ended if you do not know.'
+    );
   }
 
   if (plan.writes.length > 0) {

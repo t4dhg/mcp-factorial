@@ -23,7 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `factorial_attendance` `gaps` no longer answers "No gaps" for days on which Factorial gives no expected hours. It says on how many past workdays the hours are known, and that missing hours cannot be told when there are none. `audit` calls such a day `no_contract_data`, where it said `not_workable`, shows `?` for its expected hours, and marks it `expected_known: false` in the JSON.
 - `gaps` expects half of the hours on a day with half a day of leave, as the `audit` totals do, and says how many minutes short a day may be without being listed.
 - `log_range` and `log_days` see a shift that began the evening before and ends on the day they write, and the preview names the shift in the way. In the JSON of `audit` the minutes of a shift that ends after midnight were negative.
-- `log_range` and `log_days` see a shift that began the evening before and ends on the day they write, and `audit` counts the minutes of a shift that ends after midnight.
+- `log_range` and `log_days` warn when the shift of the day before is still open, because it may go on into the day they write.
+- Days still to come without expected hours no longer make `audit`, `gaps` and the previews say that the read may be incomplete.
+- `factorial_time_off` says when `override_reason` was not recorded because no override was needed, and when `page` and `limit` have no effect on the balances of one employee.
 - A download to `~/...` goes to the home directory. It made a folder named `~` in the directory the server runs in.
 - A document with more than 200 bytes after the last dot of its name no longer stops the server for good. The name was shortened in a loop without an end.
 - A download is never saved as a hidden file: a document named `.zshenv` or `.npmrc` loses the dot, and `download` too now says when a file has another name than in Factorial.

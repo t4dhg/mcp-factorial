@@ -449,6 +449,14 @@ describe('factorial_attendance tool', () => {
   ];
   const audit = { action: 'audit', employee_id: 2, start_on: '2026-12-24', end_on: '2026-12-31' };
 
+  it.each(['audit', 'gaps'])('%s trusts the read of days still to come', async action => {
+    routeFetch({});
+    const days = { start_on: '2099-01-05', end_on: '2099-01-07' };
+    const { text } = (await call({ action, employee_id: 2, ...days })).content[0];
+    expect(text).toContain('3 without it are still to come');
+    expect(text).not.toContain('must not be trusted');
+  });
+
   it('audit defaults to a summary: the header, what was read, and only the days needing attention', async () => {
     routeFetch({ shifts: auditShifts });
     const text = (await call(audit)).content[0].text;

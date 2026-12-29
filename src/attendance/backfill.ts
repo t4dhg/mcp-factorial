@@ -122,7 +122,8 @@ export async function gatherFacts(
         leaves.length,
         shifts.filter(s => s.date >= startOn).length,
         reviews.length,
-        reviewsError
+        reviewsError,
+        clock.today
       ),
       ...(clock.fallback && {
         clock_fallback:

@@ -424,6 +424,7 @@ describe('approver override', () => {
     const done = await handler({ ...args, confirmation_token: token });
     expect(done.isError).toBeUndefined();
     expect(done.content[0].text).toContain('Leave approved');
+    expect(done.content[0].text).not.toContain('was not recorded');
     expect(decisions()).toEqual([['/timeoff/leaves/approve', { id: '12' }]]);
 
     const entries = auditLogger.getLogsByEntity('leave', 12);
@@ -500,6 +501,17 @@ describe('approver override', () => {
     expect(result.content[0].text).toContain('Leave approved');
     expect(auditLogger.getLogsByEntity('leave', 11)[0].changes).toBeUndefined();
   });
+
+  it.each(['approve', 'reject'])('%s says when the reason was not recorded', async action => {
+    const { handler } = capture();
+    const decide = async (more: Record<string, unknown>) =>
+      (await handler({ action, id: 11, confirm: true, ...more })).content[0].text;
+    const note = 'override_reason was not recorded';
+    expect(await decide({ override_reason: reason })).toContain(note);
+    expect(auditLogger.getLogsByEntity('leave', 11)[0].changes).toBeUndefined();
+    expect(await decide({ override_reason: reason, override_approver: true })).toContain(note);
+    expect(await decide({})).not.toContain('override_reason');
+  });
 });
 
 describe('reject', () => {
@@ -536,7 +548,8 @@ describe('reject', () => {
     const token = TOKEN.exec((await handler(args)).content[0].text)![1];
     expect(posts()).toHaveLength(0);
 
-    await handler({ ...args, confirmation_token: token });
+    const done = await handler({ ...args, confirmation_token: token });
+    expect(done.content[0].text).not.toContain('was not recorded');
     expect(decisions()).toEqual([['/timeoff/leaves/reject', { id: '12' }]]);
     expect(auditLogger.getLogsByEntity('leave', 12)[0]).toMatchObject({
       action: 'REJECT',

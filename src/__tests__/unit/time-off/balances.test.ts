@@ -130,6 +130,16 @@ describe('time-off balances and half days', () => {
     expect(report).toContain('"start_on": "2026-12-10"');
   });
 
+  it('says that the balances of one employee have no pages', async () => {
+    const note = 'page and limit are not used';
+    const list = (more = {}) => call({ action: 'list_allowances', employee_id: 2, ...more });
+    expect(await list({ page: 2 })).toContain(note);
+    expect(await list({ limit: 1 })).toContain(note);
+    expect(await list({ limit: 1 })).toContain('(3)');
+    expect(await list({ limit: 3 })).not.toContain(note);
+    expect(await list()).not.toContain(note);
+  });
+
   it('refuses a balance it cannot read', async () => {
     company['/timeoff/allowance_stats'].push({ ...stat(2, '10', '1.0'), total: { days: 1 } });
     expect(await call({ action: 'list_allowances', employee_id: 2 })).toMatch(/^Error/);

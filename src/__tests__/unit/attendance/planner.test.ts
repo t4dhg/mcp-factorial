@@ -533,6 +533,50 @@ describe('computeGaps', () => {
     expect(measureCoverage(['2026-12-25'], facts.days, 0, 0, 0).first_uncovered).toBeNull();
   });
 
+  it('does not call the read incomplete for days still to come', () => {
+    const facts = decemberFacts();
+    const unknown = { day_type: 'workday', expected_minutes: null, tracked_minutes: 0 };
+    facts.days.set('2026-12-29', unknown).set('2026-12-30', unknown);
+    const dates = ['2026-12-27', '2026-12-28', '2026-12-29', '2026-12-30'];
+    const on = (today: string) =>
+      formatCoverage(measureCoverage(dates, facts.days, 0, 0, 0, null, today));
+    expect(on('2026-12-28')).toContain('2 of 4 days (2 without it are still to come), ');
+    expect(on('2026-12-28')).not.toContain('must not be trusted');
+    // Today is not to come
+    expect(on('2026-12-29')).toContain('(1 without it is still to come), ');
+    expect(on('2026-12-29')).toContain('(2026-12-29 to 2026-12-29)');
+    facts.days.set('2026-12-27', { ...unknown, day_type: 'sunday' });
+    expect(on('2026-12-28')).toContain(
+      '1 of 4 days (1 without it is a day off, 2 without it are still to come), '
+    );
+  });
+
+  it('warns of a shift of the day before that is still open', () => {
+    const facts = decemberFacts({
+      shifts: [
+        { date: '2026-12-28', clock_in: '22:00', clock_out: null },
+        { date: '2026-12-29', clock_in: '19:00', clock_out: '20:00' },
+      ],
+    });
+    const employee = { id: 2, name: 'Placeholder Person' };
+    const range = { start: '2026-12-28', end: '2026-12-30' };
+    const preview = (dates: string[]) => {
+      const request = rangeRequest({ dates });
+      const plan = buildBackfillPlan(request, facts);
+      return { plan, text: formatPlanPreview(plan, employee, range, request) };
+    };
+    const { plan, text } = preview(['2026-12-29', '2026-12-30']);
+    expect(plan.writes.map(w => w.date)).toEqual(expect.arrayContaining(['2026-12-29']));
+    expect(text).toContain('The shift that began on 2026-12-28 at 22:00 is still open.');
+    // Without them clock_out ends the shift now, a day too late
+    expect(text).toContain('close it first with clock_out and the date and time it ended');
+    expect(text).toContain('Ask when it ended if you do not know.');
+    expect(text).toContain('the records of 2026-12-29 may overlap it');
+    // Nothing is written on the day after it, or the shift of that day is closed
+    expect(preview(['2026-12-30']).text).not.toContain('still open');
+    expect(preview(['2026-12-28']).text).not.toContain('still open');
+  });
+
   it('takes only the night before from an earlier shift', () => {
     const early = { date: '2026-12-27', clock_in: '22:00', clock_out: '09:30' };
     const plan = buildBackfillPlan(
