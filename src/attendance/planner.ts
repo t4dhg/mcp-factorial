@@ -87,11 +87,15 @@ export interface FactsCoverage {
    * refused by Factorial.
    */
   reviews_error: string | null;
+  /** Set when "today" is the computer's day, not the day at the person's location */
+  clock_fallback?: string;
 }
 
 export interface PlanFacts {
-  /** Today's date, YYYY-MM-DD, in the zone the caller considers local */
+  /** Today's date, YYYY-MM-DD, at the employee's location when its zone is known */
   today: string;
+  /** Whose clock `today` was read from, for the message about a future day */
+  zone?: string;
   /** Per-date facts; a date missing from the map has no contract data */
   days: Map<string, DayFacts>;
   /** Existing shifts for the employee within the planned dates */
@@ -141,12 +145,13 @@ export function formatCoverage(coverage: FactsCoverage): string {
       'plan below may queue writes to dates that are actually signed off and will be refused by ' +
       'Factorial.'
     : '';
+  const clockWarning = coverage.clock_fallback ? ` ${coverage.clock_fallback}` : '';
   if (coverage.days_with_contract_data === coverage.days_in_window)
-    return `${base}${reviewsWarning}`;
+    return `${base}${reviewsWarning}${clockWarning}`;
   return (
     `${base} Days without contract data (${coverage.first_uncovered} to ${coverage.last_uncovered}) ` +
     'are reported as no_contract_data and are never written; they usually precede the start of ' +
-    `employment. If that is not the case here, the read is incomplete and the result must not be trusted.${reviewsWarning}`
+    `employment. If that is not the case here, the read is incomplete and the result must not be trusted.${reviewsWarning}${clockWarning}`
   );
 }
 
@@ -372,7 +377,7 @@ function daySkipReason(date: string, request: PlanRequest, facts: PlanFacts): Sk
     return {
       date,
       reason: 'future_date',
-      detail: `today is ${facts.today} in the zone of the machine running the server`,
+      detail: `today is ${facts.today} in ${facts.zone ?? 'the zone of the machine running the server'}`,
     };
   }
   if (request.mode === 'range' && request.exclude_dates?.includes(date)) {
@@ -831,8 +836,10 @@ export function formatPlanPreview(
       excluded: 'excluded by the caller',
     };
     for (const [reason, count] of byReason) {
-      const dates = plan.skippedDays.filter(d => d.reason === reason).map(d => d.date);
-      const suffix = reason === 'weekend' ? '' : ` (${dates.join(', ')})`;
+      const days = plan.skippedDays.filter(d => d.reason === reason);
+      let suffix = reason === 'weekend' ? '' : ` (${days.map(d => d.date).join(', ')})`;
+      // The person may be a day ahead of or behind the clock that decided
+      if (reason === 'future_date') suffix += `: ${days[0].detail}`;
       lines.push(`    ${count} ${labels[reason]}${suffix}`);
     }
   }

@@ -105,6 +105,7 @@ describe('factorial_attendance tool', () => {
     confirmationManager.clear();
     vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '');
     vi.useFakeTimers({ toFake: ['Date'] });
+    vi.stubEnv('TZ', 'UTC');
     vi.setSystemTime(new Date('2027-01-15T10:00:00Z'));
     call = captureHandler();
   });
@@ -713,6 +714,7 @@ describe('create_edit_request and list_edit_requests', () => {
     confirmationManager.clear();
     vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '');
     vi.useFakeTimers({ toFake: ['Date'] });
+    vi.stubEnv('TZ', 'UTC');
     vi.setSystemTime(new Date('2027-01-15T10:00:00Z'));
     call = captureHandler();
   });
@@ -905,7 +907,7 @@ describe('tool descriptions', () => {
     const { description } = captureConfig();
     expect(description).toContain('confirmation_token');
     expect(description).toContain('15 minutes');
-    expect(description).toContain('company zone');
+    expect(description).toContain('server never converts');
     expect(description).toContain('no_contract_data');
   });
 

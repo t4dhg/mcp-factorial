@@ -38,6 +38,7 @@ import {
   SegmentInputSchema,
   DayInputSchema,
 } from '../schemas.js';
+import { clockOf } from '../attendance/zone.js';
 import {
   declaredMoment,
   enumerateDates,
@@ -113,7 +114,7 @@ export function registerAttendanceTool(server: McpServer) {
         'Without date and time, clock_in and clock_out record the current moment; given both, ' +
         'they record the declared moment instead, for someone who forgot to clock and knows when ' +
         'they started or stopped. A declared moment in the future is refused before anything is ' +
-        'sent, and clock_out with a declared moment is refused if nothing is open or if it would ' +
+        'written, and clock_out with a declared moment is refused if nothing is open or if it would ' +
         'close a shift before it started. ' +
         'Bulk writes, writes for another employee and edit requests preview first: the call ' +
         'returns a plan and a confirmation_token, and nothing is written until the identical ' +
@@ -121,8 +122,8 @@ export function registerAttendanceTool(server: McpServer) {
         'audit, gaps and every preview begin with a Data read line saying how much of the window ' +
         'was actually read; audit reports a day Factorial returned nothing for as ' +
         'no_contract_data, and log_range never writes such a day (log_days, which takes explicit ' +
-        'dates, will). Times are HH:MM in company local time, applied by Factorial in the ' +
-        'company zone; the server never converts.\n\n' +
+        'dates, will). Times are HH:MM in company local time, applied by Factorial; the ' +
+        'server never converts.\n\n' +
         'Declared time versus entry time: a shift carries two independent sets of timestamps. ' +
         'The declared working time is date, clock_in, clock_out and, for a shift that crosses ' +
         'midnight, reference_date; these are inputs, and they are what the attendance sheet and ' +
@@ -524,19 +525,23 @@ export function registerAttendanceTool(server: McpServer) {
               }
               declaredDate = args.date;
               declaredTime = args.time;
-              // Compared against wall clock below purely to refuse a future
-              // moment; this Date is never sent to Factorial. What is sent for
+              // Compared below with the time at the person's location, purely
+              // to refuse a future moment; this Date is never sent to Factorial. What is sent for
               // a declared moment is the bare HH:MM, via createShift/updateShift
-              // below, which Factorial applies in the company zone, not the
+              // below, which Factorial applies as it is, never in the zone of the
               // server's. Only the undeclared (live) path below still sends an
               // absolute instant, where the server's offset is correct because
               // the instant is unambiguous regardless of zone.
+              // This also refuses a date or time that does not exist.
               now = declaredMoment(declaredDate, declaredTime);
               // A declared moment in the future is never a record of work done.
-              if (now.getTime() > wallClock.getTime()) {
+              const clock = await clockOf(employeeId, wallClock);
+              // Compared as text: a Date of this computer moves the hour that its
+              // own zone skips in spring.
+              if (`${declaredDate}T${declaredTime}` > `${clock.today}T${clock.time}`) {
                 return textResponse(
-                  `Error: ${args.date} ${args.time} is in the future. A shift records work that has ` +
-                    'already happened, so the declared moment must not be later than now.'
+                  `Error: ${args.date} ${args.time} is in the future: it is ${clock.today} ${clock.time} in ${clock.zone}. ` +
+                    'A shift records work that has already happened, so the declared moment must not be later than now.'
                 );
               }
             }
@@ -552,13 +557,10 @@ export function registerAttendanceTool(server: McpServer) {
                 );
               }
               openShift = open[0];
-              const startedAt = declaredMoment(
-                openShift.date,
-                openShift.clock_in.includes('T')
-                  ? openShift.clock_in.slice(11, 16)
-                  : openShift.clock_in
-              );
-              if (now.getTime() < startedAt.getTime()) {
+              const startTime = openShift.clock_in.includes('T')
+                ? openShift.clock_in.slice(11, 16)
+                : openShift.clock_in.slice(0, 5);
+              if (`${args.date}T${args.time}` < `${openShift.date}T${startTime}`) {
                 return textResponse(
                   `Error: ${args.date} ${args.time} is before the open shift started ` +
                     `(${openShift.date} ${openShift.clock_in}). Nothing was written.`
@@ -591,7 +593,7 @@ export function registerAttendanceTool(server: McpServer) {
             // A declared moment is a company-local wall-clock time (bare
             // HH:MM), never an absolute instant: it goes through the same
             // create/update shift endpoints the create/update actions use,
-            // which Factorial applies in the company zone. The clock_in/
+            // which Factorial applies as it is. The clock_in/
             // clock_out endpoints below take an absolute instant (`now` with a
             // server offset) and are only correct when there is no declared
             // moment, because an instant is unambiguous regardless of the

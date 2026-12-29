@@ -47,7 +47,15 @@ function capture() {
   return { prompts, resources };
 }
 
-const EMPLOYEE = { id: '2', first_name: 'P', last_name: 'P', full_name: 'Placeholder Person' };
+const EMPLOYEE = {
+  id: '2',
+  first_name: 'P',
+  last_name: 'P',
+  full_name: 'Placeholder Person',
+  location_id: '1',
+};
+
+let timezone = 'Europe/Madrid';
 
 function routeFetch(
   shifts: unknown[] = [],
@@ -59,6 +67,9 @@ function routeFetch(
     const ok = (json: unknown) => ({ ok: true, status: 200, json: async () => json });
     if (init?.method && init.method !== 'GET') throw new Error(`unexpected write ${url.pathname}`);
     if (url.pathname.endsWith('/employees/employees/2')) return ok(EMPLOYEE);
+    if (url.pathname.endsWith('/locations/locations/1')) {
+      return ok({ id: '1', name: 'Office', timezone });
+    }
     if (failPerDay && /worked_times|estimated_times/.test(url.pathname)) {
       return { ok: false, status: 500, text: async () => 'boom', json: async () => ({}) };
     }
@@ -130,7 +141,7 @@ describe('the guide', () => {
     'short',
     'signed off',
     'variation_minutes',
-    'company zone',
+    'never converts between zones',
     'Example report',
     'one employee',
   ];
@@ -208,7 +219,7 @@ describe('attendance prompts', () => {
     clearResolvedNames();
     vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '2');
     vi.useFakeTimers({ toFake: ['Date'] });
-    // Midday UTC keeps the local date at 28 December in every zone the tests may run in
+    timezone = 'Europe/Madrid';
     vi.setSystemTime(new Date('2026-12-28T12:00:00Z'));
     ({ prompts, resources } = capture());
   });
@@ -331,6 +342,19 @@ describe('attendance prompts', () => {
     await expect(
       prompts.get('attendance_fill')!.handler({ segments: 'nine to five' })
     ).rejects.toThrow(/HH:MM-HH:MM/);
+  });
+
+  // 25 hours apart, so the day is never that of the computer in both
+  it.each([
+    ['Pacific/Kiritimati', '2026-12-29'],
+    ['Pacific/Pago_Pago', '2026-12-28'],
+  ])('work on the day it is in %s', async (zone, day) => {
+    timezone = zone;
+    routeFetch([]);
+    const today = text(await prompts.get('attendance_today')!.handler({ segments: '09:00-13:00' }));
+    expect(today).toContain(day);
+    const other = day === '2026-12-29' ? '2026-12-28' : '2026-12-29';
+    expect(today).not.toContain(other);
   });
 
   it("today prompt embeds today's status and the log_days call bound to today", async () => {

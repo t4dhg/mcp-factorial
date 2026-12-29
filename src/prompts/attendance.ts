@@ -22,7 +22,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
-import { localToday } from '../api/attendance.js';
+import { clockOf } from '../attendance/zone.js';
 import { buildLedger, findGaps } from '../attendance/backfill.js';
 import { resolveEmployeeName, resolveTargetEmployeeId } from '../attendance/identity.js';
 import {
@@ -272,7 +272,7 @@ This guide is for the model driving the tool. Every step below is a call to the 
 - **Leave** comes from approved \`timeoff/leaves\` records. Pending or rejected leave does not count.
 - ${STATUS_LEGEND}
 - **Signed off** days have had their timesheet reviewed in Factorial. They are closed for writing: a shift POST on one is refused with a 403. The server reads them, marks them in an audit, and skips them in a plan, so a preview never queues a write that cannot succeed. To correct one, use \`create_edit_request\`, which files a request for a person to approve; filing it notifies whoever approves timesheets. Do not try to write the hours directly.
-- **Times are applied by Factorial in the company zone.** HH:MM goes in and comes back as the same wall-clock time. The server never converts between zones, so there is nothing to compensate for.
+- **Times are applied by Factorial as they are.** HH:MM goes in and comes back as the same wall-clock time. The server never converts between zones, so there is nothing to compensate for.
 - An audit covers **one employee**. The day counts in its header sum to the number of days in the window, which is the cheapest check that you are reading the whole range.
 - \`list\` returns one employee's shifts by default (the configured identity). Pass \`employee_ids: []\` for the whole company, which is rarely what you want.
 - **\`over\` means the tracked minutes exceed expected by more than the tolerance**, so it is never merely rounding: a forgotten clock-out or a shift entered twice are the common causes. Report every \`over\` day with the size of the excess; never delete or overwrite records to correct one on your own initiative, ask the person whose record it is instead.
@@ -345,7 +345,8 @@ export interface AttendancePromptDeps {
  * for tests; the server uses the wall clock.
  */
 export function registerAttendancePrompts(server: McpServer, deps: AttendancePromptDeps = {}) {
-  const today = () => localToday((deps.now ?? (() => new Date()))());
+  const today = async (employeeId: number) =>
+    (await clockOf(employeeId, deps.now?.() ?? new Date())).today;
 
   server.registerResource(
     'registro_horario_guide',
@@ -385,7 +386,7 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
     async ({ start_on, end_on, employee_id }) => {
       const employeeId = resolveTargetEmployeeId(parseOptionalInt(employee_id, 'employee_id'));
       const name = await resolveEmployeeName(employeeId);
-      const window = resolveWindow(start_on, end_on, today());
+      const window = resolveWindow(start_on, end_on, await today(employeeId));
       const report = await preRead('the audit', async () => {
         const { ledger, coverage } = await buildLedger(employeeId, window.start_on, window.end_on);
         return formatAudit({
@@ -473,14 +474,14 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
     }) => {
       const employeeId = resolveTargetEmployeeId(parseOptionalInt(employee_id, 'employee_id'));
       const name = await resolveEmployeeName(employeeId);
-      const window = resolveWindow(start_on, end_on, today());
+      const window = resolveWindow(start_on, end_on, await today(employeeId));
       const pattern = parseSegmentsArg(segments);
       const jitter = parseOptionalInt(jitter_minutes, 'jitter_minutes') ?? 8;
       const variation = parseOptionalInt(variation_minutes, 'variation_minutes') ?? 0;
       const note =
         observations && observations.trim() !== ''
           ? observations.trim()
-          : `Entered with the daily pattern on ${today()}`;
+          : `Entered with the daily pattern on ${await today(employeeId)}`;
       const gapsReport = await preRead('the gaps', async () => {
         const { gaps, coverage } = await findGaps(employeeId, window.start_on, window.end_on);
         return formatGaps({
@@ -556,7 +557,7 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
       const explicit = parseOptionalInt(employee_id, 'employee_id');
       const employeeId = resolveTargetEmployeeId(explicit);
       const name = await resolveEmployeeName(employeeId);
-      const date = today();
+      const date = await today(employeeId);
       const pattern = parseSegmentsArg(segments);
       const jitter = parseOptionalInt(jitter_minutes, 'jitter_minutes') ?? 8;
       const note =
@@ -625,7 +626,7 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
     async ({ known_absences, start_on, end_on, employee_id }) => {
       const employeeId = resolveTargetEmployeeId(parseOptionalInt(employee_id, 'employee_id'));
       const name = await resolveEmployeeName(employeeId);
-      const window = resolveWindow(start_on, end_on, today());
+      const window = resolveWindow(start_on, end_on, await today(employeeId));
       const report = await preRead('the audit', async () => {
         const { ledger, coverage } = await buildLedger(employeeId, window.start_on, window.end_on);
         return formatAudit({
@@ -693,7 +694,7 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
       const note =
         observations && observations.trim() !== ''
           ? observations.trim()
-          : `Entered from explicit days on ${today()}`;
+          : `Entered from explicit days on ${await today(employeeId)}`;
       const dates = entries.map(e => e.date).sort();
       const rangeStart = dates[0];
       const rangeEnd = dates[dates.length - 1];

@@ -43,7 +43,7 @@ Each category is one tool; the names below are values of its `action` parameter.
 - audit distinguishes missing (nothing tracked) from short (some hours, under expected by more than the tolerance) from over; short and signed-off days show the delta
 - jitter_minutes on log_range/log_days varies each written time within a day; variation_minutes shifts a whole day by one deterministic offset so the start time drifts day to day, which jitter cannot do
 - Bulk writes and writes for another person return a preview plus a confirmation_token first; repeat the call with the token to write. Filing an edit request is gated the same way even for the configured identity, since it notifies a person
-- Times are HH:MM in company local time; Factorial applies them in the company zone and the server never converts between zones
+- Times are HH:MM in company local time; Factorial applies them as they are and the server never converts between zones
 - A signed-off date is closed for writing. An audit marks it signed off, a plan skips it with that reason, and create_edit_request is how it gets corrected
 - Declared working time (date, clock_in, clock_out) and entry metadata (created_at, updated_at, in_source/out_source) are independent: every write result and preview states the declared time and notes that Factorial sets the entry metadata and it cannot be changed through the API
 - Prompts attendance_audit, attendance_fill, attendance_today, attendance_reconcile and attendance_fill_days pre-read the data and state the exact tool calls; the resource factorial://guides/registro-horario is the workflow guide for the model, and every prompt's procedure is also published at factorial://prompts/<name>

@@ -1,0 +1,94 @@
+/**
+ * What time it is for the person whose attendance is read or written.
+ *
+ * Factorial gives a time zone to each location and to nothing else about a
+ * company or a person, and the computer this server runs on can be in another
+ * one: a container is usually in UTC.
+ * Whether a day has started, and whether a declared moment has passed, is
+ * decided in the zone of the person's own location.
+ */
+
+import { getEmployee } from '../api/employees.js';
+import { cache, CACHE_TTL } from '../cache.js';
+import { ENDPOINTS, endpointWithId } from '../endpoints.js';
+import { fetchOne } from '../http-client.js';
+import type { Location } from '../schemas.js';
+import { formatLocalIso } from '../api/attendance.js';
+import { debug } from '../config.js';
+
+export interface LocalClock {
+  /** YYYY-MM-DD */
+  today: string;
+  /** HH:MM */
+  time: string;
+  /** Whose clock it is, for a message */
+  zone: string;
+  /** True when the zone of the location is not known and this is the computer's */
+  fallback: boolean;
+}
+
+/** One short attempt: a write waits for this answer, and there is a fallback */
+const ZONE_TIMEOUT_MS = 5000;
+/** How long a location without a usable zone is not asked for again */
+const NO_ZONE_TTL_MS = 5 * 60 * 1000;
+const NO_ZONE = '';
+
+/** The IANA zone of the employee's location; undefined when it cannot be told */
+async function zoneOf(employeeId: number): Promise<string | undefined> {
+  let key: string | undefined;
+  try {
+    const { location_id } = await getEmployee(employeeId);
+    if (!location_id) return undefined;
+    // Under `locations`, so that a change of a location clears it
+    key = `locations:zone:${location_id}`;
+    const known = cache.get<string>(key);
+    if (known !== undefined) return known || undefined;
+    const { timezone } = await fetchOne<Location>(
+      endpointWithId(ENDPOINTS.locations, Number(location_id)),
+      { timeout: ZONE_TIMEOUT_MS, noRetry: true }
+    );
+    if (timezone) {
+      // Throws a RangeError for a name that is not a zone
+      new Intl.DateTimeFormat('en-GB', { timeZone: timezone });
+      cache.set(key, timezone, CACHE_TTL.locations);
+      return timezone;
+    }
+  } catch (error) {
+    // The caller still gets an answer, which names the clock it used.
+    debug('The time zone of the location could not be read', {
+      error: error instanceof Error ? error.name : 'unknown',
+    });
+  }
+  if (key) cache.set(key, NO_ZONE, NO_ZONE_TTL_MS);
+  return undefined;
+}
+
+/** The date and time at the employee's location, or else on this computer */
+export async function clockOf(employeeId: number, now: Date = new Date()): Promise<LocalClock> {
+  const zone = await zoneOf(employeeId);
+  if (zone === undefined) {
+    const local = formatLocalIso(now);
+    return {
+      today: local.slice(0, 10),
+      time: local.slice(11, 16),
+      zone: 'the zone of the machine running the server',
+      fallback: true,
+    };
+  }
+  const parts = new Intl.DateTimeFormat('en-GB', {
+    timeZone: zone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+  }).formatToParts(now);
+  const part = (type: string) => parts.find(p => p.type === type)?.value ?? '';
+  return {
+    today: `${part('year')}-${part('month')}-${part('day')}`,
+    time: `${part('hour')}:${part('minute')}`,
+    zone: `${zone}, the zone of the person's location`,
+    fallback: false,
+  };
+}

@@ -8,13 +8,13 @@
  */
 
 import { cache } from '../cache.js';
+import { clockOf } from './zone.js';
 import {
   createShift,
   listEstimatedTimes,
   listReviews,
   listShiftsInRange,
   listWorkedTimes,
-  localToday,
 } from '../api/attendance.js';
 import { listLeavesInRange } from '../api/time-off.js';
 import type { AttendanceReview } from '../schemas.js';
@@ -59,7 +59,8 @@ export async function gatherFacts(
   // log_range, log_days and all five prompts), not just the signed-off
   // signal it actually carries.
   const range = { employee_ids: [employeeId], start_on: startOn, end_on: endOn };
-  const [worked, estimated, shifts, leaves, reviewsResult] = await Promise.all([
+  const [clock, worked, estimated, shifts, leaves, reviewsResult] = await Promise.all([
+    clockOf(employeeId, now),
     listWorkedTimes(range),
     listEstimatedTimes(range),
     listShiftsInRange([employeeId], startOn, endOn),
@@ -100,21 +101,29 @@ export async function gatherFacts(
   }
 
   return {
-    today: localToday(now),
+    today: clock.today,
+    zone: clock.zone,
     days,
     shifts: shifts
       .filter(s => s.clock_in !== null)
       .map(s => ({ date: s.date, clock_in: s.clock_in as string, clock_out: s.clock_out })),
     leaves: expandLeaves(leaves),
     reviews: new Set(reviews.map(review => review.date)),
-    coverage: measureCoverage(
-      enumerateDates(startOn, endOn),
-      days,
-      leaves.length,
-      shifts.length,
-      reviews.length,
-      reviewsError
-    ),
+    coverage: {
+      ...measureCoverage(
+        enumerateDates(startOn, endOn),
+        days,
+        leaves.length,
+        shifts.length,
+        reviews.length,
+        reviewsError
+      ),
+      ...(clock.fallback && {
+        clock_fallback:
+          "The time zone of the person's location is not known, so today is taken as " +
+          `${clock.today}, from ${clock.zone}.`,
+      }),
+    },
   };
 }
 

@@ -34,6 +34,7 @@ describe('factorial_contracts by job', () => {
 
   beforeEach(() => {
     clearCache();
+    vi.stubEnv('TZ', 'UTC');
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-15T10:00:00Z') });
     requests = [];
     company = {
