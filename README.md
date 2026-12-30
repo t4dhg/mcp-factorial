@@ -412,7 +412,7 @@ FACTORIAL_OAUTH_REFRESH_TOKEN=your-refresh-token
 - Create and manage team structures
 - See the time off requests routed to you, and approve or reject them
 - Assign employees to projects
-- Track project time records
+- Track project time records, added up for each person on each project
 - Monitor training enrollments
 
 ### For HR

@@ -114,6 +114,7 @@ export {
   listProjectWorkers,
   getProjectWorker,
   listTimeRecords,
+  type WorkerTime,
   getTimeRecord,
   createProject,
   updateProject,

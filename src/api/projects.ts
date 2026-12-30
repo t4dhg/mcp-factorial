@@ -225,6 +225,49 @@ export interface TimeRecordFilters {
   ends_on?: string;
 }
 
+/** Longest wait for what only helps the reader */
+const EXTRA_READ_MS = 5_000;
+
+/** The time of one person on one project, or of a project worker that is not known */
+export interface WorkerTime {
+  /** More than one when Factorial has the person on the project more than once */
+  project_worker_ids: string[];
+  /** Missing when Factorial does not list the project worker, or not whose it is */
+  employee_id?: string;
+  project_id?: string;
+  records: number;
+  minutes: number;
+  /** Records that give no minutes, so they are not in the sum */
+  without: number;
+}
+
+/** Add up records for each person on each project */
+function addUp(records: TimeRecord[], workers: Map<string, ProjectWorker>): WorkerTime[] {
+  const sums = new Map<string, WorkerTime>();
+  for (const record of records) {
+    const id = String(record.project_worker_id ?? 'not given');
+    const worker = workers.get(id);
+    const whose =
+      worker?.employee_id && worker.project_id
+        ? { employee_id: String(worker.employee_id), project_id: String(worker.project_id) }
+        : undefined;
+    const key = JSON.stringify(whose ?? id);
+    const sum = sums.get(key) ?? {
+      project_worker_ids: [],
+      ...whose,
+      records: 0,
+      minutes: 0,
+      without: 0,
+    };
+    if (!sum.project_worker_ids.includes(id)) sum.project_worker_ids.push(id);
+    sum.records += 1;
+    if (typeof record.imputed_minutes === 'number') sum.minutes += record.imputed_minutes;
+    else sum.without += 1;
+    sums.set(key, sum);
+  }
+  return [...sums.values()];
+}
+
 /**
  * List time records
  *
@@ -233,20 +276,23 @@ export interface TimeRecordFilters {
  * out: `undated`, records without a day when a range is asked for, and
  * `unplaced`, records of a project worker that Factorial does not list (a person
  * taken off the project, perhaps) when a project or a person is asked for. A
- * record that is both counts as unplaced.
+ * record that is both counts as unplaced. `sums` adds up every record found, not
+ * only the page, for each person on each project.
  */
 export async function listTimeRecords(
   projectWorkerId?: Id,
   options: PaginationInput & TimeRecordFilters = {}
-): Promise<PaginatedResponse<TimeRecord> & { undated: number; unplaced: number }> {
+): Promise<
+  PaginatedResponse<TimeRecord> & { undated: number; unplaced: number; sums: WorkerTime[] }
+> {
   const { project_id, employee_id, starts_on, ends_on } = options;
   if (project_id !== undefined) validateId(project_id, 'project');
   if (employee_id !== undefined) validateId(employee_id, 'employee');
   const placed = project_id !== undefined || employee_id !== undefined;
-  const assigned = placed ? await readFiltered<ProjectWorker>(ENDPOINTS.projectWorkers, []) : [];
+  const readWorkers = () => readFiltered<ProjectWorker>(ENDPOINTS.projectWorkers, []);
+  let assigned = placed ? await readWorkers() : [];
   if (project_id !== undefined) withField(assigned, 'project_id');
   if (employee_id !== undefined) withField(assigned, 'employee_id');
-  const workers = new Map(assigned.map(worker => [String(worker.id), worker]));
   const isAsked = (worker: ProjectWorker): boolean =>
     (project_id === undefined || String(worker.project_id) === String(project_id)) &&
     (employee_id === undefined || String(worker.employee_id) === String(employee_id));
@@ -259,6 +305,11 @@ export async function listTimeRecords(
       field: 'project_worker_id',
     },
   ]);
+  // Without a filter by them they only say whose the time is
+  if (!placed && all.length > 0) {
+    assigned = await inTime(readWorkers(), EXTRA_READ_MS).catch(() => []);
+  }
+  const workers = new Map(assigned.map(worker => [String(worker.id), worker]));
   const ranged = starts_on !== undefined || ends_on !== undefined;
   const inRange = (record: TimeRecord) => {
     const date = record.date?.slice(0, 10);
@@ -270,8 +321,10 @@ export async function listTimeRecords(
     const worker = workerOf(record);
     return !placed || (worker !== undefined && isAsked(worker));
   });
+  const found = theirs.filter(inRange);
   return {
-    ...sliceForPagination(theirs.filter(inRange), buildPaginationParams(options)),
+    ...sliceForPagination(found, buildPaginationParams(options)),
+    sums: addUp(found, workers),
     undated: ranged ? theirs.filter(({ date }) => !date).length : 0,
     unplaced: placed
       ? all.filter(record => !workerOf(record) && (!record.date || inRange(record))).length

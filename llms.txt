@@ -52,6 +52,7 @@ Each category is one tool; the names below are values of its `action` parameter.
 
 ### Projects (`factorial_projects`, 16 actions)
 - list, get, create, update, delete, list_tasks, create_task, update_task, delete_task, list_workers, assign_worker, remove_worker, list_time, create_time, update_time, delete_time
+- list_time also adds up the minutes of every record found, on all pages, for each person on each project
 
 ### Training (`factorial_training`, 12 actions)
 - list, get, create, update, delete, list_sessions, create_session, update_session, delete_session, list_enrollments, enroll, unenroll

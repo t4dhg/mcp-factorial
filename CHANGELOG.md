@@ -249,6 +249,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Added
 
+- `factorial_projects` `list_time` adds up the minutes of every record found, in all and for each person on each project, with their names, and says how many records give no minutes.
 - `factorial_ats` `list_candidates` takes `job_posting_id` and gives who applied to it, with the IDs of those who are not in the list of candidates. It named the argument as not used.
 - `factorial_employees` `list` and `search` take `birthday_month`, 1 to 12, and show whose birthday is in it, by day and without the year of birth.
 - `factorial_time_off` `list_allowances` takes `employee_ids` for the balances of several people in one answer, such as those of a team, and says who has none, has left or is not in the list of employees.

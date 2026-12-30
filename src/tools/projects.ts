@@ -11,7 +11,8 @@ import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas, whoseTime } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { ProjectSchema, UpdateProjectTaskInputSchema } from '../schemas.js';
-import { isCalendarDate, plainLine, type Id } from '../utils.js';
+import { inTime, isCalendarDate, plainLine, quotedValue, type Id } from '../utils.js';
+import { displayName, loadEmployeeDirectory } from '../time-off/approver.js';
 import {
   createdResponse,
   noted,
@@ -31,6 +32,7 @@ import {
   getProjectWorker,
   getShift,
   listTimeRecords,
+  type WorkerTime,
   createProject,
   updateProject,
   changeProjectStatus,
@@ -68,13 +70,42 @@ async function otherPersonNote(workerId: Id, shiftId: Id): Promise<string | unde
   );
 }
 
+/** Longest wait for what only helps the reader */
+const EXTRA_READ_MS = 5_000;
+
+/** The time of every record found, in all and for each person on each project */
+async function timeInAll(sums: WorkerTime[]): Promise<string> {
+  if (sums.length === 0) return '';
+  const total = sums.reduce((all, { records }) => all + records, 0);
+  const people = sums.some(({ employee_id }) => employee_id)
+    ? await inTime(loadEmployeeDirectory(), EXTRA_READ_MS).catch(() => null)
+    : null;
+  const sum = (field: 'minutes' | 'without') => sums.reduce((all, one) => all + one[field], 0);
+  const said = ({ minutes, without }: Pick<WorkerTime, 'minutes' | 'without'>) =>
+    `${minutes} minutes` +
+    (without > 0 ? ` and ${without} without minutes, whose time is not known` : '');
+  const lines = sums.map(one => {
+    const { employee_id, project_id, project_worker_ids, records } = one;
+    const worker = `project worker ${project_worker_ids.join(' and ')}`;
+    const name = displayName(people?.get(employee_id ?? ''));
+    const person = name
+      ? `${quotedValue(name)} (employee ${employee_id})`
+      : `employee ${employee_id}`;
+    const who = employee_id
+      ? `${person} on project ${project_id}, ${worker}`
+      : `${worker}, whose project and person could not be found`;
+    return `- ${plainLine(who)}: ${said(one)} (records: ${records})`;
+  });
+  return `In all ${total} records found, not only those on this page: ${said({ minutes: sum('minutes'), without: sum('without') })}.\n${lines.join('\n')}\n\n`;
+}
+
 export function registerProjectsTool(server: McpServer) {
   server.registerTool(
     'factorial_projects',
     {
       title: 'FactorialHR Projects',
       description:
-        'Project management: projects, tasks, workers, time records. Factorial documents no request to change the time, date or description of a time record, so check the answer of update_time.',
+        'Project management: projects, tasks, workers, time records. list_time also adds up the minutes of every record found, on all pages, for each person on each project. Factorial documents no request to change the time, date or description of a time record, so check the answer of update_time.',
       inputSchema: {
         action: z
           .enum([
@@ -401,8 +432,9 @@ export function registerProjectsTool(server: McpServer) {
                 `Left out because Factorial does not list their project worker, so the project and the person are not known: ${result.unplaced}.`,
             ].filter(line => line !== false);
             const note = leftOut.length > 0 ? `${leftOut.join('\n')}\n\n` : '';
+            const time = await timeInAll(result.sums);
             return textResponse(
-              `${note}Found ${result.data.length} time records${narrowedBy({
+              `${note}${time}Found ${result.data.length} time records${narrowedBy({
                 project_worker_id: args.project_worker_id,
                 project_id: args.project_id,
                 employee_id: args.employee_id,

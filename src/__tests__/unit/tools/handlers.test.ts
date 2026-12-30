@@ -258,7 +258,10 @@ describe('the actions of the record tools', () => {
     const { text, isError } = await call(tool, { action });
     expect(isError).toBe(false);
     for (const id of ['41', '42', '43']) expect(text).toContain(`"id":"${id}"`);
-    expect(new Set(sent())).toEqual(new Set([`GET ${detail}`]));
+    // The time is added up for each person on each project
+    const whose = ['/project_management/project_workers'];
+    const read = action === 'list_time' ? [detail, ...whose] : [detail];
+    expect(new Set(sent())).toEqual(new Set(read.map(path => `GET ${path}`)));
   });
 
   it.each(rows('deletes'))('$tool $action asks first', async ({ tool, action, detail }) => {

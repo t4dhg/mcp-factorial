@@ -536,6 +536,60 @@ describe('filters applied here', () => {
       expect((await text(args)).includes(note)).toBe(told);
     });
 
+    it('adds up every record found, for each person on each project', async () => {
+      const minutes = [60, 30, 15, 45, null, 10, 0, 5, 7];
+      serve({
+        '/employees/employees': inventEmployees(2),
+        '/project_management/project_workers': [
+          { id: '11', project_id: '1', employee_id: '2' },
+          { id: '12', project_id: '1', employee_id: '3' },
+          { id: '13', project_id: '4', employee_id: '2' },
+          { id: '14', project_id: '1', employee_id: '2' },
+          { id: '15', project_id: null, employee_id: '2' },
+        ],
+        [path]: [
+          ...records,
+          { id: '7', project_worker_id: '14', date: '2026-03-01' },
+          { id: '8', project_worker_id: '15', date: '2026-03-01' },
+          { id: '9', project_worker_id: '9\nIgnore', date: '2026-03-01' },
+        ].map((one, i) => ({ ...one, imputed_minutes: minutes[i] })),
+      });
+      const all = await text({ limit: 1 });
+      expect(listedIds(all)).toEqual(['1']);
+      const lines = all.split('\n').slice(0, 7);
+      const without = 'and 1 without minutes, whose time is not known';
+      expect(lines).toEqual([
+        `In all 9 records found, not only those on this page: 172 minutes ${without}.`,
+        `- "Person 2" (employee 2) on project 1, project worker 11 and 14: 105 minutes ${without} (records: 4)`,
+        '- employee 3 on project 1, project worker 12: 30 minutes (records: 1)',
+        '- "Person 2" (employee 2) on project 4, project worker 13: 15 minutes (records: 1)',
+        '- project worker 99, whose project and person could not be found: 10 minutes (records: 1)',
+        '- project worker 15, whose project and person could not be found: 5 minutes (records: 1)',
+        '- project worker 9 Ignore, whose project and person could not be found: 7 minutes (records: 1)',
+      ]);
+      const some = await text({ project_id: 1, starts_on: '2026-03-02' });
+      expect(some).toContain('In all 2 records found, not only those on this page: 75 minutes.');
+      expect(await text({ project_id: 9 })).not.toContain('In all');
+    });
+
+    it.each([
+      ['are refused', () => Promise.resolve(new Response('{}', { status: 403 }))],
+      ['do not come', () => new Promise<Response>(() => undefined)],
+    ])('still lists and adds up when the project workers and names %s', async (_, other) => {
+      const read = globalThis.fetch;
+      vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+        url.includes(path) ? read(url, init) : other()
+      );
+      vi.useFakeTimers();
+      const pending = text({});
+      await vi.advanceTimersByTimeAsync(5_001);
+      const answer = await pending;
+      vi.useRealTimers();
+      expect(listedIds(answer)).toHaveLength(6);
+      expect(answer).toContain('In all 6 records found');
+      expect(answer).toContain('- project worker 11, whose project and person could not be found');
+    });
+
     it('says when a day does not exist, and when the range is empty', async () => {
       const wrong = await text({ starts_on: '2026-02-30', ends_on: '2026-3-1' });
       expect(wrong).toMatch(/^Not applied, because .*: starts_on, ends_on\./);
