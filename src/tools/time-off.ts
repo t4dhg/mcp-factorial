@@ -13,7 +13,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation, notDays } from './shared.js';
 import { aboutTarget, forgetQuestion, whatItWas } from './targets.js';
-import { notShown, notUpdated, requireChange } from './saved.js';
+import { nothingNew, notShown, notUpdated, requireChange } from './saved.js';
 import {
   inTime,
   isPossibleId,
@@ -612,9 +612,15 @@ export function registerTimeOffTool(server: McpServer) {
               employeeId,
               leave.employee_full_name ?? (samePerson ? before?.employee_full_name : null)
             );
-            const given = Object.values(changes).filter(value => value !== undefined).length;
             const missing = unsaved(leave, changes);
-            if (missing.length === given) {
+            // The text of half_day goes on with what the record has
+            const names = (list: string[]) => list.map(text => text.split(' ')[0]);
+            const differed = before
+              ? unsaved(before, changes)
+              : Object.entries(changes).flatMap(([name, value]) =>
+                  value === undefined ? [] : name
+                );
+            if (nothingNew(names(missing), names(differed))) {
               const since = [changesSince(before, leave), state].filter(Boolean).join(' ');
               throw notUpdated(`leave ${args.id} of ${person}`, missing, since);
             }

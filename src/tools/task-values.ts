@@ -121,5 +121,5 @@ export async function changeTask(
   if (Object.values(asked).every(value => value === undefined)) {
     return textResponse(formatJson(record, `Task update sent. ${note}`));
   }
-  return updatedResponse({ what: 'Task', record, asked, recordField, note });
+  return updatedResponse({ what: 'Task', before, record, asked, recordField, note });
 }

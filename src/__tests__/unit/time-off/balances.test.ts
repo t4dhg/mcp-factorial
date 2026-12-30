@@ -407,6 +407,23 @@ describe('time-off balances and half days', () => {
 
   const move = { action: 'update', id: 1, start_on: '2026-06-15', finish_on: '2026-06-15' };
 
+  it('does not take a value that the leave held already for a sign that it was saved', async () => {
+    Object.assign(company['/timeoff/leaves'][0], { start_on: '2026-06-15' });
+    const update = { action: 'update', id: 1, description: 'Moved' };
+    expect(await call({ ...update, start_on: '2026-06-15' })).toMatch(
+      /^Error: The update of leave 1 .* new value of description\. /
+    );
+    expect(await call({ ...update, finish_on: '2026-06-15' })).toMatch(
+      /^Leave 1 of .* updated, but Factorial's answer does not show the value given for description/
+    );
+    // Another half than the one asked for is not a sign of it either
+    company['/timeoff/leaves'][0].half_day = 'end_of_day';
+    answeredHalf = () => 'beggining_of_day';
+    expect(
+      await call({ action: 'update', id: 1, start_on: '2026-06-15', half_day: 'all_day' })
+    ).toMatch(/^Error: The update of leave 1 .* new value of half_day \(all_day: /);
+  });
+
   it('names what an update changed, with the values from before', async () => {
     company['/timeoff/leaves'][0].description = 'Trip\nto Porto';
     const [heading] = (await call(move)).split('\n');
@@ -568,6 +585,13 @@ describe('time-off balances and half days', () => {
     company['/timeoff/leaves'] = [];
     expect(await call(move)).toContain(
       'Leave 1 of "Person 2" (employee 2) updated. What it was before could not be read.'
+    );
+    // Then any value that the answer shows may be a new one, and none is an error
+    expect(await call({ ...move, description: 'Moved' })).toMatch(
+      /^Leave 1 of .* updated, but .* the value given for description: /
+    );
+    expect(await call({ action: 'update', id: 1, description: 'Moved' })).toMatch(
+      /^Error: The update of leave 1 .* new value of description\. /
     );
   });
 

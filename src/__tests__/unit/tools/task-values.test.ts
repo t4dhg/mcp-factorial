@@ -260,6 +260,20 @@ describe('a changed task', () => {
     expect(text).toContain('Old');
   });
 
+  it('is an error when it only holds a value that it held before', async () => {
+    saves = () => ({});
+    const { text, isError } = await call('update_task', {
+      id: 7,
+      name: 'Old',
+      ends_on: NEW.ends_on,
+    });
+    expect(isError).toBe(true);
+    expect(text).toMatch(/^Error: Nothing shows that the task was updated\. .* of: ends_on\. /);
+    // Factorial has the day under another name
+    const day = await call('update_task', { id: 7, name: 'New', ends_on: '2026-03-02' });
+    expect(day.text).toMatch(/^Error: Nothing shows that the task was updated\. .* of: name\. /);
+  });
+
   it('names the one value that was not saved', async () => {
     saves = ({ name }) => ({ name });
     const { text } = await call('update_task', { id: 7, name: 'New', ends_on: '2026-03-09' });

@@ -91,6 +91,21 @@ it('says so when nobody left, when all was as asked, and when it was only in par
   );
 });
 
+it('does not take a value that was held already for a sign that anything was saved', async () => {
+  const real = globalThis.fetch;
+  vi.stubGlobal('fetch', async (address: string, init?: RequestInit) =>
+    init?.method === 'PATCH' ? Response.json(records['/teams/teams/1']) : real(address, init)
+  );
+  const name = 'Old "team"\nx';
+  expect(await teams({ name, employee_ids: [1, 2] })).toMatch(
+    /^Error: Nothing shows that the team was updated\. .* of: employee_ids\. /
+  );
+  expect(await teams({ name })).toMatch(/^Team updated\. It held these values before as well\./);
+  // What it held is not known, so the name may be what changed
+  unreadable = /teams/;
+  expect(await teams({ name, employee_ids: [1, 2] })).toMatch(/^Team updated in part\. /);
+});
+
 it('reads the record again, before the write, and writes also when it cannot', async () => {
   await getTeam(1);
   await getEmployee(5);

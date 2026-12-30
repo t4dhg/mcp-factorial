@@ -60,6 +60,8 @@ interface Save {
   recordField?: Record<string, string>;
   /** What else the person has to know, in whole sentences */
   note?: string;
+  /** The record before the update, when it could be read */
+  before?: object | null;
 }
 
 /** The parameters whose value the record does not show */
@@ -175,7 +177,15 @@ export async function updateNoted(
   const before = await readBefore(read);
   const replaced = replacedBy(before, save);
   const record = await noted(write(replaced), () => replaced);
-  return updatedResponse({ ...save, record, note: replacedBy(before, save, record) });
+  return updatedResponse({ ...save, before, record, note: replacedBy(before, save, record) });
+}
+
+/**
+ * Whether an answer shows nothing that was not so before. A value that the record
+ * held already is in the answer also when nothing was saved, so it proves nothing.
+ */
+export function nothingNew(missing: string[], differed: string[]): boolean {
+  return missing.length > 0 && differed.every(name => missing.includes(name));
 }
 
 /**
@@ -200,8 +210,7 @@ export function updatedResponse(save: Save): ToolResult {
 
   const before = save.note ? ` ${save.note}` : '';
   const what = `Factorial's answer does not show the new value of: ${missing.join(', ')}. Read the ${save.what.toLowerCase()} again to see what was saved.${before}`;
-  const given = Object.values(save.asked).filter(value => value !== undefined).length;
-  if (missing.length === given) {
+  if (nothingNew(missing, notShown({ ...save, record: save.before }))) {
     throw new Error(`Nothing shows that the ${save.what.toLowerCase()} was updated. ${what}`);
   }
   return textResponse(formatJson(save.record, `${save.what} updated in part. ${what}`));

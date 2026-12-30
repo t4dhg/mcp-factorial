@@ -331,22 +331,26 @@ describe('factorial_attendance tool', () => {
     it('are not said to be updated when the answer shows none of what was asked', async () => {
       vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '2');
       const update = async (args: object, saved: object = {}) => {
-        const record = { ...shift, id: '9', clock_in: '08:00', clock_out: '09:00', ...saved };
-        mockFetch.mockImplementation(async (input: string) => ({
+        const record = { ...shift, id: '9', clock_in: '08:00', clock_out: '09:00' };
+        mockFetch.mockImplementation(async (input: string, init?: { method?: string }) => ({
           ok: true,
           status: 200,
           json: async () =>
-            new URL(input).pathname.endsWith('/employees/employees/2') ? EMPLOYEE : record,
+            new URL(input).pathname.endsWith('/employees/employees/2')
+              ? EMPLOYEE
+              : { ...record, ...(['PUT', 'PATCH'].includes(init?.method ?? '') ? saved : {}) },
           text: async () => '',
         }));
         return call({ action: 'update', id: 9, ...args });
       };
-      const none = await update({ clock_in: '07:00', clock_out: '08:30' });
+      const none = await update({ clock_in: '07:00', clock_out: '08:30' }, { clock_in: '08:15' });
       expect(none.isError).toBe(true);
       expect(none.content[0].text).toMatch(
-        /^Error: The update of shift 9 is not confirmed: .* new value of clock_in, clock_out\. Read the record again .* Before: 2027-01-15 08:00-09:00/
+        /^Error: The update of shift 9 is not confirmed: .* new value of clock_in, clock_out\. Read the record again .* Before: 2027-01-15 08:00-09:00.* The answer has: 2027-01-15 08:15-09:00/
       );
-      const one = await update({ clock_in: '08:00', clock_out: '08:30' });
+      const held = await update({ clock_in: '08:00', clock_out: '08:30' });
+      expect(held.content[0].text).toMatch(/^Error: .* new value of clock_out\. /);
+      const one = await update({ clock_in: '07:00', clock_out: '08:30' }, { clock_in: '07:00' });
       expect(one.isError).toBeFalsy();
       expect(one.content[0].text).toContain('does not show the value given for: clock_out.');
       const offset = '2026-08-31T07:00:00+02:00';
