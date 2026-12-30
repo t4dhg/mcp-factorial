@@ -16,7 +16,8 @@ import {
 } from '../http-client.js';
 import { cached, CACHE_TTL } from '../cache.js';
 import { debug, getApiVersion, getRequestSettings } from '../config.js';
-import { getUserLogin, LOGIN_COMMAND, LoginRequiredError } from '../auth/mode.js';
+import { assertCallLogin } from '../auth/attribution.js';
+import { getUserLogin, LOGIN_COMMAND, loginChanged, LoginRequiredError } from '../auth/mode.js';
 import { getUserAccessToken } from '../auth/user-token.js';
 import { isOAuth2Configured, getOAuth2AccessToken, OAUTH_ENV_ORIGIN } from '../oauth.js';
 import {
@@ -203,6 +204,8 @@ interface DownloadUrlResponse {
 /** Without OAuth2 no document can be downloaded, whichever it is */
 function assertCanDownload(): void {
   if (!isOAuth2Configured()) {
+    // After a logout in the middle of a call, that is the reason
+    assertCallLogin();
     throw new Error(
       'Document download requires OAuth2 authentication.\n\n' +
         'The Factorial API does not support document downloads with API key authentication.\n' +
@@ -270,7 +273,7 @@ export async function getDocumentDownloadUrls(
       if (delay === undefined) break;
       await sleep(delay);
       // A login or logout meanwhile: the address was chosen for the other token
-      if ((getUserLogin() !== undefined) !== hasLogin) break;
+      if ((getUserLogin() !== undefined) !== hasLogin) throw loginChanged();
       // The one from before the wait may have expired
       accessToken = await getOAuth2AccessToken(accessToken);
     } else {

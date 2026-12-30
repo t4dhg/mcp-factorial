@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { get } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { readStoredLogin, tokenFilePath, writeStoredLogin } from '../../../auth/token-store.js';
 import {
   buildAuthorizeUrl,
@@ -615,6 +615,83 @@ describe('login', () => {
       });
       expect(existsSync(tokenFilePath())).toBe(false);
       expect(printed.join('\n')).toContain('Logged out');
+    });
+
+    it('deletes the file before it asks Factorial, so that a refresh sees the logout', async () => {
+      const there: boolean[] = [];
+      mockFetch.mockImplementation(async () => {
+        there.push(existsSync(tokenFilePath()));
+        return { ok: true, status: 200 } as Response;
+      });
+      writeStoredLogin(stored);
+      await runLogout({ print: () => undefined });
+      expect(there).toEqual([false]);
+    });
+
+    it('removes and revokes the login that a refresh put back at that moment', async () => {
+      routeFetch();
+      const answer = mockFetch.getMockImplementation()!;
+      let calls = 0;
+      mockFetch.mockImplementation(async (...args: unknown[]) => {
+        if (++calls === 1) writeStoredLogin({ ...stored, refresh_token: 'refresh-2' });
+        return answer(...args);
+      });
+      writeStoredLogin(stored);
+      await runLogout({ print: () => undefined });
+      expect(existsSync(tokenFilePath())).toBe(false);
+      const sent = mockFetch.mock.calls.map(([, init]) =>
+        new URLSearchParams((init as RequestInit).body as string).get('token')
+      );
+      expect(sent).toEqual(['refresh-1', 'refresh-2']);
+    });
+
+    it('does not say that both were revoked when only the second one was', async () => {
+      let calls = 0;
+      mockFetch.mockImplementation(async () => {
+        if (++calls > 1) return { ok: true, status: 200 } as Response;
+        writeStoredLogin({ ...stored, refresh_token: 'refresh-2' });
+        return { ok: false, status: 500 } as Response;
+      });
+      writeStoredLogin(stored);
+      const printed: string[] = [];
+      await runLogout({ print: line => printed.push(line) });
+      expect(calls).toBe(2);
+      expect(printed.join()).toContain('could not be revoked');
+    });
+
+    it('leaves a login that somebody made meanwhile', async () => {
+      const next = { ...stored, employee_id: '3', obtained_at: '2026-01-02T00:00:00.000Z' };
+      mockFetch.mockImplementation(async () => {
+        writeStoredLogin(next);
+        return { ok: true, status: 200 } as Response;
+      });
+      writeStoredLogin(stored);
+      await runLogout({ print: () => undefined });
+      expect(readStoredLogin()).toEqual(next);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits 5 seconds at most for Factorial', async () => {
+      routeFetch();
+      const limit = vi.spyOn(AbortSignal, 'timeout');
+      writeStoredLogin(stored);
+      await runLogout({ print: () => undefined });
+      expect(limit.mock.calls).toEqual([[5000]]);
+      expect(mockFetch.mock.calls[0][1].signal).toBe(limit.mock.results[0].value);
+      limit.mockRestore();
+    });
+
+    it('revokes the token also when the file cannot be removed, and gives that error', async () => {
+      routeFetch();
+      writeStoredLogin(stored);
+      const folder = dirname(tokenFilePath());
+      chmodSync(folder, 0o500);
+      try {
+        await expect(runLogout({ print: () => undefined })).rejects.toThrow('EACCES');
+      } finally {
+        chmodSync(folder, 0o700);
+      }
+      expect(formOf(REVOKE_URL).get('token')).toBe('refresh-1');
     });
 
     it('still deletes the file when Factorial cannot be reached', async () => {

@@ -517,6 +517,28 @@ describe('factorial_documents downloads', () => {
       expect(asked).toBe(1);
     });
 
+    it.each([429, 422])('says that a logout is the reason, after %i', async status => {
+      logIn();
+      let asked = 0;
+      links = () => {
+        asked += 1;
+        deleteStoredLogin();
+        return Response.json({}, { status });
+      };
+      const asServed = await connect(server => {
+        installAttribution(server);
+        registerDocumentsTool(server);
+      });
+      const text = await callText(asServed, 'factorial_documents', {
+        output_dir: directory,
+        action: 'download_payslips',
+        employee_id: 5,
+      });
+      expect(text).toContain('It was not carried out');
+      expect(text).not.toMatch(/Rate limit|requires OAuth2/);
+      expect(asked).toBe(1);
+    });
+
     it('does not repeat one request as the next person', async () => {
       let asked = 0;
       links = () => {
@@ -584,7 +606,8 @@ describe('factorial_documents downloads', () => {
         return busy();
       };
       const text = await call({ action: 'download', id: 201 });
-      expect(text).toContain('Rate limit exceeded');
+      expect(text).toContain('It was not carried out');
+      expect(text).not.toContain('Rate limit');
       expect(sent.filter(s => s.url.includes('download_urls'))).toHaveLength(1);
     });
 

@@ -308,6 +308,8 @@ describe('user access token', () => {
       });
       await expect(getUserAccessToken()).rejects.toThrow('It was not carried out');
       expect(readStoredLogin()).toEqual(again);
+      // Not revoked: whether that would end the new login too is not known
+      expect(mockFetch).toHaveBeenCalledTimes(1);
     });
 
     it('does not wait for the lock as one person and go on as the next', async () => {
@@ -361,6 +363,9 @@ describe('user access token', () => {
       });
       await expect(getUserAccessToken()).rejects.toThrow(LoginRequiredError);
       expect(readStoredLogin()).toBeUndefined();
+      const [url, init] = mockFetch.mock.calls[1] as [string, RequestInit];
+      expect(url).toBe(oauthEndpoints().revoke);
+      expect(new URLSearchParams(init.body as string).get('token')).toBe('refresh-new');
     });
 
     it('does not hand the token of the old refresh to a request of the new login', async () => {

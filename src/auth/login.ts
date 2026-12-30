@@ -19,7 +19,7 @@ import { spawn } from 'node:child_process';
 import { foundEnvSource, getBaseUrl, LOOPBACK_HOSTS } from '../config.js';
 import { ConfigurationError, FactorialError } from '../errors.js';
 import { isRoundedId } from '../utils.js';
-import { getAuthMode, LOGIN_COMMAND } from './mode.js';
+import { getAuthMode, LOGIN_COMMAND, loginKey } from './mode.js';
 import {
   deleteStoredLogin,
   readStoredLogin,
@@ -31,8 +31,8 @@ import {
   applyTokenResponse,
   configuredOrigins,
   FACTORIAL_ORIGINS,
-  issuedOrigins,
   oauthEndpoints,
+  revokeLogin,
   requestToken,
 } from './user-token.js';
 
@@ -417,38 +417,35 @@ export async function runLogin(io: LoginIo): Promise<StoredLogin> {
   return login;
 }
 
-/** The logout command: revoke the refresh token, then delete the file whatever happened */
-export async function runLogout(io: Pick<LoginIo, 'print'>): Promise<void> {
-  let login: StoredLogin | undefined;
+const storedLogin = (): StoredLogin | undefined => {
   try {
-    login = readStoredLogin();
+    return readStoredLogin();
   } catch {
-    // An unreadable login is still removed below.
+    return undefined;
   }
+};
+
+/** The logout command: delete the file, then revoke the refresh token if Factorial can be reached */
+export async function runLogout(io: Pick<LoginIo, 'print'>): Promise<void> {
+  const login = storedLogin();
+  // An unreadable login is still removed.
   if (!login) {
     io.print(deleteStoredLogin() ? 'Removed an unreadable login.' : 'No login to remove.');
     return;
   }
-  let revoked = false;
+  // First, so that a server that refreshes the token meanwhile sees the logout.
   try {
-    const form = new URLSearchParams({ client_id: login.client_id, token: login.refresh_token });
-    const secret = process.env.FACTORIAL_OAUTH_CLIENT_SECRET?.trim();
-    if (secret) form.set('client_secret', secret);
-    const revokeUrl = oauthEndpoints().revoke;
-    // The token goes back only to the host that issued it.
-    if (new URL(revokeUrl).origin !== issuedOrigins(login).token_origin) {
-      throw new Error('revoke endpoint is not the issuer');
-    }
-    const response = await credentialedFetch(revokeUrl, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: form.toString(),
-    });
-    revoked = response.ok;
+    deleteStoredLogin();
   } catch {
-    // Unreachable or refused: the file is removed all the same.
+    // The token can be revoked all the same; the second try below says what is wrong.
   }
-  deleteStoredLogin();
+  let revoked = await revokeLogin(login);
+  // Still there, or put back by a refresh that was storing its token at that moment
+  const back = storedLogin();
+  if (back && loginKey(back) === loginKey(login)) {
+    deleteStoredLogin();
+    revoked = (await revokeLogin(back)) && revoked;
+  }
   io.print(
     revoked
       ? 'Logged out: the token was revoked and the stored login removed.'

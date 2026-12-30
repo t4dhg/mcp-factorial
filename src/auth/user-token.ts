@@ -157,6 +157,29 @@ export async function requestToken(params: Record<string, string>): Promise<Toke
 }
 
 const TOKEN_REQUEST_TIMEOUT_MS = 15 * 1000;
+// With a token request before it no longer than others wait for the lock.
+const REVOKE_TIMEOUT_MS = 5 * 1000;
+
+/** End a login at Factorial; false when it could not be reached or refused */
+export async function revokeLogin(login: StoredLogin): Promise<boolean> {
+  try {
+    const form = new URLSearchParams({ client_id: login.client_id, token: login.refresh_token });
+    const secret = process.env.FACTORIAL_OAUTH_CLIENT_SECRET?.trim();
+    if (secret) form.set('client_secret', secret);
+    const revokeUrl = oauthEndpoints().revoke;
+    // The token goes back only to the host that issued it.
+    if (new URL(revokeUrl).origin !== issuedOrigins(login).token_origin) return false;
+    const response = await credentialedFetch(revokeUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: form.toString(),
+      signal: AbortSignal.timeout(REVOKE_TIMEOUT_MS),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
 
 /** Access tokens are documented to last an hour; used when the response does not say */
 const DEFAULT_LIFETIME_SECONDS = 3600;
@@ -284,13 +307,15 @@ async function refresh(began: StoredLogin, rejected?: string): Promise<string> {
       }
       throw error;
     }
+    const refreshed = applyTokenResponse(login, response);
     try {
       sameLogin(began);
     } catch (error) {
+      // The logout could only revoke the pair that it knew
+      if (error instanceof LoginRequiredError) await revokeLogin(refreshed);
       // A file that cannot be read shows no other login, and the old pair is spent
       if (!(error instanceof ConfigurationError)) throw error;
     }
-    const refreshed = applyTokenResponse(login, response);
     writeStoredLogin(refreshed);
     return refreshed.access_token;
   });
