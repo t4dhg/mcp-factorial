@@ -410,3 +410,29 @@ it('says it for a project whose status was refused after the other changes', asy
   });
   expect(text).toMatch(/what was saved\. Before: name "Old"; status "active"\.$/);
 });
+
+it('does not blame the ID when a record that was just read is not found by its change', async () => {
+  const path = '/project_management/time_records/5';
+  records[path] = { id: '5', project_worker_id: '7', imputed_minutes: 45 };
+  const real = globalThis.fetch;
+  vi.stubGlobal('fetch', (address: string, init: RequestInit = {}) =>
+    init.method === 'PATCH'
+      ? Promise.resolve(Response.json({ errors: ['Worker 9 is not there'] }, { status: 404 }))
+      : real(address, init)
+  );
+  const client = await connect(registerProjectsTool);
+  const change = { action: 'update_time', id: 5, minutes: 30 };
+  const text = await callText(client, 'factorial_projects', change);
+  expect(text).toContain('was read just before, so the ID of the time record is right');
+  expect(text).toContain('Do not look for another ID for the time record.');
+  expect(text).toContain('If the change names another record');
+  expect(text).toContain('Worker 9 is not there');
+  expect(text).toContain('Nothing was changed.');
+  expect(text).not.toContain('may not exist');
+
+  // Not read before: the ID may well be wrong
+  delete records[path];
+  const unknown = await callText(client, 'factorial_projects', change);
+  expect(unknown).toContain('The requested record may not exist.');
+  expect(unknown).not.toContain('is right');
+});

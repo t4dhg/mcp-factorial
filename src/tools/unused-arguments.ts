@@ -79,9 +79,13 @@ function withUnusedNamed(
       )
       .filter(([name, value]) => !same(value, defaults[name]))
       .map(([name]) => name);
+    const people = unused.filter(name => /^employee_ids?$/.test(name));
     const text = [
       unused.length > 0 &&
-        `Not used, because ${action} does not take it: ${unused.join(', ')}. What follows is the same as without it.`,
+        `Not used, because ${action} does not take it: ${unused.join(', ')}. What follows is the same as without it.` +
+          (people.length > 0
+            ? ` So ${people.join(' and ')} did not choose whom it is about: look at whom it names.`
+            : ''),
       changedPaging({ ...Object.fromEntries(used), action }),
     ]
       .filter(Boolean)

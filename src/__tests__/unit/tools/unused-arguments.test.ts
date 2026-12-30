@@ -241,6 +241,28 @@ it('says nothing of a page and limit that are taken as they are, or not taken at
   );
 });
 
+it('says that people who were not taken did not choose whom a write is about', async () => {
+  const segments = [{ clock_in: '09:00', clock_out: '17:00' }];
+  const days = { start_on: '2026-12-01', end_on: '2026-12-01', segments };
+  const { texts } = await call('factorial_attendance', {
+    action: 'log_range',
+    employee_id: 2,
+    employee_ids: [3, 4],
+    ...days,
+  });
+  expect(texts[0]).toBe(
+    'Not used, because log_range does not take it: employee_ids. What follows is the same as without it. ' +
+      'So employee_ids did not choose whom it is about: look at whom it names.'
+  );
+  expect(texts[1]).toContain('Person 2');
+
+  // One person says it too, and an ID of something else does not
+  const one = await call('factorial_employees', { action: 'get', id: 1, employee_id: 2 });
+  const other = await call('factorial_employees', { action: 'list', id: 1 });
+  expect(other.texts[0]).not.toContain('did not choose');
+  expect(one.texts[0]).toContain('So employee_id did not choose whom it is about');
+});
+
 it('names an argument that is not taken as well as a limit that was changed', async () => {
   const { texts } = await call('factorial_employees', { action: 'list', limit: 500, id: 1 });
   expect(texts[0]).toMatch(/^Not used, because list does not take it: id\..*\nlimit 500 was taken/);

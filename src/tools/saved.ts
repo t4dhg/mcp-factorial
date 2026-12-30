@@ -7,7 +7,7 @@
  */
 
 import { formatJson, textResponse, type ToolResult } from '../tool-utils.js';
-import { WriteOutcomeUnknownError } from '../errors.js';
+import { NotFoundError, WriteOutcomeUnknownError } from '../errors.js';
 import { inTime, MISLEADING_CHARACTERS, plainLine, quotedValue } from '../utils.js';
 
 /** Fields where upper and lower case mean the same */
@@ -171,6 +171,17 @@ export async function noted<T>(write: Promise<T>, note: () => string | undefined
   }
 }
 
+/** A 404 on the change of a record that was read just before */
+const notTaken = (what: string, error: NotFoundError): Error =>
+  new Error(
+    `${error.message.replace(' The requested record may not exist.', '')} ` +
+      `Nothing was changed. The ${what.toLowerCase()} itself was read just before, so the ID of the ${what.toLowerCase()} is right: ` +
+      'Factorial does not take this change, does not allow it to this login or key, or somebody deleted the record in between. ' +
+      `Do not look for another ID for the ${what.toLowerCase()}. ` +
+      'If the change names another record, such as a manager, a location or the people of a team, check that ID.',
+    { cause: error }
+  );
+
 /**
  * An update whose answer says what it replaced. `write` gets that sentence too,
  * for an error of its own. `which` says what record it is, for one whose own
@@ -185,7 +196,11 @@ export async function updateNoted(
   const [before, about, names] = await Promise.all([readBefore(read), more.which, more.names]);
   const say = (replaced: string) => (about ? `${about} ${replaced}` : replaced);
   const replaced = say(replacedBy(before, save));
-  const record = await noted(write(replaced), () => replaced);
+  const writing = write(replaced).catch(error => {
+    // It was there a moment ago, so its ID is not what is wrong
+    throw before && error instanceof NotFoundError ? notTaken(save.what, error) : error;
+  });
+  const record = await noted(writing, () => replaced);
   const note = say(replacedBy(before, { ...save, names }, record));
   return updatedResponse({ ...save, before, record, note });
 }
