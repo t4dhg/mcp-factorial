@@ -20,6 +20,7 @@ const {
   stringifyIdentifiers,
   unwrapRecord,
   extractApiMessage,
+  reasonInText,
 } = await import('../../http-client.js');
 
 // Import error types for assertions
@@ -1018,6 +1019,33 @@ describe('extractApiMessage', () => {
 
   it('reads a plain message', () => {
     expect(extractApiMessage({ message: 'Nope' })).toBe('Nope');
+  });
+
+  it('reads an error body that is the list of errors itself', () => {
+    const reason = (body: unknown) => reasonInText(JSON.stringify(body));
+    expect(reason(['Not yours', 'Other'])).toBe('Not yours');
+    expect(reason([{ message: 'Not yours' }])).toBe('Not yours');
+    expect(reason([])).toBeUndefined();
+    expect(reason([null])).toBeUndefined();
+    // Records are no errors
+    const record = { id: 5, employee_id: 7, message: 'Is ill', created_at: '2026-01-01' };
+    expect(reason([record])).toBeUndefined();
+    // Outside an error a list holds records, of which the first says nothing of the failed one
+    expect(extractApiMessage([{ message: 'Saved' }, { errors: ['Overlaps'] }])).toBeUndefined();
+  });
+
+  it('reads what an OAuth error means beside its code', () => {
+    const error = 'invalid_token';
+    expect(extractApiMessage({ error, error_description: 'It expired' })).toBe(
+      'invalid_token: It expired'
+    );
+    const message = 'Log in again';
+    expect(extractApiMessage({ message, error, error_description: 'It expired' })).toBe(message);
+    for (const error_description of ['', ' ', null, 5, { a: 1 }])
+      expect(extractApiMessage({ error, error_description })).toBe(error);
+    expect(
+      extractApiMessage({ id: 5, employee_id: 7, error, error_description: 'Is ill' })
+    ).toBeUndefined();
   });
 
   it('returns undefined when there is nothing to quote', () => {

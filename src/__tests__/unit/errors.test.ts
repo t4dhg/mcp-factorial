@@ -176,6 +176,7 @@ describe('Error Classes', () => {
       const error = new RateLimitError('/api/teams', 60);
 
       expect(error.message).toContain('wait 60 seconds');
+      expect(new RateLimitError('/x', 1).message).toContain('wait 1 second before');
       expect(error.message).not.toContain('Factorial said');
       expect(new RateLimitError('/x', 60, undefined, 'Daily quota used').message).toBe(
         'Rate limit exceeded. Please wait 60 seconds before trying again. Factorial said: Daily quota used.'

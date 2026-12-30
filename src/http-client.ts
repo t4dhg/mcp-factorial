@@ -182,11 +182,17 @@ export function extractApiMessage(body: unknown, whole = body): string | undefin
 
 function sentenceOf(body: unknown): string | undefined {
   if (body === null || typeof body !== 'object') return undefined;
-  const said = body as { errors?: unknown; message?: unknown; error?: unknown; detail?: unknown };
+  const said = body as Partial<
+    Record<'errors' | 'message' | 'error' | 'error_description' | 'detail', unknown>
+  >;
   // What a record itself says was written by somebody; its errors are Factorial's
   const record: typeof said = isRecord(body) ? { errors: said.errors } : said;
   if (typeof record.message === 'string' && record.message !== '') return record.message;
-  if (typeof record.error === 'string' && record.error !== '') return record.error;
+  if (typeof record.error === 'string' && record.error !== '') {
+    // The code of an OAuth error, and beside it what it means here (RFC 6750)
+    const { error, error_description: means } = record;
+    return typeof means === 'string' && means.trim() !== '' ? `${error}: ${means}` : error;
+  }
   const errors = record.errors;
   if (typeof errors === 'string' && errors.trim() !== '') return errors;
   if (Array.isArray(errors) && errors.length > 0) {
@@ -204,9 +210,13 @@ function sentenceOf(body: unknown): string | undefined {
 /** The reason in the body of an error, which may be a short text and not JSON */
 export function reasonInText(body: string): string | undefined {
   const text = body.trim();
+  const parsed: unknown = parseErrorBody(text);
+  // The body of an error can be the list of errors itself. In an answer that is
+  // no error a list holds records, and its first text is not what went wrong.
+  const said: unknown = Array.isArray(parsed) ? { errors: parsed } : parsed;
   // A page of a proxy or a whole record is no reason
   return (
-    extractApiMessage(parseErrorBody(text)) ??
+    extractApiMessage(said, parsed) ??
     (/^[^<{[]{1,200}$/.test(text) ? withoutNumbersOf(null)(text) : undefined)
   );
 }

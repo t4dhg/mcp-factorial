@@ -47,6 +47,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- An error whose answer is a list gives the reason in its first entry, also for 401, 403, 404, 409 and 500, and an error with an OAuth code (`invalid_token`) also gives the description beside it.
 - An entry of `exclude_dates` that is no day of the range, such as `06/01/2027` or a day of another year, left nothing out without a word, so that hours could be written on a day that somebody had ruled out. The preview of `log_range` now names it.
 - The preview of `log_days` names the bank holidays among the days to write.
 - `create_edit_request` says when the shift that it asks for ends before it starts, as `create` and `update` do.

@@ -265,7 +265,7 @@ export class RateLimitError extends HttpError {
     reason?: string
   ) {
     const message = retryAfter
-      ? `Rate limit exceeded. Please wait ${retryAfter} seconds before trying again.`
+      ? `Rate limit exceeded. Please wait ${retryAfter} second${retryAfter === 1 ? '' : 's'} before trying again.`
       : 'Rate limit exceeded. Please wait a moment before trying again.';
 
     super(429, endpoint, withReason(message, reason), {

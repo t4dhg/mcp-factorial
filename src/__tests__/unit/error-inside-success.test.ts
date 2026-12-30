@@ -50,6 +50,8 @@ const ERRORS: [unknown, string | undefined][] = [
   [{ data: { id: '7' }, error: 'Not ready' }, 'Not ready'],
   [[{ id: '7', errors: ['Not ready'] }], 'Not ready'],
   [{ data: [{ id: '7' }, { id: '7', errors: ['Not ready'] }] }, 'Not ready'],
+  // The text of the entry that went well is not the reason
+  [[{ message: 'Saved' }, { errors: ['Not ready'] }], 'Not ready'],
 ];
 
 describe('an error inside a successful answer', () => {
