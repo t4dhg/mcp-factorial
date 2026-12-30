@@ -20,11 +20,21 @@ import { createHash } from 'node:crypto';
  * Saying so plainly stops a user believing either that the entry is hidden or
  * that the working time is wrong.
  */
-export const ENTRY_TIME_NOTE =
-  'Declared working time is the date, clock in and clock out above, and that is what the ' +
-  'attendance sheet and the hour totals show. Separately, Factorial stamps created_at, ' +
+const ENTRY_STAMPS =
+  'Separately, Factorial stamps created_at, ' +
   'updated_at and in_source/out_source with the moment and channel of entry; those are set by ' +
   'Factorial, are visible in its activity log, and cannot be set or changed through the API.';
+
+export const ENTRY_TIME_NOTE =
+  'Declared working time is the date, clock in and clock out above, and that is what the ' +
+  `attendance sheet and the hour totals show. ${ENTRY_STAMPS}`;
+
+/** The same for one record, which can be a break: its time is in no total */
+export const entryTimeNote = (workable: boolean | null | undefined): string =>
+  workable === false
+    ? 'This record is a break (workable: false): its time is not counted in the hours worked. ' +
+      ENTRY_STAMPS
+    : ENTRY_TIME_NOTE;
 
 /** A working segment on one day, in wall-clock time at the person's location */
 export interface Segment {
@@ -545,6 +555,18 @@ export const hoursUnsaid = (
   leave.start_on === leave.finish_on &&
   !leave.half_day &&
   (leave.start_time === undefined || leave.hours_amount_in_cents === undefined);
+
+/** The start and the length of a leave for some hours, known by its start as in `coverOf`; else nothing */
+export const hoursOf = ({
+  start_time,
+  hours_amount_in_cents: hundredths,
+}: Pick<LeaveLike, 'start_time' | 'hours_amount_in_cents'>): {
+  start_time?: string;
+  hours?: number;
+} =>
+  start_time && hundredths && hundredths > 0
+    ? { start_time: shownTime(start_time), hours: hundredths / 100 }
+    : {};
 
 /** What a question about a leave says then */
 export const HOURS_UNSAID = "whether it is for some hours only is not in Factorial's answer";

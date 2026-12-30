@@ -24,7 +24,7 @@ export type AuditFormat = 'summary' | 'table' | 'json';
 // ENTRY_TIME_NOTE lives in planner.ts (the lower layer, which report.ts already
 // depends on) and is re-exported here so existing importers, including
 // src/tools/attendance.ts, keep working unchanged.
-export { ENTRY_TIME_NOTE } from './planner.js';
+export { ENTRY_TIME_NOTE, entryTimeNote } from './planner.js';
 
 export interface AuditReportInput {
   employee: { id: Id; name: string };

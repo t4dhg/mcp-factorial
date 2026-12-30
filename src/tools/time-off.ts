@@ -58,7 +58,7 @@ import {
 } from '../api/index.js';
 import { leaveAlreadyThere } from '../already-there.js';
 import { resolveEmployeeName, ownEmployeeHint } from '../attendance/identity.js';
-import { hoursUnsaid } from '../attendance/planner.js';
+import { hoursOf, hoursUnsaid } from '../attendance/planner.js';
 import { requireTargetConfirmation } from '../attendance/gate.js';
 import {
   checkLeaveApprover,
@@ -91,6 +91,7 @@ function leaveRow(
     start_on: leave.start_on,
     finish_on: leave.finish_on,
     half_day: leave.half_day,
+    ...hoursOf(leave),
     // As Factorial counts them, without the days that are no workdays
     days_taken: leave.days_taken,
     // null while the request is pending
@@ -106,6 +107,14 @@ function typesNotNamed(leaves: Leave[], names: Array<string | null | undefined>)
   const types = [...new Set(ids.map(leave => String(leave.leave_type_id)))];
   return types.length > 0
     ? `\n\nNo name was found for leave_type_id ${plainLine(types.join(', '))}. The action list_types shows which types can be read.`
+    : '';
+}
+
+/** Which rows may be for some hours only without saying so */
+export function hoursNotSaid(leaves: Leave[]): string {
+  const ids = leaves.filter(hoursUnsaid).map(leave => leave.id);
+  return ids.length > 0
+    ? `\n\nFactorial did not send whether these leaves are for some hours only: ${ids.join(', ')}.`
     : '';
 }
 
@@ -152,6 +161,7 @@ function leaveRows(given: Array<ReturnType<typeof leaveRow>>, compact: boolean):
     start_on: row.start_on,
     finish_on: row.finish_on,
     ...(row.half_day && { half_day: row.half_day }),
+    ...(row.hours && { start_time: row.start_time, hours: row.hours }),
     ...(row.days_taken !== null && { days_taken: row.days_taken }),
     approved: row.approved,
     ...(row.deleted_at && { deleted_at: row.deleted_at }),
@@ -649,7 +659,7 @@ export function registerTimeOffTool(server: McpServer) {
               );
               return textResponse(
                 `${unread}${notComplete}Found ${rows.length} pending ${rows.length === 1 ? 'leave' : 'leaves'} routed to ` +
-                  `you, ${me}${narrowedBy(asked)} (every page read, so page and limit do not apply):\n\n${daysOutside(leaves, args.start_on, args.finish_on)}${leaveRows(rows, compact)}${typesNotNamed(leaves, typeNames)}`
+                  `you, ${me}${narrowedBy(asked)} (every page read, so page and limit do not apply):\n\n${daysOutside(leaves, args.start_on, args.finish_on)}${leaveRows(rows, compact)}${typesNotNamed(leaves, typeNames)}${hoursNotSaid(leaves)}`
               );
             }
 
@@ -692,7 +702,7 @@ export function registerTimeOffTool(server: McpServer) {
                   'log_range in factorial_attendance do not count them, and their days_taken does not belong in a sum of leave taken.'
                 : '';
             return textResponse(
-              `${unread}Found ${result.data.length} leaves${narrowedBy(asked)} (${formatPaginationInfo(result.meta)}):\n\n${daysOutside(result.data, args.start_on, args.finish_on)}${leaveRows(summary, compact)}${typesNotNamed(result.data, typeNames)}${nobody}${pendingNote}${routingNote(summary, callerId !== undefined)}`
+              `${unread}Found ${result.data.length} leaves${narrowedBy(asked)} (${formatPaginationInfo(result.meta)}):\n\n${daysOutside(result.data, args.start_on, args.finish_on)}${leaveRows(summary, compact)}${typesNotNamed(result.data, typeNames)}${hoursNotSaid(result.data)}${nobody}${pendingNote}${routingNote(summary, callerId !== undefined)}`
             );
           }
 
@@ -702,7 +712,7 @@ export function registerTimeOffTool(server: McpServer) {
             const routing = await routeSingleLeave(leave);
             const [leave_type_name = null] = await getLeaveTypeNames([leave]);
             return textResponse(
-              `Leave details:${typesNotNamed([leave], [leave_type_name])}${hoursUnsaid(leave) ? ' Factorial did not send whether this leave is for some hours only.' : ''}\n\n${withoutEnd([leave])}${asJson({ ...leave, leave_type_name, ...routing })}`
+              `Leave details:${typesNotNamed([leave], [leave_type_name])}${hoursUnsaid(leave) ? ' Factorial did not send whether this leave is for some hours only.' : ''}\n\n${withoutEnd([leave])}${asJson({ ...leave, hours: hoursOf(leave).hours, leave_type_name, ...routing })}`
             );
           }
 

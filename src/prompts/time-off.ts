@@ -3,10 +3,11 @@
  */
 
 import { displayName } from '../time-off/approver.js';
+import { hoursOf } from '../attendance/planner.js';
 import { asJson } from '../tool-utils.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
-import { balanceNote, whoseBalance } from '../tools/time-off.js';
+import { balanceNote, hoursNotSaid, whoseBalance } from '../tools/time-off.js';
 import { getUserMessage } from '../errors.js';
 import { inTime, plainLine, PROMPT_WAIT_MS, toId } from '../utils.js';
 import {
@@ -47,7 +48,11 @@ export function registerTimeOffPrompts(server: McpServer) {
         .sort((a, b) => b.start_on.localeCompare(a.start_on));
       const latest = leaves.slice(0, LEAVES_IN_REPORT);
       const typeNames = latest.length > 0 ? await getLeaveTypeNames(latest) : [];
-      const shown = latest.map((leave, i) => ({ ...leave, leave_type_name: typeNames[i] }));
+      const shown = latest.map((leave, i) => ({
+        ...leave,
+        ...hoursOf(leave),
+        leave_type_name: typeNames[i],
+      }));
 
       return {
         messages: [
@@ -64,7 +69,7 @@ export function registerTimeOffPrompts(server: McpServer) {
                     : `Balances today. ${[whoseBalance(employee), balanceNote(balances)].filter(Boolean).join(' ')}\n${asJson(balances)}\n\n`) +
                 (missing !== undefined
                   ? `The leaves could not be read, so say that they are missing, and not that there are none: ${plainLine(missing)}`
-                  : `Leaves, latest start first (${shown.length} of ${leaves.length}; approved is null while a leave is pending and false when it was not granted, so do not count it as time off; leave_type_name is null when there is no type or it could not be read, finish_on while a leave has no end):\n${asJson(shown)}`),
+                  : `Leaves, latest start first (${shown.length} of ${leaves.length}; approved is null while a leave is pending and false when it was not granted, so do not count it as time off; leave_type_name is null when there is no type or it could not be read, finish_on while a leave has no end):\n${asJson(shown)}${hoursNotSaid(latest)}`),
             },
           },
         ],

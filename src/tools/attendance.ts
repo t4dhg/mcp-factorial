@@ -75,7 +75,13 @@ import {
   shownTime,
 } from '../attendance/planner.js';
 import type { PlanRequest, PlannedWrite } from '../attendance/planner.js';
-import { formatAudit, formatAudits, formatGaps, ENTRY_TIME_NOTE } from '../attendance/report.js';
+import {
+  formatAudit,
+  formatAudits,
+  formatGaps,
+  ENTRY_TIME_NOTE,
+  entryTimeNote,
+} from '../attendance/report.js';
 import {
   buildLedger,
   buildLedgers,
@@ -657,7 +663,7 @@ export function registerAttendanceTool(server: McpServer) {
             const shift = await createShift(input);
             return textResponse(
               `Shift created for ${name} (${employeeId}): ${args.date} ${args.clock_in ?? '?'}-${args.clock_out ?? 'open'}.${unsavedNote(shift, input)}${note}\n\n` +
-                `${asJson(shift)}\n\n${CLOCK_NOTE}\n\n${ENTRY_TIME_NOTE}`
+                `${asJson(shift)}\n\n${CLOCK_NOTE}\n\n${entryTimeNote(shift.workable)}`
             );
           }
 
@@ -742,7 +748,7 @@ export function registerAttendanceTool(server: McpServer) {
                 : '';
             return textResponse(
               `Shift updated: ${shiftLine(shift)}.${unsavedNote(shift, input)} ${before}${ahead}${still}\n\n` +
-                `${asJson(shift)}\n\n${CLOCK_NOTE}\n\n${ENTRY_TIME_NOTE}`
+                `${asJson(shift)}\n\n${CLOCK_NOTE}\n\n${entryTimeNote(shift.workable)}`
             );
           }
 
@@ -977,10 +983,19 @@ export function registerAttendanceTool(server: McpServer) {
               : args.action === 'clock_in'
                 ? await clockIn(input, now)
                 : await clockOut(input, now);
+            const counts = shift.workable ?? openShift?.workable;
+            // Somebody who forgot to end a break would lose the hours worked after it
+            const brokeOff =
+              args.action === 'clock_out' && counts === false
+                ? `This ended a break, not work: shift ${shift.id}, ${shiftLine(shift)}. If the person is ` +
+                  'working now, use clock_in, or that work is not recorded. If work went on between the break and this ' +
+                  'clock-out, ask when the break ended: then correct its end with action update and ' +
+                  'record the work after it with action create. '
+                : '';
             return textResponse(
               `${verb} recorded for ${name} (${employeeId}) at ${moment}:${unsavedNote(shift, { ...details, ...declaredValues })}${note}` +
                 `${before && `\n\n${before}`}\n\n` +
-                `${asJson(shift)}\n\n${CLOCK_NOTE}\n\n${ENTRY_TIME_NOTE}`
+                `${asJson(shift)}\n\n${CLOCK_NOTE}\n\n${brokeOff}${entryTimeNote(counts)}`
             );
           }
 

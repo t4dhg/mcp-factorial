@@ -8,7 +8,7 @@
  * records are right is for the person to say.
  */
 
-import { dayBefore } from './attendance/planner.js';
+import { dayBefore, HOURS_UNSAID, hoursOf, hoursUnsaid } from './attendance/planner.js';
 import { listEditTimesheetRequests, listOpenShifts, listShiftsInRange } from './api/attendance.js';
 import { withField } from './api/filtered-list.js';
 import { goneWords, leftUnsaid } from './api/contracts.js';
@@ -257,6 +257,13 @@ export async function requestAlreadyThere(
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** Whether a leave takes only some hours of its day, or that Factorial does not say */
+function hoursThere(leave: Leave): string {
+  const { start_time, hours } = hoursOf(leave);
+  if (hours) return `, ${hours} hours from ${plainLine(start_time ?? '')}`;
+  return hoursUnsaid(leave) ? `, ${HOURS_UNSAID}` : '';
+}
+
 /** One line on the leaves that a new leave would share a day with, or nothing */
 export const leaveAlreadyThere = (wanted: NewLeave): Promise<string> =>
   described(
@@ -275,7 +282,7 @@ export const leaveAlreadyThere = (wanted: NewLeave): Promise<string> =>
     },
     leave =>
       `leave ${leave.id}, ${leaveDays(leave)}` +
-      `${leave.half_day ? `, half a day (${leave.half_day})` : ''}, ${leave.approved ? 'approved' : 'pending'}`
+      `${leave.half_day ? `, half a day (${leave.half_day})` : ''}${hoursThere(leave)}, ${leave.approved ? 'approved' : 'pending'}`
   );
 
 /** One line on the people who may be the new employee, or nothing */
