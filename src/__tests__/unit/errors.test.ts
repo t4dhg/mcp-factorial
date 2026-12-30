@@ -135,6 +135,9 @@ describe('Error Classes', () => {
       expect(about('/attendance/shifts/7')).toContain('signed off');
       expect(about('/employees/employees/7')).not.toContain('signed off');
       expect(about('/employees/employees/7')).toContain('the scope for this resource.');
+      const read = new AuthorizationError('/attendance/reviews', undefined, undefined, kind, true);
+      expect(read.message).not.toContain('signed off');
+      expect(read.message).toContain('the scope for this resource.');
     });
   });
 

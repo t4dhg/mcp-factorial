@@ -313,7 +313,13 @@ async function handleResponse<T>(
     case 401:
       throw new AuthenticationError(endpoint, undefined, reason);
     case 403:
-      throw new AuthorizationError(endpoint, reason, { raw: errorData }, credential);
+      throw new AuthorizationError(
+        endpoint,
+        reason,
+        { raw: errorData },
+        credential,
+        method === 'GET'
+      );
     case 404:
       throw new NotFoundError(
         endpoint,

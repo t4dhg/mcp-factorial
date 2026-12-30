@@ -262,6 +262,7 @@ export function registerAtsTool(server: McpServer) {
                 [c.first_name, c.last_name].filter(part => part !== undefined).join(' ') ||
                 undefined,
               email: c.email,
+              created_at: c.created_at,
               ...(c.inactive_since && { inactive_since: c.inactive_since }),
             }));
             return textResponse(
@@ -342,6 +343,7 @@ export function registerAtsTool(server: McpServer) {
               ats_job_posting_id: a.ats_job_posting_id,
               ats_candidate_id: a.ats_candidate_id,
               ats_application_phase_id: a.ats_application_phase_id,
+              created_at: a.created_at,
               ...(a.qualified === false && { qualified: false }),
               ...(a.ats_rejection_reason_id && {
                 ats_rejection_reason_id: a.ats_rejection_reason_id,

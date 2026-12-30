@@ -189,6 +189,8 @@ export function registerProjectsTool(server: McpServer) {
               id: p.id,
               name: p.name,
               status: p.status,
+              start_date: p.start_date,
+              due_date: p.due_date,
             }));
             return textResponse(
               `${note}Found ${result.data.length} projects${narrowedBy({ status })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`

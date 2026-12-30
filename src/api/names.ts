@@ -15,6 +15,7 @@ const NAMES_WAIT_MS = 5_000;
 const NAMED = {
   candidate: { endpoint: ENDPOINTS.candidates, field: 'full_name' },
   'application phase': { endpoint: ENDPOINTS.applicationPhases, field: 'name' },
+  training: { endpoint: ENDPOINTS.trainings, field: 'name' },
   'job posting': { endpoint: ENDPOINTS.jobPostings, field: 'title' },
 } as const;
 

@@ -157,7 +157,9 @@ export class AuthorizationError extends HttpError {
     apiMessage?: string,
     context?: Record<string, unknown>,
     /** Which credential was refused; the likely causes differ */
-    credential: 'company' | 'user' = 'company'
+    credential: 'company' | 'user' = 'company',
+    /** Whether it was only a read, which a signed-off period does not stop */
+    reading = false
   ) {
     const reason = apiMessage
       ? `Factorial said: ${quote(apiMessage)}.`
@@ -170,7 +172,7 @@ export class AuthorizationError extends HttpError {
           ]
         : ['the API key does not have the scope for this resource']),
       // Only hours are closed with the period; elsewhere the hint would mislead
-      ...(endpoint.includes('/attendance/')
+      ...(endpoint.includes('/attendance/') && !reading
         ? ['the attendance period for the date is signed off (an audit marks such days signed_off)']
         : []),
     ];

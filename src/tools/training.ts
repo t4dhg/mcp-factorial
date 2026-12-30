@@ -27,6 +27,7 @@ import {
   deleteTrainingSession,
   enrollInTraining,
   unenrollFromTraining,
+  getNames,
 } from '../api/index.js';
 import { idParam } from '../schemas/shared.js';
 import { ENROLLMENT_STATUSES } from '../schemas/training.js';
@@ -229,13 +230,26 @@ export function registerTrainingTool(server: McpServer) {
               page: args.page,
               limit: args.limit,
             });
-            const { rows, marks, note } = await withPeople(result.data);
+            const [{ rows: people, marks, note }, trainings] = await Promise.all([
+              withPeople(result.data),
+              getNames(
+                'training',
+                result.data.map(one => one.training_id)
+              ),
+            ]);
+            const rows = people.map(row => ({
+              ...row,
+              training_name: trainings.get(String(row.training_id)) ?? null,
+            }));
+            const unnamed = rows.some(row => row.training_name === null && row.training_id != null)
+              ? '\n\nA training_name that is null could not be read; the training_id is right.'
+              : '';
             const unknown =
               result.withoutStatus > 0
                 ? `Left out because Factorial gives them no status: ${result.withoutStatus}.\n\n`
                 : '';
             return textResponse(
-              `${unknown}Found ${result.data.length} enrollments${narrowedBy({ training_id: args.training_id, employee_id: args.employee_id, status: args.status })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}`
+              `${unknown}Found ${result.data.length} enrollments${narrowedBy({ training_id: args.training_id, employee_id: args.employee_id, status: args.status })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}${unnamed}`
             );
           }
 

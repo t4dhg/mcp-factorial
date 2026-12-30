@@ -42,6 +42,7 @@ What may need a change in how you use the server. Each point is described furthe
 ### Fixed
 
 - `factorial_attendance` `audit` with `employee_ids` of three people or more reads the employees with one request for each 100 of them, instead of one for each.
+- A read of attendance that Factorial refuses (HTTP 403) no longer names a signed-off period as a likely cause. Only a write is refused for that.
 - `factorial_ats` `update_posting` to `unlisted` says so when it is confirmed within an hour with another title or description than the question showed, or for a posting whose title or status changed since.
 - `factorial_time_off` `list_allowances` with `employee_ids` marks each balance of somebody whose last day has passed while Factorial still calls them active with `has_left: true`. Only a sentence above the list said it.
 - `birthday_month` counts a birthday in a month that does not exist among those that cannot be read, instead of leaving it out without a word.
@@ -259,6 +260,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Added
 
+- Lists say more of each record: `factorial_ats` `list_candidates` and `list_applications` give `created_at`, `factorial_projects` `list` gives `start_date` and `due_date`, and `factorial_training` `list_enrollments` gives `training_name`.
 - `factorial_time_off` `list_leaves` takes `pending: true` for the requests that nobody has decided yet, of the whole company too. Finding them meant reading every page of every leave.
 - `factorial_employees` `list` and `search` take `only_active: true`, which leaves out the people who have left.
 - `factorial_payroll` `list_supplements` takes `fields: "compact"` for rows without what is empty (but for a name that could not be read), `company_id`, `created_at` and `updated_at`. `factorial_projects` says that `limit` 1 of `list_time` is enough for the totals.
