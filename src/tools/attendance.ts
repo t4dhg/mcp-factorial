@@ -63,6 +63,8 @@ import {
   notWorkedYet,
   parseHHMM,
   planFingerprint,
+  shiftLine,
+  shownTime,
 } from '../attendance/planner.js';
 import type { PlanRequest, PlannedWrite } from '../attendance/planner.js';
 import { formatAudit, formatGaps, ENTRY_TIME_NOTE } from '../attendance/report.js';
@@ -140,14 +142,6 @@ function describeWrites(writes: PlannedWrite[]): string {
         `  ${month}  ${e.days.size} day${e.days.size === 1 ? '' : 's'}, ${e.records} record${e.records === 1 ? '' : 's'}, ${hours(e.minutes)}`
     )
     .join('\n');
-}
-
-function shiftLine(shift: {
-  date: string;
-  clock_in: string | null;
-  clock_out: string | null;
-}): string {
-  return plainLine(`${shift.date} ${shift.clock_in ?? '?'}-${shift.clock_out ?? 'open'}`);
 }
 
 /** A break is in the list with its minutes, and without this they read as worked */
@@ -634,7 +628,7 @@ export function registerAttendanceTool(server: McpServer) {
             const shift = await createShift(input);
             return textResponse(
               `Shift created for ${name} (${employeeId}): ${args.date} ${args.clock_in ?? '?'}-${args.clock_out ?? 'open'}.${unsavedNote(shift, input)}${note}\n\n` +
-                `${asJson(shift)}\n\n${ENTRY_TIME_NOTE}`
+                `${asJson(shift)}\n\n${CLOCK_NOTE}\n\n${ENTRY_TIME_NOTE}`
             );
           }
 
@@ -686,7 +680,7 @@ export function registerAttendanceTool(server: McpServer) {
             }
             return textResponse(
               `Shift updated: ${shiftLine(shift)}.${unsavedNote(shift, input)} ${before}${ahead}\n\n` +
-                `${asJson(shift)}\n\n${ENTRY_TIME_NOTE}`
+                `${asJson(shift)}\n\n${CLOCK_NOTE}\n\n${ENTRY_TIME_NOTE}`
             );
           }
 
@@ -893,7 +887,7 @@ export function registerAttendanceTool(server: McpServer) {
             return textResponse(
               `${verb} recorded for ${name} (${employeeId}) at ${moment}:${unsavedNote(shift, { ...details, ...declaredValues })}${note}` +
                 `${before && `\n\n${before}`}\n\n` +
-                `${asJson(shift)}\n\n${ENTRY_TIME_NOTE}`
+                `${asJson(shift)}\n\n${CLOCK_NOTE}\n\n${ENTRY_TIME_NOTE}`
             );
           }
 
@@ -1000,7 +994,7 @@ export function registerAttendanceTool(server: McpServer) {
               r =>
                 `  ${r.id}  employee ${r.employee_id}  ${r.date ?? '-'}  ${quotedValue(r.request_type).slice(1, -1).padEnd(12)} ${
                   r.approved === true ? 'approved' : r.approved === false ? 'rejected' : 'pending'
-                }  ${r.clock_in ?? '-'}-${r.clock_out ?? '-'}${r.workable === false ? ' (not counted as work)' : ''}  ${plainLine(r.reason ?? '').replace(/\s+/g, ' ')}`
+                }  ${r.clock_in ? shownTime(r.clock_in) : '-'}-${r.clock_out ? shownTime(r.clock_out) : '-'}${r.workable === false ? ' (not counted as work)' : ''}  ${plainLine(r.reason ?? '').replace(/\s+/g, ' ')}`
             );
             return textResponse(
               `${both}${requests.length} edit timesheet request${requests.length === 1 ? '' : 's'} ${scope} (request, employee, day, what, state, hours, reason):\n\n${lines.join('\n')}`

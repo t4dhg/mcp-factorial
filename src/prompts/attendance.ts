@@ -251,7 +251,7 @@ const RECONCILE_PROCEDURE = [
 
 const FILL_DAYS_PROCEDURE = [
   'Do this, in order:',
-  '1. Read the status of each requested day above. If any is signed off, its shift cannot be written; tell the person to use create_edit_request for it instead.',
+  '1. Read the status of each requested day, as an audit of those dates gives it. If any is signed off, its shift cannot be written; tell the person to use create_edit_request for it instead.',
   '2. If any requested day already shows complete or over, ask the person before writing over it; log_days refuses a segment that overlaps an existing shift, so drop days that do not need one.',
   '3. Preview the write with log_days. Nothing is written by this call.',
   '4. Show the person the preview: how many days and records, the hours, every skipped day with its reason, and every day that already holds other shifts. Ask them to confirm.',

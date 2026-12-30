@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { clearCache } from '../../../api.js';
-import { clockOfRecord } from '../../../attendance/planner.js';
+import { clockOfRecord, shownTime } from '../../../attendance/planner.js';
 import { registerAttendanceTool } from '../../../tools/attendance.js';
 import { callText, connect, inventEmployees, standInFetch } from '../../helpers/stand-in.js';
 import type { StandInRequest } from '../../helpers/stand-in.js';
@@ -114,3 +114,11 @@ it('reads only what is plainly a time of the clock', () => {
   ])
     expect(clockOfRecord(other)).toBe(other);
 });
+
+it.each([
+  ['2000-01-01T09:00:00.000Z', '09:00'],
+  ['2000-01-01T09:00:30Z', '09:00:30'],
+  ['09:00:00', '09:00'],
+  ['2027-01-01T09:00:30Z', '2027-01-01T09:00:30Z'],
+  ['2000-01-01T09:00:30+01:00', '2000-01-01T09:00:30+01:00'],
+])('shows %s as %s', (time, shown) => expect(shownTime(time)).toBe(shown));

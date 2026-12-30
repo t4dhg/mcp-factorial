@@ -161,6 +161,7 @@ describe('clock_in and clock_out with a declared moment', () => {
     routeFetch({});
     const result = await call({ action: 'clock_in', date: '2027-01-15', time: '09:00' });
     expect(result.content[0].text).toContain('Clock in recorded for Placeholder Person (2) at');
+    expect(result.content[0].text).toContain('only 09:00 counts, not the date and not the Z');
     expect(result.content[0].text).toContain('2027-01-15 09:00');
     // A declared clock_in goes through createShift (POST /attendance/shifts),
     // never the live clock_in endpoint, so no absolute instant with a server
@@ -345,6 +346,7 @@ describe('declared time versus entry time', () => {
     const text = result.content[0].text;
     // split on the note: exactly one occurrence means exactly two pieces
     expect(text.split(ENTRY_TIME_NOTE)).toHaveLength(2);
+    expect(text).toContain('only 09:00 counts, not the date and not the Z');
     expect(text.trimEnd().endsWith(ENTRY_TIME_NOTE)).toBe(true);
   });
 
@@ -388,6 +390,7 @@ describe('declared time versus entry time', () => {
     expect(text).toContain('09:00');
     expect(text).toContain('14:00');
     expect(text.split(ENTRY_TIME_NOTE)).toHaveLength(2);
+    expect(text).toContain('only 09:00 counts, not the date and not the Z');
     expect(text.trimEnd().endsWith(ENTRY_TIME_NOTE)).toBe(true);
   });
 

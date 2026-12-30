@@ -1472,7 +1472,7 @@ describe('create_edit_request and list_edit_requests', () => {
               request_type: 'update_shift',
               employee_id: '2',
               date: '2025-02-04',
-              clock_in: '09:00',
+              clock_in: '2000-01-01T09:00:00Z',
               clock_out: '17:00',
               approved: true,
               reason: 'Wrong clock out',
@@ -1484,6 +1484,7 @@ describe('create_edit_request and list_edit_requests', () => {
     });
     const text = (await call({ action: 'list_edit_requests', employee_id: 2 })).content[0].text;
     expect(text).toContain('2 edit timesheet requests for employee 2 (');
+    expect(text).toContain('  09:00-17:00  Wrong clock out');
   });
 
   it('says of a requested break that it is not work, and of nothing else', async () => {

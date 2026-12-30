@@ -337,6 +337,23 @@ export function clockOfRecord(time: string): string {
   return match ? match[1] : time;
 }
 
+/** 09:00 for 2000-01-01T09:00:00Z, and its seconds only when there are any */
+export function shownTime(time: string): string {
+  const clock = clockOfRecord(time);
+  const seconds = /\d:\d{2}(:(?!00)\d{2})/.exec(time)?.[1] ?? '';
+  return clock === time ? time : clock + seconds;
+}
+
+/** A shift in a sentence: its day and its times */
+export function shiftLine(shift: {
+  date: string;
+  clock_in: string | null;
+  clock_out: string | null;
+}): string {
+  const [start, end] = [shift.clock_in, shift.clock_out].map(time => time && shownTime(time));
+  return plainLine(`${shift.date} ${start ?? '?'}-${end ?? 'open'}`);
+}
+
 /** True when two [start, end) intervals share any time; touching does not count */
 export function intervalsOverlap(a: [number, number], b: [number, number]): boolean {
   return a[0] < b[1] && b[0] < a[1];

@@ -25,6 +25,7 @@ import {
   getTrainingSession,
   getLeaveTypeNames,
 } from '../api/index.js';
+import { shiftLine } from '../attendance/planner.js';
 import { readerKey } from '../auth/mode.js';
 import { cache } from '../cache.js';
 import { inTime, MISLEADING_CHARACTERS, quotedValue, type Id, toId } from '../utils.js';
@@ -164,11 +165,7 @@ const TARGETS: Partial<
     what: 'Shift',
     facts: async id => {
       const record = await getShift(id);
-      return [
-        await employee(record.employee_id),
-        `${record.date} ${record.clock_in ?? '?'}-${record.clock_out ?? 'open'}`,
-        quoted(record.observations),
-      ];
+      return [await employee(record.employee_id), shiftLine(record), quoted(record.observations)];
     },
   },
   delete_project: {

@@ -138,6 +138,19 @@ describe('a shift that changed after the preview', () => {
       expect(writes).toEqual([]);
     });
 
+    it('shows the clock time and not the placeholder day of Factorial', async () => {
+      const times = { clock_in: '2000-01-01T09:00:00Z', clock_out: '2000-01-01T17:00:00.000Z' };
+      Object.assign(shift, times);
+      const { preview, answer } = await confirmed(args, () =>
+        Object.assign(shift, { clock_out: '2000-01-01T17:00:30Z' })
+      );
+      expect(preview).toContain('2026-03-02 09:00-17:00');
+      expect(preview).not.toContain('2000-01-01');
+      expect(answer).toContain('2026-03-02 09:00-17:00:30');
+      expect(answer).toContain('The plan changed');
+      expect(writes).toEqual([]);
+    });
+
     it('goes through when only the time of the last change differs', async () => {
       await confirmed(args, () => Object.assign(shift, { updated_at: '2026-03-10T10:00:00Z' }));
       expect(writes).toHaveLength(1);
@@ -153,6 +166,25 @@ describe('a shift that changed after the preview', () => {
     });
     expect(writes).toHaveLength(1);
   });
+});
+
+it('asks before a shift is deleted, and says what it was, with the clock time', async () => {
+  Object.assign(shift, {
+    employee_id: '1',
+    clock_in: '2000-01-01T09:00:00Z',
+    clock_out: '2000-01-01T17:00:00Z',
+  });
+  const client = await connect(registerAttendanceTool);
+  for (const confirm of [undefined, true]) {
+    const text = await callText(client, 'factorial_attendance', {
+      action: 'delete',
+      id: 555,
+      confirm,
+    });
+    expect(text).toContain('2026-03-02 09:00-17:00');
+    expect(text).not.toContain('2000-01-01');
+  }
+  expect(writes).toHaveLength(1);
 });
 
 describe('an edit request for a shift', () => {
