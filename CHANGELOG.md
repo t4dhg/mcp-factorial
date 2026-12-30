@@ -55,6 +55,8 @@ What may need a change in how you use the server. Each point is described furthe
 - Two terminations of one person at the same moment run one after the other, so that the second says which date it replaced.
 - `factorial_documents` with `download` says whose document it saved.
 - The question, the preview and the answer of a write made with a user login name the person it is recorded under. Before, only a write with a company API key said it, so a login of somebody else was not noticed.
+- A list of leaves or of attendance in which none of several records can be read says that Factorial may have changed its API and to look for a newer version. It blamed the first record.
+- When an action fails, for another reason than an ID that cannot exist, its error also names the parameters that the action does not take, such as `from` and `to` of `audit`, after its reason.
 - `logout --help` and `login --help` show the help. They logged out, and began a login.
 - With `FACTORIAL_AUTH_MODE=api_key`, the answers that say to log in also say that a login is not used until that setting is removed or changed, and `login` says it instead of that writes are now recorded under the user. It also says so for a mode that does not exist.
 - When Factorial answers 400 to the deletion of one record, the error also says to check the ID. Not for a project, a project task, a worker of a project or an enrolment, which are removed another way.

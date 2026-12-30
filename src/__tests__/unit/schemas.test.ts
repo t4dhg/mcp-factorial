@@ -615,4 +615,25 @@ describe('parseArray', () => {
       expect(read(record)).not.toThrow(/Ann|\(id/);
     }
   });
+
+  it('blames no single record when none of several can be read', () => {
+    const read =
+      (...records: unknown[]) =>
+      () =>
+        parseArray('Thing', item, records);
+    const changed =
+      /^API response validation failed for Thing\[0\] \(id 1\): id: .*None of the 3 records .*may have changed its API.*newer version/s;
+    expect(read({ id: 1 }, { id: 2 }, { id: 3 })).toThrow(changed);
+    expect(read({ id: 1 }, { id: 2 }, { id: 3 })).not.toThrow(/One record|look at that record/);
+    expect(read({ id: 1 }, { id: 2 })).toThrow(/None of the 2 records .*leaves them out/s);
+    // One that can be read, wherever it stands, shows that the form is the known one
+    for (const records of [
+      [{ id: 1 }, { id: 2 }, { id: 3 }, { id: 4 }, { id: '5' }],
+      [{ id: '1' }, { id: 2 }, { id: 3 }],
+      [{ id: 1 }],
+    ]) {
+      expect(read(...records)).toThrow(/One record .*look at that record/s);
+      expect(read(...records)).not.toThrow(/None of/);
+    }
+  });
 });

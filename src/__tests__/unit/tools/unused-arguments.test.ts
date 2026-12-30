@@ -87,10 +87,37 @@ it('names every one, also in a preview and also a page that is not the default',
   expect(preview.texts[1]).toContain('confirm: true');
 });
 
-it('leaves an error as it is', async () => {
+it('names it after the reason of an error, and leaves another error as it is', async () => {
   const { texts, isError } = await call('factorial_projects', { action: 'get', name: 'x' });
-  expect(texts).toEqual(['Error: id is required']);
+  expect(texts).toEqual(['Error: id is required', 'Not used, because get does not take it: name.']);
   expect(isError).toBe(true);
+  // Often the reason: the parameter has another name
+  const audit = { action: 'audit', employee_id: 2, from: '2026-03-02', to: '2026-03-06' };
+  const spelled = await call('factorial_attendance', audit);
+  expect(spelled.texts[0]).toContain('start_on and end_on');
+  expect(spelled.texts[1]).toBe('Not used, because audit does not take it: from, to.');
+  // Without a recorded person: whom and when it was about is still said
+  const clocked = await call('factorial_attendance', {
+    action: 'clock_out',
+    employee: 3,
+    clock_out: '18:00',
+  });
+  expect(clocked.isError).toBe(true);
+  expect(clocked.texts[1]).toMatch(
+    /^Not used, because clock_out does not take it: clock_out, employee\. So employee did not choose whom it is about\. So clock_out did not choose the moment, which is the present one\.$/
+  );
+  // A day without a time is refused: nothing is about the present moment
+  for (const action of ['clock_in', 'clock_out']) {
+    const dated = { action, employee_id: 2, date: '2026-03-02', [action]: '18:00' };
+    const refused = await call('factorial_attendance', dated);
+    expect(refused.texts).toEqual([
+      expect.stringContaining('date and time'),
+      `Not used, because ${action} does not take it: ${action}.`,
+    ]);
+  }
+  expect((await call('factorial_projects', { action: 'get' })).texts).toEqual([
+    'Error: id is required',
+  ]);
 });
 
 it.each([

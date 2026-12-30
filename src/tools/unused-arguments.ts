@@ -71,7 +71,6 @@ function withUnusedNamed(
     const tooLarge = idsThat(isRoundedId, Object.fromEntries(used));
     if (tooLarge) return textResponse(`Error: ${tooLarge}: ${ID_TOO_LARGE}.`);
     const result = await handler(args, ...rest);
-    if (result.isError) return result;
     const unused = given
       .filter(
         ([name]) =>
@@ -80,21 +79,31 @@ function withUnusedNamed(
       .filter(([name, value]) => !same(value, defaults[name]))
       .map(([name]) => name);
     const people = unused.filter(name => /^(employee|person|user)(s|_?(ids?|name))?$/i.test(name));
-    // Clocking takes these two as `time`, and records the present moment without it
+    // Clocking takes these two as `time`, and records the present moment without it and `date`
     const times =
-      /^clock_(in|out)$/.test(action) && args.time === undefined
+      /^clock_(in|out)$/.test(action) && args.time === undefined && args.date === undefined
         ? unused.filter(name => /^clock_(in|out)$/.test(name))
         : [];
+    const named = `Not used, because ${action} does not take it: ${unused.join(', ')}.`;
+    const whom =
+      people.length > 0 ? ` So ${people.join(' and ')} did not choose whom it is about` : '';
+    const moment =
+      times.length > 0
+        ? ` So ${times.join(' and ')} did not choose the moment, which is the present one.`
+        : '';
+    if (result.isError) {
+      if (unused.length === 0) return result;
+      // After the reason: a parameter that was spelled otherwise is often why it failed.
+      // No advice on clocking again: the call may have been recorded all the same
+      const text = named + (whom && `${whom}.`) + moment;
+      return { ...result, content: [...result.content, { type: 'text', text }] };
+    }
     const text = [
       unused.length > 0 &&
-        `Not used, because ${action} does not take it: ${unused.join(', ')}. What follows is the same as without it.` +
-          (people.length > 0
-            ? ` So ${people.join(' and ')} did not choose whom it is about: look at whom it names.`
-            : '') +
-          (times.length > 0
-            ? ` So ${times.join(' and ')} did not choose the moment, which is the present one. Another one is given with date and time, ` +
-              'and a shift that is already recorded is corrected with update and its id.'
-            : ''),
+        `${named} What follows is the same as without it.` +
+          (whom && `${whom}: look at whom it names.`) +
+          (moment &&
+            `${moment} Another one is given with date and time, and a shift that is already recorded is corrected with update and its id.`),
       changedPaging({ ...Object.fromEntries(used), action }),
     ]
       .filter(Boolean)

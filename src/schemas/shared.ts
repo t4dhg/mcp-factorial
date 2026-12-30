@@ -109,6 +109,11 @@ const ONE_STOPS_ALL =
   'One record in a form that this server does not know stops the whole list, so that it is not given without it. ' +
   'Asking for the same again will not help: look at that record in Factorial, or ask for a list that leaves it out.';
 
+/** The same when none of several records can be read: no single one is the reason */
+const none = (count: number): string =>
+  `None of the ${count} records that came has a form that this server knows, so Factorial may have changed its API. ` +
+  'Asking for the same again will not help: look for a newer version of this server, or ask for a list that leaves them out, and look in Factorial itself meanwhile.';
+
 /**
  * Parse an array of items against a schema
  */
@@ -123,9 +128,10 @@ export function parseArray<T>(schemaName: string, itemSchema: z.ZodSchema<T>, da
       // Hours of a day have an ID such as 2_2026-03-02
       const id: unknown = (item as { id?: unknown } | null)?.id;
       const which = /^\d+(_\d{4}-\d{2}-\d{2})?$/.test(String(id)) ? ` (id ${String(id)})` : '';
+      const noneFits = data.length > 1 && !data.some(other => itemSchema.safeParse(other).success);
       throw new SchemaValidationError(
         `${schemaName}[${index}]${which}`,
-        `${issues}. ${ONE_STOPS_ALL}`,
+        `${issues}. ${noneFits ? none(data.length) : ONE_STOPS_ALL}`,
         { item }
       );
     }
