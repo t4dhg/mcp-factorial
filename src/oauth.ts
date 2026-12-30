@@ -124,6 +124,9 @@ export function getOAuth2Config(): OAuth2Config {
   return { clientId, clientSecret, refreshToken };
 }
 
+/** Factorial refused the token request, as it would for every further document */
+export class TokenRefusedError extends Error {}
+
 /**
  * Refresh the access token using the refresh token
  */
@@ -172,7 +175,7 @@ async function refreshAccessToken(config: OAuth2Config): Promise<CachedToken> {
       // Use generic error message
     }
 
-    throw new Error(errorMessage);
+    throw new TokenRefusedError(errorMessage);
   }
 
   // An error of the JSON parser would quote the body, which holds the tokens.

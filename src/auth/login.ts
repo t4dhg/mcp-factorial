@@ -351,9 +351,9 @@ const who = (login: StoredLogin): string =>
   `${login.employee_name ?? 'an employee'} (employee ${login.employee_id})`;
 
 /**
- * The new token is sent to the configured API to learn whose it is, the code
- * to the configured token endpoint, and the browser to the redirect address
- * carrying the code. Anything other than Factorial's own hosts, and a redirect
+ * The browser opens the authorize page, where a password is typed. The new token
+ * is sent to the configured API to learn whose it is, the code to the configured
+ * token endpoint, and the browser to the redirect address carrying the code. Anything other than Factorial's own hosts, and a redirect
  * address taken from a `.env` file nobody named, is shown and confirmed before
  * a browser opens.
  */
@@ -367,6 +367,11 @@ async function confirmDestinations(io: LoginIo, settings: LoginSettings): Promis
   }
   const configured = configuredOrigins();
   const unusual: string[] = [];
+  // Factorial's login page is on the host that gives the tokens
+  const page = new URL(oauthEndpoints().authorize).origin;
+  if (page !== FACTORIAL_ORIGINS.token_origin) {
+    unusual.push(`  login page: ${page} (FACTORIAL_OAUTH_AUTHORIZE_URL)`);
+  }
   if (configured.token_origin !== FACTORIAL_ORIGINS.token_origin) {
     unusual.push(`  token endpoint: ${configured.token_origin} (FACTORIAL_OAUTH_TOKEN_URL)`);
   }

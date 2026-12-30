@@ -520,6 +520,20 @@ describe('login', () => {
       expect(mockFetch).not.toHaveBeenCalled();
     });
 
+    it('names a login page on another host before the browser opens', async () => {
+      routeFetch();
+      process.env.FACTORIAL_OAUTH_AUTHORIZE_URL = 'https://page.example.test/oauth/authorize';
+      const seen = { prompts: [] as string[], opened: [] as string[], printed: [] as string[] };
+
+      await expect(runLogin(io([''], seen))).rejects.toThrow(/Nothing was sent/);
+
+      expect(seen.printed.join('\n')).toContain(
+        'login page: https://page.example.test (FACTORIAL_OAUTH_AUTHORIZE_URL)'
+      );
+      expect(seen.opened).toEqual([]);
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
     it('goes ahead once confirmed, and binds the login to those addresses', async () => {
       routeFetch();
       process.env.FACTORIAL_BASE_URL = 'https://api.example.test/resources/';

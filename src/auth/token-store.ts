@@ -25,6 +25,7 @@ import { dirname, join } from 'node:path';
 import * as z from 'zod';
 import { fileSetting } from '../config.js';
 import { ConfigurationError, neverQuote } from '../errors.js';
+import { resolveOutputDir } from '../utils.js';
 
 const StoredLoginSchema = z.object({
   version: z.literal(1),
@@ -57,7 +58,8 @@ const FILE_NAME = 'login.json';
 /** FACTORIAL_TOKEN_FILE, or login.json in the user's config directory */
 export function tokenFilePath(): string {
   const explicit = fileSetting('FACTORIAL_TOKEN_FILE');
-  if (explicit) return explicit;
+  // An MCP client hands ~ on as it is written, where a shell gives `login` the home directory
+  if (explicit) return explicit.startsWith('~') ? resolveOutputDir(explicit) : explicit;
   const xdg = process.env.XDG_CONFIG_HOME?.trim();
   if (xdg) return join(xdg, APP_DIR, FILE_NAME);
   if (process.platform === 'win32' && process.env.APPDATA) {

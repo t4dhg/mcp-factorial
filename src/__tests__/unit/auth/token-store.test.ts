@@ -9,7 +9,7 @@ import {
   readdirSync,
   symlinkSync,
 } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   tokenFilePath,
@@ -48,6 +48,13 @@ describe('token store', () => {
 
   it('uses FACTORIAL_TOKEN_FILE when set', () => {
     expect(tokenFilePath()).toBe(join(dir, 'nested', 'login.json'));
+  });
+
+  it.skipIf(process.platform === 'win32')('takes ~ as the home directory', () => {
+    process.env.FACTORIAL_TOKEN_FILE = '~/kept/login.json';
+    expect(tokenFilePath()).toBe(join(homedir(), 'kept', 'login.json'));
+    process.env.FACTORIAL_TOKEN_FILE = './~/login.json';
+    expect(tokenFilePath()).toBe('./~/login.json');
   });
 
   it('defaults to the user config directory, never the working directory', () => {

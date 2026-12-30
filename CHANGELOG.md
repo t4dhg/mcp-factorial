@@ -47,6 +47,9 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- `login` names a login page on another host (`FACTORIAL_OAUTH_AUTHORIZE_URL`) and asks before it opens the browser, as it did for the other addresses.
+- `FACTORIAL_TOKEN_FILE` may begin with `~/`. An MCP client passes it on as it is written, so the server did not see the login and wrote with the company key. A login that was kept in a folder named `~` is no longer read: log in again, and delete that file.
+- `download_payslips` stops at the first payslip when the token request of the older `FACTORIAL_OAUTH_REFRESH_TOKEN` settings is refused.
 - A request that changes something and is answered with a redirect to the same host says so. It said that the credentials "were not sent there", which reads as if another host had been named. `download_payslips` also stops at the first payslip when Factorial answers the renewal of the login with an error such as 429 or 503.
 - `factorial_time_off` `update` says when it moved a leave that was already approved that the approval was for the days before, and that its approver should know of the new ones.
 - An error whose answer is a list gives the reason in its first entry, also for 401, 403, 404, 409 and 500, and an error with an OAuth code (`invalid_token`) also gives the description beside it.

@@ -26,7 +26,12 @@ import {
   LoginRequiredError,
 } from '../auth/mode.js';
 import { readStoredLogin } from '../auth/token-store.js';
-import { isOAuth2Configured, getOAuth2AccessToken, OAUTH_ENV_ORIGIN } from '../oauth.js';
+import {
+  isOAuth2Configured,
+  getOAuth2AccessToken,
+  OAUTH_ENV_ORIGIN,
+  TokenRefusedError,
+} from '../oauth.js';
 import {
   buildPaginationParams,
   paginateResponse,
@@ -707,7 +712,8 @@ export async function downloadEmployeePayslips(
           ? 'limit'
           : error instanceof LoginRequiredError ||
               error instanceof LoginNotRenewedError ||
-              error instanceof OAuthTokenError
+              error instanceof OAuthTokenError ||
+              error instanceof TokenRefusedError
             ? 'problem with the login'
             : error instanceof NetworkError
               ? 'problem with the connection'

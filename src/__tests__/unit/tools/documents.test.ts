@@ -986,6 +986,29 @@ describe('factorial_documents downloads', () => {
     }
   );
 
+  it.each([
+    [400, { error: 'invalid_grant' }, 'OAuth2 refresh token has expired'],
+    [503, {}, 'OAuth2 token refresh failed: 503'],
+  ])('stops when the older settings get no token: %s', async (status, body, reason) => {
+    rmSync(join(directory, 'config'), { recursive: true });
+    vi.stubEnv('FACTORIAL_OAUTH_CLIENT_ID', 'client-2');
+    vi.stubEnv('FACTORIAL_OAUTH_CLIENT_SECRET', 'placeholder');
+    vi.stubEnv('FACTORIAL_OAUTH_REFRESH_TOKEN', 'placeholder');
+    const respond = fetch;
+    let asked = 0;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      if (!url.endsWith('/oauth/token')) return respond(url, init);
+      asked += 1;
+      return Promise.resolve(Response.json(body, { status }));
+    });
+    const text = await call({ action: 'download_payslips', employee_id: 5 });
+    expect(text).toContain(`document 201: ${reason}`);
+    expect(text).toContain(
+      'document 202: not asked for, because of the same problem with the login'
+    );
+    expect(asked).toBe(1);
+  });
+
   it('keeps the reason of a token request that was redirected', async () => {
     rmSync(join(directory, 'config'), { recursive: true });
     vi.stubEnv('FACTORIAL_OAUTH_CLIENT_ID', 'client-2');
