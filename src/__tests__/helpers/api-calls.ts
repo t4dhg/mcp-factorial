@@ -227,6 +227,7 @@ export const CALLS: Record<string, () => Promise<unknown>> = {
       api.listSameRecords('time record', { project_worker_id: 7, attendance_shift_id: 7 }),
     ]),
   listAllEmployees: () => api.listAllEmployees(),
+  getEmployeesTogether: () => api.getEmployeesTogether([2, 3, 4, 5, 6, 7]),
   getEmployee: () => api.getEmployee(7),
   createEmployee: () => api.createEmployee(employee),
   updateEmployee: () => api.updateEmployee(7, employee),

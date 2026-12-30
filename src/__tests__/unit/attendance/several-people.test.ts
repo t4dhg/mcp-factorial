@@ -5,7 +5,7 @@ vi.stubEnv('FACTORIAL_API_KEY', 'test-key');
 
 const { registerAttendanceTool } = await import('../../../tools/attendance.js');
 const { clearResolvedNames } = await import('../../../attendance/identity.js');
-const { clearCache } = await import('../../../api.js');
+const { clearCache, getEmployee, getEmployeesTogether } = await import('../../../api.js');
 
 type Answer = { content: Array<{ text: string }>; isError?: boolean };
 let handler: (args: Record<string, unknown>) => Promise<Answer>;
@@ -295,6 +295,118 @@ describe('audit of several people', () => {
     clearCache();
     company['/employees/employees'] = 404;
     expect(await audit({ employee_ids: [2, 3] })).toContain('Employee 3 could not be resolved');
+  });
+
+  describe('of many', () => {
+    const ids = Array.from({ length: 12 }, (_, i) => 100 + i);
+    const person = (id: number) => ({ id: String(id), full_name: `Person ${id}`, active: true });
+    const readAlone = () =>
+      asked.filter(({ pathname }) => /\/employees\/employees\/\d/.test(pathname)).length;
+    const readList = () =>
+      asked.filter(({ pathname }) => pathname.endsWith('/employees/employees')).length;
+
+    const lines = (text: string) => ids.filter(id => text.includes(`- Person ${id} (${id}):`));
+
+    it('reads the people in one request, and one by one only who is not in it', async () => {
+      company['/employees/employees'] = [person(7), ...ids.slice(1).map(person)];
+      people[100] = person(100);
+      const text = await audit({ employee_ids: ids });
+      expect(text).toContain('Attendance of 12 people');
+      expect(lines(text)).toEqual(ids);
+      expect([readList(), readAlone()]).toEqual([1, 1]);
+      const { searchParams } = asked.find(({ pathname }) => pathname.endsWith('/employees'))!;
+      expect(searchParams.getAll('ids[]')).toEqual(ids.map(String));
+      expect(searchParams.get('limit')).toBe('100');
+      await audit({ employee_ids: ids });
+      expect([readList(), readAlone()]).toEqual([1, 1]);
+    });
+
+    it('asks only for who was not read before', async () => {
+      company['/employees/employees'] = ids.map(person);
+      ids.forEach(id => (people[id] = person(id)));
+      await audit({ employee_ids: ids.slice(0, 8) });
+      await audit({ employee_ids: ids.slice(0, 9) });
+      expect([readList(), readAlone()]).toEqual([1, 1]);
+      await audit({ employee_ids: ids });
+      expect([readList(), readAlone()]).toEqual([2, 1]);
+      expect(
+        asked.map(({ searchParams }) => searchParams.getAll('ids[]')).filter(some => some.length)
+      ).toEqual([ids.slice(0, 8).map(String), ids.slice(9).map(String)]);
+    });
+
+    it('asks for 100 at a time', async () => {
+      const many = Array.from({ length: 101 }, (_, i) => 100 + i);
+      many.forEach(id => (people[id] = person(id)));
+      company['/employees/employees'] = many.map(person);
+      await getEmployeesTogether(many);
+      expect(asked.map(({ searchParams }) => searchParams.getAll('ids[]').length)).toEqual([
+        100, 1,
+      ]);
+    });
+
+    it('keeps an ID too large for a number apart from its neighbour', async () => {
+      const [id, next] = ['9007199254740993', '9007199254740992'];
+      company['/employees/employees'] = [next, id, '5'].map(one => ({
+        id: one,
+        full_name: `Person ${one}`,
+        active: true,
+      }));
+      await getEmployeesTogether([id, next, 5]);
+      expect((await getEmployee(id)).full_name).toBe(`Person ${id}`);
+      expect(asked).toHaveLength(1);
+    });
+
+    it('does not keep what a write overtook', async () => {
+      company['/employees/employees'] = ids.map(person);
+      ids.forEach(id => (people[id] = person(id)));
+      const reading = getEmployeesTogether(ids);
+      clearCache();
+      await reading;
+      await getEmployee(ids[0]);
+      expect(readAlone()).toBe(1);
+    });
+
+    it('reads two one by one', async () => {
+      ids.forEach(id => (people[id] = person(id)));
+      await audit({ employee_ids: ids.slice(0, 2) });
+      expect([readList(), readAlone()]).toEqual([0, 2]);
+    });
+
+    it('reads them one by one when the list is refused or holds no records', async () => {
+      ids.forEach(id => (people[id] = person(id)));
+      for (const answer of [403, 500, [null] as unknown as Row[]]) {
+        company['/employees/employees'] = answer;
+        clearCache();
+        clearResolvedNames();
+        asked = [];
+        expect(lines(await audit({ employee_ids: ids }))).toEqual(ids);
+        expect([readList(), readAlone()], JSON.stringify(answer)).toEqual([1, 12]);
+      }
+    });
+
+    it('waits 5 seconds at most for the list', async () => {
+      ids.forEach(id => (people[id] = person(id)));
+      vi.useFakeTimers();
+      const answer = fetch;
+      vi.stubGlobal('fetch', (input: string) =>
+        input.includes('ids%5B%5D') || input.includes('ids[]')
+          ? new Promise(() => undefined)
+          : answer(input)
+      );
+      let done = false;
+      const reading = getEmployeesTogether(ids).then(() => (done = true));
+      await vi.advanceTimersByTimeAsync(4_900);
+      expect(done).toBe(false);
+      await vi.advanceTimersByTimeAsync(200);
+      await reading;
+      expect(done).toBe(true);
+    });
+
+    it('still says who is nobody', async () => {
+      company['/employees/employees'] = ids.slice(1).map(person);
+      const text = await audit({ employee_ids: ids });
+      expect(text).toMatch(/gives no employee for this ID: 100\.\n\nAttendance of 11 people/);
+    });
   });
 
   it('keeps every one of many people, in the order asked for', async () => {

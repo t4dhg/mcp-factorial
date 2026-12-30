@@ -18,6 +18,7 @@ import {
   listShiftsInRange,
   listWorkedTimes,
 } from '../api/attendance.js';
+import { getEmployeesTogether } from '../api/employees.js';
 import { listLeavesInRange } from '../api/time-off.js';
 import type { AttendanceReview, Shift } from '../schemas.js';
 import {
@@ -269,6 +270,7 @@ export async function buildLedgers(
   [startOn, endOn].forEach(assertDate);
   const dates = enumerateDates(startOn, endOn);
   const now = new Date();
+  await getEmployeesTogether(employeeIds);
   const named = await inGroups(employeeIds, async id => {
     try {
       return [{ id, name: await resolveEmployeeName(id) }];

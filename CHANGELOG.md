@@ -41,6 +41,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- `factorial_attendance` `audit` with `employee_ids` of three people or more reads the employees with one request for each 100 of them, instead of one for each.
 - `factorial_ats` `update_posting` to `unlisted` says so when it is confirmed within an hour with another title or description than the question showed, or for a posting whose title or status changed since.
 - `factorial_time_off` `list_allowances` with `employee_ids` marks each balance of somebody whose last day has passed while Factorial still calls them active with `has_left: true`. Only a sentence above the list said it.
 - `birthday_month` counts a birthday in a month that does not exist among those that cannot be read, instead of leaving it out without a word.

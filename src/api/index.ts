@@ -14,6 +14,7 @@ export {
   listEmployees,
   getEmployee,
   listAllEmployees,
+  getEmployeesTogether,
   searchEmployees,
   createEmployee,
   updateEmployee,

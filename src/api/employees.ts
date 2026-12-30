@@ -5,6 +5,7 @@
 import { withField } from './filtered-list.js';
 import {
   fetchList,
+  fetchPage,
   fetchOne,
   postOne,
   patchOne,
@@ -19,7 +20,7 @@ import {
 } from '../pagination.js';
 import type { Employee, Team, CreateEmployeeInput, UpdateEmployeeInput } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
-import { validateId, withoutAccents, type Id, monthAndDay } from '../utils.js';
+import { inTime, validateId, withoutAccents, type Id, monthAndDay } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import { NotFoundError, UnknownEmployeeError } from '../errors.js';
 import type { ListEmployeesOptions } from '../types.js';
@@ -180,6 +181,49 @@ export async function getEmployee(id: Id, options?: { fresh?: boolean }): Promis
   }
 
   return employee;
+}
+
+/** Fewer people than this are read one by one */
+const TOGETHER_FROM = 3;
+const IDS_PER_PAGE = 100;
+const TOGETHER_WAIT_MS = 5_000;
+
+/**
+ * Read the people who are not in the cache with one request for each 100, so
+ * that getEmployee finds them there. A record read this way is the same as the
+ * one read alone (verified live on 2026-12-30). Whoever is not in the answer,
+ * or all when it cannot be read in time, is left for getEmployee, which says
+ * what is wrong.
+ */
+export async function getEmployeesTogether(ids: Id[]): Promise<void> {
+  const missing = [...new Set(ids.map(String))].filter(id => !cache.get(`employee:${id}`));
+  if (missing.length < TOGETHER_FROM) return;
+  const read = async (some: string[]) => {
+    const { data } = await fetchPage<Employee | null>(ENDPOINTS.employees, {
+      params: { ids: some, page: 1, limit: IDS_PER_PAGE },
+      noRetry: true,
+    });
+    return new Map(data.map(person => [String(person?.id), person]));
+  };
+  const reads: Array<Promise<unknown>> = [];
+  for (let first = 0; first < missing.length; first += IDS_PER_PAGE) {
+    const some = missing.slice(first, first + IDS_PER_PAGE);
+    const people = inTime(read(some), TOGETHER_WAIT_MS);
+    reads.push(
+      ...some.map(id =>
+        cached(
+          `employee:${id}`,
+          async () => {
+            const person = (await people).get(id);
+            if (!person) throw new UnknownEmployeeError(`Employee ${id} is not in the answer.`);
+            return person;
+          },
+          CACHE_TTL.employees
+        )
+      )
+    );
+  }
+  await Promise.allSettled(reads);
 }
 
 /**
