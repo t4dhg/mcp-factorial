@@ -123,7 +123,7 @@ const HOW_TO_FIX =
 /** The sentence every write-capable tool description carries */
 export const ATTRIBUTION_RULE =
   "Attribution: a write made with a user login is recorded as that user's. One made with a company " +
-  "API key is under the key's account, not under you, as its preview and result say: tell the user.";
+  "API key is under the key's account, not under you, as the answer says: tell the user.";
 
 /** Tools with no write action; every other tool gets ATTRIBUTION_RULE */
 export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([

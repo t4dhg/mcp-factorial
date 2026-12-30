@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { ATTRIBUTION_RULE } from '../../auth/attribution.js';
 import { server } from '../../tools/index.js';
 
 /** Actions that only read start with one of these; any other counts as a write */
@@ -31,6 +32,9 @@ describe('tool annotations', () => {
       'factorial_documents',
     ]);
     expect(marked({ readOnlyHint: false, destructiveHint: true })).toHaveLength(9);
+    // Whose name a write is recorded under is said by those nine, and only by them
+    const saysWhose = tools.filter(t => t.description?.endsWith(ATTRIBUTION_RULE)).map(t => t.name);
+    expect(saysWhose.sort()).toEqual(marked({ readOnlyHint: false, destructiveHint: true }));
 
     const writes = (name: string) => {
       const tool = tools.find(t => t.name === name);
