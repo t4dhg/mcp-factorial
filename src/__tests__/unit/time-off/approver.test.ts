@@ -404,6 +404,48 @@ describe('list_leaves approver fields', () => {
   });
 });
 
+describe('list_leaves of several people', () => {
+  const ask = async (args: Record<string, unknown>) =>
+    (await capture().handler({ action: 'list_leaves', page: 1, limit: 100, ...args })).content[0]
+      .text;
+
+  it('gives the leaves of these people, and says who has none and who is unknown', async () => {
+    const text = await ask({ employee_ids: [3, 4, 5, 5, 99] });
+    expect(rows(text).map(row => row.id)).toEqual(['11', '12', '14']);
+    expect(gets('/timeoff/leaves')[0].search.getAll('employee_ids[]')).toContain('4');
+    expect(text).toContain('with employee_ids 3, 4, 5, 5, 99');
+    expect(text).toContain('No leave here of 5.');
+    expect(text).toContain('Not in the list of employees, so check the ID: 99.');
+    expect(await ask({ employee_ids: [3, 4] })).not.toMatch(/No leave|Not in the list/);
+  });
+
+  it('tells two long IDs apart that are the same as a number', async () => {
+    const [one, other] = ['9007199254740992', '9007199254740993'];
+    employees.push(person(one, 'First', null), person(other, 'Second', null));
+    leaves.push(leave('15', one, true));
+    const text = await ask({ employee_ids: [one, other] });
+    expect(rows(text).map(row => row.id)).toEqual(['15']);
+    expect(text).toContain(`No leave here of ${other}.`);
+  });
+
+  it('does not say that somebody has none when only a page is shown', async () => {
+    expect(await ask({ employee_ids: [3, 4], limit: 1 })).toContain('No leave on this page of 4.');
+    // The last page is only a page too
+    const last = await ask({ employee_ids: [3, 4], limit: 1, page: 3 });
+    expect(last).toContain('No leave on this page of ');
+    expect(last).not.toContain('No leave here');
+  });
+
+  it.each([
+    [{ employee_ids: [] }, 'employee_ids is empty'],
+    [{ employee_ids: [3], employee_id: 4 }, 'give employee_ids or employee_id, not both'],
+    [{ employee_ids: [3], pending_for_me: true }, 'give employee_ids or pending_for_me, not both'],
+  ])('reads nothing for %j', async (args, said) => {
+    expect(await ask(args)).toContain(said);
+    expect(requests).toEqual([]);
+  });
+});
+
 describe('list_leaves pending_for_me', () => {
   it('returns only pending leaves whose approver is the caller', async () => {
     const { handler } = capture();

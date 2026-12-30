@@ -239,6 +239,7 @@ const TABLE = {
   factorial_time_off: {
     list_leaves: [
       'employee_id',
+      'employee_ids',
       'fields',
       'finish_on',
       'leave_type_id',

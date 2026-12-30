@@ -12,6 +12,7 @@ import { inTurnOfLeave } from '../attendance/turns.js';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation, notDays } from './shared.js';
+import { idParam, inputArray } from '../schemas/shared.js';
 import { aboutTarget, forgetQuestion, whatItWas } from './targets.js';
 import { nothingNew, notShown, notUpdated, requireChange } from './saved.js';
 import {
@@ -66,7 +67,6 @@ import {
   type LeaveRouting,
 } from '../time-off/approver.js';
 import type { Employee, Leave } from '../schemas.js';
-import { idParam } from '../schemas/shared.js';
 
 /** One list row: the leave's own fields, then who decides it */
 function leaveRow(
@@ -347,6 +347,11 @@ export function registerTimeOffTool(server: McpServer) {
           .describe(
             'Employee ID. If you leave it out, create and list_allowances say which is yours, if the server knows'
           ),
+        employee_ids: inputArray(idParam)
+          .optional()
+          .describe(
+            'list_leaves: several employees instead of one, such as the employee_ids of a team'
+          ),
         leave_type_id: idParam
           .optional()
           .describe('Leave type ID. list_leaves shows only that type'),
@@ -415,10 +420,25 @@ export function registerTimeOffTool(server: McpServer) {
       const answer = async () => {
         switch (args.action) {
           case 'list_leaves': {
+            const several = args.employee_ids;
+            const instead = args.pending_for_me
+              ? 'pending_for_me'
+              : args.employee_id && 'employee_id';
+            if (several && instead) {
+              return textResponse(
+                `Error: give employee_ids or ${instead}, not both. Nothing was read.`
+              );
+            }
+            if (several?.length === 0) {
+              return textResponse(
+                'Error: employee_ids is empty, so it names nobody. Leave it out for the leaves of everybody. Nothing was read.'
+              );
+            }
             const callerId = getCallerEmployeeId();
             const compact = args.fields === 'compact';
             const asked = {
               employee_id: args.employee_id,
+              employee_ids: several?.join(', '),
               leave_type_id: args.leave_type_id,
               start_on: args.start_on,
               finish_on: args.finish_on,
@@ -482,7 +502,7 @@ export function registerTimeOffTool(server: McpServer) {
             }
 
             const result = await listLeaves({
-              employee_ids: args.employee_id ? [args.employee_id] : undefined,
+              employee_ids: several ?? (args.employee_id ? [args.employee_id] : undefined),
               leave_type_id: args.leave_type_id,
               from: args.start_on,
               to: args.finish_on,
@@ -506,6 +526,18 @@ export function registerTimeOffTool(server: McpServer) {
               rejected.length > 0 && `${rejected.length} rejected: ${daysOf(rejected)}.`,
             ].filter(Boolean);
             const partial = result.meta.page > 1 || result.meta.hasNextPage;
+            const without = [...new Set(several?.map(String))].filter(
+              id => !result.data.some(l => String(l.employee_id) === id)
+            );
+            const unknown = without.filter(id => !directory.has(id));
+            const none = without.filter(id => directory.has(id));
+            const nobody =
+              (none.length > 0
+                ? `\n\nNo leave ${partial ? 'on this page' : 'here'} of ${none.join(', ')}.`
+                : '') +
+              (unknown.length > 0
+                ? `\n\nNot in the list of employees, so check the ID: ${unknown.join(', ')}.`
+                : '');
             const pendingNote =
               counts.length > 0
                 ? `\n\n${partial ? 'On this page only, ' : ''}${counts.join(' ')} These do not block attendance writes and are not counted as ` +
@@ -513,7 +545,7 @@ export function registerTimeOffTool(server: McpServer) {
                   'has approved leave is usually a duplicate worth cleaning up.'
                 : '';
             return textResponse(
-              `${unread}Found ${result.data.length} leaves${narrowedBy(asked)} (${formatPaginationInfo(result.meta)}):\n\n${leaveRows(summary, compact)}${pendingNote}${routingNote(summary, callerId !== undefined)}`
+              `${unread}Found ${result.data.length} leaves${narrowedBy(asked)} (${formatPaginationInfo(result.meta)}):\n\n${leaveRows(summary, compact)}${nobody}${pendingNote}${routingNote(summary, callerId !== undefined)}`
             );
           }
 
