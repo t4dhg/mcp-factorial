@@ -27,7 +27,7 @@ import {
   getLeaveTypeNames,
   goneWords,
 } from '../api/index.js';
-import { HOURS_UNSAID, hoursUnsaid, shiftLine } from '../attendance/planner.js';
+import { HOURS_UNSAID, hoursUnsaid, shiftLine, shownTime } from '../attendance/planner.js';
 import { displayName } from '../time-off/approver.js';
 import { readerKey } from '../auth/mode.js';
 import { cache } from '../cache.js';
@@ -129,7 +129,7 @@ async function leave(id: Id): Promise<Fact[]> {
       is: String(record.leave_type_id),
     },
     record.half_day && `half day (${record.half_day})`,
-    record.start_time && `from ${record.start_time}`,
+    record.start_time && `from ${shownTime(record.start_time)}`,
     record.hours_amount_in_cents ? `${record.hours_amount_in_cents / 100} hours` : null,
     !record.hours_amount_in_cents && hoursUnsaid(record) && HOURS_UNSAID,
     record.approved === null ? 'pending' : record.approved ? 'approved' : 'rejected',
@@ -151,7 +151,7 @@ const TARGETS: Partial<
     facts: async id => {
       const record = await getEmployee(id, { fresh: true });
       return [
-        quoted(record.full_name),
+        quoted(displayName(record)),
         quoted(record.email),
         record.terminated_on && `already has the termination date ${record.terminated_on}`,
       ];
@@ -242,7 +242,7 @@ const TARGETS: Partial<
     what: 'Candidate',
     facts: async id => {
       const record = await getCandidate(id);
-      return [quoted(record.full_name), quoted(record.email)];
+      return [quoted(displayName(record)), quoted(record.email)];
     },
   },
   delete_application: {
@@ -250,7 +250,7 @@ const TARGETS: Partial<
     facts: async id => {
       const record = await getApplication(id);
       return Promise.all([
-        named('candidate', record.ats_candidate_id, async n => (await getCandidate(n)).full_name),
+        named('candidate', record.ats_candidate_id, async n => displayName(await getCandidate(n))),
         named(
           'job posting',
           record.ats_job_posting_id,

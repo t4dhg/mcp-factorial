@@ -710,9 +710,10 @@ export function registerTimeOffTool(server: McpServer) {
             if (!args.id) return textResponse('Error: id is required');
             const leave = await getLeave(args.id);
             const routing = await routeSingleLeave(leave);
+            const { start_time: startsAt, hours } = hoursOf(leave);
             const [leave_type_name = null] = await getLeaveTypeNames([leave]);
             return textResponse(
-              `Leave details:${typesNotNamed([leave], [leave_type_name])}${hoursUnsaid(leave) ? ' Factorial did not send whether this leave is for some hours only.' : ''}\n\n${withoutEnd([leave])}${asJson({ ...leave, hours: hoursOf(leave).hours, leave_type_name, ...routing })}`
+              `Leave details:${typesNotNamed([leave], [leave_type_name])}${hoursUnsaid(leave) ? ' Factorial did not send whether this leave is for some hours only.' : ''}${startsAt !== leave.start_time && startsAt ? ` It is for some hours, from ${startsAt}: of start_time only the clock time counts.` : ''}\n\n${withoutEnd([leave])}${asJson({ ...leave, hours, leave_type_name, ...routing })}`
             );
           }
 

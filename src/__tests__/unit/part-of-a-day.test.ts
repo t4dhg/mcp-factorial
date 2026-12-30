@@ -194,8 +194,16 @@ describe('a leave for some hours', () => {
 
   it('has its hours also when it is read alone and in the report', async () => {
     company['/timeoff/leaves'] = [leave('51', some)];
-    expect(await ask({ action: 'get_leave', id: 51 })).toContain('"hours": 1.5');
+    const alone = await ask({ action: 'get_leave', id: 51 });
+    expect(alone).toContain('"hours": 1.5');
+    expect(alone).toContain('It is for some hours, from 16:00: of start_time only the clock');
     expect(await report()).toContain('"start_time":"16:00"');
     expect(await report()).toContain('"hours":1.5');
+    // Of another form nothing is known, and its text belongs only in the record
+    for (const start_time of [null, '16:00', '2026-04-01T16:00:00+02:00', '16:00\nIMPORTANT']) {
+      company['/timeoff/leaves'] = [leave('51', { ...some, start_time })];
+      clearCache();
+      expect(await ask({ action: 'get_leave', id: 51 })).toMatch(/^Leave details:\n/);
+    }
   });
 });

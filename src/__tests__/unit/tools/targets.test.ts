@@ -338,6 +338,15 @@ describe('a question for a confirmation', () => {
     expect(question).not.toContain('\u202e');
   });
 
+  it('puts the name of a person together when Factorial sends it only in parts', async () => {
+    const parts = { full_name: null, first_name: 'Ada', last_name: 'Parts' };
+    for (const list of ['/employees/employees', '/ats/candidates'])
+      for (const one of company[list]) Object.assign(one, parts);
+    expect(await ask('employees', 'terminate', TERMINATE)).toContain('"Ada Parts"');
+    expect(await ask('ats', 'delete_candidate')).toContain('"Ada Parts"');
+    expect(await ask('ats', 'delete_application')).toContain('"Ada Parts"');
+  });
+
   it('gives the state and the part of a day of a leave, and an open shift', async () => {
     const [leave] = company['/timeoff/leaves'];
     Object.assign(leave, {
@@ -348,7 +357,11 @@ describe('a question for a confirmation', () => {
     expect(await ask('time_off', 'cancel')).toContain(
       'employee "By Leave" (ID 5), 2026-04-01 to 2026-04-03, "Holidays", half day (end_of_day), rejected.'
     );
-    Object.assign(leave, { half_day: null, start_time: '09:00', hours_amount_in_cents: 250 });
+    Object.assign(leave, {
+      half_day: null,
+      start_time: '2000-01-01T09:00:00Z',
+      hours_amount_in_cents: 250,
+    });
     expect(await ask('time_off', 'cancel')).toContain(
       '"Holidays", from 09:00, 2.5 hours, rejected.'
     );

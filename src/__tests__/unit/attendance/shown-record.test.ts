@@ -591,6 +591,7 @@ describe('a leave decided for another approver', () => {
     ['half day', { half_day: null }, '("Holidays")'],
     ['leave type', { leave_type_id: '99', leave_type_name: null }, 'leave type 99'],
     ['start', { start_time: '10:00' }, 'from 10:00'],
+    ['start in the other form', { start_time: '2000-01-01T10:00:00Z' }, ', from 10:00'],
     ['length', { hours_amount_in_cents: 450 }, '4.5 hours'],
     ['note', { description: 'Moved' }, 'note "Moved"'],
     ['state', { deleted_at: '2026-03-30T08:00:00Z' }, 'CANCELLED on 2026-03-30'],

@@ -27,7 +27,7 @@ import { withField } from '../api/filtered-list.js';
 import { getLeave, getLeaveTypeNames, type ApproverOverride } from '../api/time-off.js';
 import { getConfiguredEmployeeId, resolveEmployeeName } from '../attendance/identity.js';
 import { payloadFingerprint } from '../attendance/gate.js';
-import { HOURS_UNSAID, hoursUnsaid } from '../attendance/planner.js';
+import { HOURS_UNSAID, hoursUnsaid, shownTime } from '../attendance/planner.js';
 import {
   companyKeyApprovalsAllowed,
   LOGIN_COMMAND,
@@ -353,7 +353,7 @@ export async function checkLeaveApprover(
       : `leave type ${leave.leave_type_id}`;
   const details = [
     leave.half_day && `half day (${plainLine(leave.half_day)})`,
-    leave.start_time && `from ${plainLine(leave.start_time)}`,
+    leave.start_time && `from ${plainLine(shownTime(leave.start_time))}`,
     leave.hours_amount_in_cents && `${leave.hours_amount_in_cents / 100} hours`,
     !leave.hours_amount_in_cents && hoursUnsaid(leave) && HOURS_UNSAID,
     leave.description && `note ${quotedValue(leave.description)}`,
