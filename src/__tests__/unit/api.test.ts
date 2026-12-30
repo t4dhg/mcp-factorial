@@ -434,14 +434,14 @@ describe('API Client', () => {
         }
       );
 
-      it('should throw error when document not found in fallback', async () => {
+      it.each([404, 400])('says that a document is not found after a %i', async status => {
         const documents = [{ ...documentRecord, id: '2', filename: 'Policy.pdf' }];
 
-        // First call (direct endpoint) returns 404
+        // The direct endpoint
         mockFetch.mockResolvedValueOnce({
           ok: false,
-          status: 404,
-          text: async () => 'Not found',
+          status,
+          text: async () => 'Invented reason',
         });
 
         // Second call (fallback list endpoint) succeeds but doesn't have the document
@@ -452,7 +452,9 @@ describe('API Client', () => {
         });
 
         await expect(getDocument(999)).rejects.toThrow(
-          /^Document with ID 999 not found[^]*get_by_employee[^]*download_payslips[^]*from Factorial itself/
+          status === 400
+            ? /^Document with ID 999 not found, so check the ID[^]*get_by_employee[^]*from Factorial itself[^]*HTTP 400[^]*Invented reason/
+            : /^Document with ID 999 not found, so check the ID[^]*download_payslips[^]*from Factorial itself\.$/
         );
       });
     });

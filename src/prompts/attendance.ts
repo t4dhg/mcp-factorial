@@ -26,6 +26,7 @@ import { clockOf } from '../attendance/zone.js';
 import { buildLedger, findGaps } from '../attendance/backfill.js';
 import { resolveEmployeeName, resolveTargetEmployeeId } from '../attendance/identity.js';
 import {
+  dayBefore,
   DEFAULT_TOLERANCE_MINUTES,
   formatCoverage,
   hours,
@@ -604,7 +605,13 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
             toolCall({
               action: 'log_days',
               employee_id: employeeId,
-              days: [{ date: window.end_on, segments: pattern.slice(0, 1) }],
+              days: [
+                {
+                  date:
+                    window.end_on >= now && window.start_on < now ? dayBefore(now) : window.end_on,
+                  segments: pattern.slice(0, 1),
+                },
+              ],
               observations: note,
             }) +
             ', with the same preview and confirmation steps.',

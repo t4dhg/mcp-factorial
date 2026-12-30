@@ -47,6 +47,9 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- An empty list says when the project, project worker, training, job posting, candidate, location or leave type that it was narrowed to does not exist. "Found 0" read as "this project has no tasks" for a mistyped ID.
+- Reading a location, work area, folder, document, candidate, leave type or pay supplement that does not exist says to check the ID. Factorial answers 400 for these, not 404, so the answer read as a refused request. `factorial_documents` with `get` now looks in the list of documents, and says what to do when the document is not there either.
+- The `log_days` example of the `attendance_fill` prompt names a day that is over, when the window has one.
 - `login` names a login page on another host (`FACTORIAL_OAUTH_AUTHORIZE_URL`) and asks before it opens the browser, as it did for the other addresses.
 - `FACTORIAL_TOKEN_FILE` may begin with `~/`. An MCP client passes it on as it is written, so the server did not see the login and wrote with the company key. A login that was kept in a folder named `~` is no longer read: log in again, and delete that file.
 - `download_payslips` stops at the first payslip when the token request of the older `FACTORIAL_OAUTH_REFRESH_TOKEN` settings is refused.

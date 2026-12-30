@@ -20,6 +20,7 @@ import {
 import { createdResponse, noted, requireChange, updateNoted } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
+  getUnknownRecordNote,
   listTrainings,
   getTraining,
   listTrainingSessions,
@@ -34,7 +35,6 @@ import {
   enrollInTraining,
   unenrollFromTraining,
   getNames,
-  getUnknownIdNote,
 } from '../api/index.js';
 import { idParam } from '../schemas/shared.js';
 import { ENROLLMENT_STATUSES } from '../schemas/training.js';
@@ -148,7 +148,7 @@ export function registerTrainingTool(server: McpServer) {
               limit: args.limit,
             });
             return textResponse(
-              `Found ${result.data.length} sessions${narrowedBy({ training_id: args.training_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data)}`
+              `Found ${result.data.length} sessions${narrowedBy({ training_id: args.training_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data)}${result.data.length === 0 ? await getUnknownRecordNote({ training: args.training_id }) : ''}`
             );
           }
 
@@ -256,7 +256,7 @@ export function registerTrainingTool(server: McpServer) {
                 ? `Left out because Factorial gives them no status: ${result.withoutStatus}.\n\n`
                 : '';
             return textResponse(
-              `${unknown}${otherStatusNote(result)}Found ${result.data.length} enrollments${narrowedBy({ training_id: args.training_id, employee_id: args.employee_id, status: args.status })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}${unnamed}${result.data.length === 0 ? await getUnknownIdNote(args.employee_id) : ''}`
+              `${unknown}${otherStatusNote(result)}Found ${result.data.length} enrollments${narrowedBy({ training_id: args.training_id, employee_id: args.employee_id, status: args.status })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}${unnamed}${result.data.length === 0 ? await getUnknownRecordNote({ employee: args.employee_id, training: args.training_id }) : ''}`
             );
           }
 

@@ -358,6 +358,10 @@ describe('attendance prompts', () => {
       const [, line] = out.split('Preview call: ')[1].split('\n');
       if (said) expect(line).toContain(said);
       else expect(line).toMatch(/^Verify call/);
+      const example = /"action":"log_days".*?"date":"([\d-]+)"/.exec(out)?.[1];
+      expect(example).toBe(
+        end_on >= '2026-12-28' && start_on < '2026-12-28' ? '2026-12-27' : end_on
+      );
     }
   );
 

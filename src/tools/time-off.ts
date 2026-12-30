@@ -56,6 +56,7 @@ import {
   approveLeave,
   rejectLeave,
   getUnknownIdNote,
+  getUnknownRecordNote,
 } from '../api/index.js';
 import { halfDayAsked, leaveAlreadyThere } from '../already-there.js';
 import { resolveEmployeeName, ownEmployeeHint } from '../attendance/identity.js';
@@ -582,6 +583,8 @@ export function registerTimeOffTool(server: McpServer) {
       const answer = async () => {
         switch (args.action) {
           case 'list_leaves': {
+            const noSuchType = async (found: Leave[]) =>
+              found.length > 0 ? '' : getUnknownRecordNote({ 'leave type': args.leave_type_id });
             const several = args.employee_ids;
             const instead = args.pending_for_me
               ? 'pending_for_me'
@@ -660,7 +663,7 @@ export function registerTimeOffTool(server: McpServer) {
               );
               return textResponse(
                 `${unread}${notComplete}Found ${rows.length} pending ${rows.length === 1 ? 'leave' : 'leaves'} routed to ` +
-                  `you, ${me}${narrowedBy(asked)} (every page read, so page and limit do not apply):\n\n${daysOutside(leaves, args.start_on, args.finish_on)}${leaveRows(rows, compact)}${typesNotNamed(leaves, typeNames)}${hoursNotSaid(leaves)}`
+                  `you, ${me}${narrowedBy(asked)} (every page read, so page and limit do not apply):\n\n${daysOutside(leaves, args.start_on, args.finish_on)}${leaveRows(rows, compact)}${typesNotNamed(leaves, typeNames)}${hoursNotSaid(leaves)}${await noSuchType(leaves)}`
               );
             }
 
@@ -696,7 +699,10 @@ export function registerTimeOffTool(server: McpServer) {
             const nobody =
               (none.length > 0
                 ? `\n\nNo ${args.pending ? 'pending ' : ''}leave ${partial ? 'on this page' : 'here'} of ${none.join(', ')}.`
-                : '') + (await getUnknownIdNote(...without, alone));
+                : '') +
+              (
+                await Promise.all([getUnknownIdNote(...without, alone), noSuchType(result.data)])
+              ).join('');
             const pendingNote =
               counts.length > 0
                 ? `\n\n${partial ? 'On this page only, ' : ''}${counts.join(', ')}. None of these is leave that was granted: gaps, audit and ` +

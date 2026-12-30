@@ -230,6 +230,22 @@ describe('HTTP Client', () => {
       await expect(factorialRequest('/test')).rejects.toThrow(ValidationError);
     });
 
+    it('says of a 400 for one record that the ID may be wrong, and of no other', async () => {
+      const answer = async (path: string, method: 'GET' | 'POST' | 'PATCH' | 'DELETE') => {
+        mockFetch.mockResolvedValueOnce(
+          Response.json({ errors: [{ error: 'It went wrong' }] }, { status: 400 })
+        );
+        return ((await factorialRequest(path, { method }).catch((e: unknown) => e)) as Error)
+          .message;
+      };
+      const said = 'answers so when none has this ID, so check the ID.';
+      expect(await answer('/locations/locations/7', 'GET')).toContain(said);
+      expect(await answer('/locations/locations?ids[]=7', 'GET')).not.toContain(said);
+      for (const method of ['POST', 'PATCH', 'DELETE'] as const) {
+        expect(await answer('/locations/locations/7', method)).not.toContain(said);
+      }
+    });
+
     it('should throw ConflictError for 409', async () => {
       mockFetch.mockResolvedValueOnce({
         ok: false,

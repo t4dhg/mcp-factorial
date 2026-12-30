@@ -7,6 +7,8 @@ import { neverQuote, quote } from '../../errors.js';
 const KEY = 'invented-key-0123456789';
 const answer = (body: string, status: number) =>
   vi.stubGlobal('fetch', async () => new Response(body, { status }));
+/** Said of a 400 to a read of one record, as `failure` does */
+const CHECK_ID = 'For some kinds of record it answers so when none has this ID, so check the ID. ';
 const failure = async () => ((await getEmployee(1).catch((e: unknown) => e)) as Error).message;
 
 beforeEach(() => {
@@ -32,7 +34,7 @@ it.each([400, 422])('quotes a reason that names no field (HTTP %i)', async statu
 });
 
 it.each([
-  [400, 'Factorial refused this request (HTTP 400). Validation failed: Dates overlap'],
+  [400, `Factorial refused this request (HTTP 400). ${CHECK_ID}Validation failed: Dates overlap`],
   [422, 'Factorial refused this request (HTTP 422). Validation failed: Dates overlap'],
   [
     409,
@@ -204,7 +206,7 @@ it.each([400, 422])('is no other error when a message is no text (HTTP %i)', asy
   for (const message of [5, { a: 1 }, ['a'], '']) {
     answer(JSON.stringify({ message }), status);
     expect(await failure()).toBe(
-      `Factorial refused this request (HTTP ${status}). Validation failed`
+      `Factorial refused this request (HTTP ${status}). ${status === 400 ? CHECK_ID : ''}Validation failed`
     );
   }
 });

@@ -58,6 +58,7 @@ import {
   NetworkError,
   noAnswer,
   NotFoundError,
+  ValidationError,
   quote,
   RateLimitError,
   withReason,
@@ -186,13 +187,16 @@ export async function getDocument(id: Id): Promise<Document> {
   validateId(id, 'document');
 
   // Try the direct endpoint first
+  let refused = '';
   try {
     return await fetchOne<Document>(endpointWithId(ENDPOINTS.documents, id));
   } catch (error) {
-    // If direct fetch fails with NotFoundError, try fallback
-    if (!(error instanceof NotFoundError)) {
+    // Factorial answers 400, and not 404, for a document that is not there
+    if (!(error instanceof NotFoundError || error instanceof ValidationError)) {
       throw error;
     }
+    // A 400 can have another cause, and then only Factorial's own words tell it
+    if (error instanceof ValidationError) refused = `\n\n${error.message}`;
     debug(`getDocument(${id}) - direct endpoint failed, using fallback`);
   }
 
@@ -204,12 +208,13 @@ export async function getDocument(id: Id): Promise<Document> {
 
   if (!document) {
     throw new Error(
-      `Document with ID ${id} not found.\n\n` +
+      `Document with ID ${id} not found, so check the ID.\n\n` +
         'This may happen when trying to access employee-specific documents. ' +
         'The Factorial API has limitations retrieving individual documents by ID.\n\n' +
         'Workaround: find it with get_by_employee and the employee ID, and save that ' +
         "person's payslips with download_payslips, which does not read them one by one. " +
-        'Another document that cannot be read by its ID has to be saved from Factorial itself.'
+        'Another document that cannot be read by its ID has to be saved from Factorial itself.' +
+        refused
     );
   }
 

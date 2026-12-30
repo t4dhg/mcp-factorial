@@ -10,6 +10,7 @@ import { oneAtATime } from './one-at-a-time.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { createdResponse, noted, readBefore, requireChange, updateNoted } from './saved.js';
 import {
+  getUnknownRecordNote,
   listWorkAreas,
   getWorkArea,
   createWorkArea,
@@ -56,7 +57,7 @@ export function registerWorkAreasTool(server: McpServer) {
               archived: Boolean(w.archived_at),
             }));
             return textResponse(
-              `Found ${summary.length} work areas${narrowedBy({ location_id: args.location_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
+              `Found ${summary.length} work areas${narrowedBy({ location_id: args.location_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}${result.data.length === 0 ? await getUnknownRecordNote({ location: args.location_id }) : ''}`
             );
           }
 

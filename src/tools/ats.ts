@@ -20,6 +20,7 @@ import { createdResponse, noted, requireChange, updateNoted } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import type { Application, Candidate } from '../schemas.js';
 import {
+  getUnknownRecordNote,
   listJobPostings,
   getJobPosting,
   listCandidates,
@@ -276,7 +277,7 @@ export function registerAtsTool(server: McpServer) {
               ...(c.inactive_since && { inactive_since: c.inactive_since }),
             }));
             return textResponse(
-              `${note}${missing}Found ${result.data.length} candidates${narrowedBy({ email, job_posting_id: args.job_posting_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary, { of: result.data, fields: ['inactive_since'] })}`
+              `${note}${missing}Found ${result.data.length} candidates${narrowedBy({ email, job_posting_id: args.job_posting_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary, { of: result.data, fields: ['inactive_since'] })}${result.data.length === 0 ? await getUnknownRecordNote({ 'job posting': args.job_posting_id }) : ''}`
             );
           }
 
@@ -361,7 +362,7 @@ export function registerAtsTool(server: McpServer) {
             }));
             const { rows, note } = await withNames(summary);
             return textResponse(
-              `Found ${result.data.length} applications${narrowedBy({ job_posting_id: args.job_posting_id, candidate_id: args.candidate_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, { of: result.data, fields: ['qualified', 'ats_rejection_reason_id'] })}${note}`
+              `Found ${result.data.length} applications${narrowedBy({ job_posting_id: args.job_posting_id, candidate_id: args.candidate_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, { of: result.data, fields: ['qualified', 'ats_rejection_reason_id'] })}${note}${result.data.length === 0 ? await getUnknownRecordNote({ 'job posting': args.job_posting_id, candidate: args.candidate_id }) : ''}`
             );
           }
 

@@ -195,4 +195,4 @@ export {
 } from './payroll.js';
 
 // Names
-export { getNames, getPeople, getUnknownIdNote } from './names.js';
+export { getNames, getPeople, getUnknownIdNote, getUnknownRecordNote } from './names.js';

@@ -326,11 +326,15 @@ async function handleResponse<T>(
   // Said first, so that the text of Factorial is not taken for one of this server
   const refused = `Factorial refused this request (HTTP ${response.status}).`;
 
+  // The path of one record ends with its ID
+  const ofOneRecord = method === 'GET' && /\d/.test(endpoint.split('?')[0].split('/').pop() ?? '');
+
   switch (response.status) {
     case 400:
       throw new ValidationError(
         endpoint,
-        `${refused} ${formatValidationErrors(validationBody, reason)}`,
+        // Locations, folders and candidates are among those that answer 400 and not 404
+        `${refused} ${ofOneRecord ? 'For some kinds of record it answers so when none has this ID, so check the ID. ' : ''}${formatValidationErrors(validationBody, reason)}`,
         { raw: errorData }
       );
     case 401:
@@ -349,8 +353,7 @@ async function handleResponse<T>(
         undefined,
         reason,
         method === 'POST',
-        // The path of one record ends with its ID
-        method === 'GET' && !/\d/.test(endpoint.split('?')[0].split('/').pop() ?? '')
+        method === 'GET' && !ofOneRecord
       );
     case 409:
       throw new ConflictError(

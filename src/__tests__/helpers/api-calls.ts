@@ -187,6 +187,7 @@ export const CALLS: Record<string, () => Promise<unknown>> = {
     ]),
   getPeople: () => api.getPeople(),
   getUnknownIdNote: () => api.getUnknownIdNote('8'),
+  getUnknownRecordNote: () => api.getUnknownRecordNote({ project: '8', location: '9' }),
   getApplication: () => api.getApplication(7),
   createApplication: () =>
     api.createApplication({ job_posting_id: 3, candidate_id: 4, notes: 'A' }),

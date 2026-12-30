@@ -32,6 +32,7 @@ import {
 import { changeTask, STATUS_AS_SHOWN, taskCreated } from './task-values.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
+  getUnknownRecordNote,
   listProjects,
   getProject,
   getRecordedMinutes,
@@ -58,7 +59,6 @@ import {
   getTimeRecord,
   updateTimeRecord,
   deleteTimeRecord,
-  getUnknownIdNote,
 } from '../api/index.js';
 import { idParam } from '../schemas/shared.js';
 import { byAccess, withPeople } from './with-people.js';
@@ -389,7 +389,7 @@ export function registerProjectsTool(server: McpServer) {
                 ? `\n\nWhat Factorial holds about ${unknown} of these tasks could not be read, so their name, status, due_on and assignees are not known: null there does not mean that there is none.`
                 : '';
             return textResponse(
-              `Found ${result.data.length} tasks${narrowedBy({ project_id: args.project_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows)}${rows.some(row => row.status) ? `\n\n${STATUS_AS_SHOWN}` : ''}${whom}${missing}`
+              `Found ${result.data.length} tasks${narrowedBy({ project_id: args.project_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows)}${rows.some(row => row.status) ? `\n\n${STATUS_AS_SHOWN}` : ''}${whom}${missing}${result.data.length === 0 ? await getUnknownRecordNote({ project: args.project_id }) : ''}`
             );
           }
 
@@ -458,7 +458,7 @@ export function registerProjectsTool(server: McpServer) {
             });
             const { rows, marks, note } = await withPeople(result.data);
             return textResponse(
-              `Found ${result.data.length} project workers${narrowedBy({ project_id: args.project_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}${notCalculated(result.data)}${result.data.length === 0 ? await getUnknownIdNote(args.employee_id) : ''}`
+              `Found ${result.data.length} project workers${narrowedBy({ project_id: args.project_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}${notCalculated(result.data)}${result.data.length === 0 ? await getUnknownRecordNote({ employee: args.employee_id, project: args.project_id }) : ''}`
             );
           }
 
@@ -546,7 +546,7 @@ export function registerProjectsTool(server: McpServer) {
                 employee_id: args.employee_id,
                 starts_on: from,
                 ends_on: to,
-              })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data)}${result.data.length === 0 ? await getUnknownIdNote(args.employee_id) : ''}`
+              })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data)}${result.data.length === 0 ? await getUnknownRecordNote({ employee: args.employee_id, project: args.project_id, 'project worker': args.project_worker_id }) : ''}`
             );
           }
 
