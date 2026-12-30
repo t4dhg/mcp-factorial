@@ -561,7 +561,6 @@ describe('a window of which one end is given', () => {
     ['an end in a later month', { end_on: '2027-01-15' }, '2026-12-01', '2027-01-15'],
     ['both', { start_on: ' 2026-10-05 ', end_on: '2026-11-20' }, '2026-10-05', '2026-11-20'],
     ['an end between spaces', { end_on: ' 2026-11-20 ' }, '2026-11-01', '2026-11-20'],
-    ['an end in another form', { end_on: '20/11/2026' }, '2026-12-01', '20/11/2026'],
     ['only a start', { start_on: '2026-10-05' }, '2026-10-05', '2026-12-10'],
     ['neither', { start_on: ' ', end_on: '' }, '2026-12-01', '2026-12-10'],
   ] as const;
@@ -590,6 +589,87 @@ describe('a window of which one end is given', () => {
           `"action":"log_range","employee_id":2,"start_on":"${from}","end_on":"${to}"`
         );
       }
+    }
+  });
+});
+
+describe('a date that cannot be meant', () => {
+  const WINDOWS: Array<[string, Record<string, string>, string]> = [
+    ['a start', { start_on: '2026-02-30', end_on: '2026-03-05' }, 'start_on 2026-02-30 is a day'],
+    ['an end', { end_on: '2026-02-30' }, 'end_on 2026-02-30 is a day that does not exist.'],
+    ['a word', { start_on: 'yesterday' }, 'start_on "yesterday" is not a date written YYYY-MM-DD.'],
+    ['another form', { end_on: '20/11/2026' }, 'end_on "20/11/2026" is not a date written'],
+    [
+      'both ends',
+      { start_on: '2026-02-30', end_on: '2026-04-31' },
+      'exist. end_on 2026-04-31 is a day that does not exist.',
+    ],
+    ['a year far back', { start_on: '2006-12-31' }, 'start_on 2006-12-31 is 21 years from now.'],
+    ['a year far ahead', { end_on: '2206-12-31' }, 'end_on 2206-12-31 is 179 years from now.'],
+    [
+      'a start after today',
+      { start_on: '2027-12-29' },
+      'start_on 2027-12-29 is after end_on 2027-12-28 (today), so no day',
+    ],
+    [
+      'the wrong way round',
+      { start_on: '2026-03-05', end_on: '2026-03-01' },
+      'start_on 2026-03-05 is after end_on 2026-03-01, so no day is between them.',
+    ],
+  ];
+  beforeEach(() => {
+    vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '2');
+    vi.useFakeTimers({ now: new Date('2027-12-28T12:00:00Z'), toFake: ['Date'] });
+    clearCache();
+    mockFetch.mockClear();
+    routeFetch();
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  const asksOnly = (out: string, said: string) => {
+    expect(out).toContain(said);
+    expect(out).toContain('do not choose it yourself');
+    // No step and no call to follow
+    expect(out).not.toMatch(/factorial_attendance\(|Do this|\n/);
+    const read = mockFetch.mock.calls.map(([url]) => String(url));
+    expect(read.filter(url => /shifts|worked_times|estimated_times|leaves/.test(url))).toEqual([]);
+  };
+
+  it.each(WINDOWS)('is asked for, not guessed: %s', async (_, given, said) => {
+    const { prompts } = capture();
+    for (const name of ['attendance_audit', 'attendance_fill', 'attendance_reconcile']) {
+      const out = await prompts.get(name)!.handler({
+        segments: '09:00-17:00',
+        known_absences: 'none',
+        ...given,
+      });
+      asksOnly(text(out), said);
+      expect(text(out)).toContain('which first and last day they mean');
+    }
+  });
+
+  it('is named among the days to write, each once', async () => {
+    const day = (date: string) => ({ date, segments: '09:00-14:00' });
+    const days = [day('2026-03-02'), day('2026-02-30'), day('2026-02-30'), day('1026-03-02')];
+    const out = text(
+      await capture()
+        .prompts.get('attendance_fill_days')!
+        .handler({ days: JSON.stringify(days) })
+    );
+    asksOnly(
+      out,
+      'The date 2026-02-30 is a day that does not exist. The date 1026-03-02 is 1001 years'
+    );
+    expect(out.match(/2026-02-30/g)).toHaveLength(1);
+    expect(out).not.toContain('2026-03-02');
+  });
+
+  it('is none when the window is one day, a leap day, or 20 years away', async () => {
+    const { prompts } = capture();
+    for (const day of ['2024-02-29', '2007-01-01', '2047-12-31']) {
+      const given = { start_on: day, end_on: day };
+      expect(text(await prompts.get('attendance_audit')!.handler(given))).toContain('Do this');
     }
   });
 });

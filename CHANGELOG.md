@@ -47,6 +47,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- The attendance prompts ask which days are meant when a date does not exist or is more than 20 years away, and those for a window also when a date is not written YYYY-MM-DD or the start is after the end. They went on to the steps, those of `attendance_fill` and `attendance_fill_days` with a call that writes, and told the model to read the hours itself, which it could only do with dates of its own choice. A year such as 0206 gave an answer of 51 MB.
 - A change that names a person by ID says who that is, and when they are not active or have left: `manager_id` in `factorial_employees` `create` and `update`, `employee_id` in `factorial_projects` `assign_worker`, and the people of a team in `factorial_teams` `create` and `update`, where only the names of new members were given. An ID that no employee has is named too, when the employees could be read. Nothing is refused for it.
 - `factorial_discover` says which parameters Factorial does not save: `minutes`, `date` and `description` of `create_time`, and `max_attendees` of a training session. They stood in its list like any other.
 - A refusal of a value (400 or 422) whose answer is a list says why. It gave only "Validation failed".

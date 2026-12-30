@@ -34,7 +34,15 @@ import {
   shiftTimes,
 } from '../attendance/planner.js';
 import { formatAudit, formatGaps, ledgerRow } from '../attendance/report.js';
-import { inTime, isPossibleId, PROMPT_WAIT_MS, toId, type Id } from '../utils.js';
+import {
+  inTime,
+  isCalendarDate,
+  isPossibleId,
+  PROMPT_WAIT_MS,
+  quotedValue,
+  toId,
+  type Id,
+} from '../utils.js';
 
 export const GUIDE_URI = 'factorial://guides/registro-horario';
 
@@ -163,6 +171,43 @@ function resolveWindow(startOn: string | undefined, endOn: string | undefined, t
   const end_on = endOn?.trim() || today;
   const month = DATE.test(end_on) && end_on < today ? end_on : today;
   return { start_on: startOn?.trim() || defaultWindow(month).start_on, end_on };
+}
+
+/**
+ * What to do instead of the steps when a date cannot be meant as it was given:
+ * a model that goes on would choose another day itself, and may write to it.
+ */
+function askForDates(wrong: string[], ask: string) {
+  return userMessage(
+    `${wrong.join(' ')} No hours were read and nothing was written. Ask the person which ${ask} they mean, and do not choose it yourself: until they answer, make no call to factorial_attendance. Then use the prompt again, or follow the guide (${GUIDE_URI}) with those dates.`
+  );
+}
+
+/** A year further away than this is a slip of the pen: 0206 gives a window of 600,000 days */
+const YEARS_AWAY = 20;
+
+/** Why a date cannot be meant as it was given, undefined when it can */
+function wrongDay(what: string, value: string, today: string): string | undefined {
+  if (!DATE.test(value)) {
+    return `${what} ${quotedValue(value)} is not a date written YYYY-MM-DD.`;
+  }
+  if (!isCalendarDate(value)) return `${what} ${value} is a day that does not exist.`;
+  const years = Math.abs(Number(value.slice(0, 4)) - Number(today.slice(0, 4)));
+  return years > YEARS_AWAY ? `${what} ${value} is ${years} years from now.` : undefined;
+}
+
+/** The question about a window that holds no days, undefined when it holds some */
+function askForWindow(window: { start_on: string; end_on: string }, today: string) {
+  const { start_on, end_on } = window;
+  const wrong = [wrongDay('start_on', start_on, today), wrongDay('end_on', end_on, today)].filter(
+    said => said !== undefined
+  );
+  if (wrong.length === 0 && start_on > end_on) {
+    wrong.push(
+      `start_on ${start_on} is after end_on ${end_on}${end_on === today ? ' (today)' : ''}, so no day is between them.`
+    );
+  }
+  return wrong.length > 0 ? askForDates(wrong, 'first and last day') : undefined;
 }
 
 function toolCall(args: Record<string, unknown>): string {
@@ -401,7 +446,10 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
     async ({ start_on, end_on, employee_id }) => {
       const employeeId = resolveTargetEmployeeId(parseOptionalId(employee_id, 'employee_id'));
       const name = await inTime(resolveEmployeeName(employeeId), PROMPT_WAIT_MS, 'the employee');
-      const window = resolveWindow(start_on, end_on, await today(employeeId));
+      const now = await today(employeeId);
+      const window = resolveWindow(start_on, end_on, now);
+      const question = askForWindow(window, now);
+      if (question) return question;
       const report = await preRead(
         'the audit',
         'The audit has already been run for you:',
@@ -494,14 +542,17 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
     }) => {
       const employeeId = resolveTargetEmployeeId(parseOptionalId(employee_id, 'employee_id'));
       const name = await inTime(resolveEmployeeName(employeeId), PROMPT_WAIT_MS, 'the employee');
-      const window = resolveWindow(start_on, end_on, await today(employeeId));
+      const now = await today(employeeId);
+      const window = resolveWindow(start_on, end_on, now);
       const pattern = parseSegmentsArg(segments);
       const jitter = parseOptionalInt(jitter_minutes, 'jitter_minutes') ?? 8;
       const variation = parseOptionalInt(variation_minutes, 'variation_minutes') ?? 0;
       const note =
         observations && observations.trim() !== ''
           ? observations.trim()
-          : `Entered with the daily pattern on ${await today(employeeId)}`;
+          : `Entered with the daily pattern on ${now}`;
+      const question = askForWindow(window, now);
+      if (question) return question;
       const gapsReport = await preRead(
         'the gaps',
         'The gaps have already been read for you:',
@@ -655,7 +706,10 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
     async ({ known_absences, start_on, end_on, employee_id }) => {
       const employeeId = resolveTargetEmployeeId(parseOptionalId(employee_id, 'employee_id'));
       const name = await inTime(resolveEmployeeName(employeeId), PROMPT_WAIT_MS, 'the employee');
-      const window = resolveWindow(start_on, end_on, await today(employeeId));
+      const now = await today(employeeId);
+      const window = resolveWindow(start_on, end_on, now);
+      const question = askForWindow(window, now);
+      if (question) return question;
       const report = await preRead(
         'the audit',
         'The audit has already been run for you:',
@@ -726,10 +780,15 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
       const employeeId = resolveTargetEmployeeId(parseOptionalId(employee_id, 'employee_id'));
       const name = await inTime(resolveEmployeeName(employeeId), PROMPT_WAIT_MS, 'the employee');
       const jitter = parseOptionalInt(jitter_minutes, 'jitter_minutes') ?? 8;
+      const now = await today(employeeId);
+      const wrong = [...new Set(entries.map(e => e.date))]
+        .map(day => wrongDay('The date', day, now))
+        .filter(said => said !== undefined);
+      if (wrong.length > 0) return askForDates(wrong, 'days');
       const note =
         observations && observations.trim() !== ''
           ? observations.trim()
-          : `Entered from explicit days on ${await today(employeeId)}`;
+          : `Entered from explicit days on ${now}`;
       const dates = entries.map(e => e.date).sort();
       const rangeStart = dates[0];
       const rangeEnd = dates[dates.length - 1];
