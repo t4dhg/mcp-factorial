@@ -151,6 +151,8 @@ export interface PlanFacts {
   leaves: Map<string, LeaveCover>;
   /** For a date with leave for some hours, when each of them starts, see hoursOfLeave */
   leaveHours?: Map<string, string[]>;
+  /** Dates with leave that nobody decided yet, which counts for nothing else */
+  askedLeave?: Set<string>;
   /** Dates whose timesheet has been signed off; closed for writing */
   reviews: Set<string>;
   /** Every leave and shift that is still open, where the coverage names the first few */
@@ -330,6 +332,8 @@ export interface BackfillPlan {
   onLeave: Array<{ date: string; cover: LeaveCover; hours: string[] }>;
   /** Written days that are a bank holiday, which only log_days writes on */
   holidays: string[];
+  /** Written weekend days on which the contract expects hours, for a pattern that covers a range */
+  weekends: string[];
   totals: { days: number; records: number; minutes: number };
 }
 
@@ -341,8 +345,6 @@ export interface Gap {
   half_day_leave: 'beggining_of_day' | 'end_of_day' | null;
   /** Set on a day with leave for some hours: missing_minutes leaves them out */
   leave_minutes?: number;
-  /** Set on a Saturday or a Sunday, which log_range leaves out */
-  weekend?: true;
   /**
    * The timesheet for this date has been signed off and is closed for
    * writing. log_range and log_days both skip it (daySkipReason's signed_off
@@ -766,10 +768,6 @@ export function hoursOfLeave(leaves: LeaveLike[]): Map<string, string[]> {
   return all;
 }
 
-/** Why a weekend day is left out though hours that the contract expects are missing */
-const WORKED_WEEKEND =
-  'weekend, though hours that the contract expects are missing: write the ones that were worked with log_days';
-
 function daySkipReason(date: string, request: PlanRequest, facts: PlanFacts): SkippedDay | null {
   if (date > facts.today) {
     return {
@@ -793,11 +791,7 @@ function daySkipReason(date: string, request: PlanRequest, facts: PlanFacts): Sk
   }
   const day = facts.days.get(date);
   if (request.mode === 'range') {
-    if (day && isWeekend(day)) {
-      return lacking(day, facts.leaves.get(date) ?? null) > DEFAULT_TOLERANCE_MINUTES
-        ? { date, reason: 'weekend', detail: WORKED_WEEKEND }
-        : { date, reason: 'weekend' };
-    }
+    if (day && isFreeWeekend(day)) return { date, reason: 'weekend' };
     if (day?.day_type === 'bank_holiday') {
       return { date, reason: 'bank_holiday' };
     }
@@ -1181,6 +1175,12 @@ export function buildBackfillPlan(request: PlanRequest, facts: PlanFacts): Backf
     .filter(date => facts.days.get(date)?.day_type === 'bank_holiday')
     .sort();
 
+  // The days of log_days are named one by one by who asks for them
+  const weekends =
+    request.mode === 'range'
+      ? [...writtenDates].filter(date => isWeekend(facts.days.get(date))).sort()
+      : [];
+
   const { today, time = '24:00', zone = 'the zone of the machine running the server' } = facts;
 
   return {
@@ -1190,6 +1190,7 @@ export function buildBackfillPlan(request: PlanRequest, facts: PlanFacts): Backf
     unlikeContract,
     onLeave,
     holidays,
+    weekends,
     // A later day is skipped above. Not in the fingerprint: with time, this only gets shorter
     ahead: {
       records: writes.filter(write => write.date === today && write.clock_out > time),
@@ -1313,7 +1314,6 @@ export function computeGaps(facts: PlanFacts, toleranceMinutes = DEFAULT_TOLERAN
       missing_minutes: missing,
       half_day_leave: partsOf(cover).half,
       leave_minutes: partsOf(cover).minutes || undefined,
-      ...(day.day_type !== 'workday' && { weekend: true as const }),
       signed_off: facts.reviews.has(date),
     });
   }
@@ -1585,6 +1585,14 @@ export function formatPlanPreview(
     );
   }
 
+  if (plan.weekends.length > 0) {
+    lines.push('');
+    lines.push(
+      `  The contract expects hours on a weekend here, so the pattern is written on it too: ${plan.weekends.join('; ')}. ` +
+        'Put a day that was not worked in exclude_dates.'
+    );
+  }
+
   if (plan.onLeave.length > 0) {
     lines.push('');
     lines.push('  Approved leave on these days. Check that the new records are not in it:');
@@ -1616,11 +1624,7 @@ export function formatPlanPreview(
     };
     const notInHours = ({ detail }: SkippedDay) => detail === NOT_IN_HOURS;
     const uncounted = plan.skippedDays.filter(notInHours);
-    const worked = plan.skippedDays.filter(({ detail }) => detail === WORKED_WEEKEND);
-    const others = plan.skippedDays.filter(day => !notInHours(day) && !worked.includes(day));
-    if (worked.length > 0) {
-      lines.push(`    ${worked.length} ${WORKED_WEEKEND} (${worked.map(d => d.date).join(', ')})`);
-    }
+    const others = plan.skippedDays.filter(day => !notInHours(day));
     if (uncounted.length > 0) {
       const dates = uncounted.map(day => day.date).join(', ');
       lines.push(`    ${uncounted.length} ${NOT_IN_HOURS} (not written: ${dates})`);

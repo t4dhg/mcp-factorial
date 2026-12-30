@@ -136,6 +136,7 @@ const TOOLS: Record<string, ToolTable> = {
       'create_candidate',
       'update_candidate',
       'create_application',
+      'move_application',
       'update_application',
       'advance_application',
     ],

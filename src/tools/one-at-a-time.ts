@@ -1,5 +1,5 @@
 /**
- * Creations of one record, and updates or terminations of one, one after another
+ * Creations of one record, and updates, terminations or moves of one, one after another
  *
  * A creation first looks whether the record is there, and an update reads what
  * it replaces. Two that run at the same time both read before either has sent:
@@ -34,7 +34,7 @@ const IDENTITY = [
 
 /** Which record a call is about, or undefined for one that waits for nothing */
 function recordOf(tool: ToolName, args: { action: string; id?: Id }): string | undefined {
-  if (/^(update|terminate)/.test(args.action)) return `${tool} ${args.action} ${args.id}`;
+  if (/^(update|terminate|move)/.test(args.action)) return `${tool} ${args.action} ${args.id}`;
   if (!/^(create|assign)/.test(args.action)) return undefined;
   const given = args as Record<string, string | number | undefined>;
   // One that the action does not take says nothing about the record

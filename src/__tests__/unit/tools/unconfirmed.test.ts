@@ -24,6 +24,8 @@ const SHAPES: Array<[RegExp, object]> = [
   [/open_shifts/, { ...openShifts.data[0], clock_in: '08:00' }],
   [/shifts/, shifts.data[0]],
   [/leaves/, { ...leaves.data[0], approved: null }],
+  [/ats\/applications/, { ats_job_posting_id: '7', ats_application_phase_id: '6' }],
+  [/application_phases/, { ats_job_posting_id: '7', name: 'Offer' }],
 ];
 
 interface Property {
@@ -68,22 +70,20 @@ const WITHOUT_CONFIRMATION: Record<string, string[]> = {
   'factorial_ats create_posting': [
     'POST /ats/job_postings "archived"',
     'POST /ats/job_postings "cancelled"',
-    'POST /ats/job_postings "closed"',
     'POST /ats/job_postings "draft"',
     'asks',
   ],
   'factorial_ats delete_application': ['asks'],
   'factorial_ats delete_candidate': ['asks'],
   'factorial_ats delete_posting': ['asks'],
+  'factorial_ats move_application': ['asks'],
   'factorial_ats update_application': [],
   'factorial_ats update_candidate': ['PATCH /ats/candidates/7'],
   'factorial_ats update_posting': [
     'PATCH /ats/job_postings/7',
     'PATCH /ats/job_postings/7 "archived"',
     'PATCH /ats/job_postings/7 "cancelled"',
-    'PATCH /ats/job_postings/7 "closed"',
     'PATCH /ats/job_postings/7 "draft"',
-    'PATCH /ats/job_postings/7 "published"',
     'asks',
   ],
   'factorial_attendance clock_in': [

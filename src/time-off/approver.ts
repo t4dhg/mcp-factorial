@@ -28,13 +28,8 @@ import { getLeave, getLeaveTypeNames, type ApproverOverride } from '../api/time-
 import { getConfiguredEmployeeId, resolveEmployeeName } from '../attendance/identity.js';
 import { payloadFingerprint } from '../attendance/gate.js';
 import { HOURS_UNSAID, hoursUnsaid, shownTime } from '../attendance/planner.js';
-import {
-  companyKeyApprovalsAllowed,
-  LOGIN_COMMAND,
-  LoginRequiredError,
-  writeActor,
-} from '../auth/mode.js';
-import { loginUnusedNote } from '../config.js';
+import { LOGIN_COMMAND, LoginRequiredError, writeActor } from '../auth/mode.js';
+import { approvalsAllowed, approvalsNotFromFound, loginUnusedNote } from '../config.js';
 import type { Employee, Leave } from '../schemas.js';
 import { leaveDays, plainLine, quotedValue, type Id, toId } from '../utils.js';
 
@@ -250,7 +245,7 @@ export async function checkLeaveApprover(
     }
     throw error;
   }
-  if (actor.kind === 'company' && !companyKeyApprovalsAllowed()) {
+  if (actor.kind === 'company' && !approvalsAllowed()) {
     const decision = action === 'approve' ? 'approval' : 'rejection';
     return {
       allowed: false,
@@ -263,7 +258,7 @@ export async function checkLeaveApprover(
         "To decide under the company key anyway, the server's operator can set " +
         'FACTORIAL_ALLOW_COMPANY_KEY_APPROVALS=true in its environment; that is a setting, ' +
         'not a parameter of this tool, and every such decision still says who it was ' +
-        'recorded under.',
+        `recorded under.${approvalsNotFromFound()}`,
     };
   }
 

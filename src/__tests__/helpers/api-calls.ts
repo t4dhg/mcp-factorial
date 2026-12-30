@@ -191,6 +191,8 @@ export const CALLS: Record<string, () => Promise<unknown>> = {
   getApplication: () => api.getApplication(7),
   createApplication: () =>
     api.createApplication({ job_posting_id: 3, candidate_id: 4, notes: 'A' }),
+  moveApplication: () => api.moveApplication(7, 8),
+  listApplicationPhases: () => api.listApplicationPhases(7),
   deleteApplication: () => api.deleteApplication(7),
   listHiringStages: () => api.listHiringStages(),
   getHiringStage: () => api.getHiringStage(7),

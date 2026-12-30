@@ -114,14 +114,11 @@ it('has it in gaps, with the call that can write it', async () => {
   const text = await ask('gaps');
   expect(text).toContain('2 days with missing hours');
   expect(text).toContain('16h in total');
-  expect(text).toContain('expects hours on a weekend here (2026-03-07)');
-  expect(text).toContain(
-    'Use log_range with the same dates and your daily segments to fill the other days'
-  );
+  expect(text).toContain('Use log_range with the same dates and your daily segments to fill them.');
   tracked = { '2026-03-06': 480 };
   const one = await ask('gaps');
   expect(one).toContain('1 day with missing hours');
-  expect(one).not.toContain('Use log_range');
+  expect(one).toContain('Use log_range');
   tracked['2026-03-07'] = 480;
   expect(await ask('gaps')).toContain('No gaps');
 });
@@ -133,26 +130,58 @@ it('does not send a signed-off one to log_days', async () => {
   expect(text).not.toContain('on a weekend here');
 });
 
-it('is left out by log_range, which says why, and written by log_days', async () => {
+const WRITTEN =
+  'The contract expects hours on a weekend here, so the pattern is written on it too: ';
+
+it('is written by log_range, which names it, and the free weekend day is not', async () => {
   const text = await ask('log_range', { segments: SEGMENTS });
-  expect(text).toContain('1 day to write');
-  expect(text).toContain('1 weekend, though hours that the contract expects are missing');
-  expect(text).toContain('with log_days (2026-03-07)');
+  expect(text).toContain('2 days to write');
+  expect(text).toContain(`${WRITTEN}2026-03-07. Put a day that was not worked in exclude_dates.`);
+  expect(text).toMatch(/\n {4}2026-03-06 09:00-17:00\n {4}2026-03-07 09:00-17:00\n/);
   expect(text).toMatch(/\n {4}1 weekend\n/);
+  // Named by date in the call, so there is no need to name them again
   const days = [{ date: '2026-03-07', segments: SEGMENTS }];
-  expect(await ask('log_days', { days })).toContain('1 day to write');
+  const chosen = await ask('log_days', { days });
+  expect(chosen).toContain('1 day to write');
+  expect(chosen).not.toContain(WRITTEN);
 });
 
 it.each([
-  ['complete', 480],
-  ['10 minutes short', 470],
-  ['on leave', 0],
-])('is not named by log_range when it is %s', async (_, minutes) => {
-  if (minutes > 0) tracked = { '2026-03-07': minutes };
-  else leaves = [leave({ start_on: '2026-03-07', finish_on: '2026-03-07' })];
-  const text = await ask('log_range', { segments: SEGMENTS });
-  expect(text).toMatch(/\n {4}2 weekend\n/);
-  expect(text).not.toContain('with log_days');
+  ['excluded by the caller (2026-03-07)', () => undefined, ['2026-03-07']],
+  ['signed off in Factorial', () => (signedOff = ['2026-03-07']), []],
+  ['bank holiday (2026-03-07)', () => (holiday = '2026-03-07'), []],
+  [
+    'approved leave (2026-03-07)',
+    () => (leaves = [leave({ start_on: '2026-03-07', finish_on: '2026-03-07' })]),
+    [],
+  ],
+  [
+    'half-day leave',
+    () =>
+      (leaves = [
+        leave({ start_on: '2026-03-07', finish_on: '2026-03-07', half_day: 'end_of_day' }),
+      ]),
+    [],
+  ],
+  [
+    'whose expected hours are not known',
+    () =>
+      (estimates = {
+        '2026-03-07': { expected_minutes: 0, time_unit: 'half_day', estimated_half_days: 1 },
+      }),
+    [],
+  ],
+])('is skipped by log_range as another workday is: %s', async (why, set, exclude_dates) => {
+  set();
+  const text = await ask('log_range', { segments: SEGMENTS, exclude_dates });
+  expect(text).toContain('1 day to write');
+  expect(text).toContain(why);
+  expect(text).not.toContain(WRITTEN);
+});
+
+it('warns when it has the hours already', async () => {
+  tracked = { '2026-03-07': 480 };
+  expect(await ask('log_range', { segments: SEGMENTS })).toContain('2026-03-07 already counts 8h');
 });
 
 it('counts it among the workdays when nothing is missing', async () => {

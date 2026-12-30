@@ -1168,6 +1168,11 @@
       },
       "required": ["ats_job_posting_id"]
     },
+    "POST /ats/applications/move_to_phase": {
+      "query": {},
+      "body": { "ats_application_phase_id": "string", "id": "string" },
+      "required": ["ats_application_phase_id", "id"]
+    },
     "POST /ats/candidates": {
       "query": {},
       "body": {

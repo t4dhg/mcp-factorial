@@ -181,6 +181,9 @@ export {
   updateCandidate,
   deleteCandidate,
   createApplication,
+  moveApplication,
+  listApplicationPhases,
+  type ApplicationPhase,
   deleteApplication,
 } from './ats.js';
 

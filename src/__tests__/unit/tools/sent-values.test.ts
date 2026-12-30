@@ -30,6 +30,7 @@ const client = new Client({ name: 'test-client', version: '0.0.0' });
 const schemas: Record<string, Record<string, Property>> = {};
 let openShift: object[] = [];
 let owner = '7';
+let phase = '8';
 let writes: Array<{ method: string; path: string; body: Record<string, unknown> }> = [];
 
 beforeAll(async () => {
@@ -55,7 +56,9 @@ beforeEach(() => {
       ? shifts.data[0]
       : path.includes('leaves')
         ? { ...leaves.data[0], approved: null }
-        : { full_name: 'Person', status: 'active' };
+        : path.includes('/ats/applications')
+          ? { ats_job_posting_id: '70' }
+          : { full_name: 'Person', status: 'active' };
     const record = { ...shape, id, employee_id: owner };
     const method = init?.method ?? 'GET';
     if (method !== 'GET') {
@@ -64,7 +67,11 @@ beforeEach(() => {
       return Promise.resolve(Response.json({ ...record, ...body }));
     }
     const list = {
-      data: path.endsWith('/open_shifts') ? openShift : [],
+      data: path.endsWith('/open_shifts')
+        ? openShift
+        : path.endsWith('/application_phases')
+          ? [{ id: phase, ats_job_posting_id: '70' }]
+          : [],
       meta: { has_next_page: false },
     };
     return Promise.resolve(Response.json(/\/\d+$/.test(path) ? record : list));
@@ -95,7 +102,8 @@ function valueFor(action: string, name: string, schema: Property, position: numb
   if (name in GIVEN) return GIVEN[name];
   if (large && /(^|_)ids?$/.test(name) && schema.type !== 'array')
     return `${LARGE + BigInt(position)}`;
-  if (schema.enum) return schema.enum.at(-1);
+  // Factorial has no closed posting: it is only in the filter of the list
+  if (schema.enum) return schema.enum.filter(value => value !== 'closed').at(-1);
   if (schema.anyOf) return valueFor(action, name, schema.anyOf[0], position);
   if (schema.type === 'array') return [valueFor(action, name, schema.items ?? {}, position)];
   if (schema.type === 'boolean') return false;
@@ -136,6 +144,7 @@ const ELSEWHERE: Record<string, Record<string, string> | typeof MOVES_NOTHING> =
     candidate_id: 'ats_candidate_id',
     job_posting_id: 'ats_job_posting_id',
   },
+  'factorial_ats move_application': { phase_id: 'ats_application_phase_id' },
   'factorial_ats update_application': MOVES_NOTHING,
   'factorial_ats advance_application': MOVES_NOTHING,
   'factorial_attendance clock_in': { time: 'clock_in' },
@@ -178,6 +187,7 @@ const ADDRESSES: Record<string, string> = {
   'factorial_ats update_candidate': 'PATCH /ats/candidates/{id}',
   'factorial_ats delete_candidate': 'DELETE /ats/candidates/{id}',
   'factorial_ats create_application': 'POST /ats/applications',
+  'factorial_ats move_application': 'POST /ats/applications/move_to_phase',
   'factorial_ats delete_application': 'DELETE /ats/applications/{id}',
   'factorial_attendance create': 'POST /attendance/shifts',
   'factorial_attendance update': 'PATCH /attendance/shifts/{id}',
@@ -254,6 +264,7 @@ it.each(bothSizes)('%s %s sends every argument in its place, with %s', async (to
       .filter(name => name !== 'confirmation_token')
       .map((name, i) => [name, valueFor(action, name, schemas[tool][name], i)])
   );
+  phase = String(args.phase_id);
   const { date, employee_id } = args;
   const open = { ...openShifts.data[0], date, employee_id: String(employee_id) };
   // A shift is changed only when it is of the person whom the call names

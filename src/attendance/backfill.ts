@@ -14,7 +14,7 @@ import {
   UnknownEmployeeError,
   WriteOutcomeUnknownError,
 } from '../errors.js';
-import { employmentNote } from './employment.js';
+import { employmentNote, firstDayOf } from './employment.js';
 import { clockOf, type LocalClock } from './zone.js';
 import {
   createShift,
@@ -197,6 +197,12 @@ function factsFrom(
     unplaced: unplacedShifts(onTheClock),
     leaves: cover,
     leaveHours: hoursOfLeave(leaves),
+    askedLeave: new Set(
+      expandLeaves(
+        leaves.filter(({ approved }) => approved === null).map(one => ({ ...one, approved: true })),
+        endOn
+      ).keys()
+    ),
     reviews: new Set(reviews.map(review => review.date)),
     undecided: stillOpen(leaves, inWindow, all => all.join('; ')),
     coverage: {
@@ -261,19 +267,71 @@ export async function findGaps(
   };
 }
 
-/** Day-by-day ledger for an audit of what was clocked against what should have been */
+/**
+ * The ledger without the days before the person joined. Such a day stays when Factorial
+ * holds or expects something on it, because the date of joining is then not the whole story.
+ */
+function auditOf(
+  dates: string[],
+  facts: PlanFacts,
+  joined: string | undefined,
+  toleranceMinutes?: number
+): { ledger: LedgerDay[]; coverage: FactsCoverage } {
+  const all = computeLedger(dates, facts, toleranceMinutes);
+  const coverage = coverageOf(facts);
+  const isBefore = (day: LedgerDay) =>
+    joined !== undefined &&
+    day.date < joined &&
+    day.expected_minutes === 0 &&
+    !facts.days.get(day.date)?.hours_not_counted &&
+    day.tracked_minutes === 0 &&
+    day.shifts.length === 0 &&
+    day.leave === null &&
+    !facts.askedLeave?.has(day.date) &&
+    !day.signed_off &&
+    !facts.unplaced?.some(shift => shift.date === day.date);
+  const ledger = all.filter(day => !isBefore(day));
+  const left = all.length - ledger.length;
+  if (left === 0) return { ledger: all, coverage };
+  const { leave_records, shift_records, review_records, reviews_error } = coverage;
+  const without =
+    `${left} ${left === 1 ? 'day' : 'days'} before ${joined}, on which Factorial neither expects nor holds hours, ` +
+    `${left === 1 ? 'is' : 'are'} left out here.`;
+  return {
+    ledger,
+    coverage: {
+      ...coverage,
+      ...measureCoverage(
+        ledger.map(({ date }) => date),
+        facts.days,
+        leave_records,
+        shift_records,
+        review_records,
+        reviews_error,
+        facts.today
+      ),
+      employment: [coverage.employment, without].filter(Boolean).join(' '),
+    },
+  };
+}
+
+/**
+ * Day-by-day ledger for an audit of what was clocked against what should have been.
+ * `everyDay` keeps the days before the person joined, for days that were asked for by date.
+ */
 export async function buildLedger(
   employeeId: Id,
   startOn: string,
   endOn: string,
-  toleranceMinutes?: number
+  toleranceMinutes?: number,
+  { everyDay = false } = {}
 ): Promise<{ ledger: LedgerDay[]; coverage: FactsCoverage }> {
   const dates = daysOfWindow(startOn, endOn);
-  const facts = await gatherFacts(employeeId, startOn, endOn);
-  return {
-    ledger: computeLedger(dates, facts, toleranceMinutes),
-    coverage: coverageOf(facts),
-  };
+  const [facts, joined] = await Promise.all([
+    gatherFacts(employeeId, startOn, endOn),
+    everyDay ? undefined : firstDayOf(employeeId),
+  ]);
+  return auditOf(dates, facts, joined, toleranceMinutes);
 }
 
 /** How many people are looked up at the same time */
@@ -332,9 +390,10 @@ export async function buildLedgers(
   const ledgerOf = async ({ id, name }: { id: Id; name: string }): Promise<PersonLedger> => {
     const theirs = <T extends { employee_id: string | number }>(records: T[]) =>
       records.filter(record => String(record.employee_id) === String(id));
-    const [clock, employment] = await Promise.all([
+    const [clock, employment, joined] = await Promise.all([
       clockOf(id, now),
       employmentNote(id, startOn, endOn),
+      firstDayOf(id),
     ]);
     const facts = factsFrom(
       {
@@ -356,8 +415,7 @@ export async function buildLedgers(
     return {
       id,
       name,
-      ledger: computeLedger(dates, facts, toleranceMinutes),
-      coverage: coverageOf(facts),
+      ...auditOf(dates, facts, joined, toleranceMinutes),
       today: clock.today,
     };
   };

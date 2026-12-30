@@ -97,7 +97,7 @@ export function formatAudit(input: AuditReportInput): string {
   const workdayExpected = ledger.reduce((sum, d) => sum + minutesOwed(d), 0);
   const unknown = counts.get('no_contract_data') ?? 0;
   const signedOff = ledger.filter(d => d.signed_off).length;
-  const summary = [...counts.entries()].map(([k, v]) => `${v} ${k}`).join(', ');
+  const summary = [...counts.entries()].map(([k, v]) => `${v} ${k}`).join(', ') || 'none';
   const header =
     `Attendance audit for ${employee.name} (${employee.id}), ${startOn} to ${endOn}\n` +
     `Expected ${hours(expected)} across the range (workday expected ${hours(workdayExpected)}, ` +
@@ -136,13 +136,18 @@ export function formatAudit(input: AuditReportInput): string {
         ? `\n\n${listed.length} of ${ledger.length} ${ledgerDay} listed; filtered to status ` +
           `${statusFilter.map(s => `"${s}"`).join(', ')}. Every other day in the window was omitted by ` +
           'that filter, not because it is settled. Drop statuses to see the default summary, ' +
-          'format: "table" for every day, or format: "json" for the ledger.' +
+          'format: "table" for all of them, or format: "json" for the ledger.' +
           alsoLacking
         : `\n\n${listed.length} of ${ledger.length} ${ledgerDay} listed; complete days, weekends, bank holidays, ` +
           'approved leave, days the contract does not expect work, and future dates are only counted above. ' +
-          'Pass statuses: ["missing"] to narrow further, format: "table" for every day, or format: "json" for the ledger.';
+          'Pass statuses: ["missing"] to narrow further, format: "table" for all of them, or format: "json" for the ledger.';
   // An empty choice of days says nothing about the days that were left out
-  const none = statusFilter && format !== 'table' ? 'no day listed' : 'nothing needs attention';
+  const none =
+    ledger.length === 0
+      ? 'no day to compare'
+      : statusFilter && format !== 'table'
+        ? 'no day listed'
+        : 'nothing needs attention';
   return `${header}\n\n${rows.length > 0 ? rows.join('\n') : `  (${none})`}${footer}`;
 }
 
@@ -200,7 +205,7 @@ export function formatAudits(
     const signedOff = ledger.filter(d => d.signed_off).length;
     return [
       `- ${plainLine(person.name)} (${person.id}): target ${sum(minutesOwed)}, tracked ${sum(d => d.tracked_minutes)}; ` +
-        `days: ${days.join(', ')}${signedOff > 0 ? `; ${signedOff} signed off` : ''}`,
+        `days: ${days.join(', ') || 'none'}${signedOff > 0 ? `; ${signedOff} signed off` : ''}`,
       ...[
         ...remarksOn(person, toleranceMinutes),
         ...general[i].filter(remark => !shared.includes(remark)),
@@ -287,24 +292,17 @@ export function formatGaps(input: GapsReportInput): string {
   // them at a call that will refuse the ones marked "signed off" above.
   const onPartLeave = (g: Gap) => Boolean(g.half_day_leave || g.leave_minutes);
   const partly = openGaps.filter(onPartLeave).length;
-  const weekend = openGaps.filter(g => g.weekend && !onPartLeave(g)).map(g => g.date);
-  const byHand = partly + weekend.length;
   const parts: string[] = [];
   if (partly > 0) {
     parts.push(
       'Write what was worked on a day with leave for a part of it with log_days: log_range leaves it out.'
     );
   }
-  if (weekend.length > 0) {
-    parts.push(
-      `The contract expects hours on a weekend here (${weekend.join(', ')}). Write what was worked then with log_days: log_range leaves weekends out.`
-    );
-  }
-  if (openGaps.length > byHand) {
+  if (openGaps.length > partly) {
     const which =
       signedOffGaps.length > 0
         ? 'to fill the days not marked "signed off"'
-        : byHand > 0
+        : partly > 0
           ? 'to fill the other days'
           : 'to fill them';
     parts.push(`Use log_range with the same dates and your daily segments ${which}.`);

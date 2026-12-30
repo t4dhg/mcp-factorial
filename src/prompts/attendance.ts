@@ -268,7 +268,7 @@ const FILL_PROCEDURE = [
   '1. Read the Data read line. If it names days without contract data that are not before the start or after the end of employment, stop and report; do not write. If it names leave asked for and not decided yet, or a day type that is not known, ask the person about those days before you go on: log_range takes them as days that were worked.',
   '2. Tell the person which days are short (some hours tracked, not enough) and which are missing (no worked time on record), and ask whether any of them were not worked (illness without a leave record, a day off). Put such days in exclude_dates, which keeps the whole range as one call and shows the exclusions in the preview; prefer this to narrowing the range or running it on sub-ranges. Never invent hours. If the range ends today and the working day is not over, leave today out.',
   '3. Preview the write with log_range. Nothing is written by this call. If it says that there is nothing to write, there is no token: report why each day was skipped, and stop.',
-  '4. Show the person the preview: how many days and records, the hours, every skipped day with its reason, every day that already holds other shifts or already counts more hours, and every day that would not hold the expected hours. Ask them to confirm. A day with leave for a part of it, and a weekend on which expected hours are missing, is skipped: write the hours that were worked with log_days, when the person has said which they were.',
+  '4. Show the person the preview: how many days and records, the hours, every skipped day with its reason, every day that already holds other shifts or already counts more hours, and every day that would not hold the expected hours. Ask them to confirm. A weekend on which the contract expects hours is written too, and named: ask whether the person worked then. A day with leave for a part of it is skipped: write the hours that were worked with log_days, when the person has said which they were.',
   '5. Only after they confirm, repeat exactly the same call adding the confirmation_token from the preview. The token lasts 15 minutes and matches only that plan. If it expired, run the preview again.',
   '6. If the result says that the write stopped or that records failed, do what it says. If it says not to run it again, do not. If it says to wait a minute, wait. Otherwise make the preview again, which plans only what is still missing, and ask the person to confirm that new one.',
   '7. Verify with audit and report what changed. A workday that was written should read complete, and one with half a day of leave still reads half_day_leave. One that reads short or over got other hours than the contract expects, or a segment was skipped: report it. A day that was skipped, excluded or signed off reads what it read before.',
@@ -289,7 +289,7 @@ const TODAY_PROCEDURE = [
 const RECONCILE_PROCEDURE = [
   'Do this:',
   '1. Read the Data read line. If it names days without contract data that are not before the start or after the end of employment, say so first and treat the audit as unreliable. If it says that expected hours are not known, or names a day type or a leave that is not known, name those days with the reason: nothing can be told of their hours.',
-  '2. Use an audit with format table, which has every day. The default summary only counts the days that are complete or on leave, and those are needed here.',
+  '2. Use an audit with format table, which also has the days that need nothing. The default summary only counts the days that are complete or on leave, and those are needed here.',
   '3. Match the days against the known absences, and report only the days that disagree: a missing day (no worked time on record) or a short day (some hours, not enough) that the person did not say was an absence, and an absence they did state that holds worked hours.',
   '4. Say explicitly which known absences on a workday have no leave on their day in the table, since those are the ones that need a leave request rather than hours. If the Data read line names leave asked for and not decided yet on that day, say that instead. Say which days of leave the person did not state.',
   '5. Write nothing. This is a read-only reconciliation.',
@@ -334,7 +334,7 @@ This guide is for the model driving the tool. Every call below is to the \`facto
 - \`list\` returns the shifts of the configured identity by default, and those of the whole company when there is none. Pass \`employee_ids: []\` for the whole company, which is rarely what you want.
 - **\`over\` means the tracked minutes exceed expected by more than the tolerance**, so it is never merely rounding: a forgotten clock-out or a shift entered twice are the common causes. Hours on a weekend without expected hours, a bank holiday or a day with a whole or half day of leave are never \`over\`: \`format: "table"\` shows them. Report every \`over\` day with the size of the excess; never delete or overwrite records to correct one on your own initiative, ask the person whose record it is instead.
 - \`gaps\`, the \`audit\` of one employee and every bulk preview have a **Data read** line near the top, saying how many days of the window have contract data and how many leave, shift and signed-off records were read. If it reports uncovered days that are not before the start or after the end of employment, stop and report; do not write. If it reports fewer leave records than you expect for the window, say so before reasoning about leave; a leave the server did not read is a leave the planner will happily write over. An audit with \`employee_ids\` has no such line: it says what was wrong under the person it is about, or above the list when it holds for everybody.
-- The server reads every page of every list, so a window of any length is read completely. There is no need to split a range into chunks unless the result is too large to read; if it is, use \`format: "summary"\` on \`audit\` or split by month.
+- The server reads every page of every list, so a window is read completely. \`audit\`, \`gaps\` and \`log_range\` take at most five years (1830 days) at once. There is no other need to split a range into chunks unless the result is too large to read; if it is, use \`format: "summary"\` on \`audit\` or split by month.
 
 ## Workflow A: audit and report
 
@@ -357,7 +357,7 @@ Call \`gaps\` for the window to see which workdays are short and by how much. As
 
 ${FILL_PROCEDURE}
 
-- \`log_range\` takes \`start_on\`, \`end_on\`, \`segments\`, and usually \`jitter_minutes\` (5 to 10) and an \`observations\` note saying why the records are being entered now. It skips weekends, also one on which the contract expects hours (write that with \`log_days\`), bank holidays, approved leave, also for a part of the day, days the contract does not expect work, future dates, days without contract data, signed-off days, and any segment overlapping an existing shift.
+- \`log_range\` takes \`start_on\`, \`end_on\`, \`segments\`, and usually \`jitter_minutes\` (5 to 10) and an \`observations\` note saying why the records are being entered now. It skips weekends (but not one on which the contract expects hours, which the preview names), bank holidays, approved leave, also for a part of the day, days the contract does not expect work, future dates, days without contract data, signed-off days, and any segment overlapping an existing shift.
 - A bulk write always needs the preview and the yes of the person; there is no way around it and you must not look for one.
 - Days worked outside the pattern (a Saturday, a half day) are written with \`log_days\`: see Workflow E.
 - Backfilled records show the real working day and hours on the attendance sheet; Factorial's activity log separately shows they were entered later through the API. Both are correct, and the activity log cannot be altered through this server.
@@ -656,7 +656,9 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
         "today's ledger",
         "Today's ledger has already been read for you:",
         async () => {
-          const { ledger, coverage } = await buildLedger(employeeId, date, date);
+          const { ledger, coverage } = await buildLedger(employeeId, date, date, undefined, {
+            everyDay: true,
+          });
           const [row] = ledger;
           return (
             `Today ${date} for ${name} (${employeeId}): status ${row.status}` +
@@ -811,7 +813,15 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
         'the requested days',
         'The status of each requested day has already been read for you:',
         async () => {
-          const { ledger, coverage } = await buildLedger(employeeId, rangeStart, rangeEnd);
+          const { ledger, coverage } = await buildLedger(
+            employeeId,
+            rangeStart,
+            rangeEnd,
+            undefined,
+            {
+              everyDay: true,
+            }
+          );
           const rows = ledger
             .filter(d => dates.includes(d.date))
             .map(ledgerRow)
@@ -838,7 +848,7 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
           `Verify call: ${toolCall({ action: 'audit', employee_id: employeeId, start_on: rangeStart, end_on: rangeEnd })}`,
           ...(span > new Set(dates).size
             ? [
-                `The verify call reads every day from ${rangeStart} to ${rangeEnd}, also days that were not asked for. Report only on the requested ones.`,
+                `The verify call reads every day from ${rangeStart} to ${rangeEnd}, also days that were not asked for, but leaves out those before the first day of this person on which Factorial neither expects nor holds anything. Report only on the requested ones.`,
               ]
             : []),
           '',

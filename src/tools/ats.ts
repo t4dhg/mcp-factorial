@@ -15,7 +15,7 @@ import {
   narrowedBy,
   otherStatusNote,
 } from '../tool-utils.js';
-import { exactValue } from '../utils.js';
+import { exactValue, plainLine, quotedValue, toId } from '../utils.js';
 import { createdResponse, noted, requireChange, updateNoted } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import type { Application, Candidate } from '../schemas.js';
@@ -36,12 +36,19 @@ import {
   updateCandidate,
   deleteCandidate,
   createApplication,
+  moveApplication,
+  listApplicationPhases,
+  type ApplicationPhase,
   deleteApplication,
 } from '../api/index.js';
 import { idParam } from '../schemas/shared.js';
 
 const NOT_MOVED =
-  'the application was not changed, and nothing was sent. Factorial moves an application between the phases of its own job posting, not to a hiring stage, and this server cannot do that yet. Move it in Factorial.';
+  'the application was not changed, and nothing was sent. Factorial moves an application between the phases of its own job posting, not to a hiring stage. Use move_application.';
+
+/** The value stays in the schema for list_postings, which says that it was not applied */
+const NO_CLOSED =
+  'Error: status: Factorial has no closed. Use unlisted (only who has the link sees it), archived or cancelled. Nothing was sent.';
 
 /** The applications, each with the name of its candidate and the title of its posting */
 async function withNames<
@@ -89,6 +96,10 @@ async function withNames<
 const PHASES =
   '\n\nA phase is a step of its own job posting: ats_application_phase_id is not the ID of a hiring stage of list_stages.';
 
+/** A phase as a sentence names it */
+const phaseLine = ({ id, name, phase_type }: ApplicationPhase): string =>
+  `${name ? quotedValue(name) : 'without a name'} (ID ${id}${phase_type ? `, ${plainLine(phase_type)}` : ''})`;
+
 /** Half a name is another name, so the full one stands in when Factorial does not send a part */
 function candidateName({ first_name, last_name, full_name }: Partial<Candidate>) {
   const parts = [first_name, last_name].filter(Boolean);
@@ -101,7 +112,7 @@ export function registerAtsTool(server: McpServer) {
     {
       title: 'FactorialHR ATS (Recruiting)',
       description:
-        'Applicant tracking: job postings, candidates, applications, hiring stages. update_application and advance_application do not work at present and answer with an error: an application moves between the phases of its posting, not to a hiring stage.',
+        'Applicant tracking: job postings, candidates, applications, hiring stages. move_application moves an application to another phase of its posting; without phase_id it answers with those phases. update_application and advance_application do not work at present.',
       inputSchema: {
         action: z
           .enum([
@@ -119,6 +130,7 @@ export function registerAtsTool(server: McpServer) {
             'get_application',
             'create_application',
             'update_application',
+            'move_application',
             'delete_application',
             'advance_application',
             'list_stages',
@@ -134,6 +146,7 @@ export function registerAtsTool(server: McpServer) {
           .optional()
           .describe('Candidate ID. list_applications: only those of that person'),
         hiring_stage_id: idParam.optional().describe('Hiring stage ID'),
+        phase_id: idParam.optional().describe('move_application: the phase to move to'),
         title: z.string().optional().describe('Job title'),
         description: z.string().optional().describe('Description'),
         status: z
@@ -154,9 +167,7 @@ export function registerAtsTool(server: McpServer) {
         confirm: z
           .boolean()
           .optional()
-          .describe(
-            'Confirm a delete, a new posting that is published or unlisted, or an update to unlisted'
-          ),
+          .describe('Confirm a delete, a move, or a posting that becomes published or unlisted'),
       },
     },
     oneAtATime('factorial_ats', async args => {
@@ -191,6 +202,7 @@ export function registerAtsTool(server: McpServer) {
 
           case 'create_posting': {
             if (!args.title) return textResponse('Error: title is required');
+            if (args.status === 'closed') return textResponse(NO_CLOSED);
             const asked = { title: args.title, description: args.description, status: args.status };
             // Outside people can see it from that moment
             if (args.status === 'published' || args.status === 'unlisted') {
@@ -211,13 +223,16 @@ export function registerAtsTool(server: McpServer) {
 
           case 'update_posting': {
             if (!args.id) return textResponse('Error: id is required');
+            if (args.status === 'closed') return textResponse(NO_CLOSED);
             const asked = { title: args.title, description: args.description, status: args.status };
             requireChange(asked);
             const id = args.id;
             let which: Promise<string> | undefined;
-            if (args.status === 'unlisted') {
+            if (args.status === 'published' || args.status === 'unlisted') {
               const change =
-                'Asked: status unlisted, so that anybody with its link can see it.' +
+                (args.status === 'published'
+                  ? 'Asked: status published, so that everybody outside the company can see it.'
+                  : 'Asked: status unlisted, so that anybody with its link can see it.') +
                 (args.title !== undefined ? ` New title: ${exactValue(args.title)}.` : '') +
                 (args.description !== undefined
                   ? ` New description: ${exactValue(args.description)}.`
@@ -403,6 +418,62 @@ export function registerAtsTool(server: McpServer) {
           case 'update_application': {
             if (!args.id) return textResponse('Error: id is required');
             throw new Error(NOT_MOVED);
+          }
+
+          case 'move_application': {
+            if (!args.id) return textResponse('Error: id is required');
+            const id = args.id;
+            // Read before anything is asked: a phase of another posting is a wrong ID
+            const application = await getApplication(id);
+            // Without the posting every phase of the company would be read
+            if (!application.ats_job_posting_id) {
+              return textResponse(
+                `Error: Factorial does not say which job posting application ${id} belongs to, so its phases are not known. Nothing was sent.`
+              );
+            }
+            const phases = await listApplicationPhases(toId(application.ats_job_posting_id));
+            const choices =
+              phases.length > 0
+                ? `The phases of its job posting: ${phases.map(phaseLine).join(', ')}.`
+                : 'Factorial lists no phase for its job posting.';
+            const phaseOf = (wanted: unknown) => phases.find(p => String(p.id) === String(wanted));
+            const from = phaseOf(application.ats_application_phase_id);
+            const current = application.ats_application_phase_id;
+            const now = from
+              ? `It is in the phase ${phaseLine(from)}.`
+              : current
+                ? `It is in the phase with ID ${current}, which Factorial does not list for its job posting.`
+                : 'Factorial gives no phase that it is in.';
+            if (!args.phase_id) {
+              return textResponse(`Error: phase_id is required. ${now} ${choices}`);
+            }
+            const to = phaseOf(args.phase_id);
+            if (!to) {
+              return textResponse(
+                `Error: phase_id ${args.phase_id} is not a phase of the job posting of application ${id}. ${choices} Nothing was sent.`
+              );
+            }
+            if (to === from) {
+              return textResponse(
+                `Error: application ${id} is in the phase ${phaseLine(to)} already. ${choices} Nothing was sent.`
+              );
+            }
+            const change = `Asked: move it to the phase ${phaseLine(to)}. ${now}`;
+            const check = checkConfirmation('move_application', args.confirm, id, change);
+            if (check.needsConfirmation) {
+              return textResponse(await aboutTarget('move_application', id, check.message, change));
+            }
+            const phase_id = args.phase_id;
+            return await updateNoted(
+              {
+                what: 'Application',
+                asked: { phase_id },
+                recordField: { phase_id: 'ats_application_phase_id' },
+              },
+              Promise.resolve(application),
+              () => moveApplication(id, phase_id),
+              { which: whatItWas('move_application', id, change) }
+            );
           }
 
           case 'delete_application': {

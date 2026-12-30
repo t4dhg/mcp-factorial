@@ -81,7 +81,18 @@ beforeEach(() => {
     ],
     '/ats/job_postings': [{ id: '7', title: 'Pilot', status: 'published' }],
     '/ats/candidates': [{ id: '7', full_name: 'Candidate 7', email: 'c7@example.com' }],
-    '/ats/applications': [{ id: '7', ats_job_posting_id: '7', ats_candidate_id: '7' }],
+    '/ats/applications': [
+      {
+        id: '7',
+        ats_job_posting_id: '7',
+        ats_candidate_id: '7',
+        ats_application_phase_id: '1',
+      },
+    ],
+    '/ats/application_phases': [
+      { id: '1', ats_job_posting_id: '7', name: 'New', phase_type: 'initial', position: 1 },
+      { id: '2', ats_job_posting_id: '7', name: 'Offer', phase_type: 'offer', position: 2 },
+    ],
     '/trainings/trainings': [
       { id: '7', name: 'First aid', status: 'active', total_participants: 12 },
     ],
@@ -201,6 +212,14 @@ const questions: Array<[string, string, string, string, object?]> = [
     'Time record 7: employee "Person 3" (ID 3), project "Bridge" (ID 7), 2026-03-02, ' +
       '45 minutes recorded, "Plans Team 7: \\"Other\\"".',
   ],
+  [
+    'move_application',
+    'ats',
+    'move_application',
+    'Application 7: candidate "Candidate 7" (ID 7), job posting "Pilot" (ID 7), phase "New" (ID 1).\n' +
+      'Asked: move it to the phase "Offer" (ID 2, offer). It is in the phase "New" (ID 1, initial).',
+    { phase_id: 2 },
+  ],
   ['delete_job_posting', 'ats', 'delete_posting', 'Job posting 7: "Pilot", now published.'],
   [
     'create_public_job_posting',
@@ -244,7 +263,8 @@ describe('a question for a confirmation', () => {
   it.each(questions)('%s: still asks when it cannot be read', async (...row) => {
     const [operation, tool, action, , more] = row;
     // Who approves a leave is read before anything is asked
-    if (operation === 'reject_leave') return;
+    // and the phases that an application can go to
+    if (['reject_leave', 'move_application'].includes(operation)) return;
     for (const path of Object.keys(company)) company[path] = [];
     const text = await ask(tool, action, more);
     expect(text).toMatch(/^[\w ]+ 7 could not be read, so check the ID before you confirm: \S/);

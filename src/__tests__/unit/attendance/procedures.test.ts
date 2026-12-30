@@ -127,7 +127,7 @@ it.each([
   ['fill_days', 'also writes on a weekend, a bank holiday, a day with half a day or some hours'],
   ['fill_days', 'a day with leave that is not decided yet and a day without contract data'],
   ['fill_days', 'leaves out a segment that overlaps an existing shift'],
-  ['reconcile', 'Use an audit with format table, which has every day'],
+  ['reconcile', 'Use an audit with format table, which also has the days that need nothing'],
   ['reconcile', 'known absences on a workday have no leave on their day'],
 ])('keeps the words of a step: %s, %s', async (name, words) => {
   expect(await procedure(`attendance_${name}`)).toContain(words);

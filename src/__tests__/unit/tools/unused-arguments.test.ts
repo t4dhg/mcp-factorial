@@ -229,6 +229,16 @@ it('names a parameter that the tool does not have', async () => {
   expect((await call('factorial_discover', { category: 'teams' })).texts).toHaveLength(1);
 });
 
+it('does not take the IDs of shifts for people', async () => {
+  const day = { date: '2026-03-02', clock_in: '09:00', clock_out: '10:00' };
+  const { texts } = await call('factorial_attendance', {
+    ...{ action: 'create', employee_id: 1, ids: [1] },
+    ...day,
+  });
+  expect(texts.join('\n')).toContain('create does not take it: ids.');
+  expect(texts.join('\n')).not.toContain('would not choose whom');
+});
+
 it('says when an argument is used, but not in this call', async () => {
   const dates = { employee_id: 1, start_on: '2026-12-01', end_on: '2026-12-01' };
   const audit = { action: 'audit', ...dates, statuses: ['complete'] };
@@ -280,7 +290,10 @@ it.each([
   'create_edit_request',
 ])('refuses %s of hours when it names people in another way', async action => {
   const sent = vi.spyOn(globalThis, 'fetch');
-  for (const name of ['employee_ids', 'employeeId', 'employee', 'user_id', 'employee_name']) {
+  const names =
+    'employee_ids employeeId employee user_id employee_name employees_ids employee-id emp_id empId ' +
+    'worker_id target_employee_id access_id employee_access_id assignee_id employee_email name';
+  for (const name of names.split(' ')) {
     for (const more of [{}, { employee_id: 2 }]) {
       const { texts, isError } = await call('factorial_attendance', {
         action,
@@ -372,4 +385,23 @@ it('gives the reason of Factorial for a day that does not exist', async () => {
   vi.stubGlobal('fetch', standIn);
   expect(texts.join('\n')).toContain(reason);
   expect(texts.join('\n')).not.toContain('Found');
+});
+
+it('refuses to clock at the present moment when another name was to choose one', async () => {
+  const sent = vi.spyOn(globalThis, 'fetch');
+  for (const name of ['clockOut', 'clock_in', 'start_time', 'end_at', 'timestamp', 'at', 'now']) {
+    const clock = { action: 'clock_out', employee_id: 2, [name]: '09:00' };
+    const { texts, isError } = await call('factorial_attendance', clock);
+    expect(isError).toBe(true);
+    expect(texts[0]).toContain(`${name} would not choose the moment`);
+  }
+  expect(sent).not.toHaveBeenCalled();
+});
+
+it('takes a name for a person only where it is one', async () => {
+  // An employment or a page number says nothing about whom it is
+  for (const name of ['employment_type', 'temperature', 'template', 'page_size']) {
+    const { texts } = await call('factorial_teams', { action: 'list', [name]: 'x' });
+    expect(texts.join('\n')).not.toContain('did not choose whom');
+  }
 });

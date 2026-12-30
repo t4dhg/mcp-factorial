@@ -101,62 +101,94 @@ export function requireChange(asked: Record<string, Value>): void {
   }
 }
 
+const DAY_FORM = 'in the form YYYY-MM-DD';
+const TIME_FORM = `${DAY_FORM}, or with a time as in 2026-03-05T09:00 or 2026-03-05T09:00:00+01:00`;
+
 /**
  * Refuse a write with a day that does not exist or is in another form, which
- * Factorial can take for another day, and one of a period that ends before it starts
+ * Factorial can take for another day
  */
 export function requireDays(
   given: Record<string, string | null | undefined>,
-  period?: { from: string; to: string; start?: string | null; finish?: string | null }
+  period?: { from: string; to: string; start?: string | null; finish?: string | null },
+  timed = false
 ): void {
   for (const [name, value] of Object.entries(given)) {
     if (value !== undefined && value !== null && !isCalendarDate(value))
-      throw new Error(
-        `${name} ${quotedValue(value)} is not a real day in the form YYYY-MM-DD. Nothing was written.`
-      );
+      if (!timed || !isDayWithTime(value))
+        throw new Error(
+          `${name} ${quotedValue(value)} is not a real day ${timed ? TIME_FORM : DAY_FORM}. Nothing was written.`
+        );
   }
   if (!period) return;
   const { from, to, start, finish } = period;
-  if (start && finish && finish < start)
+  if (start && finish && endsBefore(finish, start, true))
     throw new Error(
       `${to} ${finish} is before ${from} ${start}: check the dates. Nothing was written.`
     );
 }
 
-/** The same for a write with `starts_on` and `ends_on` */
-export function requireStartAndEnd(asked: { starts_on?: string; ends_on?: string }): void {
+/** The same for a write with `starts_on` and `ends_on`, which can have a time when `timed` */
+export function requireStartAndEnd(
+  asked: { starts_on?: string; ends_on?: string },
+  timed = false
+): void {
   const { starts_on, ends_on } = asked;
   const period = { from: 'starts_on', to: 'ends_on', start: starts_on, finish: ends_on };
-  requireDays({ starts_on, ends_on }, period);
+  requireDays({ starts_on, ends_on }, period, timed);
 }
 
-/** The same for a training session, which can have a time as well */
-export function requireStartAndEndTime(asked: { starts_on?: string; ends_on?: string }): void {
-  const day = (value?: string) => (value && isDayWithTime(value) ? value.slice(0, 10) : value);
-  const { starts_on, ends_on } = asked;
-  requireStartAndEnd({ starts_on: day(starts_on), ends_on: day(ends_on) });
-  // A day alone, or a time that does not say of which place, is not a moment to compare
-  const [start, finish] = [starts_on, ends_on].map(value =>
-    value && /T.*(Z|[+-]\d{2}:\d{2})$/.test(value) ? Date.parse(value) : NaN
-  );
-  if (finish < start)
-    throw new Error(
-      `ends_on ${ends_on} is before starts_on ${starts_on}: check the times. Nothing was written.`
-    );
+const HOUR = 3_600_000;
+const OFFSET = /(Z|[+-]\d{2}:\d{2})$/;
+
+/** The first and last instant that a day or a time can mean */
+function spanOf(value: string, somewhere: boolean): [number, number] {
+  const day = isCalendarDate(value);
+  const placed = !day && OFFSET.test(value);
+  const first = Date.parse(day ? `${value}T00:00Z` : placed ? value : `${value}Z`);
+  const last = day ? first + 24 * HOUR - 1 : first;
+  // Clocks are up to 14 hours ahead of UTC and 12 behind it
+  return somewhere && !placed ? [first - 14 * HOUR, last + 12 * HOUR] : [first, last];
 }
 
 /**
- * The end that an update leaves out is the one that the record has. Only a plain day
- * counts: a moment in UTC can be on another day than the one that was meant.
+ * Whether one is over before the other begins, wherever that is. Without an offset
+ * both are of the same place, and so are two that somebody gave `together`.
  */
-function requireOrder(before: object | null, asked: Save['asked'], fields: Save['recordField']) {
-  if (asked.starts_on === undefined && asked.ends_on === undefined) return;
-  const day = (name: 'starts_on' | 'ends_on'): string | undefined => {
-    const value =
-      asked[name] ?? (before as Record<string, unknown> | null)?.[fields?.[name] ?? name];
-    return typeof value === 'string' && isCalendarDate(value) ? value : undefined;
-  };
-  requireStartAndEnd({ starts_on: day('starts_on'), ends_on: day('ends_on') });
+function endsBefore(finish: string, start: string, together: boolean): boolean {
+  const both = [finish, start];
+  const placed = both.filter(value => value.includes('T') && OFFSET.test(value)).length;
+  const [end, begin] =
+    placed === 1 && together
+      ? both.map(value => value.replace(/(?<=T.*)(Z|[+-]\d{2}:\d{2})$/, ''))
+      : both;
+  const somewhere = placed === 1 && !together;
+  return spanOf(end, somewhere)[1] < spanOf(begin, somewhere)[0];
+}
+
+/**
+ * The end that an update leaves out is the one that the record has. Returns what
+ * to say when that one is not known, so that nobody takes the order as checked.
+ */
+export function requireOrder(
+  before: object | null,
+  asked: Save['asked'],
+  fields: Save['recordField'] = {}
+): string {
+  const { starts_on: start, ends_on: finish } = asked;
+  if ((start === undefined) === (finish === undefined)) return '';
+  const [given, other] = start === undefined ? ['ends_on', 'starts_on'] : ['starts_on', 'ends_on'];
+  const value = String(asked[given]);
+  const held = (before as Record<string, unknown> | null)?.[fields[other] ?? other];
+  if (held === null) return '';
+  if (typeof held !== 'string' || !(isCalendarDate(held) || isDayWithTime(held)))
+    return `The ${other} that it has is not known here, so whether it now ends before it starts was not checked.`;
+  if (given === 'starts_on' ? endsBefore(held, value, false) : endsBefore(value, held, false))
+    throw new Error(
+      `${given} ${value} is ${given === 'starts_on' ? 'after' : 'before'} the ${other} that it has, ${held}: ` +
+        'check the dates, or give both. Nothing was written.'
+    );
+  return '';
 }
 
 /**
@@ -283,8 +315,8 @@ export async function updateNoted(
   more: { which?: Promise<string>; names?: Promise<Save['names']> } = {}
 ): Promise<ToolResult> {
   const [before, about, names] = await Promise.all([readBefore(read), more.which, more.names]);
-  requireOrder(before, save.asked, save.recordField);
-  const say = (replaced: string) => (about ? `${about} ${replaced}` : replaced);
+  const unchecked = requireOrder(before, save.asked, save.recordField);
+  const say = (replaced: string) => [about, replaced, unchecked].filter(Boolean).join(' ');
   const replaced = say(replacedBy(before, save));
   const record = await noted(ofRead(save.what, before, write(replaced)), () => replaced);
   const note = say(replacedBy(before, { ...save, names }, record));

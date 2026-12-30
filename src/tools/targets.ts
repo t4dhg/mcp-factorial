@@ -13,6 +13,7 @@ import {
   getJobPosting,
   getLeave,
   getLocation,
+  getNames,
   getProject,
   getRecordedMinutes,
   getProjectTask,
@@ -27,6 +28,7 @@ import {
   getLeaveTypeNames,
   goneWords,
 } from '../api/index.js';
+import type { Application } from '../schemas.js';
 import { HOURS_UNSAID, hoursUnsaid, shiftLine, shownTime } from '../attendance/planner.js';
 import { displayName } from '../time-off/approver.js';
 import { cache } from '../cache.js';
@@ -119,6 +121,16 @@ async function whose(projectWorker: string | number): Promise<Fact[]> {
     ...(await Promise.all([employee(worker.employee_id), project(worker.project_id)])),
   ];
 }
+
+/** Who applied to what */
+const application = (record: Application): Array<Promise<Fact>> => [
+  named('candidate', record.ats_candidate_id, async n => displayName(await getCandidate(n))),
+  named(
+    'job posting',
+    record.ats_job_posting_id,
+    async n => (await getJobPosting(n, { fresh: true })).title
+  ),
+];
 
 async function leave(id: Id): Promise<Fact[]> {
   const reading = getLeave(id);
@@ -277,19 +289,24 @@ const TARGETS: Partial<
       return [quoted(displayName(record)), quoted(record.email)];
     },
   },
-  delete_application: {
+  move_application: {
     what: 'Application',
     facts: async id => {
       const record = await getApplication(id);
-      return Promise.all([
-        named('candidate', record.ats_candidate_id, async n => displayName(await getCandidate(n))),
-        named(
-          'job posting',
-          record.ats_job_posting_id,
-          async n => (await getJobPosting(n, { fresh: true })).title
-        ),
-      ]);
+      const phase = async (n: Id) =>
+        (await getNames('application phase', [n])).get(String(n)) ?? null;
+      return [
+        ...(await Promise.all([
+          ...application(record),
+          named('phase', record.ats_application_phase_id, phase),
+        ])),
+        record.qualified === false && 'disqualified',
+      ];
     },
+  },
+  delete_application: {
+    what: 'Application',
+    facts: async id => Promise.all(application(await getApplication(id))),
   },
   delete_training: {
     what: 'Training',

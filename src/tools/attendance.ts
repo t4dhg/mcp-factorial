@@ -467,7 +467,7 @@ export function registerAttendanceTool(server: McpServer) {
           .optional()
           .default('summary')
           .describe(
-            'audit: "summary" lists the days that need attention, "table" every day, "json" the full ledger. expected counts bank holidays and leave at full contract minutes; workday expected is what tracked hours should meet'
+            'audit: "summary" lists the days that need attention, "table" all of them, "json" the full ledger. expected counts bank holidays and leave at full contract minutes; workday expected is what tracked hours should meet'
           ),
         tolerance_minutes: z
           .number()

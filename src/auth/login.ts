@@ -19,7 +19,7 @@ import { spawn } from 'node:child_process';
 import { endpointUrl, foundEnvSource, loginUnusedNote, LOOPBACK_HOSTS } from '../config.js';
 import { ConfigurationError, FactorialError, quote } from '../errors.js';
 import { isRoundedId } from '../utils.js';
-import { getAuthMode, LOGIN_COMMAND, loginKey } from './mode.js';
+import { getAuthMode, readLogin, writeActor, LOGIN_COMMAND, loginKey } from './mode.js';
 import {
   LoginUnseenError,
   deleteStoredLogin,
@@ -424,9 +424,19 @@ export async function runLogin(io: LoginIo): Promise<StoredLogin> {
 
   const login = await completeLogin(settings, code, verifier);
   io.print(`Logged in as ${who(login)}.`);
+  // A found .env file can keep every write from being made: then this login changes nothing yet
+  let refused: string | undefined;
+  try {
+    writeActor();
+  } catch (error) {
+    if (!(error instanceof ConfigurationError)) throw error;
+    const found = ['FACTORIAL_AUTH_MODE', 'FACTORIAL_API_KEY'].some(foundEnvSource);
+    if (found) refused = `This server does not write with it yet. ${error.message}`;
+  }
   io.print(
-    loginUnusedNote().trim() ||
-      'Writes made through this server are now recorded in Factorial under this user.'
+    refused ??
+      (loginUnusedNote().trim() ||
+        'Writes made through this server are now recorded in Factorial under this user.')
   );
   io.print(`The login is stored in ${tokenFilePath()}, readable by you only.`);
   return login;
@@ -491,7 +501,20 @@ export async function runLogout(io: Pick<LoginIo, 'print'>): Promise<void> {
 /** The status command: who writes are recorded under, without showing a credential */
 export function describeLogin(): string {
   const lines: string[] = [];
-  const mode = getAuthMode();
+  let mode: ReturnType<typeof getAuthMode>;
+  try {
+    mode = getAuthMode();
+  } catch (error) {
+    const stored = foundEnvSource('FACTORIAL_AUTH_MODE') && readStoredLogin();
+    if (!stored || !(error instanceof ConfigurationError)) throw error;
+    const readsWithKey = process.env.FACTORIAL_API_KEY && !foundEnvSource('FACTORIAL_API_KEY');
+    return [
+      `Logged in as ${who(stored)}.`,
+      // A key from the environment is read with in every mode
+      `Nothing can be ${readsWithKey ? 'written' : 'read or written'} at present. ${error.message}`,
+      `Login file: ${tokenFilePath()}`,
+    ].join('\n');
+  }
   let login: StoredLogin | undefined;
   let unseen: string | undefined;
   try {
@@ -512,12 +535,20 @@ export function describeLogin(): string {
       if (!(error instanceof ConfigurationError)) throw error;
       refused = error.message;
     }
+    let keyRefused: string | undefined;
+    try {
+      readLogin();
+    } catch (error) {
+      if (!(error instanceof ConfigurationError)) throw error;
+      keyRefused = error.message;
+    }
+    if (keyRefused !== undefined) refused = [refused, keyRefused].filter(Boolean).join(' ');
     lines.push(
       refused === undefined
         ? 'Writes are recorded in Factorial under this user. Whether Factorial still accepts this login is not checked here.'
-        : `Nothing can be ${hasKey ? 'written' : 'read or written'} at present. ${refused}`
+        : `Nothing can be ${hasKey && !keyRefused ? 'written' : 'read or written'} at present. ${refused}`
     );
-    if (hasKey) {
+    if (hasKey && !keyRefused) {
       lines.push('Reads use the company API key, which sees the whole company.');
     } else if (refused === undefined) {
       lines.push('Reads use the login too, and see what this user may see.');

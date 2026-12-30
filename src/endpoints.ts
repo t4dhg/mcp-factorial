@@ -80,6 +80,7 @@ export const ENDPOINTS = {
   jobPostings: '/ats/job_postings',
   candidates: '/ats/candidates',
   applications: '/ats/applications',
+  moveApplication: '/ats/applications/move_to_phase',
   hiringStages: '/ats/hiring_stages',
   applicationPhases: '/ats/application_phases',
 

@@ -378,7 +378,7 @@ const UPDATES: Array<[keyof typeof TOOLS, string, string, object, object, string
     'training',
     'update_session',
     '/trainings/sessions/5',
-    { name: 'Old', starts_at: '2026-01-01T09:00:00Z' },
+    { name: 'Old', starts_at: '2026-01-01T09:00:00Z', ends_at: null },
     { name: 'New', starts_on: '2026-01-02T09:00:00Z' },
     'name "Old"; starts_on "2026-01-01T09:00:00Z".',
   ],

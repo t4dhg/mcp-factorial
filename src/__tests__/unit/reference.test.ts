@@ -438,7 +438,7 @@ describe('the fields of the published reference', () => {
   it('are compared for every list, also for the three without a schema', () => {
     const byHand: Record<string, string[]> = {
       '/api_public/credentials': ['company_id'],
-      '/ats/application_phases': ['id', 'name'],
+      '/ats/application_phases': ['id', 'name', 'ats_job_posting_id', 'phase_type', 'position'],
       '/tasks/tasks': ['id', 'name', 'content', 'due_on', 'status', 'assignee_ids'],
     };
     for (const [path, fields] of Object.entries(byHand)) {

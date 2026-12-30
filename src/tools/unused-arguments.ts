@@ -47,6 +47,13 @@ function changedPaging(args: Arguments): string {
   return `${changed.join(', and ')}: both are whole numbers from 1, and a page holds at most 100.`;
 }
 
+/** Names that say whom something is about, also those that a model makes up */
+const PERSON = /employee|person|people|user|worker|colleague|assignee|(^|[_-])emp([_-]|s?$|ids?$)/i;
+/** Beside hours, these can only be a person too: a shift has no name and is one record */
+const PERSON_OF_HOURS = /^((full|first|last)_?)?names?$|^access_?ids?$/i;
+/** Names that say when somebody clocked */
+const MOMENT = /clock|time(stamp)?$|^(start|end)|^(at|when|hours?|now|moment)$/i;
+
 /** The actions of factorial_attendance that write, for whoever is taken to be meant */
 const WRITES_HOURS =
   /^(create|update|delete|clock_in|clock_out|log_range|log_days|create_edit_request)$/;
@@ -97,13 +104,16 @@ function withUnusedNamed(
       )
       .filter(([name, value]) => !same(value, defaults[name]))
       .map(([name]) => name);
-    const people = unused.filter(name => /^(employee|person|user)(s|_?(ids?|name))?$/i.test(name));
+    const writesHours = tool === 'factorial_attendance' && WRITES_HOURS.test(action);
+    const people = unused.filter(
+      name => PERSON.test(name) || (writesHours && PERSON_OF_HOURS.test(name))
+    );
     // Clocking takes these two as `time`, and records the present moment without it and `date`
     const times =
       /^clock_(in|out)$/.test(action) && args.time === undefined && args.date === undefined
-        ? unused.filter(name => /^clock_(in|out)$/.test(name))
+        ? unused.filter(name => MOMENT.test(name))
         : [];
-    if (tool === 'factorial_attendance' && WRITES_HOURS.test(action)) {
+    if (writesHours) {
       const wrong = wrongRecord(action, unused, people, times);
       if (wrong) return textResponse(wrong);
     }

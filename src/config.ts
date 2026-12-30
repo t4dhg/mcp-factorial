@@ -54,8 +54,19 @@ const FILE_SETTINGS = ['FACTORIAL_TOKEN_FILE'] as const;
  */
 const OWN_SETTING = /^(FACTORIAL_|DEBUG$|TZ$)/i;
 
-/** Settings a found .env file may supply, whose source `login` shows before it is used */
-const SHOWN_SETTINGS = ['FACTORIAL_OAUTH_CLIENT_ID', 'FACTORIAL_OAUTH_REDIRECT_URI'] as const;
+/** Lets a decision on a leave be recorded under the company, so only its operator may say it */
+const APPROVALS_SETTING = 'FACTORIAL_ALLOW_COMPANY_KEY_APPROVALS';
+
+/**
+ * Settings a found .env file may supply, whose source matters: `login` shows the
+ * first two before it uses them, and the others do not count beside a stored login.
+ */
+const SHOWN_SETTINGS = [
+  'FACTORIAL_OAUTH_CLIENT_ID',
+  'FACTORIAL_OAUTH_REDIRECT_URI',
+  'FACTORIAL_AUTH_MODE',
+  'FACTORIAL_API_KEY',
+] as const;
 
 /** Settings that a found .env file tried to supply and may not, and the file each came from */
 const refusedSettings = new Map<string, string>();
@@ -98,6 +109,10 @@ function loadFoundEnv(path?: string): void {
     if (!supplied(name)) continue;
     delete process.env[name];
     refusedSettings.set(name, source);
+  }
+  if (supplied(APPROVALS_SETTING)) {
+    if (approvalsAllowed()) refusedSettings.set(APPROVALS_SETTING, source);
+    delete process.env[APPROVALS_SETTING];
   }
   for (const name of Object.keys(process.env)) {
     if (supplied(name) && !OWN_SETTING.test(name)) delete process.env[name];
@@ -148,16 +163,45 @@ export function loadEnv(): void {
   loadFoundEnv();
 }
 
+/** Why a setting of a found .env file does not count, and what to do about it */
+const notFromFound = (name: string, source: string, what: string): string =>
+  `${name} is set in ${source}, a .env file this server found by itself rather than one ` +
+  `it was told to use. ${what} is accepted only from ` +
+  `the environment or from the file named by ENV_FILE_PATH. Remove ${name} from that ` +
+  'file, or set ENV_FILE_PATH to it if the file is yours.';
+
 /** @throws ConfigurationError when a found .env file tried to supply the setting */
 function refuseIfFound(name: string, what: string): void {
   const source = refusedSettings.get(name);
   if (source === undefined) return;
-  throw new ConfigurationError(
-    `${name} is set in ${source}, a .env file this server found by itself rather than one ` +
-      `it was told to use. ${what} is accepted only from ` +
-      `the environment or from the file named by ENV_FILE_PATH. Remove ${name} from that ` +
-      'file, or set ENV_FILE_PATH to it if the file is yours. Nothing was sent.'
-  );
+  throw new ConfigurationError(`${notFromFound(name, source, what)} Nothing was sent.`);
+}
+
+/**
+ * For a setting that would replace the stored login. Asked only when there is one.
+ *
+ * @throws ConfigurationError when a found .env file supplied it
+ */
+export function refuseBesideLogin(
+  name: 'FACTORIAL_AUTH_MODE' | 'FACTORIAL_API_KEY',
+  what: string
+): void {
+  const source = foundSettings.get(name);
+  if (source === undefined) return;
+  throw new ConfigurationError(`${notFromFound(name, source, what)} Nothing was sent.`);
+}
+
+/** FACTORIAL_ALLOW_COMPANY_KEY_APPROVALS=true, and nothing looser */
+export function approvalsAllowed(): boolean {
+  return process.env.FACTORIAL_ALLOW_COMPANY_KEY_APPROVALS?.trim().toLowerCase() === 'true';
+}
+
+/** Said with a refused decision when a found .env file tried to allow it: empty otherwise */
+export function approvalsNotFromFound(): string {
+  const source = refusedSettings.get(APPROVALS_SETTING);
+  return source === undefined
+    ? ''
+    : ` ${notFromFound(APPROVALS_SETTING, source, 'What lets a leave be decided under the company key')}`;
 }
 
 /**
@@ -181,7 +225,7 @@ export function fileSetting(name: string): string | undefined {
   return process.env[name]?.trim() || undefined;
 }
 
-/** The found .env file that supplied a login application setting, if one did */
+/** The found .env file that supplied one of `SHOWN_SETTINGS`, if one did */
 export function foundEnvSource(name: string): string | undefined {
   return foundSettings.get(name);
 }

@@ -300,6 +300,13 @@ const POLICIES = {
     requiresPreview: true,
     impactDescription: 'Permanently deletes the candidate record',
   },
+  move_application: {
+    risk: OperationRisk.HIGH,
+    requiresConfirmation: true,
+    requiresPreview: true,
+    impactDescription:
+      'Moves the application to another phase of its job posting. Factorial then runs what is set up for that move, which can send emails to the candidate',
+  },
   delete_application: {
     risk: OperationRisk.HIGH,
     requiresConfirmation: true,

@@ -159,6 +159,7 @@ export const CATEGORIES = {
       'get_application',
       'create_application',
       'update_application',
+      'move_application',
       'delete_application',
       'advance_application',
       'list_stages',

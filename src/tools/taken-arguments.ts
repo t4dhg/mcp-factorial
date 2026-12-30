@@ -22,6 +22,7 @@ const TABLE = {
     get_application: ['id'],
     create_application: ['candidate_id', 'job_posting_id'],
     update_application: ['id'],
+    move_application: ['confirm', 'id', 'phase_id'],
     delete_application: ['confirm', 'id'],
     advance_application: ['id'],
     list_stages: [],

@@ -2,7 +2,7 @@
   "name": "@t4dhg/mcp-factorial",
   "version": "13.0.2",
   "mcpName": "io.github.t4dhg/mcp-factorial",
-  "description": "The definitive MCP server for FactorialHR - Read and write employees, teams, time off, attendance, projects, training and recruiting (ATS), and read payroll. Context-optimized with 14 hierarchical tools (112 actions) and safety guardrails.",
+  "description": "The definitive MCP server for FactorialHR - Read and write employees, teams, time off, attendance, projects, training and recruiting (ATS), and read payroll. Context-optimized with 14 hierarchical tools (113 actions) and safety guardrails.",
   "type": "module",
   "main": "dist/index.js",
   "bin": {

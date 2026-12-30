@@ -9,6 +9,13 @@ import { dayIn, inTime, type Id } from '../utils.js';
 /** How long an answer waits for the record of the person */
 const LONGEST_MS = 5_000;
 
+/** The day from which Factorial counts the seniority of a person, when it can be read */
+export const firstDayOf = (employeeId: Id): Promise<string | undefined> =>
+  inTime(getEmployee(employeeId), LONGEST_MS).then(
+    person => dayIn(person.seniority_calculation_date),
+    () => undefined
+  );
+
 /**
  * A sentence for days from `first` to `last`, which stands before and after a
  * write; empty when nothing stands out

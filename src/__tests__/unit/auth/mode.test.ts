@@ -3,12 +3,8 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { writeStoredLogin, type StoredLogin } from '../../../auth/token-store.js';
-import {
-  getAuthMode,
-  getUserLogin,
-  writeActor,
-  companyKeyApprovalsAllowed,
-} from '../../../auth/mode.js';
+import { getAuthMode, getUserLogin, writeActor } from '../../../auth/mode.js';
+import { approvalsAllowed } from '../../../config.js';
 
 const login: StoredLogin = {
   version: 1,
@@ -74,12 +70,12 @@ describe('auth mode', () => {
   });
 
   it('allows company-key approvals only on the exact opt-in value', () => {
-    expect(companyKeyApprovalsAllowed()).toBe(false);
+    expect(approvalsAllowed()).toBe(false);
     for (const value of ['1', 'yes', 'TRUE ', 'false', '']) {
       process.env.FACTORIAL_ALLOW_COMPANY_KEY_APPROVALS = value;
-      expect(companyKeyApprovalsAllowed(), value).toBe(value.trim().toLowerCase() === 'true');
+      expect(approvalsAllowed(), value).toBe(value.trim().toLowerCase() === 'true');
     }
     process.env.FACTORIAL_ALLOW_COMPANY_KEY_APPROVALS = 'true';
-    expect(companyKeyApprovalsAllowed()).toBe(true);
+    expect(approvalsAllowed()).toBe(true);
   });
 });

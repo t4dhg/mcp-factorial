@@ -2,7 +2,7 @@
  * ATS (Applicant Tracking System) API endpoints
  */
 
-import { fetchList, fetchOne, postOne, patchOne, deleteOne } from '../http-client.js';
+import { fetchList, fetchOne, postOne, patchOne, deleteOne, unlessOther } from '../http-client.js';
 import { cache, cached, CACHE_TTL } from '../cache.js';
 import {
   buildPaginationParams,
@@ -161,6 +161,31 @@ export async function getApplication(id: Id): Promise<Application> {
   return fetchOne<Application>(endpointWithId(ENDPOINTS.applications, id));
 }
 
+/** A phase of a job posting; its `ats_hiring_stage_id` is the kind of phase, for all postings */
+export interface ApplicationPhase {
+  id: string;
+  ats_job_posting_id: string;
+  name?: string | null;
+  phase_type?: string | null;
+  position?: number | null;
+}
+
+/**
+ * The phases of a job posting, in their order
+ */
+export async function listApplicationPhases(jobPostingId: Id): Promise<ApplicationPhase[]> {
+  const phases = await readFiltered<ApplicationPhase>(ENDPOINTS.applicationPhases, [
+    {
+      resource: 'job posting',
+      id: jobPostingId,
+      param: 'ats_job_posting_ids',
+      takes: 'many',
+      field: 'ats_job_posting_id',
+    },
+  ]);
+  return phases.sort((a, b) => (a.position ?? Infinity) - (b.position ?? Infinity) || 0);
+}
+
 /**
  * List all hiring stages
  */
@@ -275,6 +300,23 @@ export async function createApplication(input: CreateApplicationInput): Promise<
       ats_job_posting_id: String(input.job_posting_id),
       ats_candidate_id: String(input.candidate_id),
     });
+  });
+}
+
+/**
+ * Move an application to another phase of its job posting. Factorial then does
+ * what is set up for that move, which can send emails to the candidate.
+ */
+export async function moveApplication(id: Id, phaseId: Id): Promise<Application> {
+  validateId(id, 'application');
+  validateId(phaseId, 'application phase');
+
+  return auditedOperation(AuditAction.UPDATE, 'application', id, async () => {
+    return postOne<Application>(
+      ENDPOINTS.moveApplication,
+      { id: String(id), ats_application_phase_id: String(phaseId) },
+      { doubt: unlessOther(id, 'application') }
+    );
   });
 }
 

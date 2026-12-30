@@ -9,10 +9,12 @@ import { callText, connect, inventEmployees, standInFetch } from '../../helpers/
 let sent: Array<Record<string, unknown>>;
 let project: Record<string, unknown>;
 let session: Record<string, unknown>;
+let unread: boolean;
 
 beforeEach(() => {
   cache.clear();
   sent = [];
+  unread = false;
   project = { id: '6', name: 'Six', start_date: '2026-03-01', due_date: '2026-03-31' };
   session = { id: '3', training_id: '2', name: 'Day', location: null };
   vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
@@ -24,6 +26,7 @@ beforeEach(() => {
       '/tasks/tasks': [{ id: '8', name: 'Task', due_on: '2026-03-05', status: 'todo' }],
       '/trainings/sessions': [session],
     } as Record<string, Array<{ id: string }>>;
+    if (unread && !init?.body) return new Response('{}', { status: 403 });
     if ((init?.method ?? 'GET') === 'GET') return standInFetch(records, [])(input, init);
     const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
     sent.push(body);
@@ -74,8 +77,12 @@ describe.each(DAYS)('%s %j with %s', (tool, args, field) => {
   it.each(['2026-02-30', '03/04/2026', '2026-3-4', '2026-02-30T09:00', '2026-03-04T9:00', ''])(
     'writes nothing for %j',
     async day => {
+      const time =
+        tool === 'factorial_training'
+          ? ', or with a time as in 2026-03-05T09:00 or 2026-03-05T09:00:00+01:00'
+          : '';
       expect(await call(tool, { ...args, [field]: day })).toBe(
-        `Error: ${field} "${day}" is not a real day in the form YYYY-MM-DD. Nothing was written.`
+        `Error: ${field} "${day}" is not a real day in the form YYYY-MM-DD${time}. Nothing was written.`
       );
       expect(sent).toEqual([]);
     }
@@ -84,10 +91,8 @@ describe.each(DAYS)('%s %j with %s', (tool, args, field) => {
   it('takes a leap day', async () => {
     if ('email' in args && 'id' in args) return;
     await call(tool, { ...args, [field]: '2024-02-29' });
-    // The project has another end or start, against which it is compared
-    expect(sent).toHaveLength(
-      tool === 'factorial_projects' && args.id === 6 && field === 'ends_on' ? 0 : 1
-    );
+    // The project has a start, against which its end is compared
+    expect(sent).toHaveLength(args.id === 6 && field === 'ends_on' ? 0 : 1);
   });
 });
 
@@ -106,32 +111,100 @@ describe.each(WITH_PERIOD)('%s %j', (tool, args) => {
   });
 });
 
-describe('one end of a project', () => {
-  const update = (more: Record<string, unknown>) =>
-    call('factorial_projects', { action: 'update', id: 6, ...more });
+const HELD = 'that it has';
+const UNCHECKED = 'so whether it now ends before it starts was not checked';
+const project6 = (more: object) => call('factorial_projects', { action: 'update', id: 6, ...more });
+const session3 = (more: object) =>
+  call('factorial_training', { action: 'update_session', id: 3, ...more });
+const task7 = (more: object) =>
+  call('factorial_projects', { action: 'update_task', id: 7, ...more });
 
+describe('one end of a project', () => {
   it.each([
-    [{ starts_on: '2026-04-01' }, 'ends_on 2026-03-31 is before starts_on 2026-04-01'],
-    [{ ends_on: '2026-02-28' }, 'ends_on 2026-02-28 is before starts_on 2026-03-01'],
+    [{ starts_on: '2026-04-01' }, `starts_on 2026-04-01 is after the ends_on ${HELD}, 2026-03-31`],
+    [{ ends_on: '2026-02-28' }, `ends_on 2026-02-28 is before the starts_on ${HELD}, 2026-03-01`],
   ])('is compared with the other one that it has: %j', async (days, said) => {
-    expect(await update(days)).toContain(said);
+    expect(await project6(days)).toContain(said);
     expect(sent).toEqual([]);
+  });
+
+  it('is compared also when Factorial sends that one with a time', async () => {
+    project.due_date = '2026-03-31T00:00:00.000Z';
+    expect(await project6({ starts_on: '2026-04-01' })).toContain('Nothing was written');
+    expect(await project6({ starts_on: '2026-03-31' })).not.toContain('not checked');
+    expect(sent).toHaveLength(1);
   });
 
   it('is written when the project has no other one, or when no date changes', async () => {
     project.due_date = null;
-    await update({ starts_on: '2026-04-01' });
+    expect(await project6({ starts_on: '2026-04-01' })).not.toContain('not checked');
     project.due_date = '2026-02-01';
-    await update({ name: 'Other' });
+    expect(await project6({ name: 'Other' })).not.toContain('not checked');
     expect(sent).toHaveLength(2);
+  });
+
+  it('is written with a word when the other one is not known', async () => {
+    project.due_date = 'soon';
+    expect(await project6({ starts_on: '2026-04-01' })).toContain(
+      `The ends_on that it has is not known here, ${UNCHECKED}`
+    );
+    delete project.due_date;
+    expect(await project6({ starts_on: '2026-04-02' })).toContain(UNCHECKED);
+    unread = true;
+    expect(await project6({ starts_on: '2026-04-03' })).toContain(UNCHECKED);
+    expect(sent).toHaveLength(3);
   });
 });
 
-it('does not compare a day with the moment that a session has', async () => {
-  // The 5th in Madrid, which is written as the 4th in UTC
-  session.ends_at = '2026-03-04T23:00:00.000Z';
-  await call('factorial_training', { action: 'update_session', id: 3, starts_on: '2026-03-05' });
-  expect(sent).toHaveLength(1);
+describe('one end of a task', () => {
+  it('is compared with the end that it has', async () => {
+    expect(await task7({ starts_on: '2026-03-06' })).toContain(
+      `starts_on 2026-03-06 is after the ends_on ${HELD}, 2026-03-05`
+    );
+    expect(sent).toEqual([]);
+    expect(await task7({ starts_on: '2026-03-05' })).not.toContain(UNCHECKED);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('says that the start of a task is not known', async () => {
+    expect(await task7({ ends_on: '2026-03-04' })).toContain(
+      `The starts_on that it has is not known here, ${UNCHECKED}`
+    );
+  });
+});
+
+describe('one end of a session', () => {
+  beforeEach(() => {
+    session.starts_at = '2026-03-10T09:00:00.000Z';
+    session.ends_at = '2026-03-10T17:00:00.000Z';
+  });
+
+  it.each([
+    { ends_on: '2026-03-10T08:59:00Z' },
+    { starts_on: '2026-03-10T18:30:00+01:00' },
+    // Before it everywhere: a clock can be 12 hours behind UTC
+    { ends_on: '2026-03-09T20:59' },
+    { ends_on: '2026-03-08' },
+    // After it everywhere: a clock can be 14 hours ahead
+    { starts_on: '2026-03-11T07:01' },
+    { starts_on: '2026-03-12' },
+  ])('is refused when it cannot be in order: %j', async days => {
+    expect(await session3(days)).toMatch(
+      /^Error: .* that it has, 2026-03-10T.*Nothing was written/
+    );
+    expect(sent).toEqual([]);
+  });
+
+  it.each([
+    { ends_on: '2026-03-10T09:00:00Z' },
+    { ends_on: '2026-03-09T21:00' },
+    { ends_on: '2026-03-09' },
+    { starts_on: '2026-03-11T07:00' },
+    { starts_on: '2026-03-11' },
+  ])('is taken when it can be: %j', async days => {
+    expect(await session3(days)).not.toContain('not checked');
+    expect(sent).toHaveLength(1);
+  });
 });
 
 describe('the time of a session', () => {
@@ -142,6 +215,9 @@ describe('the time of a session', () => {
     ['2026-03-05T09:00', '2026-03-05T11:00'],
     ['2026-03-05T09:00:00+01:00', '2026-03-05T08:30:00Z'],
     ['2026-03-05T09:00:00.000Z', '2026-03-05'],
+    // The later day of the start is that of a place further east
+    ['2026-03-06T00:30+13:00', '2026-03-05T23:00-05:00'],
+    ['2026-03-05T09:00', '2026-03-05T09:00'],
   ])('is taken: from %s to %s', async (start, end) => {
     await update(start, end);
     expect(sent).toEqual([{ starts_at: start, ends_at: end }]);
@@ -150,6 +226,12 @@ describe('the time of a session', () => {
   it.each([
     ['2026-03-05T09:00:00+01:00', '2026-03-05T07:30:00Z'],
     ['2026-03-05T09:00', '2026-03-04T11:00'],
+    ['2026-03-05T11:00', '2026-03-05T09:00'],
+    ['2026-03-05T11:00', '2026-03-05T09:00:00'],
+    // Given together, so of the same place
+    ['2026-03-05T11:00+01:00', '2026-03-05T09:00'],
+    ['2026-03-05T09:00Z', '2026-03-04'],
+    ['2026-03-05', '2026-03-04T23:00Z'],
   ])('is refused when it ends before it starts: from %s to %s', async (start, end) => {
     expect(await update(start, end)).toMatch(/^Error: ends_on .* is before starts_on .*written\.$/);
     expect(sent).toEqual([]);

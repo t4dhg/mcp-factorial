@@ -17,13 +17,7 @@ import {
   narrowedBy,
   otherStatusNote,
 } from '../tool-utils.js';
-import {
-  createdResponse,
-  noted,
-  requireChange,
-  requireStartAndEndTime,
-  updateNoted,
-} from './saved.js';
+import { createdResponse, noted, requireChange, requireStartAndEnd, updateNoted } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   getUnknownRecordNote,
@@ -170,7 +164,7 @@ export function registerTrainingTool(server: McpServer) {
               location: args.location,
               max_attendees: args.max_attendees,
             };
-            requireStartAndEndTime(asked);
+            requireStartAndEnd(asked, true);
             const note = await recordAlreadyThere('session', {
               training_id: args.training_id,
               name: args.name,
@@ -206,7 +200,7 @@ export function registerTrainingTool(server: McpServer) {
               max_attendees: args.max_attendees,
             };
             requireChange(asked);
-            requireStartAndEndTime(asked);
+            requireStartAndEnd(asked, true);
             const id = args.id;
             return await updateNoted(
               {

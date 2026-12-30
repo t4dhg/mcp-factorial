@@ -15,6 +15,7 @@ import {
   ofRead,
   readBefore,
   replacedBy,
+  requireOrder,
   SAME_BEFORE,
   updatedResponse,
 } from './saved.js';
@@ -142,11 +143,12 @@ export async function changeTask(
       return { ...task, ...held };
     })
   );
+  const unchecked = requireOrder(before, { ...given }, recordField);
   const answer = await noted(ofRead('Task', before ?? seen, write()), () =>
-    heldBefore(before, given)
+    [heldBefore(before, given), unchecked].filter(Boolean).join(' ')
   );
   const { held, record, asked, others } = await confirm(answer, given);
-  const note = [others, heldBefore(before, given, record)].filter(Boolean).join(' ');
+  const note = [others, heldBefore(before, given, record), unchecked].filter(Boolean).join(' ');
   if (!held) return textResponse(formatJson(answer, `Task update sent. ${NOT_READ} ${note}`));
   if (Object.values(asked).every(value => value === undefined)) {
     return textResponse(formatJson(record, `Task update sent. ${note}`));

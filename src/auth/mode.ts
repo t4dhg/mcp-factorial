@@ -7,6 +7,7 @@
  * recorded under somebody else is worse than a write that does not happen.
  */
 
+import { foundEnvSource, refuseBesideLogin } from '../config.js';
 import { ConfigurationError, FactorialError } from '../errors.js';
 import { LoginUnseenError, readStoredLogin, type StoredLogin } from './token-store.js';
 
@@ -23,14 +24,28 @@ export class LoginRequiredError extends FactorialError {
   }
 }
 
+/** One that cannot be read, or not even be seen, may be there */
+function mayHaveLogin(): boolean {
+  try {
+    return readStoredLogin() !== undefined;
+  } catch {
+    return true;
+  }
+}
+
 /**
  * FACTORIAL_AUTH_MODE: `auto` (default) writes with a login when one is stored
  * and with the API key otherwise; `api_key` ignores any login; `oauth` never
  * writes with the API key.
+ *
+ * @throws ConfigurationError also when a found .env file says to ignore a login that is stored
  */
 export function getAuthMode(): AuthMode {
   const raw = process.env.FACTORIAL_AUTH_MODE?.trim().toLowerCase();
   if (raw === undefined || raw === '') return 'auto';
+  if (raw === 'api_key' && mayHaveLogin()) {
+    refuseBesideLogin('FACTORIAL_AUTH_MODE', 'A mode that ignores a login of this machine');
+  }
   if (raw === 'auto' || raw === 'api_key' || raw === 'oauth') return raw;
   throw new ConfigurationError(
     `FACTORIAL_AUTH_MODE must be auto, api_key or oauth, got "${process.env.FACTORIAL_AUTH_MODE}".`
@@ -53,11 +68,28 @@ export function getUserLogin(): StoredLogin | undefined {
 }
 
 /**
+ * A key that a found .env file brought can be of another company than the login.
+ * Asked only when there is a login. Writes are refused with the reads: without
+ * these, nothing says what a write replaces or repeats.
+ */
+const refuseFoundKey = (): void => {
+  // An empty line in the file brings none, and the login is used for both
+  if (!process.env.FACTORIAL_API_KEY) return;
+  refuseBesideLogin('FACTORIAL_API_KEY', 'An API key beside the login of this machine');
+};
+
+/**
  * The login that reads are made with; undefined when they use the API key,
  * which sees the whole company where a user token sees only what that user may.
+ *
+ * @throws ConfigurationError when a found .env file brought that key and there is a
+ *   login: the key can be of another company, and writes go to the one of the login
  */
 export function readLogin(): StoredLogin | undefined {
-  return process.env.FACTORIAL_API_KEY ? undefined : getUserLogin();
+  if (!process.env.FACTORIAL_API_KEY) return getUserLogin();
+  // Asked only then: with any other key, a read needs no look at the login
+  if (foundEnvSource('FACTORIAL_API_KEY') && getUserLogin()) refuseFoundKey();
+  return undefined;
 }
 
 /**
@@ -94,7 +126,8 @@ export type WriteActor = { kind: 'user'; login: StoredLogin } | { kind: 'company
  *
  * @throws LoginRequiredError in oauth mode when nobody has logged in
  * @throws ConfigurationError when nobody can see whether there is a login: with
- *   the API key the write would go out under the company
+ *   the API key the write would go out under the company. Also when a found .env
+ *   file brought an API key beside the login
  */
 export function writeActor(): WriteActor {
   const mode = getAuthMode();
@@ -107,11 +140,15 @@ export function writeActor(): WriteActor {
     throw new ConfigurationError(
       `${error.message} Nothing was written, because it could be recorded under the wrong account.` +
         (mode === 'auto'
-          ? ' To write with the API key and without a login, set FACTORIAL_AUTH_MODE=api_key.'
+          ? ' To write with the API key and without a login, set FACTORIAL_AUTH_MODE=api_key in ' +
+            'the environment or in the file named by ENV_FILE_PATH.'
           : '')
     );
   }
-  if (login) return { kind: 'user', login };
+  if (login) {
+    refuseFoundKey();
+    return { kind: 'user', login };
+  }
   if (mode === 'oauth') {
     throw new LoginRequiredError(
       'FACTORIAL_AUTH_MODE is oauth and nobody has logged in, so nothing can be written. ' +
@@ -119,9 +156,4 @@ export function writeActor(): WriteActor {
     );
   }
   return { kind: 'company' };
-}
-
-/** FACTORIAL_ALLOW_COMPANY_KEY_APPROVALS=true, and nothing looser */
-export function companyKeyApprovalsAllowed(): boolean {
-  return process.env.FACTORIAL_ALLOW_COMPANY_KEY_APPROVALS?.trim().toLowerCase() === 'true';
 }
