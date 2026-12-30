@@ -16,7 +16,8 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { addressSetting, debug, getBaseUrl } from '../config.js';
 import { ConfigurationError, FactorialError, neverQuote, quote } from '../errors.js';
-import { getUserLogin, LOGIN_COMMAND, LoginRequiredError } from './mode.js';
+import { assertCallLogin } from './attribution.js';
+import { getUserLogin, LOGIN_COMMAND, loginChanged, loginKey, LoginRequiredError } from './mode.js';
 import { tokenFilePath, writeStoredLogin, type StoredLogin } from './token-store.js';
 
 const DEFAULT_ENDPOINTS = {
@@ -238,11 +239,24 @@ const loginRequired = (): LoginRequiredError =>
       `Run \`${LOGIN_COMMAND}\` in a terminal, then try again.`
   );
 
-async function refresh(rejected?: string): Promise<string> {
+/**
+ * The stored login, if it is still the one that a request began with. Somebody
+ * can log in or out while a token is refreshed: the old login may then neither
+ * come back into the store, nor may its request go out as the next person.
+ */
+function sameLogin(began: StoredLogin): StoredLogin {
+  const current = getUserLogin();
+  if (!current) throw loginRequired();
+  if (loginKey(current) !== loginKey(began)) {
+    throw loginChanged();
+  }
+  return current;
+}
+
+async function refresh(began: StoredLogin, rejected?: string): Promise<string> {
   return withRefreshLock(async () => {
     // Another process may have refreshed while this one waited for the lock.
-    const login = getUserLogin();
-    if (!login) throw loginRequired();
+    const login = sameLogin(began);
     assertLoginDestinations(login);
     if (usable(login, rejected)) return login.access_token;
 
@@ -259,8 +273,8 @@ async function refresh(rejected?: string): Promise<string> {
         // A refresh token is spent the moment it is used. If the store moved on
         // while this request was out, another process spent it first and its
         // result is the one to use.
-        const current = getUserLogin();
-        if (current && current.refresh_token !== login.refresh_token && usable(current, rejected)) {
+        const current = sameLogin(began);
+        if (current.refresh_token !== login.refresh_token && usable(current, rejected)) {
           return current.access_token;
         }
         throw new LoginRequiredError(
@@ -270,17 +284,29 @@ async function refresh(rejected?: string): Promise<string> {
       }
       throw error;
     }
+    try {
+      sameLogin(began);
+    } catch (error) {
+      // A file that cannot be read shows no other login, and the old pair is spent
+      if (!(error instanceof ConfigurationError)) throw error;
+    }
     const refreshed = applyTokenResponse(login, response);
     writeStoredLogin(refreshed);
     return refreshed.access_token;
   });
 }
 
-let inFlight: Promise<string> | undefined;
+/** The refresh that is under way for each login */
+const inFlight = new Map<string, Promise<string>>();
+
+/** The login that each token was given out for, so that a repeat stays with it */
+const givenFor = new Map<string, string>();
 
 export interface AccessTokenOptions {
   /** An access token the API has just rejected: never return this one again */
   rejected?: string;
+  /** The token that the same request was sent with before, when it is repeated */
+  after?: string;
 }
 
 /**
@@ -292,10 +318,22 @@ export async function getUserAccessToken(options: AccessTokenOptions = {}): Prom
   const login = getUserLogin();
   if (!login) throw loginRequired();
   assertLoginDestinations(login);
-  if (usable(login, options.rejected)) return login.access_token;
+  assertCallLogin(login);
+  const id = loginKey(login);
+  const before = options.rejected ?? options.after;
+  const began = before === undefined ? undefined : givenFor.get(before);
+  if (began !== undefined && began !== id) throw loginChanged();
+  if (usable(login, options.rejected)) {
+    givenFor.set(login.access_token, id);
+    return login.access_token;
+  }
 
-  inFlight ??= refresh(options.rejected).finally(() => {
-    inFlight = undefined;
-  });
-  return inFlight;
+  let refreshing = inFlight.get(id);
+  if (!refreshing) {
+    refreshing = refresh(login, options.rejected).finally(() => inFlight.delete(id));
+    inFlight.set(id, refreshing);
+  }
+  const token = await refreshing;
+  givenFor.set(token, id);
+  return token;
 }

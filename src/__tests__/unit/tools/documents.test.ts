@@ -12,8 +12,9 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { callText, connect, standInFetch, type StandInRequest } from '../../helpers/stand-in.js';
 
-import { writeStoredLogin } from '../../../auth/token-store.js';
+import { deleteStoredLogin, writeStoredLogin } from '../../../auth/token-store.js';
 import { clearOAuth2Cache } from '../../../oauth.js';
+import { installAttribution } from '../../../auth/attribution.js';
 import { registerDocumentsTool } from '../../../tools/documents.js';
 import { clearCache } from '../../../api.js';
 
@@ -38,7 +39,7 @@ describe('factorial_documents downloads', () => {
   /** The access tokens the login has been refreshed to */
   let refreshed: number;
 
-  const logIn = (accessToken = 'login-token-0') =>
+  const logIn = (accessToken = 'login-token-0', person = '5') =>
     writeStoredLogin({
       version: 1,
       client_id: 'client-1',
@@ -46,10 +47,10 @@ describe('factorial_documents downloads', () => {
       refresh_token: 'refresh-0',
       expires_at: Date.now() + 30 * 60 * 1000,
       scope: null,
-      employee_id: '5',
+      employee_id: person,
       employee_name: 'Test Person',
       email: null,
-      obtained_at: '2026-01-01T00:00:00.000Z',
+      obtained_at: `2026-01-0${person}T00:00:00.000Z`,
       api_origin: 'https://factorial.example.com',
     });
 
@@ -470,6 +471,62 @@ describe('factorial_documents downloads', () => {
       expect(text).not.toContain('not saved');
       expect(waits).toContain(30_000);
       expect(posts()).toBe(3);
+    });
+
+    it('does not go on as the next person after the wait', async () => {
+      let asked = 0;
+      links = () => {
+        asked += 1;
+        logIn('login-token-next', '3');
+        return busy('1');
+      };
+      const asServed = await connect(server => {
+        installAttribution(server);
+        registerDocumentsTool(server);
+      });
+      const text = await callText(asServed, 'factorial_documents', {
+        output_dir: directory,
+        action: 'download_payslips',
+        employee_id: 5,
+      });
+      expect(text).toContain('It was not carried out');
+      expect(text).toContain('document 202: the same as document 201');
+      expect(asked).toBe(1);
+    });
+
+    it('does not go on with the older OAuth settings after a logout', async () => {
+      vi.stubEnv('FACTORIAL_OAUTH_CLIENT_ID', 'client-2');
+      vi.stubEnv('FACTORIAL_OAUTH_CLIENT_SECRET', 'secret-2');
+      vi.stubEnv('FACTORIAL_OAUTH_REFRESH_TOKEN', 'refresh-env');
+      let asked = 0;
+      links = () => {
+        asked += 1;
+        deleteStoredLogin();
+        return Response.json({}, { status: 422 });
+      };
+      const asServed = await connect(server => {
+        installAttribution(server);
+        registerDocumentsTool(server);
+      });
+      const text = await callText(asServed, 'factorial_documents', {
+        output_dir: directory,
+        action: 'download_payslips',
+        employee_id: 5,
+      });
+      expect(text).toMatch(/document 202: .*It was not carried out/);
+      expect(asked).toBe(1);
+    });
+
+    it('does not repeat one request as the next person', async () => {
+      let asked = 0;
+      links = () => {
+        asked += 1;
+        logIn('login-token-next', '3');
+        return busy('1');
+      };
+      const text = await call({ action: 'download', id: 201 });
+      expect(text).toContain('It was not carried out');
+      expect(asked).toBe(1);
     });
 
     it('gives the reason when it still refuses', async () => {

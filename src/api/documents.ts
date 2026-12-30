@@ -272,7 +272,7 @@ export async function getDocumentDownloadUrls(
       // A login or logout meanwhile: the address was chosen for the other token
       if ((getUserLogin() !== undefined) !== hasLogin) break;
       // The one from before the wait may have expired
-      accessToken = await getOAuth2AccessToken();
+      accessToken = await getOAuth2AccessToken(accessToken);
     } else {
       break;
     }

@@ -68,6 +68,16 @@ export function readerKey(): string {
   }
 }
 
+/** Which login it is. Refreshing keeps it; logging in makes another, also for the same person */
+export const loginKey = (login?: StoredLogin): string =>
+  login ? JSON.stringify([login.employee_id, login.client_id, login.obtained_at]) : 'none';
+
+export const loginChanged = (): FactorialError =>
+  new FactorialError(
+    'The Factorial login of this server changed while this request was being made. It was not ' +
+      'carried out, because it would have been made with another login than it began with.'
+  );
+
 export type WriteActor = { kind: 'user'; login: StoredLogin } | { kind: 'company' };
 
 /**

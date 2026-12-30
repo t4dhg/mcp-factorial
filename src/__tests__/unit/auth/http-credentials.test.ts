@@ -1,8 +1,14 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { readStoredLogin, writeStoredLogin, type StoredLogin } from '../../../auth/token-store.js';
+import {
+  deleteStoredLogin,
+  readStoredLogin,
+  tokenFilePath,
+  writeStoredLogin,
+  type StoredLogin,
+} from '../../../auth/token-store.js';
 import { LoginRequiredError } from '../../../auth/mode.js';
 import { installAttribution } from '../../../auth/attribution.js';
 import { factorialRequest, postAction } from '../../../http-client.js';
@@ -79,6 +85,33 @@ describe('which credential a request carries', () => {
       expect(calls.map(c => c.headers['x-api-key'])).toEqual(['test-api-key', 'test-api-key']);
       expect(calls.every(c => !('Authorization' in c.headers))).toBe(true);
     });
+  });
+
+  it('does not repeat a read as the next person after a wait', async () => {
+    delete process.env.FACTORIAL_API_KEY;
+    writeStoredLogin(loginWith());
+    mockFetch.mockImplementation(async () => {
+      writeStoredLogin(
+        loginWith({
+          employee_id: '3',
+          access_token: 'access-next',
+          obtained_at: '2026-01-02T00:00:00.000Z',
+        })
+      );
+      return json({}, 503);
+    });
+    await expect(factorialRequest('/teams/teams')).rejects.toThrow('It was not carried out');
+    expect(apiCalls().map(c => c.headers.Authorization)).toEqual(['Bearer access-old']);
+  });
+
+  it('says that the login changed when a read is repeated after a logout', async () => {
+    delete process.env.FACTORIAL_API_KEY;
+    writeStoredLogin(loginWith());
+    mockFetch.mockImplementation(async () => {
+      deleteStoredLogin();
+      return json({}, 503);
+    });
+    await expect(factorialRequest('/teams/teams')).rejects.toThrow('It was not carried out');
   });
 
   describe('with a user login and an API key', () => {
@@ -269,6 +302,103 @@ describe('which credential a request carries', () => {
       mockFetch.mockResolvedValue(json({ data: [] }));
       const result = await run(() => factorialRequest('/employees/employees'));
       expect(result.content).toEqual([{ type: 'text', text: 'done' }]);
+    });
+
+    describe('when the login changes during a call', () => {
+      const second = () => postAction('/timeoff/leaves/approve', { id: 2 });
+      const next = () =>
+        writeStoredLogin(
+          loginWith({ access_token: 'access-next', obtained_at: '2026-01-02T00:00:00.000Z' })
+        );
+
+      beforeEach(() => mockFetch.mockImplementation(async () => json({ id: '1' })));
+
+      it.each([
+        ['another login', true, next],
+        ['a logout, which would leave the company key', true, () => deleteStoredLogin()],
+        ['a first login', false, next],
+      ])('does not go on after %s', async (_, before, change) => {
+        if (before) writeStoredLogin(loginWith());
+        await expect(
+          run(async () => {
+            await postAction('/timeoff/leaves/approve', { id: 1 });
+            change();
+            await second();
+          })
+        ).rejects.toThrow('It was not carried out');
+        expect(apiCalls()).toHaveLength(1);
+      });
+
+      it('does not write what was checked for the login before, though nothing was sent yet', async () => {
+        writeStoredLogin(loginWith());
+        await expect(
+          run(async () => {
+            deleteStoredLogin();
+            await second();
+          })
+        ).rejects.toThrow('It was not carried out');
+        expect(apiCalls()).toHaveLength(0);
+      });
+
+      it('says so also for a read that uses the login, and when no write is allowed without one', async () => {
+        delete process.env.FACTORIAL_API_KEY;
+        process.env.FACTORIAL_AUTH_MODE = 'oauth';
+        for (const work of [() => factorialRequest('/teams/teams'), second]) {
+          writeStoredLogin(loginWith());
+          await expect(
+            run(async () => {
+              await work();
+              deleteStoredLogin();
+              await work();
+            })
+          ).rejects.toThrow('It was not carried out');
+        }
+        expect(apiCalls()).toHaveLength(2);
+      });
+
+      it('still reads with the API key', async () => {
+        writeStoredLogin(loginWith());
+        await run(async () => {
+          await second();
+          deleteStoredLogin();
+          await factorialRequest('/teams/teams');
+        });
+        expect(apiCalls()).toHaveLength(2);
+      });
+
+      it('holds the first login that can be read when none could at the start', async () => {
+        writeFileSync(tokenFilePath(), 'garbled');
+        await expect(
+          run(async () => {
+            writeStoredLogin(loginWith());
+            await second();
+            next();
+            await second();
+          })
+        ).rejects.toThrow('It was not carried out');
+        expect(apiCalls()).toHaveLength(1);
+      });
+
+      it('goes on when only the token of the login is a new one', async () => {
+        writeStoredLogin(loginWith());
+        await run(async () => {
+          await postAction('/timeoff/leaves/approve', { id: 1 });
+          writeStoredLogin(loginWith({ access_token: 'access-new' }));
+          await second();
+        });
+        expect(apiCalls().map(c => c.headers.Authorization)).toEqual([
+          'Bearer access-old',
+          'Bearer access-new',
+        ]);
+      });
+
+      it('goes on with the next call as the next login', async () => {
+        writeStoredLogin(loginWith());
+        await run(second);
+        next();
+        await run(second);
+        expect(apiCalls()[1].headers.Authorization).toBe('Bearer access-next');
+      });
     });
 
     it('does not flag a write made as the user', async () => {

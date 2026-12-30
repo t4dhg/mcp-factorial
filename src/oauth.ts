@@ -18,6 +18,7 @@ import { credentialedFetch } from './credentialed-fetch.js';
 import { debug, getRequestSettings } from './config.js';
 import { neverQuote, quote } from './errors.js';
 import { getUserLogin } from './auth/mode.js';
+import { assertCallLogin } from './auth/attribution.js';
 import { getUserAccessToken } from './auth/user-token.js';
 
 /**
@@ -205,10 +206,12 @@ async function refreshAccessToken(config: OAuth2Config): Promise<CachedToken> {
  * Get a valid OAuth2 access token
  *
  * Returns a cached token if still valid, otherwise refreshes it.
+ * @param after - the token that the same request was sent with before
  * @throws Error if OAuth2 is not configured or token refresh fails
  */
-export async function getOAuth2AccessToken(): Promise<string> {
-  if (getUserLogin()) return getUserAccessToken();
+export async function getOAuth2AccessToken(after?: string): Promise<string> {
+  if (getUserLogin()) return getUserAccessToken({ after });
+  assertCallLogin();
 
   const config = getOAuth2Config();
 

@@ -11,6 +11,7 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+  deleteStoredLogin,
   readStoredLogin,
   tokenFilePath,
   writeStoredLogin,
@@ -268,6 +269,133 @@ describe('user access token', () => {
       return tokenResponse({ error: 'invalid_grant' }, 400);
     });
     expect(await getUserAccessToken()).toBe('access-elsewhere');
+  });
+
+  describe('when somebody logs in or out while a token is refreshed', () => {
+    const next = () =>
+      loginWith({
+        employee_id: '3',
+        access_token: 'access-next',
+        refresh_token: 'refresh-next',
+        obtained_at: '2026-01-02T00:00:00.000Z',
+      });
+    const refreshed = () =>
+      tokenResponse({ access_token: 'access-new', refresh_token: 'refresh-new', expires_in: 3600 });
+
+    it.each([
+      ['a refresh that works', refreshed],
+      ['one that is refused', () => tokenResponse({ error: 'invalid_grant' }, 400)],
+    ])('keeps the new login and does not lend it to the old request, after %s', async (_, then) => {
+      writeStoredLogin(loginWith({ expires_at: NOW - 1 }));
+      mockFetch.mockImplementationOnce(async () => {
+        writeStoredLogin(next());
+        return then();
+      });
+      await expect(getUserAccessToken()).rejects.toThrow('It was not carried out');
+      expect(readStoredLogin()).toEqual(next());
+      expect(await getUserAccessToken()).toBe('access-next');
+    });
+
+    it('counts a new login of the same person as another one', async () => {
+      writeStoredLogin(loginWith({ expires_at: NOW - 1 }));
+      const again = loginWith({
+        access_token: 'access-2',
+        obtained_at: '2026-01-02T00:00:00.000Z',
+      });
+      mockFetch.mockImplementationOnce(async () => {
+        writeStoredLogin(again);
+        return refreshed();
+      });
+      await expect(getUserAccessToken()).rejects.toThrow('It was not carried out');
+      expect(readStoredLogin()).toEqual(again);
+    });
+
+    it('does not wait for the lock as one person and go on as the next', async () => {
+      writeStoredLogin(loginWith({ expires_at: NOW - 1 }));
+      const lock = `${tokenFilePath()}.lock`;
+      writeFileSync(lock, 'another process');
+      utimesSync(lock, new Date(NOW), new Date(NOW));
+      const waiting = expect(getUserAccessToken()).rejects.toThrow('It was not carried out');
+      writeStoredLogin(next());
+      rmSync(lock);
+      await waiting;
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it('takes the token that another process got while this one waited', async () => {
+      writeStoredLogin(loginWith({ expires_at: NOW - 1 }));
+      const lock = `${tokenFilePath()}.lock`;
+      writeFileSync(lock, 'another process');
+      utimesSync(lock, new Date(NOW), new Date(NOW));
+      const waiting = getUserAccessToken();
+      writeStoredLogin(loginWith({ access_token: 'access-theirs', refresh_token: 'theirs' }));
+      rmSync(lock);
+      expect(await waiting).toBe('access-theirs');
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it('does not repeat as the next person with a token that was refreshed', async () => {
+      writeStoredLogin(loginWith({ expires_at: NOW - 1 }));
+      mockFetch.mockResolvedValueOnce(refreshed());
+      const token = await getUserAccessToken();
+      writeStoredLogin(next());
+      await expect(getUserAccessToken({ after: token })).rejects.toThrow('It was not carried out');
+      await expect(getUserAccessToken({ rejected: token })).rejects.toThrow('not carried out');
+    });
+
+    it('keeps the new pair when the file cannot be read for a moment', async () => {
+      writeStoredLogin(loginWith({ expires_at: NOW - 1 }));
+      mockFetch.mockImplementationOnce(async () => {
+        writeFileSync(tokenFilePath(), 'garbled');
+        return refreshed();
+      });
+      expect(await getUserAccessToken()).toBe('access-new');
+      expect(readStoredLogin()).toMatchObject({ employee_id: '2', refresh_token: 'refresh-new' });
+    });
+
+    it('does not bring back a login that was removed', async () => {
+      writeStoredLogin(loginWith({ expires_at: NOW - 1 }));
+      mockFetch.mockImplementationOnce(async () => {
+        deleteStoredLogin();
+        return refreshed();
+      });
+      await expect(getUserAccessToken()).rejects.toThrow(LoginRequiredError);
+      expect(readStoredLogin()).toBeUndefined();
+    });
+
+    it('does not hand the token of the old refresh to a request of the new login', async () => {
+      writeStoredLogin(loginWith({ expires_at: NOW - 1 }));
+      let arrive = (_: Response): void => {};
+      mockFetch.mockImplementationOnce(() => new Promise<Response>(resolve => (arrive = resolve)));
+      const old = getUserAccessToken();
+      const refused = expect(old).rejects.toThrow('It was not carried out');
+      await vi.waitFor(() => expect(mockFetch).toHaveBeenCalledTimes(1));
+      writeStoredLogin({ ...next(), expires_at: NOW - 1 });
+      mockFetch.mockResolvedValueOnce(
+        tokenResponse({ access_token: 'access-3', refresh_token: 'refresh-3', expires_in: 3600 })
+      );
+      const young = getUserAccessToken();
+      arrive(refreshed());
+      await refused;
+      expect(await young).toBe('access-3');
+      expect(formOf(1).get('refresh_token')).toBe('refresh-next');
+      expect(readStoredLogin()?.employee_id).toBe('3');
+    });
+  });
+
+  it('does not repeat as the next person what was refused with a 401', async () => {
+    writeStoredLogin(loginWith());
+    const token = await getUserAccessToken();
+    writeStoredLogin(
+      loginWith({
+        employee_id: '3',
+        access_token: 'access-next',
+        obtained_at: '2026-01-02T00:00:00.000Z',
+      })
+    );
+    await expect(getUserAccessToken({ rejected: token })).rejects.toThrow('It was not carried out');
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(await getUserAccessToken()).toBe('access-next');
   });
 
   it('gives the token request a time limit', async () => {

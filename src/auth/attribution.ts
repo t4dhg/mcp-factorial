@@ -13,7 +13,15 @@
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { LOGIN_COMMAND, LoginRequiredError, writeActor } from './mode.js';
+import {
+  getUserLogin,
+  LOGIN_COMMAND,
+  loginChanged,
+  loginKey,
+  LoginRequiredError,
+  writeActor,
+} from './mode.js';
+import type { StoredLogin } from './token-store.js';
 
 interface CallScope {
   companyWrites: number;
@@ -21,6 +29,8 @@ interface CallScope {
   unknownWrites: number;
   /** Aborted when the client ends the call, for example because it waited too long */
   signal?: AbortSignal;
+  /** The login that the call began with, or the first one used when that could not be read */
+  login?: string;
 }
 
 const callScope = new AsyncLocalStorage<CallScope>();
@@ -49,6 +59,26 @@ export function doubtLastWrite(): void {
 /** Whether the client has ended the tool call that is being served */
 export function callHasEnded(): boolean {
   return callScope.getStore()?.signal?.aborted ?? false;
+}
+
+/**
+ * Stops a request of a tool call whose login has changed since it began. What
+ * was shown, asked and checked before was for the other one.
+ */
+export function assertCallLogin(login?: StoredLogin): void {
+  const scope = callScope.getStore();
+  if (!scope) return;
+  scope.login ??= loginKey(login);
+  if (scope.login !== loginKey(login)) throw loginChanged();
+}
+
+function loginAtStart(): string | undefined {
+  try {
+    return loginKey(getUserLogin());
+  } catch {
+    // The request says what is wrong with the settings or the login file
+    return undefined;
+  }
 }
 
 const HOW_TO_FIX =
@@ -129,7 +159,12 @@ function withAttribution(handler: AnyHandler): AnyHandler {
   return (...handlerArgs: unknown[]) => {
     // The SDK gives the arguments, if the tool takes any, and then this
     const extra = handlerArgs.at(-1) as { signal?: AbortSignal } | undefined;
-    const scope: CallScope = { companyWrites: 0, unknownWrites: 0, signal: extra?.signal };
+    const scope: CallScope = {
+      companyWrites: 0,
+      unknownWrites: 0,
+      signal: extra?.signal,
+      login: loginAtStart(),
+    };
     return callScope.run(scope, async () => {
       const result = (await handler(...handlerArgs)) as ToolResultLike;
       const { companyWrites, unknownWrites } = scope;

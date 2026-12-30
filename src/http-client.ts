@@ -7,10 +7,18 @@
 import { isDeepStrictEqual } from 'node:util';
 import { credentialedFetch } from './credentialed-fetch.js';
 import { getRequestSettings, debug, getApiKey } from './config.js';
-import { LOGIN_COMMAND, LoginRequiredError, readLogin, writeActor } from './auth/mode.js';
+import {
+  getUserLogin,
+  LOGIN_COMMAND,
+  loginChanged,
+  LoginRequiredError,
+  readLogin,
+  writeActor,
+} from './auth/mode.js';
 import { getUserAccessToken } from './auth/user-token.js';
 import { unknownOutcome } from './cache.js';
 import {
+  assertCallLogin,
   callHasEnded,
   noteCompanyKeyWrite,
   noteUnknownCompanyKeyWrite,
@@ -200,8 +208,8 @@ type Credential =
   | { kind: 'company'; headers: Record<string, string> }
   | { kind: 'user'; token: string; headers: Record<string, string> };
 
-async function userCredential(rejected?: string): Promise<Credential> {
-  const token = await getUserAccessToken({ rejected });
+async function userCredential(rejected?: string, after?: string): Promise<Credential> {
+  const token = await getUserAccessToken({ rejected, after });
   return { kind: 'user', token, headers: { Authorization: `Bearer ${token}` } };
 }
 
@@ -215,15 +223,25 @@ async function userCredential(rejected?: string): Promise<Credential> {
  * sees the whole company and a user token sees only what that user may.
  *
  * @param rejected - a user token the API has just refused with a 401
+ * @param after - the user token that an earlier attempt of this request carried
  */
-async function credentialFor(method: HttpMethod, rejected?: string): Promise<Credential> {
+async function credentialFor(
+  method: HttpMethod,
+  rejected?: string,
+  after?: string
+): Promise<Credential> {
   if (rejected !== undefined) return userCredential(rejected);
+  // A read with the API key is the same read, whoever has logged in or out
+  if ((method !== 'GET' || !process.env.FACTORIAL_API_KEY) && !getUserLogin()) {
+    assertCallLogin();
+    if (after !== undefined) throw loginChanged();
+  }
   if (method !== 'GET') {
     // Throws in oauth mode when nobody has logged in.
-    if (writeActor().kind === 'user') return userCredential();
+    if (writeActor().kind === 'user') return userCredential(undefined, after);
     return { kind: 'company', headers: { 'x-api-key': getApiKey() } };
   }
-  if (readLogin()) return userCredential();
+  if (readLogin()) return userCredential(undefined, after);
   return { kind: 'company', headers: { 'x-api-key': getApiKey() } };
 }
 
@@ -399,10 +417,12 @@ export async function factorialRequest<T>(
   // single time with a fresh token, as Factorial's own guidance says.
   let rejectedToken: string | undefined;
   let sentAs: Credential['kind'] | undefined;
+  let userToken: string | undefined;
 
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
     // Resolved outside the timed section: a token refresh is its own request.
-    const credential = await credentialFor(method, rejectedToken);
+    const credential = await credentialFor(method, rejectedToken, userToken);
+    if (credential.kind === 'user') userToken = credential.token;
     assertSendable(credential);
     sentAs = credential.kind;
     if (method !== 'GET' && callHasEnded()) {
