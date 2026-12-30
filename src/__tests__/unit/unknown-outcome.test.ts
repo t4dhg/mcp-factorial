@@ -37,7 +37,8 @@ describe('a write with no usable answer', () => {
     await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
     vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
     vi.stubEnv('FACTORIAL_BASE_URL', `http://127.0.0.1:${(server.address() as AddressInfo).port}`);
-    vi.stubEnv('FACTORIAL_TIMEOUT_MS', '150');
+    // Long, so that a busy computer does not turn another failure into this one
+    vi.stubEnv('FACTORIAL_TIMEOUT_MS', '20000');
     vi.stubEnv('FACTORIAL_MAX_RETRIES', '1');
   });
   afterEach(async () => {
@@ -53,11 +54,11 @@ describe('a write with no usable answer', () => {
     );
 
   const cases: Array<[string, NonNullable<typeof respond>, RegExp]> = [
-    ['never comes', () => undefined, /^Request timed out after 0\.15 seconds\. Factorial may/],
+    ['never comes', () => undefined, /^Request timed out after 0\.5 seconds\. Factorial may/],
     [
       'stops halfway',
       (_, response) => void response.writeHead(200).write('{"id":'),
-      /^Request timed out after 0\.15 seconds\. Factorial may/,
+      /^Request timed out after 0\.5 seconds\. Factorial may/,
     ],
     [
       'is cut off',
@@ -79,6 +80,7 @@ describe('a write with no usable answer', () => {
   ];
 
   it.each(cases)('says so when the answer %s', async (_, answer, reason) => {
+    if (reason.source.includes('timed out after')) vi.stubEnv('FACTORIAL_TIMEOUT_MS', '500');
     respond = answer;
     const message = await failure(createTeam({ name: 'A' }));
     expect(message).toMatch(UNKNOWN);
@@ -198,6 +200,7 @@ describe('a write with no usable answer', () => {
   );
 
   it('takes the status of a refusal whose text stops halfway', async () => {
+    vi.stubEnv('FACTORIAL_TIMEOUT_MS', '500');
     respond = (_, response) => void response.writeHead(422).write('{"err');
     expect(await failure(createTeam({ name: 'A' }))).not.toMatch(UNKNOWN);
   });
@@ -232,10 +235,11 @@ describe('a write with no usable answer', () => {
   });
 
   it('leaves a read to be tried again, also when its answer stops halfway', async () => {
+    vi.stubEnv('FACTORIAL_TIMEOUT_MS', '500');
     vi.stubEnv('FACTORIAL_MAX_RETRIES', '2');
     respond = (_, response) => void response.writeHead(200).write('{"data":');
     const message = await failure(listTeams());
-    expect(message).toBe('Request timed out after 0.15 seconds. Please try again.');
+    expect(message).toBe('Request timed out after 0.5 seconds. Please try again.');
     expect(requests).toEqual(['GET', 'GET']);
   });
 

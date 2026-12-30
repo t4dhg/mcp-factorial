@@ -115,6 +115,28 @@ describe('the hours that a plan would leave on a day', () => {
     expect(text).toContain('3 of these days');
   });
 
+  it('are not measured against 0 hours where leave in hours takes the whole day', () => {
+    for (const cover of ['480min', '600min'] as const) {
+      const { text } = preview(
+        facts({ '2026-03-02': {} }, { leaves: new Map([['2026-03-02', cover]]) }),
+        {
+          skip_leave: false,
+        }
+      );
+      expect(text).toContain('Approved leave on these days');
+      expect(text).toContain('2026-03-02 has');
+      expect(text).not.toContain(UNLIKE);
+    }
+  });
+
+  it('are still measured on a day that expects none, whatever its leave', () => {
+    const leaves: PlanFacts['leaves'] = new Map([['2026-03-02', '60min']]);
+    const { text } = preview(facts({ '2026-03-02': { expected_minutes: 0 } }, { leaves }), {
+      skip_leave: false,
+    });
+    expect(text).toContain('0h expected, 8h in all: 2026-03-02\n');
+  });
+
   it('are not judged where nobody knows what is expected', () => {
     const { text, token } = preview(
       facts({

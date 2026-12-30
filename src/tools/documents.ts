@@ -144,7 +144,7 @@ export function registerDocumentsTool(server: McpServer) {
           .string()
           .optional()
           .describe(
-            'search: words of the name of the employee, or the email (its domain counts only with the @)'
+            'search, required: words of the name of an employee, or the email (domain only with the @)'
           ),
         document_pattern: z
           .string()

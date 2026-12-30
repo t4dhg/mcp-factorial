@@ -446,6 +446,23 @@ describe('attendance prompts', () => {
     }
   });
 
+  it('says that a verify call reads the days between, only when there are any', async () => {
+    const between = 'every day from 2026-03-02 to 2026-03-04, also days that were not asked for';
+    const ask = async (...dates: string[]) => {
+      routeFetch();
+      const days = JSON.stringify(dates.map(date => ({ date, segments: '09:00-13:00' })));
+      return text(await prompts.get('attendance_fill_days')!.handler({ days }));
+    };
+    expect(await ask('2026-03-04', '2026-03-02')).toContain(between);
+    expect(await ask('2026-03-04', '2026-03-02', '2026-03-04')).toContain(between);
+    for (const dates of [
+      ['2026-03-02'],
+      ['2026-13-01'],
+      ['2026-03-04', '2026-03-02', '2026-03-03'],
+    ])
+      expect(await ask(...dates)).not.toContain('also days that were not asked for');
+  });
+
   it('fails clearly when no employee can be resolved', async () => {
     vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '');
     ({ prompts } = capture());

@@ -335,6 +335,8 @@ What may need a change in how you use the server. Each point is described furthe
 - **A download into a folder that is not named from the root says which folder that became.** `output_dir` is described as an absolute path or one that starts with `~/`; any other was taken from the folder the server runs in, which the caller does not know.
 - **A list says when Factorial no longer sends what its marks come from.** A row says that a document was deleted, a contract ends or somebody has a last day only when it is so. If Factorial renamed such a field, no row was marked and nothing said why. The answer now names the field and says what it does not show.
 - **`factorial_contracts` says that `working_hours` is in hundredths of an hour.** Factorial's reference calls it hours, and a contract of 40 hours a week holds 4000.
+- The prompt `attendance_fill_days` says that its verify call reads every day between the first and the last one, also days that were not asked for.
+- The description of `employee_name` of `factorial_documents` says that `search` requires it.
 
 ### Added
 

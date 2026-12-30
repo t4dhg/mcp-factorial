@@ -733,6 +733,7 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
       const dates = entries.map(e => e.date).sort();
       const rangeStart = dates[0];
       const rangeEnd = dates[dates.length - 1];
+      const span = (Date.parse(rangeEnd) - Date.parse(rangeStart)) / 86_400_000 + 1;
       const report = await preRead(
         'the requested days',
         'The status of each requested day has already been read for you:',
@@ -762,6 +763,11 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
           '',
           `Preview call: ${toolCall(daysCall)}`,
           `Verify call: ${toolCall({ action: 'audit', employee_id: employeeId, start_on: rangeStart, end_on: rangeEnd })}`,
+          ...(span > new Set(dates).size
+            ? [
+                `The verify call reads every day from ${rangeStart} to ${rangeEnd}, also days that were not asked for. Report only on the requested ones.`,
+              ]
+            : []),
           '',
           STATUS_LEGEND,
           '',

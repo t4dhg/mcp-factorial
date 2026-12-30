@@ -1125,7 +1125,7 @@ export function buildBackfillPlan(request: PlanRequest, facts: PlanFacts): Backf
       continue;
     const cover = facts.leaves.get(date) ?? null;
     // Hours on a day that is free are what log_days is for, and leave is named by itself
-    if (cover === 'full' || day.day_type === 'bank_holiday' || isFreeWeekend(day)) continue;
+    if (wholeDayOff(day, cover) || day.day_type === 'bank_holiday' || isFreeWeekend(day)) continue;
     const expected = owedWithLeave(day.expected_minutes, cover);
     if (Math.abs(after - expected) > DEFAULT_TOLERANCE_MINUTES)
       unlikeContract.push({ date, expected, after });
