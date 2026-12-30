@@ -819,7 +819,8 @@ export async function fetchPage<T>(
  * every page; a caller-supplied `page` is where the read starts and a
  * caller-supplied `limit` is kept. Every list compared on 2026-12-29 said whether
  * a page follows. One that does not is read on while its total is not reached, or
- * without a total while its pages are exactly full.
+ * without a total while its pages are exactly full. When the same full page comes again,
+ * it is the whole list only if nothing in the answer speaks of pages.
  *
  * A list of several pages is read with `page` on every request, the first page
  * included. Without `page`, leaves and contract versions come in another order
@@ -841,7 +842,7 @@ export async function fetchList<T>(endpoint: string, options?: RequestOptions): 
   if (read.problem) {
     throw new Error(
       `The whole list could not be read from ${endpoint}: ${read.problem}. ` +
-        'It may be changing at this moment. Try again.'
+        'It may be changing at this moment. Try again once; if the same comes back, this list cannot be read in full.'
     );
   }
   return read.records;
@@ -878,7 +879,12 @@ async function readAllPages<T>(
       said === undefined &&
       response.meta?.total === undefined &&
       isDeepStrictEqual(batch, records.slice(-batch.length));
-    if (repeated) break;
+    if (repeated) {
+      // One that names the size of its pages has pages, and this is only the first of them
+      return Number(response.meta?.limit) > 0
+        ? { records, problem: `page ${page} was the same as the page before it` }
+        : { records };
+    }
     const more =
       said ??
       // One that says it does not page holds everything

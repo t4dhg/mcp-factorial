@@ -183,6 +183,13 @@ export const NOT_WORKING = new Set([
   'factorial_ats advance_application',
 ]);
 
+/** Actions whose request the reference of Factorial does not describe */
+export const NOT_DOCUMENTED = new Set([
+  'factorial_employees create',
+  'factorial_projects update_time',
+  'factorial_payroll get_family',
+]);
+
 /**
  * Render one category for factorial_discover.
  *
@@ -209,7 +216,10 @@ export function formatCategory(category: string): string {
       return ': does not work at present and answers with an error';
     }
     const taken = TAKEN_ARGUMENTS[`factorial_${category}`]?.[action] ?? [];
-    return taken.length > 0 ? `: ${taken.join(', ')}` : '';
+    const doubt = NOT_DOCUMENTED.has(`factorial_${category} ${action}`)
+      ? ' (Factorial does not document this request, so it may stop working)'
+      : '';
+    return (taken.length > 0 ? `: ${taken.join(', ')}` : '') + doubt;
   };
   return (
     `## ${cat.name}\n\n${cat.description}\n\n**Available actions**, each with the parameters it takes:\n` +

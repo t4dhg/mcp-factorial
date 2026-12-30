@@ -242,6 +242,8 @@ export interface PersonLedger {
   name: string;
   ledger: LedgerDay[];
   coverage: FactsCoverage;
+  /** The day it is where this person works */
+  today: string;
 }
 
 /** The ledgers of several people, in the order asked for, from one read of the window */
@@ -285,6 +287,7 @@ export async function buildLedgers(
       name,
       ledger: computeLedger(dates, facts, toleranceMinutes),
       coverage: coverageOf(facts),
+      today: clock.today,
     };
   };
   const ledgers: PersonLedger[] = [];

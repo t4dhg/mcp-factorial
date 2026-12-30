@@ -150,9 +150,10 @@ export function formatAudit(input: AuditReportInput): string {
 const DATED_STATUSES: LedgerDay['status'][] = ['missing', 'short'];
 
 /** What the totals of one person do not say by themselves */
-function remarksOn({ ledger, coverage }: PersonLedger, toleranceMinutes: number): string[] {
+function remarksOn({ ledger, coverage, today }: PersonLedger, toleranceMinutes: number): string[] {
+  const day = ({ date }: LedgerDay) => (date === today ? `${date} (today, not over)` : date);
   const dated = DATED_STATUSES.map(status => {
-    const dates = ledger.filter(d => d.status === status).map(d => d.date);
+    const dates = ledger.filter(d => d.status === status).map(day);
     return dates.length > 0 && `Days ${status}: ${dates.join(', ')}.`;
   });
   const lacking = ledger.filter(
@@ -162,7 +163,7 @@ function remarksOn({ ledger, coverage }: PersonLedger, toleranceMinutes: number)
   return [
     ...dated,
     lacking.length > 0 &&
-      `Fewer hours than the half that is left of a day with half a day of leave: ${lacking.map(d => d.date).join(', ')}.`,
+      `Fewer hours than the half that is left of a day with half a day of leave: ${lacking.map(day).join(', ')}.`,
     unknown.length > 0 &&
       `Factorial gives no expected hours for ${unknown.length} past ${unknown.length === 1 ? 'day' : 'days'}, which the target leaves out (tracked on them: ${hours(unknown.reduce((sum, d) => sum + d.tracked_minutes, 0))}).`,
     coverage.first_uncovered !== null &&

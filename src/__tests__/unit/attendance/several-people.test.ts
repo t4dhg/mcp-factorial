@@ -138,6 +138,11 @@ describe('audit of several people', () => {
     const [two, three] = (await audit({ employee_ids: [2, 3] })).split('\n- ').slice(1);
     expect(two).toContain('target 20h, tracked 17h;');
     expect(two).toContain('half a day of leave: 2026-03-04.');
+    vi.setSystemTime(new Date('2026-03-04T18:00:00Z'));
+    clearCache();
+    expect(await audit({ employee_ids: [2] })).toContain(
+      'half a day of leave: 2026-03-04 (today, not over).'
+    );
     expect(two).not.toContain('not decided yet');
     expect(three).toContain('Leave asked for and not decided yet: 2026-03-02 (leave 2)');
   });
@@ -152,6 +157,22 @@ describe('audit of several people', () => {
     for (const unused of [{ format: 'table' }, { statuses: ['missing'] }]) {
       expect(await audit({ employee_ids: [2], ...unused })).toMatch(/^format and statuses are/);
     }
+  });
+
+  it('says of a day that lacks hours that it is today, for the person whose day it is', async () => {
+    company['/attendance/worked_times'] = perDay('2', [480, 480, 480, 0], 'tracked_minutes');
+    expect(await audit({ employee_ids: [2] })).toContain(
+      '\n  Days missing: 2026-03-05 (today, not over).'
+    );
+    company['/attendance/worked_times'] = perDay('2', [480, 0, 480, 60], 'tracked_minutes');
+    const text = await audit({ employee_ids: [2] });
+    expect(text).toContain('Days missing: 2026-03-03.');
+    expect(text).toContain('Days short: 2026-03-05 (today, not over).');
+    // Where this person works it is the next day already
+    people[2] = { id: '2', full_name: 'Person Two', active: true, location_id: '7' };
+    company['/locations/locations/7'] = { id: '7', timezone: 'Pacific/Auckland' };
+    clearCache();
+    expect(await audit({ employee_ids: [2] })).toContain('Days short: 2026-03-05.');
   });
 
   it('says of whom a day is not over, when they are in different places', async () => {

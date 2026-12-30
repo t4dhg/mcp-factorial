@@ -711,6 +711,18 @@ describe('HTTP Client', () => {
         await expect(fetchList('/teams/teams')).rejects.toThrow('a record came twice');
       });
 
+      it('does not take a full page that comes again for the whole list when it has pages', async () => {
+        [all, meta, pages] = [ids(1, 100), { limit: 100, end_cursor: 'x' }, false];
+        await expect(fetchList('/teams/teams')).rejects.toThrow(
+          'could not be read from /teams/teams: page 2 was the same as the page before it'
+        );
+      });
+
+      it('does not take the limit of the caller for a sign that a list has pages', async () => {
+        [all, meta, pages] = [ids(1, 100), undefined, false];
+        expect(await fetchList('/teams/teams', { params: { limit: 100 } })).toHaveLength(100);
+      });
+
       it('reads on from the page and with the limit of the caller', async () => {
         [all, meta] = [ids(1, 25), { total: 25 }];
         const params = { page: 2, limit: 10 };

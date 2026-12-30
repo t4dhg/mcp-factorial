@@ -82,6 +82,23 @@ describe('the documented tools', () => {
     expect(said(Object.keys(CATEGORIES).map(formatCategory).join('\n'))).toEqual(failing);
   });
 
+  it('are marked in factorial_discover when Factorial does not document their request', () => {
+    const marked = Object.keys(CATEGORIES).flatMap(category =>
+      [...formatCategory(category).matchAll(/^- (\w+).*Factorial does not document this/gm)].map(
+        ([, action]) => `factorial_${category} ${action}`
+      )
+    );
+    expect(marked.sort()).toEqual([
+      'factorial_employees create',
+      'factorial_payroll get_family',
+      'factorial_projects update_time',
+    ]);
+    for (const name of marked) {
+      const [tool, action] = name.split(' ');
+      expect(actions.get(tool), name).toContain(action);
+    }
+  });
+
   it('have the right number of actions in the README overview', () => {
     const table = section(read('README.md'), '### Hierarchical Tool Discovery (v8.0.0+)');
     const rows = [...table.matchAll(/^\| `(factorial_\w+)` +\|[^|]+\| ([^|]+?) +\|$/gm)];

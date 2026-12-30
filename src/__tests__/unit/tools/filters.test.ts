@@ -537,7 +537,7 @@ describe('filters applied here', () => {
     });
 
     it('adds up every record found, for each person on each project', async () => {
-      const minutes = [60, 30, 15, 45, null, 10, 0, 5, 7];
+      const minutes = [60, '30', 15, '45.0', 'abc', 10, '0', 5, 7];
       serve({
         '/employees/employees': inventEmployees(2),
         '/project_management/project_workers': [

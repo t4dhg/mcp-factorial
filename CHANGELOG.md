@@ -41,6 +41,9 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- A list that names the size of its pages, says neither its total nor whether a page follows, and gives the first page again for the second, is an error. The first page was taken for the whole list.
+- `factorial_projects` `list_time` adds up minutes that Factorial writes as text. They were counted as unknown.
+- `factorial_attendance` `audit` with `employee_ids` says of a day named as missing or short when it is today and not over.
 - `factorial_employees` `create` whose answer never came names an employee who already had that email or name, as the answer of a creation does. When `log_range` or `log_days` had a record refused with a 403 and the signed-off days could not be read, the answer names that as a possible reason. `factorial_teams` `get` says when Factorial sent no members, and no longer lists the leads as its people.
 - `factorial_employees` `terminate` says when it was confirmed with another date or reason than the last question showed. The employment is ended with the values that were sent, as before.
 - A download that the file host answers with only a part of the file (HTTP 206) fails and saves nothing. The part was saved and counted as downloaded.
@@ -252,6 +255,7 @@ What may need a change in how you use the server. Each point is described furthe
 ### Added
 
 - `factorial_documents` `get` says whose document it is, who added it and who was asked to sign it. `author_id` and `signees` hold the access ID of a person, which is not their employee ID.
+- `factorial_discover` marks the three actions whose address the reference of Factorial does not have: `create` of an employee, `update_time` and `get_family`.
 - `factorial_time_off` `list_leaves` gives `days_taken` of each leave, so that days can be added up without reading each leave. It names the leaves that are partly outside the days asked for. The note on pending and rejected leaves also counts cancelled ones, says that none of them was granted, and no longer repeats their dates or calls them duplicates.
 - Names beside the IDs that a list gave alone: `employee_name` in `factorial_projects` `list_workers`, `factorial_training` `list_enrollments` and `factorial_payroll` `list_supplements`, `list_tax_ids` and `list_family`, with `employee_active: false` for somebody who is not active; and `phase_name` in `factorial_ats` `list_applications` and `get_application`, which also say that a phase is not one of the hiring stages of `list_stages`.
 - `factorial_projects` `list_tasks` gives `due_on` and `assignees` of each task.

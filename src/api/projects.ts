@@ -247,6 +247,12 @@ export interface WorkerTime {
   without: number;
 }
 
+/** Minutes as a number, also when Factorial writes them as text */
+const minutesOf = (value: unknown): number | undefined => {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  return typeof value === 'string' && /^\d+(\.\d+)?$/.test(value) ? Number(value) : undefined;
+};
+
 /** Add up records for each person on each project */
 function addUp(records: TimeRecord[], workers: Map<string, ProjectWorker>): WorkerTime[] {
   const sums = new Map<string, WorkerTime>();
@@ -267,7 +273,8 @@ function addUp(records: TimeRecord[], workers: Map<string, ProjectWorker>): Work
     };
     if (!sum.project_worker_ids.includes(id)) sum.project_worker_ids.push(id);
     sum.records += 1;
-    if (typeof record.imputed_minutes === 'number') sum.minutes += record.imputed_minutes;
+    const minutes = minutesOf(record.imputed_minutes);
+    if (minutes !== undefined) sum.minutes += minutes;
     else sum.without += 1;
     sums.set(key, sum);
   }
