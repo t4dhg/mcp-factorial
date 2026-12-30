@@ -43,3 +43,20 @@ it('says how many work areas a location has', async () => {
   expect(await list({ location_id: 2, limit: 20 })).toMatch(/\(.*30.*\)/);
   expect(listedIds(await list({ location_id: 9 }))).toEqual([]);
 });
+
+it('says which work areas are archived', async () => {
+  const area = { name: 'Area', location_id: '1' };
+  vi.stubGlobal(
+    'fetch',
+    standInFetch({
+      '/locations/work_areas': [
+        { ...area, id: '1', archived_at: null },
+        { ...area, id: '2', archived_at: '2020-01-01T00:00:00Z' },
+        { ...area, id: '3' },
+      ],
+    })
+  );
+  const text = await list({});
+  const rows = JSON.parse(text.slice(text.indexOf('['))) as Array<{ archived: boolean }>;
+  expect(rows.map(row => row.archived)).toEqual([false, true, false]);
+});

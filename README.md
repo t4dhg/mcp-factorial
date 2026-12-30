@@ -634,12 +634,16 @@ src/
 │   ├── time-off.ts    # listLeaves, createLeave, approveLeave, etc.
 │   ├── projects.ts    # listProjects, createProject, etc.
 │   └── ...
+├── attendance/        # What an attendance write would do, its confirmation, the clock
+├── time-off/          # Who may decide a leave
 ├── auth/              # User login: token store, refresh, login command, write attribution
 ├── tools/             # MCP tool registrations by domain
 │   ├── employees.ts   # factorial_employees tool registration
 │   ├── time-off.ts    # factorial_time_off tool registration
-│   ├── index.ts       # Server setup, discovery tool, resources, prompts
+│   ├── index.ts       # Server setup and discovery tool
 │   └── ...
+├── prompts/           # The prompts, and the attendance guide
+├── resources/         # The resources
 ├── cli.ts             # login, logout and whoami commands
 ├── index.ts           # Entry point (re-exports from tools/)
 ├── api.ts             # Re-exports from api/

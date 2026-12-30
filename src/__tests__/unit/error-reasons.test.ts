@@ -430,3 +430,74 @@ it('leaves a number out of an answer too large to look through, and does so soon
   for (let i = 0; i < 100_000; i++) deep = [deep];
   expect(without('1234567 is taken', deep)).not.toContain('1234567');
 });
+
+describe('a number whose form says that it is about a person', () => {
+  const GONE = '(a number, not repeated here)';
+
+  it.each([
+    '+34 600 112 233',
+    '+34600112233',
+    '+34 (600) 11-22-33',
+    '+1 555.010.0199',
+    '0034 600 112 233',
+    '12345678Z',
+    '12345678z',
+    '12345678-Z',
+    '12345678 Z',
+    '12.345.678-Z',
+    'X1234567L',
+    'X-1234567-L',
+    'ES00 0000 0000 0000 0000 0000',
+    'ES0000000000000000000000',
+    'GB00 TEST 0000 0000 0000 00',
+    'GB00-TEST-0000-0000-0000-00',
+    '+34\u00a0600\u00a0112\u00a0233',
+    '+34\u202f600\u202f112\u202f233',
+    '+ 34 600 112 233',
+    '+34/600112233',
+    '0034600112233',
+    '+34 600112233445566',
+    '12345678\u00a0Z',
+    '12345678-z',
+    '12345678 z',
+    '12345678–Z',
+    'X-1234567-l',
+    'ES00\u00a00000\u00a00000\u00a00000\u00a00000\u00a00000',
+    'ES00 0000 0000 00 0000000000',
+    'ES00-0000-0000-0000-0000-0000',
+    'ES00.0000.0000.0000.0000.0000',
+    'es00 0000 0000 0000 0000 0000',
+  ])('is left out of any reason: %s', async number => {
+    for (const status of [400, 403, 404, 409, 422, 500]) {
+      answer = () => Response.json({ message: `Someone (${number}) already exists` }, { status });
+      expect(await message(), String(status)).toContain(`Someone (${GONE}) already exists`);
+    }
+    expect(quote(`taken by ${number}, ask them`)).toBe(`taken by ${GONE}, ask them`);
+    expect(quote(`${number} 2026-03-04 is taken`)).toBe(`${GONE} 2026-03-04 is taken`);
+  });
+
+  it('is left out also with its name before it', () => {
+    expect(quote('DNI12345678Z is taken')).toBe(`DNI${GONE} is taken`);
+  });
+
+  it('is not what a record, a day or a time looks like', () => {
+    for (const text of [
+      'Shift 12345678 a las 9',
+      'Shift 123456789 overlaps the shift 1234567 of 2026-03-04',
+      'from 2026-03-04T09:00:00+01:00 to 2026-03-04T17:00:00+0100',
+      'record 12345678-a1b2-4c3d-8e9f-0123456789ab',
+      'at least 1000 and at most +20000',
+      'API version 2026-07-01, code AB12',
+      'in 0012345678',
+      'Shift 12345678 AB',
+      'Shift 12345678 I cannot change',
+      'Shift 12345678 y 12345679 e 12345670',
+      '2026-03-04T09:00:00+1000 2026-03-05',
+      'from +10 to +20',
+      'the ID9007199254740993',
+      'IT12 of 2026',
+      'AB12 OVER LAPS THE SHIFT 123456',
+    ])
+      expect(quote(text)).toBe(text);
+  });
+});

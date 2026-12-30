@@ -101,11 +101,31 @@ export function withoutCredentials(text: string): string {
 /** An address, up to what cannot be in one */
 const ADDRESS = /(?<![^\s"'<>()[\]{},;])[^\s"'<>()[\]{},;@]+@[^\s"'<>()[\]{},;]*/g;
 
-/** What Factorial said, short enough to quote, without a credential or an address it repeated */
+/** What can stand between two digits of one number, and not the day after it */
+const BETWEEN = String.raw`(?! \d{4}-\d\d-\d\d)[ ()./–-]{0,2}`;
+
+/**
+ * A phone number with the prefix of a country, a Spanish identity number (DNI,
+ * NIE) and an account number (IBAN). Their form says that they are about a
+ * person, whatever the sentence is about: the ID of a record never looks so.
+ * A lower-case letter after a space is one only when it is no word of its own.
+ */
+const NUMBER_BY_FORM = new RegExp(
+  [
+    String.raw`(?<!\w)(?:(?:\+ ?|00[ .-]?)34(?:${BETWEEN}\d){9}|(?:\+ ?|00(?=[1-9]\d?\d?[ .-]))[1-9](?:${BETWEEN}\d){7,14})\d*`,
+    String.raw`(?:(?<![A-Za-z0-9])|(?<=\b(?:DNI|NIF|NIE)))(?:\d{8}|\d\d\.\d{3}\.\d{3}|[XYZxyz][ .-]?\d{7})(?:[.–-]?[A-Za-z]| [A-HJ-Z]| [b-df-hj-np-tv-xz])(?![A-Za-z0-9])`,
+    String.raw`(?<![A-Za-z0-9])[Ee][Ss]\d\d(?:${BETWEEN}\d){10,20}\d*`,
+    String.raw`(?<![A-Za-z0-9])(?!ID)[A-Z]{2}\d\d(?=(?:[ .–-]?[A-Z]*[ .–-]?\d){10})(?:(?! \d{4}-\d\d-\d\d)[ .–-]?[A-Z0-9]{4}){2,7}(?:(?! \d{4}-\d\d-\d\d)[ .–-]?[A-Z0-9]{1,3})?(?![A-Za-z0-9])`,
+  ].join('|'),
+  'g'
+);
+
+/** What Factorial said, short enough to quote, without a credential, an address or such a number */
 export function quote(reason: string, longest = LONGEST_REASON): string {
   const line = plainLine(withoutCredentials(reason))
-    .replace(ADDRESS, '(an address, not repeated here)')
     .replace(/\s+/g, ' ')
+    .replace(ADDRESS, '(an address, not repeated here)')
+    .replace(NUMBER_BY_FORM, '(a number, not repeated here)')
     .replace(/\.$/, '');
   return line.length > longest ? `${line.slice(0, longest)}...` : line;
 }
