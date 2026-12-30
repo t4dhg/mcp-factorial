@@ -198,11 +198,18 @@ describe('Utils', () => {
 
   describe('resolveSafeOutputPath', () => {
     const outputDir = '/tmp/downloads';
+    afterEach(() => {
+      vi.restoreAllMocks();
+    });
 
     it.each([
-      ['a long ending', `x.${'a'.repeat(250)}`, `x.${'a'.repeat(198)}`],
-      ['a long ending of wide characters', `a.${'é'.repeat(150)}`, `a.${'é'.repeat(99)}`],
-      ['characters of four bytes', `a${'😀'.repeat(60)}`, `a${'😀'.repeat(49)}`],
+      ['a long ending', `x.${'a'.repeat(250)}`, `fallback-x.${'a'.repeat(198)}.download`],
+      [
+        'a long ending of wide characters',
+        `a.${'é'.repeat(150)}`,
+        `fallback-a.${'é'.repeat(99)}.download`,
+      ],
+      ['characters of four bytes', `a${'😀'.repeat(60)}`, `fallback-a${'😀'.repeat(49)}`],
     ])('cuts a name with %s at a whole character and keeps its start', (_, name, expected) => {
       expect(path.basename(resolveSafeOutputPath('/tmp/out', name, 'fallback'))).toBe(expected);
     });
@@ -210,13 +217,17 @@ describe('Utils', () => {
     it.each(['\u200b.zshenv', '\u202e.zshenv', '\u0085.zshenv', '\u2060 .zshenv'])(
       'sees the dot behind the invisible start of %j',
       name => {
-        expect(path.basename(resolveSafeOutputPath('/tmp/out', name, 'fallback'))).toBe('zshenv');
+        expect(path.basename(resolveSafeOutputPath('/tmp/out', name, 'fallback'))).toBe(
+          'fallback-zshenv'
+        );
       }
     );
 
     it('drops characters that reorder or break the shown name', () => {
       const name = 'p\u200ea\u2067y\u202efdp\u009b.\u0085e\u061cx\ud800e ';
-      expect(path.basename(resolveSafeOutputPath('/tmp/out', name, 'fallback'))).toBe('payfdp.exe');
+      expect(path.basename(resolveSafeOutputPath('/tmp/out', name, 'fallback'))).toBe(
+        'fallback-payfdp.exe.download'
+      );
     });
 
     it('joins a plain filename onto the output directory', () => {
@@ -227,34 +238,105 @@ describe('Utils', () => {
 
     it('strips traversal segments from tenant-controlled names', () => {
       expect(resolveSafeOutputPath(outputDir, '../../../.ssh/authorized_keys', 'fallback')).toBe(
-        path.resolve(outputDir, 'authorized_keys')
+        path.resolve(outputDir, 'fallback-authorized_keys')
       );
     });
 
     it('strips a leading absolute path', () => {
       expect(resolveSafeOutputPath(outputDir, '/etc/passwd', 'fallback')).toBe(
-        path.resolve(outputDir, 'passwd')
+        path.resolve(outputDir, 'fallback-passwd')
       );
     });
 
     it('treats a backslash as a separator on every platform', () => {
       expect(resolveSafeOutputPath(outputDir, '..\\..\\evil.exe', 'fallback')).toBe(
-        path.resolve(outputDir, 'evil.exe')
+        path.resolve(outputDir, 'fallback-evil.exe.download')
       );
     });
 
     it.each([
       ['..archive.pdf', 'archive.pdf'],
-      ['.zshenv', 'zshenv'],
-      [' . .npmrc', 'npmrc'],
-      [`${String.fromCharCode(0)}.npmrc`, 'npmrc'],
-      ['a/.git', 'git'],
+      ['.zshenv', 'fallback-zshenv'],
+      [' . .npmrc', 'fallback-npmrc'],
+      [`${String.fromCharCode(0)}.npmrc`, 'fallback-npmrc'],
+      ['a/.git', 'fallback-git'],
       ['2026.01.pdf', '2026.01.pdf'],
       ['...', 'fallback'],
     ])('makes no hidden file of %j', (name, saved) => {
       expect(resolveSafeOutputPath(outputDir, name, 'fallback')).toBe(
         path.resolve(outputDir, saved)
       );
+    });
+
+    it.each([
+      ['Makefile', ''],
+      ['Ma\u212Aefile', ''],
+      ['pdf', ''],
+      ['Contract of Dr. No', ''],
+      ['requirements.txt', ''],
+      ['pac\u212Aage.json', '.download'],
+      ['main.tf.json', '.download'],
+      ['notes.txt.sh', '.download'],
+      ['chart.svg', ''],
+      ['facture.XML', ''],
+      ['NOTES.md', '.download'],
+      ['a/notes.MD', '.download'],
+      ['.notes.md', '.download'],
+      ['notes.m\u200cd', '.download'],
+      ['\u017Fetup.py', '.download'],
+      ['totals.test.js', '.download'],
+      ['main.tf', '.download'],
+      ['git.exe', '.download'],
+      ['Contract.pdf.md', '.download'],
+      ['Contract.pdf\u200b', '.download'],
+      ['Contract.', '.download'],
+    ])('puts the document before the name %j, and "%s" after it', (name, ending) => {
+      vi.spyOn(process, 'platform', 'get').mockReturnValue('linux');
+      const saved = path.basename(name).replace(/^\./, '');
+      expect(resolveSafeOutputPath(outputDir, name, 'document-7.pdf')).toBe(
+        path.resolve(outputDir, `document-7-${saved}${ending}`)
+      );
+    });
+
+    it('does not put the document twice before a name that it made itself', () => {
+      for (const name of ['', 'document-7'])
+        expect(resolveSafeOutputPath(outputDir, name, 'document-7')).toBe(
+          path.resolve(outputDir, 'document-7')
+        );
+    });
+
+    it('looks at the ending that is left of a long name', () => {
+      const name = `${'x'.repeat(197)}.md.${'y'.repeat(40)}`;
+      const saved = path.basename(resolveSafeOutputPath(outputDir, name, 'document-7.pdf'));
+      expect(saved).toBe(`document-7-${'x'.repeat(197)}.md.download`);
+    });
+
+    it.each([
+      'Contract.pdf',
+      'Scan.JPG',
+      'scan.heic',
+      'con.pdf',
+      'Aux. office.docx',
+      '10:30 a?.pdf',
+    ])('leaves the name %j as it is', name => {
+      vi.spyOn(process, 'platform', 'get').mockReturnValue('linux');
+      const saved = path.basename(resolveSafeOutputPath(outputDir, name, 'document-7.pdf'));
+      expect(saved).toBe(name);
+    });
+
+    it.each([
+      ['10:30 <a> "b" |c| d?*.pdf', '10_30 _a_ _b_ _c_ d__.pdf'],
+      ['notes.pdf:hidden.exe', 'document-7-notes.pdf_hidden.exe.download'],
+      ['Contract.pdf. .', 'Contract.pdf'],
+      [`${'x'.repeat(196)}.md.${'y'.repeat(40)}`, `document-7-${'x'.repeat(196)}.md.download`],
+      ['con.pdf', 'document-7-con.pdf'],
+      ['Com1 .pdf', 'document-7-Com1 .pdf'],
+      ['lpt².pdf', 'document-7-lpt².pdf'],
+      ['com10.pdf', 'com10.pdf'],
+      ['. .', 'document-7.pdf'],
+    ])('writes %j on Windows as a name that the disk keeps', (name, saved) => {
+      vi.spyOn(process, 'platform', 'get').mockReturnValue('win32');
+      expect(path.basename(resolveSafeOutputPath(outputDir, name, 'document-7.pdf'))).toBe(saved);
     });
 
     it('falls back when the name sanitizes to nothing usable', () => {

@@ -115,6 +115,26 @@ function truncateFilename(name: string, maxBytes: number): string {
 }
 
 /**
+ * The endings of a document that is only opened and read. Programs and assistants
+ * obey or run many other files where they find them (build files, scripts, notes
+ * in Markdown), and a list of those would never be complete.
+ */
+const DOCUMENT_ENDING =
+  /\.(?:pdf|docx?|xlsx?|pptx?|odt|ods|odp|rtf|pages|numbers|csv|tsv|png|jpe?g|gif|webp|tiff?|bmp|hei[cf]|mp[34]|m4a|mov|zip|rar|7z|eml|msg|p7m|p7s)$/i;
+
+/** Endings of text that a program obeys only under certain names, `requirements.txt` for example */
+const TEXT_ENDING = /\.(?:txt|xml|html?|svg|log)$/i;
+
+/** Names of devices for Windows, with any ending */
+const DEVICE = /^(?:con|prn|aux|nul|conin\$|conout\$|(?:com|lpt)[0-9¹²³])\s*(?:\.|$)/i;
+
+/**
+ * A name that a Windows disk keeps as it is. It refuses some characters, puts what
+ * follows a colon into a hidden part of the file, and drops dots at the end.
+ */
+const forWindows = (name: string): string => name.replace(/[<>:"|?*]/g, '_').replace(/[\s.]+$/, '');
+
+/**
  * The folder a download goes to. A shell turns ~ into the home directory; here
  * nothing else does, and a folder named "~" would be made where the server runs.
  */
@@ -162,6 +182,8 @@ export const plainLine = (text: string): string =>
  * @param outputDir - Directory the file must be written into
  * @param filename - Untrusted filename taken from API metadata
  * @param fallbackName - Name to use when the filename sanitizes to nothing usable
+ *   and, without its ending, before one that is not known as a document's,
+ *   which also gets an ending that no program obeys
  * @returns An absolute path inside outputDir
  * @throws Error if the resolved path would escape outputDir
  */
@@ -180,7 +202,15 @@ export function resolveSafeOutputPath(
   // A name that begins with a dot is hidden, and some programs run or obey such
   // a file where they find it, .zshenv or .npmrc for example.
   const visible = printable.replace(/^[\s.\p{Cf}]+/u, '').trim();
-  const safeName = truncateFilename(visible, 200) || fallbackName;
+  const cut = truncateFilename(visible, 200);
+  const windows = process.platform === 'win32';
+  const kept = windows ? forWindows(cut) : cut;
+  const known = DOCUMENT_ENDING.test(kept) && !(windows && DEVICE.test(kept));
+  // Many tools take every file with an ending of theirs, whatever comes before it
+  const inert = DOCUMENT_ENDING.test(kept) || TEXT_ENDING.test(kept) || !/\.[^\s.]*$/.test(kept);
+  const stem = path.parse(fallbackName).name;
+  const renamed = `${stem}-${kept}${inert ? '' : '.download'}`;
+  const safeName = !kept || kept === fallbackName ? fallbackName : known ? kept : renamed;
 
   const baseDir = path.resolve(outputDir);
   const outputPath = path.resolve(baseDir, safeName);

@@ -341,6 +341,14 @@ const isHttps = (link: string): boolean =>
 
 const MAX_REDIRECTS = 5;
 
+/** Kinds of document that never begin as a web page does */
+const NO_PAGE = /^(?:application\/(?:pdf|zip|vnd\.openxmlformats-.*)|image\/(?!svg).*)$/i;
+
+/** Whether a web page came, of an error or a login for example, in place of the document */
+const isOtherPage = ({ content_type }: Document, file: Buffer): boolean =>
+  NO_PAGE.test(content_type ?? '') &&
+  /^\ufeff?\s*<(?:!doctype\s+html|html)\b/i.test(file.toString('utf8', 0, 512));
+
 /**
  * Fetch the contents behind a signed link
  *
@@ -440,6 +448,13 @@ export async function downloadDocument(
     throw new Error(
       `The file of document ${id} arrived empty, and Factorial lists ${document.file_size} bytes. ` +
         'Nothing was saved.'
+    );
+  }
+
+  if (isOtherPage(document, buffer)) {
+    throw new Error(
+      `A web page arrived in place of the file of document ${id}, which Factorial lists as ` +
+        `${quotedValue(document.content_type)}. Nothing was saved.`
     );
   }
 

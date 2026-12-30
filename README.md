@@ -523,6 +523,8 @@ Document names come from Factorial metadata rather than from the caller, so down
 
 - The name is reduced to a single path segment, so a name containing path separators cannot redirect the download outside `output_dir`.
 - Dots at the start of a name are dropped, so that no download is a hidden file such as `.npmrc`. Control characters, and those that end a line or reorder the text, are dropped too, and over-long names are shortened, keeping the extension.
+- Only the common endings of documents, spreadsheets, images, recordings, mails and archives, such as `.pdf`, `.docx`, `.csv` or `.jpg`, keep their name. Every other name gets the document before it (`document-7-Makefile`), because programs and assistants obey or run some files where they find them. An ending that is neither one of these nor `.txt`, `.xml`, `.html`, `.svg` or `.log`, such as `.md`, `.json` or `.exe`, also gets `.download` after it: take that off once you know what the file is. On Windows the names of its devices, such as `con.pdf`, get the document before them as well, and characters that its disks refuse become `_`.
+- When a web page arrives in place of a PDF, a `.docx`, `.xlsx`, `.pptx` or `.zip` file or an image other than an `.svg`, such as a page with an error, the download has failed and nothing is saved. A page that does not begin with `<!doctype html>` or `<html>` is not recognised.
 - **Nothing is ever overwritten.** If the target name is already taken, the file is saved as `name (1).ext`, `name (2).ext` and so on. This protects existing files in `output_dir` and stops two documents that share a name from collapsing into one.
 - On macOS and Linux, a file, and a folder created for it, can be read only by your user account on the computer.
 

@@ -243,6 +243,37 @@ describe('factorial_documents downloads', () => {
       expect(saved()).toEqual(['document-202.pdf']);
     });
 
+    const PAGE = '\ufeff\n<!DOCTYPE html><html><body>Sign in</body></html>';
+
+    it.each([
+      ['application/pdf', PAGE],
+      ['application/pdf', '<HTML lang="en">'],
+      ['image/png', PAGE],
+      ['application/zip', PAGE],
+      ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', PAGE],
+    ])('saves no web page as %s: %j', async (content_type, page) => {
+      list(null);
+      Object.assign(company['/documents/documents'][0], { content_type });
+      file = url => Promise.resolve(new Response(url.endsWith('201') ? page : '%PDF-1.7 <html>'));
+      const text = await call({ action: 'download_payslips', employee_id: 5 });
+      expect(text).toContain('Downloaded 1 payslips');
+      expect(text).toContain(
+        'document 201: A web page arrived in place of the file of document 201, which Factorial lists as "' +
+          `${content_type}". Nothing was saved.`
+      );
+      expect(saved()).toEqual(['document-202.pdf']);
+    });
+
+    it.each(['text/html', 'application/msword', 'image/svg+xml', null])(
+      'saves a web page when the document can be one: %s',
+      async content_type => {
+        list(null);
+        Object.assign(company['/documents/documents'][0], { content_type });
+        file = () => Promise.resolve(new Response(PAGE));
+        expect(await call({ action: 'download', id: 201 })).toContain('Downloaded document to');
+      }
+    );
+
     it.each([0, null])('lets an empty file through when it lists %s', async size => {
       list(size);
       const text = await call({ action: 'download', id: 201 });
@@ -685,10 +716,10 @@ describe('factorial_documents downloads', () => {
       );
       (document as { filename: string }).filename = '.zshenv';
       const text = await call({ action: 'download', id: 201, output_dir: '~/payslips' });
-      expect(readdirSync(join(directory, 'payslips'))).toEqual(['zshenv']);
+      expect(readdirSync(join(directory, 'payslips'))).toEqual(['document-201-zshenv']);
       expect(text).toBe(
-        `Downloaded document to: ${join(directory, 'payslips', 'zshenv')}\n\n` +
-          'Saved under another name than in Factorial:\ndocument 201, ".zshenv": "zshenv"'
+        `Downloaded document to: ${join(directory, 'payslips', 'document-201-zshenv')}\n\n` +
+          'Saved under another name than in Factorial:\ndocument 201, ".zshenv": "document-201-zshenv"'
       );
     }
   );
