@@ -18,15 +18,41 @@ import {
   hasLeft,
   localToday,
   type EmployeesByJob,
+  type EmployeeWithContract,
 } from '../api/index.js';
 import { idParam } from '../schemas/shared.js';
+import { displayName } from '../time-off/approver.js';
 
 const FREQUENCIES = new Set(['yearly', 'monthly', 'weekly', 'daily', 'hourly']);
 
 /** Factorial gives pay in cents, which reads as a hundred times the pay */
 const CENTS = 'salary_amount is in cents: divide it by 100.';
+/** Its reference says hours, and it sends hundredths of them */
+const HOURS = 'working_hours is in hundredths of an hour: 4000 is 40 hours.';
 
-function describeByJob(job: string, result: EmployeesByJob): string {
+/** Who somebody is, and their pay with the hours that it is for */
+const shortRow = ({ employee, contract }: EmployeeWithContract) => ({
+  employee_id: employee.id,
+  name: displayName(employee),
+  ...(employee.terminated_on && { terminated_on: employee.terminated_on }),
+  ...(employee.active === false && { active: false }),
+  contract_id: contract?.id,
+  effective_on: contract?.effective_on,
+  ends_on: contract?.ends_on,
+  // Which of the levels of a role; a newer contract has the node instead
+  ...(contract?.job_catalog_level_id
+    ? { job_catalog_level_id: contract.job_catalog_level_id }
+    : contract?.job_catalog_tree_node_uuid && {
+        job_catalog_tree_node_uuid: contract.job_catalog_tree_node_uuid,
+      }),
+  salary_amount: contract?.salary_amount,
+  salary_frequency: contract?.salary_frequency,
+  working_hours: contract?.working_hours,
+  working_hours_frequency: contract?.working_hours_frequency,
+});
+
+function describeByJob(job: string, result: EmployeesByJob, compact: boolean): string {
+  const list = asJson(compact ? result.data.map(shortRow) : result.data);
   const note =
     result.undetermined > 0
       ? `\n\nNot complete: ${result.undetermined} more present employees have no contract in force that says whether this applies to them.`
@@ -37,7 +63,7 @@ function describeByJob(job: string, result: EmployeesByJob): string {
       : '';
   return (
     `Found ${result.meta.total ?? result.data.length} present employees ${job} by their contract in force on ${localToday()} ` +
-    `(${formatPaginationInfo(result.meta)}). ${CENTS}\n\n${asJson(result.data)}${note}${inactive}`
+    `(${formatPaginationInfo(result.meta)}). ${CENTS} ${HOURS}\n\n${list}${note}${inactive}`
   );
 }
 
@@ -61,6 +87,13 @@ export function registerContractsTool(server: McpServer) {
         job_level_id: idParam
           .optional()
           .describe('Job level ID from list_levels (for by_job_level)'),
+        fields: z
+          .enum(['full', 'compact'])
+          .optional()
+          .default('full')
+          .describe(
+            'by_job_role/by_job_level: "compact" gives name, level, dates, pay and hours only, under a tenth of the characters'
+          ),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
       },
@@ -116,7 +149,8 @@ export function registerContractsTool(server: McpServer) {
               typeof amount === 'number'
                 ? `\n\n${CENTS} Here it is ${(amount / 100).toFixed(2)}${FREQUENCIES.has(String(data.contract?.salary_frequency)) ? ` ${data.contract?.salary_frequency}` : ''}.`
                 : '';
-            return textResponse(`${left}${note}${heading}:${pay}\n\n${asJson(data)}`);
+            const time = typeof data.contract?.working_hours === 'number' ? `\n\n${HOURS}` : '';
+            return textResponse(`${left}${note}${heading}:${pay}${time}\n\n${asJson(data)}`);
           }
 
           case 'by_job_role': {
@@ -125,7 +159,10 @@ export function registerContractsTool(server: McpServer) {
               page: args.page,
               limit: args.limit,
             });
-            return textResponse(describeByJob(`with job role ${args.job_role_id}`, result));
+            const compact = args.fields === 'compact';
+            return textResponse(
+              describeByJob(`with job role ${args.job_role_id}`, result, compact)
+            );
           }
 
           case 'by_job_level': {
@@ -134,7 +171,10 @@ export function registerContractsTool(server: McpServer) {
               page: args.page,
               limit: args.limit,
             });
-            return textResponse(describeByJob(`at job level ${args.job_level_id}`, result));
+            const compact = args.fields === 'compact';
+            return textResponse(
+              describeByJob(`at job level ${args.job_level_id}`, result, compact)
+            );
           }
         }
       } catch (error) {

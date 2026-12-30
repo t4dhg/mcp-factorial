@@ -92,6 +92,35 @@ function leaveRow(
   };
 }
 
+/** The rows of a list, whole or without what a row says only by being empty */
+function leaveRows(rows: Array<ReturnType<typeof leaveRow>>, compact: boolean): string {
+  if (!compact) return asJson(rows);
+  const short = rows.map(row => ({
+    id: row.id,
+    employee_id: row.employee_id,
+    employee_name: row.employee_name,
+    ...(row.employee_active === false && { employee_active: false }),
+    ...(row.leave_type_name
+      ? { leave_type_name: row.leave_type_name }
+      : { leave_type_id: row.leave_type_id }),
+    start_on: row.start_on,
+    finish_on: row.finish_on,
+    ...(row.half_day && { half_day: row.half_day }),
+    approved: row.approved,
+    ...(row.deleted_at && { deleted_at: row.deleted_at }),
+    // Who is to decide matters only while nobody has
+    ...(row.approved === null &&
+      !row.deleted_at && {
+        routed_to_me: row.routed_to_me,
+        ...(row.routed_to_me !== true && { timeoff_manager_name: row.timeoff_manager_name }),
+        ...(row.timeoff_manager_id &&
+          !row.timeoff_manager_name && { timeoff_manager_id: row.timeoff_manager_id }),
+        ...(row.timeoff_manager_active === false && { timeoff_manager_active: false }),
+      }),
+  }));
+  return asJson(short);
+}
+
 /**
  * The preview was of a decision for somebody else, and since then the caller
  * became the approver. The leave may have changed as well.
@@ -109,7 +138,7 @@ function routingNote(rows: Array<ReturnType<typeof leaveRow>>, callerKnown: bool
   if (pending.length === 0) return '';
   if (!callerKnown) {
     return (
-      '\n\nrouted_to_me is null on every row: nobody has logged in and FACTORIAL_EMPLOYEE_ID is ' +
+      '\n\nrouted_to_me is null on every pending row: nobody has logged in and FACTORIAL_EMPLOYEE_ID is ' +
       'not set, so the server does not know who you are. Log in, or set it to your own ' +
       'employee id, to see which requests await your decision. Until then, do not approve or ' +
       'reject on the strength of this list.'
@@ -338,6 +367,13 @@ export function registerTimeOffTool(server: McpServer) {
           .optional()
           .describe('Part of the day: start (first half), finish (second half) or all_day'),
         description: z.string().optional().describe('Leave description'),
+        fields: z
+          .enum(['full', 'compact'])
+          .optional()
+          .default('full')
+          .describe(
+            'list_leaves: "compact" leaves out what is empty, the type ID and, unless the leave is pending, the approver: about a quarter to a half fewer characters'
+          ),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
         confirm: z.boolean().optional().describe('Confirm cancel/reject'),
@@ -380,6 +416,7 @@ export function registerTimeOffTool(server: McpServer) {
         switch (args.action) {
           case 'list_leaves': {
             const callerId = getCallerEmployeeId();
+            const compact = args.fields === 'compact';
             const asked = {
               employee_id: args.employee_id,
               leave_type_id: args.leave_type_id,
@@ -440,7 +477,7 @@ export function registerTimeOffTool(server: McpServer) {
               );
               return textResponse(
                 `${unread}${notComplete}Found ${rows.length} pending ${rows.length === 1 ? 'leave' : 'leaves'} routed to ` +
-                  `you, ${me}${narrowedBy(asked)} (every page read, so page and limit do not apply):\n\n${asJson(rows)}`
+                  `you, ${me}${narrowedBy(asked)} (every page read, so page and limit do not apply):\n\n${leaveRows(rows, compact)}`
               );
             }
 
@@ -476,7 +513,7 @@ export function registerTimeOffTool(server: McpServer) {
                   'has approved leave is usually a duplicate worth cleaning up.'
                 : '';
             return textResponse(
-              `${unread}Found ${result.data.length} leaves${narrowedBy(asked)} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}${pendingNote}${routingNote(summary, callerId !== undefined)}`
+              `${unread}Found ${result.data.length} leaves${narrowedBy(asked)} (${formatPaginationInfo(result.meta)}):\n\n${leaveRows(summary, compact)}${pendingNote}${routingNote(summary, callerId !== undefined)}`
             );
           }
 

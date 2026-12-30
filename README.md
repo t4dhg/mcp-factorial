@@ -550,6 +550,11 @@ Document and contract list operations return **summary format** by default to pr
 
 Most lists accept `page` and `limit`. Timesheet edit requests and short reference lists (leave types, job roles and levels, hiring stages, folders) come whole.
 
+Two larger lists are given shorter with `fields: "compact"`, and in full without it:
+
+- `factorial_contracts` `by_job_role` and `by_job_level`: for each person the name, the employee and contract IDs, the level, the dates of the contract, a last day at the company, the pay and the hours. The whole rows hold every field of the employee and the contract.
+- `factorial_time_off` `list_leaves`: without what is empty and the type ID. Only a pending leave keeps `routed_to_me` and, unless it is routed to you, the name of its approver.
+
 ### Audit Logging
 
 All write operations (create, update, delete, approve, reject) are recorded with:
@@ -762,6 +767,8 @@ Salary information is available in the **Contract** entity, not the Employee ent
 ```
 salary_amount: number (in cents, e.g., 7000000 = €70,000)
 salary_frequency: 'yearly' | 'monthly' | 'weekly' | 'daily' | 'hourly'
+working_hours: number (in hundredths of an hour, e.g., 4000 = 40 hours)
+working_hours_frequency: 'day' | 'week' | 'month' | 'year'
 ```
 
 Use `factorial_contracts` with `get_with_employee` to retrieve employee data with their latest salary information.

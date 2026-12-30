@@ -74,6 +74,60 @@ describe('the name of the type of a leave', () => {
     expect(requests.filter(({ path }) => path.endsWith(TYPES))).toHaveLength(1);
   });
 
+  it('stands in a short row, which leaves out only what is empty and who decides', async () => {
+    company['/timeoff/leaves'] = [
+      leave('7', '2', { half_day: null }),
+      leave('8', '99', { approved: true, half_day: 'end_of_day' }),
+      leave('9', '2', { approved: false, deleted_at: '2026-01-02' }),
+      leave('10', '2', { half_day: null, deleted_at: '2026-01-02' }),
+    ];
+    const { start_on, finish_on, employee_full_name } = leave('7', '2');
+    const base = { employee_id: '2', employee_name: employee_full_name ?? 'Person 2' };
+    const days = { start_on, finish_on };
+    const list = /\[\n[\s\S]*\n\]/;
+    const whole = await timeOff({ action: 'list_leaves' });
+    const short = await timeOff({ action: 'list_leaves', fields: 'compact' });
+    expect(short.replace(list, '')).toBe(whole.replace(list, ''));
+    const half = leavesFixture.data[0].half_day;
+    const own = half ? { half_day: half } : {};
+    const type = { leave_type_name: 'Holidays' };
+    const approver = { timeoff_manager_name: 'Person 1' };
+    const gone = { deleted_at: '2026-01-02' };
+    expect(JSON.parse(list.exec(short)?.[0] ?? '')).toEqual([
+      { id: '7', ...base, ...type, ...days, approved: null, routed_to_me: false, ...approver },
+      { id: '8', ...base, leave_type_id: '99', ...days, half_day: 'end_of_day', approved: true },
+      { id: '9', ...base, ...type, ...days, ...own, approved: false, ...gone },
+      { id: '10', ...base, ...type, ...days, approved: null, ...gone },
+    ]);
+  });
+
+  it('has short rows also for those pending for the caller, with who is not active', async () => {
+    vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '1');
+    company['/employees/employees'][1].active = false;
+    company['/timeoff/leaves'] = [leave('7', '2')];
+    const text = await timeOff({ action: 'list_leaves', pending_for_me: true, fields: 'compact' });
+    expect(text).toContain('"employee_active":false');
+    expect(text).toContain('"routed_to_me":true');
+    expect(text).not.toContain('timeoff_manager');
+  });
+
+  it('has short rows that say when the approver is not active or the caller not known', async () => {
+    vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '');
+    company['/employees/employees'][0].active = false;
+    company['/timeoff/leaves'] = [leave('7', '2'), leave('8', '2', { approved: true })];
+    const text = await timeOff({ action: 'list_leaves', fields: 'compact' });
+    expect(text).toContain(
+      '"routed_to_me":null,"timeoff_manager_name":"Person 1","timeoff_manager_active":false}'
+    );
+    expect(text.match(/"routed_to_me"/g)).toHaveLength(1);
+    clearCache();
+    company['/employees/employees'][1].timeoff_manager_id = '99';
+    expect(await timeOff({ action: 'list_leaves', fields: 'compact' })).toContain(
+      '"timeoff_manager_name":null,"timeoff_manager_id":"99"}'
+    );
+    expect(text).toContain('routed_to_me is null on every pending row');
+  });
+
   it('is on each row of those pending for the caller', async () => {
     vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '1');
     expect(rows(await timeOff({ action: 'list_leaves', pending_for_me: true }))).toEqual(expected);

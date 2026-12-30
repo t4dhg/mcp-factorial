@@ -126,8 +126,8 @@ const TABLE = {
   factorial_contracts: {
     list: ['employee_id', 'limit', 'page'],
     get_with_employee: ['employee_id'],
-    by_job_role: ['job_role_id', 'limit', 'page'],
-    by_job_level: ['job_level_id', 'limit', 'page'],
+    by_job_role: ['fields', 'job_role_id', 'limit', 'page'],
+    by_job_level: ['fields', 'job_level_id', 'limit', 'page'],
   },
   factorial_documents: {
     list_folders: ['folder_id'],
@@ -239,6 +239,7 @@ const TABLE = {
   factorial_time_off: {
     list_leaves: [
       'employee_id',
+      'fields',
       'finish_on',
       'leave_type_id',
       'limit',

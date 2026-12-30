@@ -118,6 +118,84 @@ describe('factorial_contracts by job', () => {
     ]);
   });
 
+  it('gives one short row for each person when asked, with the same words around it', async () => {
+    Object.assign(company['/contracts/contract-versions'][0], {
+      ends_on: '2026-12-31',
+      salary_amount: 3000000,
+      salary_frequency: 'yearly',
+      working_hours: 3750,
+      working_hours_frequency: 'week',
+    });
+    Object.assign(company['/contracts/contract-versions'][3], {
+      salary_amount: null,
+      salary_frequency: null,
+      working_hours: null,
+      working_hours_frequency: null,
+    });
+    const list = /\[\n[\s\S]*\n\]/;
+    const by = { action: 'by_job_role', job_role_id: PILOT };
+    const [whole, short] = [await call(by), await call({ ...by, fields: 'compact' })];
+    expect(short.replace(list, '')).toBe(whole.replace(list, ''));
+    const units =
+      'salary_amount is in cents: divide it by 100. working_hours is in hundredths of an hour: 4000 is 40 hours.';
+    expect(short).toContain(units);
+    expect(whole).toContain(units);
+    const one = { action: 'get_with_employee', employee_id: 1 };
+    expect(await call(one)).toContain('working_hours is in hundredths of an hour');
+    expect(await call({ ...one, employee_id: 3 })).not.toContain('hundredths');
+    const nothing = { salary_amount: null, salary_frequency: null };
+    expect(JSON.parse(list.exec(short)?.[0] ?? '')).toEqual([
+      {
+        employee_id: '1',
+        name: 'Person 1',
+        contract_id: '1',
+        effective_on: '2025-01-01',
+        ends_on: '2026-12-31',
+        job_catalog_level_id: SENIOR_PILOT,
+        salary_amount: 3000000,
+        salary_frequency: 'yearly',
+        working_hours: 3750,
+        working_hours_frequency: 'week',
+      },
+      {
+        employee_id: '3',
+        name: 'Person 3',
+        contract_id: '4',
+        effective_on: '2026-02-01',
+        ends_on: null,
+        job_catalog_tree_node_uuid: 'jobcatalog_treelevel-82',
+        ...nothing,
+        working_hours: null,
+        working_hours_frequency: null,
+      },
+    ]);
+    expect(short.length).toBeLessThan(whole.length);
+    const level = { action: 'by_job_level', job_level_id: Number(SENIOR_PILOT) };
+    expect(await call({ ...level, fields: 'compact' })).toContain('"name":"Person 1"');
+    expect(await call(level)).not.toContain('"name":"Person 1"');
+  });
+
+  it('says in a short row who is leaving, and a name that comes in two parts', async () => {
+    Object.assign(company['/employees/employees'][0], {
+      full_name: null,
+      first_name: 'Ada',
+      last_name: 'One',
+      terminated_on: '2026-07-31',
+    });
+    Object.assign(company['/employees/employees'][2], {
+      terminated_on: '2026-08-31',
+      active: false,
+    });
+    const text = await call({ action: 'by_job_role', job_role_id: PILOT, fields: 'compact' });
+    expect(text).toContain('"employee_id":"1","name":"Ada One","terminated_on":"2026-07-31","con');
+    expect(text).toContain('"name":"Person 3","terminated_on":"2026-08-31","active":false,');
+  });
+
+  it('names the fields that no short row has', async () => {
+    const text = await call({ action: 'by_job_role', job_role_id: PILOT, fields: 'compact' });
+    expect(text).toMatch(/No record of this list has: .*salary_amount/);
+  });
+
   it('asks for the nodes of each type', async () => {
     await call({ action: 'by_job_role', job_role_id: PILOT });
     const types = requests
