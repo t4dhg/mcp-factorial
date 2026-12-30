@@ -40,7 +40,7 @@ What may need a change in how you use the server. Each point is described furthe
 ### Fixed
 
 - `factorial_attendance` `update`: names the other shifts that the changed one would run into, as `create` does, and says when a shift that is moved to another day still counts for the old one (`reference_date`). The preview says both before the change, and the token is bound to the shifts that are there.
-- A 404 on the update of an employee, team, location, work area, project, time record, training, training session, job posting or candidate that was read just before no longer says that the record may not exist: it says that the ID is right and that nothing was changed.
+- A 404 on the update of an employee, team, location, work area, project, time record, training, training session, job posting, candidate, shift or leave that was read just before no longer says that the record may not exist: it says that the ID is right and that nothing was changed.
 - When `employee_id` or `employee_ids` is given to an action that does not take it, the answer says that it did not choose whom the answer is about.
 - `factorial_time_off` `create` and `update`: the answer says when a leave ends before it starts, when it goes past the last day of the person at the company, and when the person is not active or could not be read. Only days written as YYYY-MM-DD are compared.
 - `factorial_attendance`: the questions and answers about a shift that is updated, closed or deleted, the preview of an edit request and `list_edit_requests` give the times as 09:00. They repeated Factorial's `2000-01-01T09:00:00Z`.

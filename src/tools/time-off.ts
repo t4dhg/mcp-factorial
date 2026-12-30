@@ -14,7 +14,7 @@ import * as z from 'zod';
 import { checkConfirmation, notDays } from './shared.js';
 import { idParam, inputArray } from '../schemas/shared.js';
 import { aboutTarget, forgetQuestion, whatItWas } from './targets.js';
-import { nothingNew, notShown, notUpdated, requireChange } from './saved.js';
+import { nothingNew, notShown, notUpdated, ofRead, requireChange } from './saved.js';
 import {
   inTime,
   isCalendarDate,
@@ -705,7 +705,10 @@ export function registerTimeOffTool(server: McpServer) {
               EXTRA_READ_MS
             ).catch(() => null);
             const state = before && settledState(before);
-            const leave = await saying(state, updateLeave(args.id, changes));
+            const leave = await saying(
+              state,
+              ofRead('Leave', before, updateLeave(args.id, changes))
+            );
             if (String((leave as Leave | undefined)?.id) !== String(args.id)) {
               return textResponse(
                 `Factorial accepted the change of leave ${args.id}, but its answer does not show the leave. ` +

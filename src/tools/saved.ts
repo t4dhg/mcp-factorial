@@ -182,6 +182,12 @@ const notTaken = (what: string, error: NotFoundError): Error =>
     { cause: error }
   );
 
+/** A change of a record that was read just before, so that its ID is not what is wrong */
+export const ofRead = <T>(what: string, before: unknown, write: Promise<T>): Promise<T> =>
+  write.catch(error => {
+    throw before && error instanceof NotFoundError ? notTaken(what, error) : error;
+  });
+
 /**
  * An update whose answer says what it replaced. `write` gets that sentence too,
  * for an error of its own. `which` says what record it is, for one whose own
@@ -196,11 +202,7 @@ export async function updateNoted(
   const [before, about, names] = await Promise.all([readBefore(read), more.which, more.names]);
   const say = (replaced: string) => (about ? `${about} ${replaced}` : replaced);
   const replaced = say(replacedBy(before, save));
-  const writing = write(replaced).catch(error => {
-    // It was there a moment ago, so its ID is not what is wrong
-    throw before && error instanceof NotFoundError ? notTaken(save.what, error) : error;
-  });
-  const record = await noted(writing, () => replaced);
+  const record = await noted(ofRead(save.what, before, write(replaced)), () => replaced);
   const note = say(replacedBy(before, { ...save, names }, record));
   return updatedResponse({ ...save, before, record, note });
 }

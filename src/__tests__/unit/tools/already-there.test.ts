@@ -772,3 +772,43 @@ describe('the days of a leave that is written', () => {
     expect(await update({ description: 'New' })).not.toContain('last day of this person');
   });
 });
+
+describe('a change that is not found, of a record that was just read', () => {
+  beforeEach(() => {
+    records[SHIFTS] = [shift('5', '2026-03-03', '09:00', '17:00')];
+    records[LEAVES] = [leave('5', '2026-03-03', '2026-03-05')];
+    const read = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+      init?.method === 'PATCH'
+        ? Promise.resolve(Response.json({ errors: ['No route'] }, { status: 404 }))
+        : read(input, init)
+    );
+  });
+  const updateLeave = () =>
+    callText(client, 'factorial_time_off', { action: 'update', id: 5, description: 'New' });
+
+  it('does not blame the ID of a leave', async () => {
+    const text = await updateLeave();
+    expect(text).toContain('so the ID of the leave is right');
+    expect(text).toContain('Nothing was changed.');
+    expect(text).not.toContain('may not exist');
+  });
+
+  it('still says that a leave may not exist when it was not read', async () => {
+    broken = [LEAVES];
+    const text = await updateLeave();
+    expect(text).toContain('may not exist');
+    expect(text).not.toContain('is right');
+  });
+
+  it('does not blame the ID of a shift', async () => {
+    const change = { action: 'update', id: 5, clock_out: '18:00' };
+    const token = tokenIn(await callText(client, 'factorial_attendance', change));
+    const text = await callText(client, 'factorial_attendance', {
+      ...change,
+      confirmation_token: token,
+    });
+    expect(text).toContain('so the ID of the shift is right');
+    expect(text).not.toContain('may not exist');
+  });
+});
