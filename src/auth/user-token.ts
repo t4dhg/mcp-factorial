@@ -117,6 +117,31 @@ export class OAuthTokenError extends FactorialError {
   }
 }
 
+/**
+ * No whole answer came to a token request. The first error is left out: what it
+ * holds can show a part of the answer, which has the tokens in it.
+ */
+class NoTokenAnswerError extends FactorialError {
+  constructor(
+    readonly host: string,
+    readonly why: string
+  ) {
+    super(`The login could not be completed at ${host}: ${why}. Nothing was stored. Try again.`);
+    this.name = 'NoTokenAnswerError';
+  }
+}
+
+function noAnswer(error: unknown): never {
+  if (error instanceof FactorialError) throw error;
+  const { name } = error instanceof Error ? error : { name: '' };
+  throw new NoTokenAnswerError(
+    quote(new URL(oauthEndpoints().token).host),
+    name === 'TimeoutError' || name === 'AbortError'
+      ? `it did not answer within ${TOKEN_REQUEST_TIMEOUT_MS / 1000} seconds`
+      : 'no complete answer came from it'
+  );
+}
+
 /** POST a grant to the token endpoint */
 export async function requestToken(params: Record<string, string>): Promise<TokenResponse> {
   const secret = process.env.FACTORIAL_OAUTH_CLIENT_SECRET?.trim();
@@ -130,7 +155,7 @@ export async function requestToken(params: Record<string, string>): Promise<Toke
     body: form.toString(),
     // Without a limit, a stalled request would hold the refresh lock for good.
     signal: AbortSignal.timeout(TOKEN_REQUEST_TIMEOUT_MS),
-  });
+  }).catch(noAnswer);
 
   if (!response.ok) {
     let body: { error?: unknown; error_description?: unknown } = {};
@@ -147,7 +172,9 @@ export async function requestToken(params: Record<string, string>): Promise<Toke
   }
 
   // An error of the JSON parser would quote the body, which holds the tokens.
-  const data = (await response.json().catch(() => undefined)) as TokenResponse | undefined;
+  const data = (await response.json().catch((error: unknown) => {
+    if (!(error instanceof SyntaxError)) noAnswer(error);
+  })) as TokenResponse | undefined;
   if (typeof data?.access_token !== 'string' || data.access_token === '') {
     throw new FactorialError('Factorial answered the token request without an access token.');
   }
@@ -197,9 +224,11 @@ export function applyTokenResponse(login: StoredLogin, response: TokenResponse):
 
 /** Refresh this long before the token runs out, so a request never starts with a dying one */
 const REFRESH_MARGIN_MS = 60 * 1000;
-// Longer than a token request can take, so a live holder is never mistaken for a dead one.
-const LOCK_WAIT_MS = 20 * 1000;
-const LOCK_STALE_MS = 30 * 1000;
+// Longer than a holder can take with a token request and a revocation, so a live
+// one is never mistaken for a dead one.
+const LOCK_STALE_MS = 25 * 1000;
+// And longer than that, so that a lock which nobody holds is taken over in the same call.
+const LOCK_WAIT_MS = LOCK_STALE_MS + 2 * 1000;
 const LOCK_POLL_MS = 100;
 
 const usable = (login: StoredLogin, rejected?: string): boolean =>
@@ -249,10 +278,16 @@ async function withRefreshLock<T>(work: () => Promise<T>): Promise<T> {
     }
     await new Promise(resolve => setTimeout(resolve, LOCK_POLL_MS));
   }
+  const release = () => {
+    if (holder() === owner) rmSync(lockPath, { force: true });
+  };
+  // A process that is ended leaves out the `finally`
+  process.once('exit', release);
   try {
     return await work();
   } finally {
-    if (holder() === owner) rmSync(lockPath, { force: true });
+    process.off('exit', release);
+    release();
   }
 }
 
@@ -276,49 +311,94 @@ function sameLogin(began: StoredLogin): StoredLogin {
   return current;
 }
 
+/** Whether the process has been told to end: from then on nothing new is begun with the login */
+let ending = false;
+
+/** The renewals that have the lock and may have sent the refresh token */
+const renewals = new Set<Promise<string>>();
+
+/** For what waits for a token in a process that ends: neither an answer nor a request follows */
+const never = (): Promise<never> => new Promise(() => undefined);
+
+/**
+ * Wait for the renewals that are under way, before the process ends, but not for
+ * those that still wait for the lock of another process. Factorial may have
+ * retired the old refresh token already, and with the new one unsaved the login
+ * is lost. Nobody who waits for the token gets it, because a write that is sent
+ * now could not be answered any more.
+ */
+export async function finishRefreshes(limitMs: number): Promise<void> {
+  ending = true;
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise(resolve => (timer = setTimeout(resolve, limitMs)));
+  await Promise.race([Promise.allSettled(renewals), limit]);
+  clearTimeout(timer);
+}
+
+/** The same error for somebody who only asked for a record */
+function notRefreshed(error: unknown): unknown {
+  if (!(error instanceof NoTokenAnswerError)) return error;
+  return new FactorialError(
+    `The Factorial login could not be renewed at ${error.host}: ${error.why}. ` +
+      'The request that needed it was not carried out. Try again later.'
+  );
+}
+
 async function refresh(began: StoredLogin, rejected?: string): Promise<string> {
   return withRefreshLock(async () => {
     // Another process may have refreshed while this one waited for the lock.
     const login = sameLogin(began);
     assertLoginDestinations(login);
     if (usable(login, rejected)) return login.access_token;
+    if (ending) return never();
 
-    debug('Refreshing the user access token');
-    let response: TokenResponse;
+    const renewal = renew(login, began, rejected);
+    renewals.add(renewal);
     try {
-      response = await requestToken({
-        grant_type: 'refresh_token',
-        refresh_token: login.refresh_token,
-        client_id: login.client_id,
-      });
-    } catch (error) {
-      if (error instanceof OAuthTokenError && error.grantIsDead) {
-        // A refresh token is spent the moment it is used. If the store moved on
-        // while this request was out, another process spent it first and its
-        // result is the one to use.
-        const current = sameLogin(began);
-        if (current.refresh_token !== login.refresh_token && usable(current, rejected)) {
-          return current.access_token;
-        }
-        throw new LoginRequiredError(
-          'Your Factorial login has expired or was revoked, so this server can no longer act ' +
-            `as you. Run \`${LOGIN_COMMAND}\` in a terminal to log in again, then try again.`
-        );
-      }
-      throw error;
+      return await renewal;
+    } finally {
+      renewals.delete(renewal);
     }
-    const refreshed = applyTokenResponse(login, response);
-    try {
-      sameLogin(began);
-    } catch (error) {
-      // The logout could only revoke the pair that it knew
-      if (error instanceof LoginRequiredError) await revokeLogin(refreshed);
-      // A file that cannot be read shows no other login, and the old pair is spent
-      if (!(error instanceof ConfigurationError)) throw error;
-    }
-    writeStoredLogin(refreshed);
-    return refreshed.access_token;
   });
+}
+
+/** Spend the refresh token of this login for a new pair, and store that */
+async function renew(login: StoredLogin, began: StoredLogin, rejected?: string): Promise<string> {
+  debug('Refreshing the user access token');
+  let response: TokenResponse;
+  try {
+    response = await requestToken({
+      grant_type: 'refresh_token',
+      refresh_token: login.refresh_token,
+      client_id: login.client_id,
+    });
+  } catch (error) {
+    if (error instanceof OAuthTokenError && error.grantIsDead) {
+      // A refresh token is spent the moment it is used. If the store moved on
+      // while this request was out, another process spent it first and its
+      // result is the one to use.
+      const current = sameLogin(began);
+      if (current.refresh_token !== login.refresh_token && usable(current, rejected)) {
+        return current.access_token;
+      }
+      throw new LoginRequiredError(
+        'Your Factorial login has expired or was revoked, so this server can no longer act ' +
+          `as you. Run \`${LOGIN_COMMAND}\` in a terminal to log in again, then try again.`
+      );
+    }
+    throw notRefreshed(error);
+  }
+  const refreshed = applyTokenResponse(login, response);
+  try {
+    sameLogin(began);
+  } catch (error) {
+    // The logout could only revoke the pair that it knew
+    if (error instanceof LoginRequiredError) await revokeLogin(refreshed);
+    // A file that cannot be read shows no other login, and the old pair is spent
+    if (!(error instanceof ConfigurationError)) throw error;
+  }
+  writeStoredLogin(refreshed);
+  return refreshed.access_token;
 }
 
 /** The refresh that is under way for each login */
@@ -340,6 +420,7 @@ export interface AccessTokenOptions {
  * @throws LoginRequiredError when nobody has logged in or the login has ended
  */
 export async function getUserAccessToken(options: AccessTokenOptions = {}): Promise<string> {
+  if (ending) return never();
   const login = getUserLogin();
   if (!login) throw loginRequired();
   assertLoginDestinations(login);
@@ -359,6 +440,7 @@ export async function getUserAccessToken(options: AccessTokenOptions = {}): Prom
     inFlight.set(id, refreshing);
   }
   const token = await refreshing;
+  if (ending) return never();
   givenFor.set(token, id);
   return token;
 }

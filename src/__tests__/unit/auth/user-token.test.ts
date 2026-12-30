@@ -259,6 +259,117 @@ describe('user access token', () => {
     expect(existsSync(lock)).toBe(false);
   });
 
+  it('takes over a lock that is left behind while it waits, in the same call', async () => {
+    writeStoredLogin(loginWith({ expires_at: NOW - 1 }));
+    const lock = `${tokenFilePath()}.lock`;
+    writeFileSync(lock, 'ended');
+    utimesSync(lock, new Date(NOW), new Date(NOW));
+    let elapsed = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => elapsed);
+    mockFetch.mockResolvedValueOnce(
+      tokenResponse({ access_token: 'access-new', refresh_token: 'refresh-new', expires_in: 3600 })
+    );
+    const token = getUserAccessToken();
+    // As long as a holder can take with both of its requests, it is left alone
+    elapsed = 20_000;
+    vi.setSystemTime(NOW + elapsed);
+    await new Promise(resolve => setTimeout(resolve, 150));
+    expect(mockFetch).not.toHaveBeenCalled();
+    elapsed = 25_500;
+    vi.setSystemTime(NOW + elapsed);
+    expect(await token).toBe('access-new');
+    vi.mocked(performance.now).mockRestore();
+  });
+
+  it('says that the login could not be renewed when the token address does not answer', async () => {
+    writeStoredLogin(loginWith({ expires_at: NOW - 1 }));
+    mockFetch.mockRejectedValueOnce(new TypeError('fetch failed'));
+    await expect(getUserAccessToken()).rejects.toThrow(
+      /login could not be renewed at .*id\.factorialhr\.com.*no complete answer came from it\. The request that needed it was not carried out/
+    );
+    mockFetch.mockRejectedValueOnce(new DOMException('aborted', 'TimeoutError'));
+    await expect(getUserAccessToken()).rejects.toThrow('did not answer within 15 seconds');
+    // The answer began and stopped in the middle
+    const stalled = {
+      ...tokenResponse({}),
+      json: () => Promise.reject(new DOMException('', 'TimeoutError')),
+    };
+    mockFetch.mockResolvedValueOnce(stalled);
+    await expect(getUserAccessToken()).rejects.toThrow('did not answer within 15 seconds');
+    const broken = {
+      ...tokenResponse({}),
+      json: () => Promise.reject(new SyntaxError('{"access')),
+    };
+    mockFetch.mockResolvedValueOnce(broken);
+    await expect(getUserAccessToken()).rejects.toThrow('without an access token');
+    expect(readStoredLogin()?.refresh_token).toBe('refresh-old');
+  });
+
+  describe('when the process is told to end', () => {
+    // It ends for good, so each case has a module of its own
+    const fresh = () => {
+      vi.resetModules();
+      return import('../../../auth/user-token.js');
+    };
+    const later = <T>(ms: number, value: T) =>
+      new Promise<T>(resolve => setTimeout(() => resolve(value), ms));
+    const pair = { access_token: 'access-new', refresh_token: 'refresh-new', expires_in: 3600 };
+
+    it('saves the login that is being refreshed, and lets no request go on with it', async () => {
+      writeStoredLogin(loginWith({ expires_at: NOW - 1 }));
+      const { getUserAccessToken: get, finishRefreshes } = await fresh();
+      mockFetch.mockImplementationOnce(() => later(50, tokenResponse(pair)));
+      const given = vi.fn();
+      void get().then(given, given);
+      await later(10, null);
+      await finishRefreshes(5_000);
+      expect(readStoredLogin()?.refresh_token).toBe('refresh-new');
+      expect(existsSync(`${tokenFilePath()}.lock`)).toBe(false);
+      void get().then(given, given);
+      await later(20, null);
+      expect(given).not.toHaveBeenCalled();
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('begins no refresh, also not one that waited for the lock', async () => {
+      writeStoredLogin(loginWith({ expires_at: NOW - 1 }));
+      const lock = `${tokenFilePath()}.lock`;
+      writeFileSync(lock, 'another process');
+      utimesSync(lock, new Date(NOW), new Date(NOW));
+      const { getUserAccessToken: get, finishRefreshes } = await fresh();
+      void get();
+      // There is nothing to save, so it does not wait either
+      const asked = performance.now();
+      await finishRefreshes(5_000);
+      expect(performance.now() - asked).toBeLessThan(1_000);
+      rmSync(lock);
+      void get();
+      await later(250, null);
+      expect(mockFetch).not.toHaveBeenCalled();
+      process.emit('exit', 0);
+      expect(existsSync(lock)).toBe(false);
+    });
+
+    it('does not wait longer than it may, and leaves no lock', async () => {
+      writeStoredLogin(loginWith({ expires_at: NOW - 1 }));
+      const { getUserAccessToken: get, finishRefreshes } = await fresh();
+      mockFetch.mockImplementationOnce(() => new Promise(() => undefined));
+      void get();
+      await finishRefreshes(20);
+      const lock = `${tokenFilePath()}.lock`;
+      expect(existsSync(lock)).toBe(true);
+      process.emit('exit', 0);
+      expect(existsSync(lock)).toBe(false);
+    });
+
+    it('ends at once when nothing is refreshed', async () => {
+      const { finishRefreshes } = await fresh();
+      const began = performance.now();
+      await finishRefreshes(5_000);
+      expect(performance.now() - began).toBeLessThan(1_000);
+    });
+  });
+
   it('uses the pair another process stored when its own refresh token was already spent', async () => {
     writeStoredLogin(loginWith({ expires_at: NOW - 1 }));
     mockFetch.mockImplementationOnce(async () => {

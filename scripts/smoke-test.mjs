@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createInterface } from 'node:readline';
@@ -118,6 +119,82 @@ try {
   assert.equal(whoami.status, 0, `whoami did not exit cleanly: ${whoami.stderr}`);
   assert.match(whoami.stdout, /Not logged in/);
   assert.match(whoami.stdout, /under the company API key's account/);
+  // A refresh token is spent once it is used: a signal may not lose the one that follows
+  for (const [signal, answers] of [
+    ['SIGTERM', true],
+    ['SIGINT', true],
+    ['SIGTERM', false],
+  ]) {
+    const renewal = createServer((_request, response) => {
+      refreshing.kill(signal);
+      signalled = performance.now();
+      if (!answers) return;
+      setTimeout(() => {
+        response.setHeader('content-type', 'application/json');
+        response.end('{"access_token":"next","refresh_token":"next-refresh","expires_in":3600}');
+      }, 300);
+    });
+    await new Promise(resolveListen => renewal.listen(0, '127.0.0.1', resolveListen));
+    const address = `http://127.0.0.1:${renewal.address().port}`;
+    const login = {
+      version: 1,
+      client_id: 'test-id',
+      access_token: 'old',
+      refresh_token: 'old-refresh',
+      expires_at: 1,
+      scope: null,
+      employee_id: '1',
+      employee_name: null,
+      email: null,
+      obtained_at: '2026-01-01T00:00:00.000Z',
+      token_origin: address,
+      api_origin: address,
+    };
+    const loginFile = join(directory, 'refreshed.json');
+    writeFileSync(loginFile, JSON.stringify(login), { mode: 0o600 });
+    const refreshing = spawn(process.execPath, [entry], {
+      cwd: directory,
+      env: {
+        PATH: process.env.PATH,
+        FACTORIAL_BASE_URL: address,
+        FACTORIAL_OAUTH_TOKEN_URL: `${address}/token`,
+        FACTORIAL_TOKEN_FILE: loginFile,
+      },
+      stdio: ['pipe', 'ignore', 'inherit'],
+    });
+    const refreshed = new Promise(resolveExit => refreshing.once('exit', resolveExit));
+    const tooLong = setTimeout(() => refreshing.kill('SIGKILL'), 10000);
+    let signalled;
+    const send = message =>
+      refreshing.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+    send({
+      id: 1,
+      method: 'initialize',
+      params: {
+        protocolVersion: '2024-11-05',
+        capabilities: {},
+        clientInfo: { name: 'a', version: '1' },
+      },
+    });
+    send({ method: 'notifications/initialized' });
+    send({
+      id: 2,
+      method: 'tools/call',
+      params: { name: 'factorial_teams', arguments: { action: 'list' } },
+    });
+    const refreshedCode = await refreshed;
+    clearTimeout(tooLong);
+    // Clients kill a server about two seconds after its signal; the rest is for a slow machine
+    assert(performance.now() - signalled < 3000, `The server ended too late after ${signal}`);
+    renewal.close();
+    renewal.closeAllConnections();
+    assert.equal(refreshedCode, 0, 'The server did not end during a refresh');
+    assert.equal(
+      JSON.parse(readFileSync(loginFile, 'utf8')).refresh_token,
+      answers ? 'next-refresh' : 'old-refresh'
+    );
+    assert(!existsSync(`${loginFile}.lock`), 'A refresh left its lock behind');
+  }
   // A client that goes away without a signal closes only the pipe
   const abandoned = spawnSync(process.execPath, [entry], {
     cwd: directory,
@@ -149,7 +226,7 @@ try {
   assert.match(unanswered.stdout, /input was closed before an answer/);
   assert.doesNotMatch(unanswered.stdout, /Open this address|Opening Factorial/);
   console.log(
-    `MCP smoke test passed on ${process.version}: initialize, 14 tools, bounded validation, discovery, shutdown, closed pipe, whoami`
+    `MCP smoke test passed on ${process.version}: initialize, 14 tools, bounded validation, discovery, shutdown, shutdown during a refresh, closed pipe, whoami`
   );
 } finally {
   server.kill();

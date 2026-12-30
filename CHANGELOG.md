@@ -48,6 +48,9 @@ What may need a change in how you use the server. Each point is described furthe
 - When Factorial does not answer, the list of resources comes after 20 seconds without the employees. It took a minute and a half, after which most clients had given up and showed no resource at all, the guides included.
 - With `DOTENV_KEY` set in the environment, a line of text no longer appears among the protocol messages.
 - Several calls that need the same employee, list or other kept record at the same moment usually read it once. Each sent its own requests, which counted against Factorial's limit.
+- A server that is stopped while it renews the login (SIGTERM or SIGINT) waits up to 1.5 seconds for the new login and saves it. It ended at once, so the login could be lost and somebody had to log in again. When Factorial takes longer to answer, that can still happen. No request goes out with the new token any more, and the lock file is removed.
+- A lock file that a killed server left beside the login is taken over in the same call, after at most 25 seconds. The call used to fail after 20 seconds.
+- When the login cannot be renewed because its address does not answer, the error says so, and that the request was not carried out. It was only "fetch failed".
 - `factorial_attendance` `audit` with `employee_ids` of three people or more reads the employees with one request for each 100 of them, instead of one for each.
 - The server ends when its client closes the connection without a signal. It went on running, because a timer that clears the cache kept it alive.
 - Several unknown employee IDs in one call are looked up in one read of the employee list, instead of one read for each.

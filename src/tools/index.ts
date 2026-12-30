@@ -45,6 +45,7 @@ import { registerEmployeeResources } from '../resources/employees.js';
 import { registerAttendancePrompts, GUIDE_URI } from '../prompts/attendance.js';
 import { installUnusedArguments } from './unused-arguments.js';
 import { installAttribution } from '../auth/attribution.js';
+import { finishRefreshes } from '../auth/user-token.js';
 import { isCliCommand, runCli } from '../cli.js';
 
 // Keep in step with package.json and server.json; a unit test asserts all three agree.
@@ -137,6 +138,9 @@ registerAttendancePrompts(server);
 // Start Server
 // ============================================================================
 
+/** Clients kill a server that has not ended about two seconds after they asked it to */
+const SHUTDOWN_WAIT_MS = 1_500;
+
 async function main() {
   // `mcp-factorial login` and its siblings are run by a person in a terminal;
   // anything else, including no argument at all, serves MCP on stdio.
@@ -153,15 +157,12 @@ async function main() {
   await server.connect(transport);
 
   // Clear cache on shutdown
-  process.on('SIGINT', () => {
+  const shutDown = () => {
     cache.clear();
-    process.exit(0);
-  });
-
-  process.on('SIGTERM', () => {
-    cache.clear();
-    process.exit(0);
-  });
+    void finishRefreshes(SHUTDOWN_WAIT_MS).finally(() => process.exit(0));
+  };
+  process.on('SIGINT', shutDown);
+  process.on('SIGTERM', shutDown);
 }
 
 main().catch(error => {

@@ -1,3 +1,4 @@
+import { inspect } from 'node:util';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createHash } from 'node:crypto';
 import { chmodSync, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
@@ -5,6 +6,7 @@ import { createServer } from 'node:http';
 import { get } from 'node:http';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
+import { RedirectError } from '../../../errors.js';
 import { readStoredLogin, tokenFilePath, writeStoredLogin } from '../../../auth/token-store.js';
 import {
   buildAuthorizeUrl,
@@ -268,6 +270,35 @@ describe('login', () => {
       await expect(completeLogin(settings, 'code-1', 'verifier-1')).rejects.toThrow(
         /no refresh token/
       );
+      expect(existsSync(tokenFilePath())).toBe(false);
+    });
+
+    it('says that the token address sent it to another host', async () => {
+      mockFetch.mockImplementation(
+        async () =>
+          new Response(null, { status: 307, headers: { location: 'https://other.test/' } })
+      );
+      const said = await completeLogin(settings, 'code-1', 'v').catch(e => e);
+      expect(said).toBeInstanceOf(RedirectError);
+      expect(mockFetch).toHaveBeenCalledTimes(1);
+      expect(existsSync(tokenFilePath())).toBe(false);
+    });
+
+    it.each([
+      [new TypeError('terminated', { cause: 'token-1' }), 'no complete answer came from it'],
+      [new DOMException('', 'TimeoutError'), 'it did not answer within 15 seconds'],
+    ])('says that no whole answer came, and shows no part of it', async (error, why) => {
+      const failures = [
+        () => Promise.reject(error),
+        async () => ({ ...json({}), json: () => Promise.reject(error) }),
+      ];
+      for (const fail of failures) {
+        mockFetch.mockImplementation(fail);
+        const said = (await completeLogin(settings, 'code-1', 'v').catch(e => e)) as Error;
+        expect(said.message).toMatch(/^The login could not be completed at .*id\.factorialhr\.com/);
+        expect(said.message).toContain(`: ${why}. Nothing was stored.`);
+        expect(inspect(said)).not.toContain('token-1');
+      }
       expect(existsSync(tokenFilePath())).toBe(false);
     });
   });
