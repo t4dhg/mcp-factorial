@@ -386,12 +386,17 @@ async function balancesOf(ids: Id[]): Promise<string> {
     directory && about((_, person) => !person, 'Not in the list of employees, so check the ID'),
     !directory && 'The list of employees could not be read, so there are no names here.',
   ].filter(Boolean);
-  const rows = balances.map(({ employee_id, ...balance }) => ({
-    employee_id,
-    employee_name: displayName(directory?.get(String(employee_id))),
-    ...(directory?.get(String(employee_id))?.active === false && { active: false }),
-    ...balance,
-  }));
+  const rows = balances.map(({ employee_id, ...balance }) => {
+    const person = directory?.get(String(employee_id));
+    return {
+      employee_id,
+      employee_name: displayName(person),
+      ...(person?.active === false && { active: false }),
+      // Factorial can call somebody active after their last day
+      ...(person?.active !== false && gone(person) && { has_left: true }),
+      ...balance,
+    };
+  });
   return (
     `Time-off balances today: ${rows.length}, employee IDs asked for: ${people.length}. ` +
     `${rows.length > 0 ? balanceNote(balances) : ''}${notes.map(note => `\n\n${note}`).join('')}\n\n${asJson(rows)}`

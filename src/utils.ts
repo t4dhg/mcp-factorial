@@ -361,4 +361,4 @@ export const halfDayIn = (half: string | null | undefined): string | null | unde
 
 /** The month and day of a date, MM-DD: of a birthday, without the year that says how old somebody is */
 export const monthAndDay = (date?: string | null): string | undefined =>
-  /^\d{4}-(\d{2}-\d{2})/.exec(date ?? '')?.[1];
+  /^\d{4}-((?:0[1-9]|1[0-2])-\d{2})/.exec(date ?? '')?.[1];

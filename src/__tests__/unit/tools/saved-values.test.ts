@@ -329,6 +329,26 @@ describe('a posting people outside can see', () => {
     );
   });
 
+  it('is said to be another change, or another posting, than the question had shown', async () => {
+    held = { id: '8', title: 'Pilot', status: 'draft' };
+    const update = { id: 8, status: 'unlisted' };
+    await ats('update_posting', { ...update, title: 'Captain' });
+    answers = [{ id: '8', title: 'Boss', status: 'unlisted' }];
+    const other = await ats('update_posting', { ...update, title: 'Boss', confirm: true });
+    expect(other).toMatch(/^Job posting updated\. It was: "Pilot", now draft\. The last question/);
+    expect(other).toMatch(
+      /New title: "Captain"\. Sent now: .* New title: "Boss"\. Tell the person/
+    );
+    expect(other).toContain('Before: ');
+
+    await ats('update_posting', update);
+    held = { id: '8', title: 'Renamed', status: 'draft' };
+    answers = [{ id: '8', title: 'Renamed', status: 'unlisted' }];
+    expect(await ats('update_posting', { ...update, confirm: true })).toContain(
+      'It was: "Renamed", now draft. The question showed: "Pilot", now draft.'
+    );
+  });
+
   it.each(['published', 'unlisted'])('is created as %s only when confirmed', async status => {
     answers = [{ id: '1', title: 'Pilot', status }];
     expect(await ats('create_posting', { title: 'Pilot', status })).toMatch(

@@ -41,6 +41,9 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- `factorial_ats` `update_posting` to `unlisted` says so when it is confirmed within an hour with another title or description than the question showed, or for a posting whose title or status changed since.
+- `factorial_time_off` `list_allowances` with `employee_ids` marks each balance of somebody whose last day has passed while Factorial still calls them active with `has_left: true`. Only a sentence above the list said it.
+- `birthday_month` counts a birthday in a month that does not exist among those that cannot be read, instead of leaving it out without a word.
 - `factorial_attendance` `audit` with `employee_ids` names the IDs that Factorial gives nobody for, and gives the hours of the others. One such ID made the whole audit fail.
 - A list that names the size of its pages, says neither its total nor whether a page follows, and gives the first page again for the second, is an error. The first page was taken for the whole list.
 - `factorial_projects` `list_time` adds up minutes that Factorial writes as text. They were counted as unknown.

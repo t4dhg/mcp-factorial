@@ -250,13 +250,24 @@ describe('time-off balances and half days', () => {
     Object.assign(three, { active: false, terminated_on: '2099-01-01' });
     Object.assign(one, { active: false });
     const { text, rows } = await several({ employee_ids: [1, 2, 3, 88] });
-    expect(rows?.every(row => row.active === false)).toBe(true);
+    expect(rows?.every(row => row.active === false && !('has_left' in row))).toBe(true);
     expect(text).toContain('Left or not active, so these balances are what Factorial');
     expect(text).toContain('not leave that they can take: 2.');
     expect(text).toContain('Left or not active: 1.');
     expect(text).toContain('do not say that they can take these days: 3.');
     expect(text).toContain('not a balance of 0, for employee: 1, 88.');
     expect(text).toContain('Not in the list of employees, so check the ID: 88.');
+  });
+
+  it('marks each balance of somebody whose last day has passed, though called active', async () => {
+    Object.assign(company['/employees/employees'][1], { terminated_on: '2026-03-31' });
+    const { rows } = await several();
+    expect(rows?.map(row => [row.employee_id, row.has_left])).toEqual([
+      ['3', undefined],
+      ['2', true],
+      ['2', true],
+      ['2', true],
+    ]);
   });
 
   it.each([

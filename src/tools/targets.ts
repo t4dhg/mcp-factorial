@@ -348,17 +348,26 @@ export async function aboutTarget(
  * and when it had asked for another change. The change does not wait for it long.
  */
 export async function whatItWas(operation: OperationName, id: Id, change = ''): Promise<string> {
+  return Object.values(await sinceTheQuestion(operation, id, change)).join('');
+}
+
+/** The same, but empty when the last question had shown this record and this change */
+export async function whatItWasIfOther(operation: OperationName, id: Id, change: string) {
+  const { was, since } = await sinceTheQuestion(operation, id, change);
+  return since && was + since;
+}
+
+async function sinceTheQuestion(operation: OperationName, id: Id, change: string) {
   const asked = shown.get(shownKey(operation, id));
   const now = await factsOf(operation, id, CHANGE_WAIT_MS).catch(() => null);
   const was = now ? `It was: ${inWords(now)}.` : 'What it was could not be read.';
-  if (!asked || Date.now() - asked.at > SHOWN_FOR_MS) return was;
+  if (!asked || Date.now() - asked.at > SHOWN_FOR_MS) return { was, since: '' };
   const { facts } = asked;
   const other = now && facts?.some((fact, i) => isOther(fact, now[i]));
-  return (
-    was +
+  const since =
     (other ? ` The question showed: ${inWords(facts ?? [])}.` : '') +
     (asked.change === change
       ? ''
-      : ` The last question was about something else. ${asked.change} ${change.replace('Asked:', 'Sent now:')} Tell the person.`)
-  );
+      : ` The last question was about something else. ${asked.change} ${change.replace('Asked:', 'Sent now:')} Tell the person.`);
+  return { was, since };
 }

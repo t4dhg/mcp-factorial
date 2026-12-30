@@ -7,7 +7,7 @@ import { recordAlreadyThere } from '../already-there.js';
 import * as z from 'zod';
 import { oneAtATime } from './one-at-a-time.js';
 import { checkConfirmation } from './shared.js';
-import { aboutTarget, whatItWas } from './targets.js';
+import { aboutTarget, whatItWas, whatItWasIfOther } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { quotedValue } from '../utils.js';
 import { createdResponse, noted, requireChange, updateNoted } from './saved.js';
@@ -200,28 +200,28 @@ export function registerAtsTool(server: McpServer) {
             if (!args.id) return textResponse('Error: id is required');
             const asked = { title: args.title, description: args.description, status: args.status };
             requireChange(asked);
+            const id = args.id;
+            let which: Promise<string> | undefined;
             if (args.status === 'unlisted') {
+              const change =
+                'Asked: status unlisted, so that anybody with its link can see it.' +
+                (args.title !== undefined ? ` New title: ${quotedValue(args.title)}.` : '') +
+                (args.description !== undefined
+                  ? ` New description: ${quotedValue(args.description)}.`
+                  : '');
               const check = checkConfirmation('create_public_job_posting', args.confirm);
               if (check.needsConfirmation) {
                 return textResponse(
-                  await aboutTarget(
-                    'create_public_job_posting',
-                    args.id,
-                    check.message,
-                    'Asked: status unlisted, so that anybody with its link can see it.' +
-                      (args.title !== undefined ? ` New title: ${quotedValue(args.title)}.` : '') +
-                      (args.description !== undefined
-                        ? ` New description: ${quotedValue(args.description)}.`
-                        : '')
-                  )
+                  await aboutTarget('create_public_job_posting', id, check.message, change)
                 );
               }
+              which = whatItWasIfOther('create_public_job_posting', id, change);
             }
-            const id = args.id;
             return await updateNoted(
               { what: 'Job posting', asked },
               getJobPosting(id, { fresh: true }),
-              () => updateJobPosting(id, asked)
+              () => updateJobPosting(id, asked),
+              { which }
             );
           }
 

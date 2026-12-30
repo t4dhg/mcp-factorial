@@ -512,7 +512,7 @@ describe('whose birthday is in a month', () => {
     clearCache();
     vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
     people = inventEmployees(6);
-    ['1990-03-20', '1985-03-02', '1991-12-03', null, '03/04/1990', '1970-03-31'].forEach(
+    ['1990-03-20', '1985-03-02', '1991-12-03', null, '1990-13-03', '1970-03-31'].forEach(
       (date, i) => (people[i].birthday_on = date)
     );
     people[5].active = false;
@@ -543,6 +543,14 @@ describe('whose birthday is in a month', () => {
     );
     expect(text).toContain('Not active, such as somebody who has left: 1 of the 3');
     expect(listedIds(await list({ birthday_month: 12 }))).toEqual(['3']);
+    people[2].birthday_on = '1991-10-03';
+    clearCache();
+    expect(listedIds(await list({ birthday_month: 10 }))).toEqual(['3']);
+    for (const unread of ['03/04/1990', '1990-00-03']) {
+      people[4].birthday_on = unread;
+      clearCache();
+      expect(await list({ birthday_month: 3 })).toContain('for 2 of the people looked at');
+    }
   });
 
   it('counts only the people of the other filters, and keeps the order of a search', async () => {
