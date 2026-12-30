@@ -79,7 +79,7 @@ function withUnusedNamed(
       )
       .filter(([name, value]) => !same(value, defaults[name]))
       .map(([name]) => name);
-    const people = unused.filter(name => /^employee_ids?$/.test(name));
+    const people = unused.filter(name => /^(employee|person|user)(s|_?(ids?|name))?$/i.test(name));
     // Clocking takes these two as `time`, and records the present moment without it
     const times =
       /^clock_(in|out)$/.test(action) && args.time === undefined

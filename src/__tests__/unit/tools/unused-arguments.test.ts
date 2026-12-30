@@ -256,6 +256,19 @@ it('says that people who were not taken did not choose whom a write is about', a
   );
   expect(texts[1]).toContain('Person 2');
 
+  // Also under a name that no action has, where a write would be about the caller
+  for (const name of [
+    'employeeId',
+    'employee',
+    'employees',
+    'user_id',
+    'person_ids',
+    'employee_name',
+  ]) {
+    const wrong = await call('factorial_employees', { action: 'get', id: 1, [name]: 2 });
+    expect(wrong.texts[0]).toContain(`So ${name} did not choose whom it is about`);
+  }
+
   // One person says it too, and an ID of something else does not
   const one = await call('factorial_employees', { action: 'get', id: 1, employee_id: 2 });
   const other = await call('factorial_employees', { action: 'list', id: 1 });

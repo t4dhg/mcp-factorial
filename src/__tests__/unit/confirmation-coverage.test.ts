@@ -47,7 +47,7 @@ const DESTRUCTIVE = new RegExp(
 );
 
 /** Names of the functions in a source that remove something, directly or through each other */
-function destructiveIn(source: string): string[] {
+function destructiveIn(source: string, known: string[] = []): string[] {
   const code = source
     .replace(/\/\*[\s\S]*?\*\//g, '')
     .replace(/^\s*\/\/.*$/gm, '')
@@ -58,7 +58,9 @@ function destructiveIn(source: string): string[] {
     body: code.slice(start.index + start[0].length, starts[i + 1]?.index ?? code.length),
   }));
 
-  const found = new Set(parts.filter(({ body }) => DESTRUCTIVE.test(body)).map(p => p.name));
+  const removes = ({ body }: { body: string }) =>
+    DESTRUCTIVE.test(body) || (known.length > 0 && naming(known).test(body));
+  const found = new Set(parts.filter(removes).map(p => p.name));
   for (let before = -1; before !== found.size;) {
     before = found.size;
     const calls = new RegExp(`\\b(?:${[...found].join('|') || '(?!)'})\\b`);
@@ -72,6 +74,17 @@ function destructiveApiFunctions(): string[] {
   return readdirSync(apiDir)
     .filter(file => file.endsWith('.ts') && file !== 'index.ts')
     .flatMap(file => destructiveIn(readFileSync(path.join(apiDir, file), 'utf8')));
+}
+
+/** Functions outside the API layer and the tools that remove something: `file: name` */
+function destructiveElsewhere(
+  read = (file: string) => readFileSync(path.join(srcDir, file), 'utf8')
+) {
+  const api = destructiveApiFunctions();
+  return readdirSync(srcDir, { recursive: true, encoding: 'utf8' })
+    .map(file => file.split(path.sep).join('/'))
+    .filter(file => file.endsWith('.ts') && !/^(?:__tests__|api|tools)\//.test(file))
+    .flatMap(file => destructiveIn(read(file), api).map(name => `${file}: ${name}`));
 }
 
 /** Split a tool source into one chunk per `case '<action>':` arm */
@@ -378,6 +391,18 @@ describe('Confirmation coverage across tool handlers', () => {
   ])('recognises a removal through %s', (_how, source) => {
     expect(destructiveIn(`${source}\nexport function kept() { return 1; }`)).toContain('gone');
     expect(destructiveIn(`${source}\nexport function kept() { return 1; }`)).not.toContain('kept');
+  });
+
+  it('knows every function elsewhere that removes something', () => {
+    // A tool that calls one is not seen by the test below, which knows the API layer only
+    expect(destructiveElsewhere()).toEqual([
+      'endpoints.ts: ENDPOINTS',
+      'http-client.ts: deleteOne',
+    ]);
+    const planted = destructiveElsewhere(file =>
+      file === 'attendance/backfill.ts' ? 'export const undo = () => deleteShift(id);' : ''
+    );
+    expect(planted).toEqual(['attendance/backfill.ts: undo']);
   });
 
   it('reaches every destructive API function from at least one tool action', () => {

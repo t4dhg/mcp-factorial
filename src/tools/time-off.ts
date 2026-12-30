@@ -16,6 +16,7 @@ import { idParam, inputArray } from '../schemas/shared.js';
 import { aboutTarget, forgetQuestion, whatItWas } from './targets.js';
 import { noted, nothingNew, notShown, notUpdated, ofRead, requireChange } from './saved.js';
 import {
+  halfDayIn,
   inTime,
   dayIn,
   isCalendarDate,
@@ -903,8 +904,21 @@ export function registerTimeOffTool(server: McpServer) {
               const since = [changesSince(before, leave), state].filter(Boolean).join(' ');
               throw notUpdated(`leave ${args.id} of ${person}`, missing, since);
             }
+            // Nobody decided on the days it has now. One that the answer lacks says nothing.
+            const differs = (name: 'start_on' | 'finish_on') =>
+              leave[name] !== undefined && dayIn(before?.[name]) !== dayIn(leave[name]);
+            const moved =
+              before?.approved === true &&
+              leave.approved === true &&
+              !(before.deleted_at ?? leave.deleted_at) &&
+              (differs('start_on') ||
+                differs('finish_on') ||
+                (leave.half_day !== undefined &&
+                  halfDayIn(before.half_day ?? null) !== halfDayIn(leave.half_day)))
+                ? ' That was for the days it had then: its approver should know of the new ones.'
+                : '';
             return textResponse(
-              `Leave ${args.id} of ${person} updated${unsavedNote(leave, changes)}. ${changesSince(before, leave)}${state ? ` ${state}` : ''}${check && ` ${check}`}${there && ` ${there}`}\n\n${asJson(leave)}`
+              `Leave ${args.id} of ${person} updated${unsavedNote(leave, changes)}. ${changesSince(before, leave)}${state ? ` ${state}` : ''}${moved}${check && ` ${check}`}${there && ` ${there}`}\n\n${asJson(leave)}`
             );
           }
 

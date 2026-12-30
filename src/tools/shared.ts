@@ -198,6 +198,24 @@ export const NOT_SAVED: Record<string, readonly string[]> = {
 };
 
 /**
+ * Parameters that an action sends and the reference of Factorial does not have
+ * for it: it ignores such a field without an error, or saves it all the same
+ */
+export const MAY_NOT_BE_SAVED: Record<string, readonly string[]> = {
+  'factorial_attendance create': ['workplace_id'],
+  // With `date` and `time` this is a create
+  'factorial_attendance clock_in': ['workplace_id'],
+  'factorial_attendance update': ['half_day', 'workable'],
+  'factorial_attendance clock_out': ['location_type', 'workplace_id'],
+  'factorial_employees update': ['email'],
+  'factorial_teams create': ['employee_ids', 'lead_ids'],
+  'factorial_teams update': ['employee_ids', 'lead_ids'],
+  'factorial_training update_session': ['description'],
+  'factorial_work_areas create': ['description'],
+  'factorial_work_areas update': ['description'],
+};
+
+/**
  * Render one category for factorial_discover.
  *
  * Lives here rather than in tools/index.ts because that module builds the whole
@@ -235,7 +253,11 @@ export function formatCategory(asked: string): string {
       : '';
     const lost = NOT_SAVED[`${tool} ${action}`];
     const unsaved = lost ? ` (Factorial does not save ${lost.join(', ')})` : '';
-    return (taken.length > 0 ? `: ${taken.join(', ')}` : '') + unsaved + doubt;
+    const unsure = MAY_NOT_BE_SAVED[`${tool} ${action}`];
+    const perhaps = unsure
+      ? ` (Factorial does not document ${unsure.join(', ')} here, so it may not save ${unsure.length > 1 ? 'them' : 'it'}: the answer says what it shows)`
+      : '';
+    return (taken.length > 0 ? `: ${taken.join(', ')}` : '') + unsaved + perhaps + doubt;
   };
   return (
     `## ${cat.name}\n\n${cat.description}\n\n**Available actions**, each with the parameters it takes (* always required; send \`confirm\` only after its preview):\n` +

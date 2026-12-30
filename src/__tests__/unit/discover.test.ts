@@ -33,6 +33,16 @@ describe('formatCategory', () => {
     );
   });
 
+  it('marks the parameters that Factorial may not save', () => {
+    const says = (names: string, them: string) =>
+      ` (Factorial does not document ${names} here, so it may not save ${them}: the answer says what it shows)`;
+    expect(formatCategory('training')).toContain(
+      ` (Factorial does not save max_attendees)${says('description', 'it')}`
+    );
+    expect(formatCategory('teams').split(says('employee_ids, lead_ids', 'them'))).toHaveLength(3);
+    expect(formatCategory('locations')).not.toContain('may not save');
+  });
+
   it('marks the parameters that Factorial does not save, as their descriptions do', () => {
     const line = (action: string) =>
       formatCategory('projects')

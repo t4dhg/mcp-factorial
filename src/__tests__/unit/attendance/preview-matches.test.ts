@@ -126,6 +126,23 @@ describe('a declared clock_out', () => {
   });
 });
 
+it('a token for one shift does not change another one that looks the same', async () => {
+  const twins = globalThis.fetch;
+  vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+    (init?.method ?? 'GET') === 'GET' && input.endsWith('/attendance/shifts/78')
+      ? Promise.resolve(Response.json({ ...shiftsFixture.data[0], id: '78' }))
+      : twins(input, init)
+  );
+  const change = { action: 'update', employee_id: undefined, observations: 'Inventory count' };
+  const token = tokenOf(await call({ ...change, id: 77 }));
+  expect(token).toBeDefined();
+  const other = await call({ ...change, id: 78, confirmation_token: token });
+  expect(other).toContain('Update shift 78');
+  expect(writes).toEqual([]);
+  await call({ ...change, id: 78, confirmation_token: tokenOf(other) });
+  expect(writes.map(({ path }) => path)).toEqual(['/attendance/shifts/78']);
+});
+
 const DETAILS = {
   observations: 'Inventory count',
   location_type: 'business_trip',

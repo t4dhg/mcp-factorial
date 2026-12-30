@@ -535,7 +535,7 @@ describe('time-off balances and half days', () => {
     const [heading] = (await call(move)).split('\n');
     expect(heading).toBe(
       'Leave 1 of "Person 2" (employee 2) updated. Changed: start_on was "2026-01-10", now "2026-06-15"; ' +
-        'finish_on was "2026-01-10", now "2026-06-15"; description was "Trip to Porto", now null. Before this, the leave was already approved.'
+        'finish_on was "2026-01-10", now "2026-06-15"; description was "Trip to Porto", now null. Before this, the leave was already approved. That was for the days it had then: its approver should know of the new ones.'
     );
     Object.assign(company['/timeoff/leaves'][0], leave(1, 2, '2026-06-15', { approved: null }));
     expect(await call(move)).toContain('updated. Changed: approved was null, now true.');
@@ -546,7 +546,10 @@ describe('time-off balances and half days', () => {
   });
 
   it.each([
-    [{ approved: true }, ' Before this, the leave was already approved.'],
+    [
+      { approved: true },
+      ' Before this, the leave was already approved. That was for the days it had then: its approver should know of the new ones.',
+    ],
     [{ approved: null }, ''],
     [
       { approved: null, deleted_at: '2026-12-20T10:00:00Z' },
@@ -557,6 +560,61 @@ describe('time-off balances and half days', () => {
     const [heading] = (await call(move)).split('\n\n');
     if (said) expect(heading).toMatch(new RegExp(`\\.${said.replaceAll('.', '\\.')}$`));
     else expect(heading).not.toContain('Before this');
+  });
+
+  it.each([
+    [{ start_on: '2026-06-15' }, {}, true],
+    [{ finish_on: '2026-06-15' }, {}, true],
+    [{ half_day: 'start' }, { half_day: 'beggining_of_day' }, true],
+    // The same days as before, or a text only
+    [{ start_on: '2026-01-10', description: 'New' }, {}, false],
+    [{ description: 'New' }, {}, false],
+    // Written in another way, or left out of the answer
+    [{ description: 'New' }, { start_on: '2026-01-10T00:00:00Z' }, false],
+    [{ description: 'New' }, { finish_on: undefined, half_day: undefined }, false],
+    [{ description: 'New' }, { finish_on: null }, true],
+    // Cancelled: there is nothing to decide
+    [{ start_on: '2026-06-15' }, { deleted_at: '2026-01-05T10:00:00Z' }, false],
+    // Factorial took the approval away, or there was none: the record says so
+    [{ start_on: '2026-06-15' }, { approved: null }, false],
+  ])('says that an approval was for the days before: %j %j', async (change, answered, said) => {
+    const before = { ...company['/timeoff/leaves'][0], approved: true, description: null };
+    Object.assign(company['/timeoff/leaves'][0], before);
+    answerWrites({ ...before, ...change, ...answered });
+    const text = await call({ action: 'update', id: 1, ...change });
+    expect(text).toContain('updated');
+    expect(text.includes('That was for the days it had then')).toBe(said);
+  });
+
+  it.each([
+    ['beginning_of_day', 'beggining_of_day', false],
+    [undefined, null, false],
+    [null, 'end_of_day', true],
+    ['end_of_day', null, true],
+  ])('reads half a day from %j to %j', async (was, now, said) => {
+    const before = { ...company['/timeoff/leaves'][0], approved: true, half_day: was };
+    Object.assign(company['/timeoff/leaves'][0], before);
+    answerWrites({ ...before, half_day: now, description: 'New' });
+    const text = await call({ action: 'update', id: 1, description: 'New' });
+    expect(text.includes('That was for the days it had then')).toBe(said);
+  });
+
+  it('says nothing of it for a leave that was cancelled, also when the answer leaves that out', async () => {
+    const before = { ...company['/timeoff/leaves'][0], approved: true };
+    Object.assign(company['/timeoff/leaves'][0], before, { deleted_at: '2026-01-05T10:00:00Z' });
+    answerWrites({ ...before, finish_on: '2026-06-15' });
+    const text = await call({ action: 'update', id: 1, finish_on: '2026-06-15' });
+    expect(text).toContain('cancelled');
+    expect(text).not.toContain('That was for the days it had then');
+  });
+
+  it('says it of a leave that had no end and has one now', async () => {
+    const before = { ...company['/timeoff/leaves'][0], approved: true, finish_on: null };
+    Object.assign(company['/timeoff/leaves'][0], before);
+    answerWrites({ ...before, finish_on: '2026-06-15' });
+    expect(await call({ action: 'update', id: 1, finish_on: '2026-06-15' })).toContain(
+      'That was for the days it had then'
+    );
   });
 
   it('says which day was not saved as it was given', async () => {

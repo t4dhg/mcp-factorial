@@ -15,6 +15,8 @@ import { getApiVersion } from '../../config.js';
 import { api, CALLS } from '../helpers/api-calls.js';
 import * as schemas from '../../schemas.js';
 import { registerAttendanceTool } from '../../tools/attendance.js';
+import { MAY_NOT_BE_SAVED, NOT_SAVED } from '../../tools/shared.js';
+import { TAKEN_ARGUMENTS } from '../../tools/taken-arguments.js';
 import { connect, standInFetch, type StandInRequest } from '../helpers/stand-in.js';
 
 interface Operation {
@@ -225,6 +227,48 @@ it('a parameter of a shift that the reference lacks for some writes says so befo
   expect(KNOWN.updateShift).toEqual(expect.arrayContaining(['field half_day', 'field workable']));
   expect(KNOWN.clockOut).toEqual(['field location_type', 'field workplace_id']);
   expect(KNOWN.createShift).toEqual(['field workplace_id']);
+});
+
+it('factorial_discover marks every parameter that the reference lacks', () => {
+  const ACTIONS: Record<string, string> = {
+    createShift: 'factorial_attendance create',
+    updateShift: 'factorial_attendance update',
+    clockOut: 'factorial_attendance clock_out',
+    updateEmployee: 'factorial_employees update',
+    createTeam: 'factorial_teams create',
+    updateTeam: 'factorial_teams update',
+    createTimeRecord: 'factorial_projects create_time',
+    createTraining: 'factorial_training create',
+    updateTraining: 'factorial_training update',
+    createTrainingSession: 'factorial_training create_session',
+    updateTrainingSession: 'factorial_training update_session',
+    createWorkArea: 'factorial_work_areas create',
+    updateWorkArea: 'factorial_work_areas update',
+    createCandidate: 'factorial_ats create_candidate',
+    updateCandidate: 'factorial_ats update_candidate',
+    createJobPosting: 'factorial_ats create_posting',
+    updateJobPosting: 'factorial_ats update_posting',
+    updateProject: 'factorial_projects update',
+    approveLeave: 'factorial_time_off approve',
+  };
+  const lacking = Object.entries(KNOWN).filter(([, says]) =>
+    says.some(s => s.startsWith('field '))
+  );
+  expect(Object.keys(ACTIONS).sort()).toEqual(lacking.map(([name]) => name).sort());
+  const marked: Record<string, string[]> = {};
+  const pairs = lacking.map(([name, says]) => [ACTIONS[name], says] as const);
+  // A declared clock_in is a create too
+  pairs.push(['factorial_attendance clock_in', KNOWN.createShift]);
+  for (const [name, says] of pairs) {
+    const [tool, action] = name.split(' ');
+    const taken = TAKEN_ARGUMENTS[tool]?.[action];
+    expect(taken, name).toBeDefined();
+    const fields = says.map(s => s.replace('field ', '')).filter(field => taken?.includes(field));
+    const lost = NOT_SAVED[name] ?? [];
+    const unsure = fields.filter(field => !lost.includes(field)).sort();
+    if (unsure.length > 0) marked[name] = unsure;
+  }
+  expect(MAY_NOT_BE_SAVED).toEqual(marked);
 });
 
 /**
