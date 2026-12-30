@@ -12,7 +12,7 @@ import {
   type PaginationInput,
 } from '../pagination.js';
 import type { Employee, Contract } from '../schemas.js';
-import { validateId, type Id } from '../utils.js';
+import { isCalendarDate, validateId, type Id } from '../utils.js';
 import { ENDPOINTS } from '../endpoints.js';
 import { localToday } from './attendance.js';
 import { getEmployee, listAllEmployees } from './employees.js';
@@ -45,6 +45,76 @@ export async function listContracts(
   return sliceForPagination(filtered, params);
 }
 
+type ContractName = Pick<Contract, 'id' | 'effective_on'>;
+
+/** A contract that ends in the days asked for */
+export interface EndingContract {
+  contract: Contract;
+  /** A later contract of the same person that took effect by that day */
+  replaced_by?: ContractName;
+  /** The contract of the same person that is in force on the day after */
+  followed_by?: ContractName;
+}
+
+/**
+ * The contracts whose last day is in these days, the first to end first, and
+ * whether another contract of the same person took its place by then or after it.
+ */
+export async function listContractsEnding(
+  { from, to, employeeId }: { from?: string; to?: string; employeeId?: Id },
+  options?: PaginationInput
+): Promise<PaginatedResponse<EndingContract>> {
+  if (employeeId !== undefined) validateId(employeeId, 'employee');
+  const contracts = withDates(withField(await listAllContracts(), 'employee_id'));
+  const ending = contracts
+    .map(contract => ({ contract, end: (contract.ends_on ?? '').slice(0, 10) }))
+    .filter(
+      ({ contract, end }) =>
+        end !== '' &&
+        (from === undefined || end >= from) &&
+        (to === undefined || end <= to) &&
+        (employeeId === undefined || String(contract.employee_id) === String(employeeId))
+    )
+    .sort((a, b) => a.end.localeCompare(b.end));
+  const page = sliceForPagination(ending, buildPaginationParams(options));
+  return {
+    ...page,
+    data: page.data.map(({ contract, end }) => {
+      if (!isCalendarDate(end)) return { contract };
+      const after = new Date(`${end}T00:00:00Z`);
+      after.setUTCDate(after.getUTCDate() + 1);
+      const others = contracts
+        .filter(
+          c =>
+            String(c.employee_id) === String(contract.employee_id) &&
+            String(c.id) !== String(contract.id)
+        )
+        .map(c => ({
+          ...c,
+          effective_on: c.effective_on?.slice(0, 10) ?? null,
+          ends_on: c.ends_on?.slice(0, 10),
+        }));
+      const start = contract.effective_on?.slice(0, 10) ?? null;
+      const name = ({ id, effective_on }: ContractName) => ({ id, effective_on });
+      const later = others
+        .filter(c => has(start) && has(c.effective_on) && c.effective_on > start)
+        .filter(c => (c.effective_on ?? '') <= end)
+        .sort((a, b) => (a.effective_on ?? '').localeCompare(b.effective_on ?? ''))
+        .at(-1);
+      const own = { ...contract, effective_on: start, ends_on: end };
+      const byDate = [...others, own].sort((a, b) =>
+        (a.effective_on ?? '').localeCompare(b.effective_on ?? '')
+      );
+      const next = contractsInForce(byDate, after.toISOString().slice(0, 10)).at(-1);
+      return {
+        contract,
+        ...(later && { replaced_by: name(later) }),
+        ...(next && { followed_by: name(next) }),
+      };
+    }),
+  };
+}
+
 /** The contracts of one employee; an error when no contract says whose it is */
 const contractsOf = async (employeeId: Id): Promise<Contract[]> =>
   withDates(withField(await listAllContracts(), 'employee_id')).filter(
@@ -69,12 +139,11 @@ export function contractState(contract: Contract, today = localToday()): Contrac
 }
 
 /**
- * The contracts of one employee that can be the one in force today: the last to
+ * The contracts of one employee that can be the one in force on a day: the last to
  * take effect, any other of the same day, and any that gives no day. More than
  * one means the records do not settle it.
  */
-function contractsInForce(contracts: Contract[]): Contract[] {
-  const today = localToday();
+function contractsInForce(contracts: Contract[], today = localToday()): Contract[] {
   const started = contracts.filter(c => contractState(c, today) !== 'not started');
   const latest = started.reduce(
     (day, c) => (has(c.effective_on) && c.effective_on > day ? c.effective_on : day),

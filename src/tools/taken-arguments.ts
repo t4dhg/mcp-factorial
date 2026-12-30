@@ -124,7 +124,7 @@ const TABLE = {
     ],
   },
   factorial_contracts: {
-    list: ['employee_id', 'limit', 'page'],
+    list: ['employee_id', 'ends_from', 'ends_to', 'limit', 'page'],
     get_with_employee: ['employee_id'],
     by_job_role: ['fields', 'job_role_id', 'limit', 'page'],
     by_job_level: ['fields', 'job_level_id', 'limit', 'page'],

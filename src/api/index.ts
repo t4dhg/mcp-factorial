@@ -35,6 +35,7 @@ export {
 // Contracts
 export {
   listContracts,
+  listContractsEnding,
   getLatestContract,
   contractState,
   countContractsInForce,

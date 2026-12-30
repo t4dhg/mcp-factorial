@@ -6,10 +6,11 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { ownEmployeeHint } from '../attendance/identity.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
-import { plainLine } from '../utils.js';
+import { inTime, plainLine } from '../utils.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listContracts,
+  listContractsEnding,
   getEmployeeWithContract,
   listEmployeesByJobRole,
   listEmployeesByJobLevel,
@@ -20,8 +21,11 @@ import {
   type EmployeesByJob,
   type EmployeeWithContract,
 } from '../api/index.js';
-import { idParam } from '../schemas/shared.js';
-import { displayName } from '../time-off/approver.js';
+import { dateString, idParam } from '../schemas/shared.js';
+import { displayName, loadEmployeeDirectory } from '../time-off/approver.js';
+
+/** Longest wait for what only helps the reader */
+const EXTRA_READ_MS = 5_000;
 
 const FREQUENCIES = new Set(['yearly', 'monthly', 'weekly', 'daily', 'hourly']);
 
@@ -73,7 +77,7 @@ export function registerContractsTool(server: McpServer) {
     {
       title: 'FactorialHR Contracts',
       description:
-        'Contracts and pay: list (IDs and the day each contract took effect, no pay), get_with_employee (one person with their contract and pay), by_job_role and by_job_level (present employees, each with their contract and pay)',
+        'Contracts and pay: list (IDs and the day each contract took effect, no pay; with ends_from or ends_to whose contract ends in those days), get_with_employee (one person with their contract and pay), by_job_role and by_job_level (present employees, each with their contract and pay)',
       inputSchema: {
         action: z
           .enum(['list', 'get_with_employee', 'by_job_role', 'by_job_level'])
@@ -94,6 +98,14 @@ export function registerContractsTool(server: McpServer) {
           .describe(
             'by_job_role/by_job_level: "compact" gives name, level, dates, pay and hours only, much shorter'
           ),
+        ends_from: dateString
+          .optional()
+          .describe(
+            'list: only contracts whose last day (ends_on) is this day or later, YYYY-MM-DD'
+          ),
+        ends_to: dateString
+          .optional()
+          .describe('list: only contracts whose last day is this day or earlier, YYYY-MM-DD'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
       },
@@ -102,6 +114,44 @@ export function registerContractsTool(server: McpServer) {
       try {
         switch (args.action) {
           case 'list': {
+            const { ends_from, ends_to, employee_id } = args;
+            if (ends_from ?? ends_to) {
+              if (ends_from && ends_to && ends_from > ends_to) {
+                return textResponse(
+                  `Error: ends_from ${ends_from} is after ends_to ${ends_to}. Nothing was read.`
+                );
+              }
+              const [ending, directory] = await Promise.all([
+                listContractsEnding(
+                  { from: ends_from, to: ends_to, employeeId: employee_id },
+                  { page: args.page, limit: args.limit }
+                ),
+                inTime(loadEmployeeDirectory(), EXTRA_READ_MS).catch(() => null),
+              ]);
+              const rows = ending.data.map(({ contract, replaced_by, followed_by }) => {
+                const person = directory?.get(String(contract.employee_id));
+                return {
+                  id: contract.id,
+                  employee_id: contract.employee_id,
+                  employee_name: displayName(person),
+                  ...(person?.active === false && { active: false }),
+                  ...(person?.terminated_on && { terminated_on: person.terminated_on }),
+                  job_title: contract.job_title,
+                  effective_on: contract.effective_on,
+                  ends_on: contract.ends_on,
+                  ...(replaced_by && { replaced_by }),
+                  ...(followed_by && { followed_by }),
+                };
+              });
+              const names = directory
+                ? ''
+                : 'The employees could not be read, so whose contracts these are is given by the ID alone, and not who has left.\n\n';
+              return textResponse(
+                `${names}Found ${rows.length} contracts${narrowedBy({ employee_id, ends_from, ends_to })} (${formatPaginationInfo(ending.meta)}), the first to end first. ` +
+                  'A contract without a last day in Factorial is not here. replaced_by is a later contract of the same person that took effect by that day, so go by the last day of that one, not of this row. followed_by is the contract of the same person that is in force on the day after.' +
+                  `\n\n${asJson(rows)}`
+              );
+            }
             const result = await listContracts(args.employee_id, {
               page: args.page,
               limit: args.limit,

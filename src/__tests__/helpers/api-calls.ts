@@ -189,6 +189,7 @@ export const CALLS: Record<string, () => Promise<unknown>> = {
   listHiringStages: () => api.listHiringStages(),
   getHiringStage: () => api.getHiringStage(7),
   listContracts: () => api.listContracts(7, page),
+  listContractsEnding: () => api.listContractsEnding({ from: '2026-01-01' }, page),
   getLatestContract: () => api.getLatestContract(7),
   countContractsInForce: () => api.countContractsInForce(7),
   getEmployeeWithContract: () => api.getEmployeeWithContract(7),

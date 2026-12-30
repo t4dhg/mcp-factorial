@@ -76,6 +76,7 @@ Each category is one tool; the names below are values of its `action` parameter.
 
 ### Contracts (`factorial_contracts`, 4 actions, read-only)
 - list, get_with_employee, by_job_role, by_job_level
+- list takes ends_from and ends_to for the contracts that end between two days, with names
 
 ## MCP Resources
 
