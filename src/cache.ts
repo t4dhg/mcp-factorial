@@ -4,6 +4,7 @@
  * Reduces API calls by caching frequently accessed data.
  */
 
+import { callLogin } from './auth/attribution.js';
 import { readerKey } from './auth/mode.js';
 import { debug } from './config.js';
 import { WriteOutcomeUnknownError } from './errors.js';
@@ -203,22 +204,40 @@ export function unknownOutcome(cause: Error): WriteOutcomeUnknownError {
   return new WriteOutcomeUnknownError(cause);
 }
 
+/** The reads that are under way, so that several who ask at the same moment share one */
+const beingRead = new Map<string, Promise<unknown>>();
+
 /**
  * Helper to get cached data or fetch it
  * @param key - Cache key
  * @param fetcher - Function to fetch data if not cached
  * @param ttlMs - Time to live in milliseconds
+ * @param shared - Whether others may wait for this read. Not when it can fail
+ *   for a reason that is not theirs.
  */
 export async function cached<T>(
   key: string,
   fetcher: () => Promise<T>,
-  ttlMs: number = CACHE_TTL.default
+  ttlMs: number = CACHE_TTL.default,
+  shared = true
 ): Promise<T> {
   const cachedValue = cache.get<T>(key);
   if (cachedValue !== undefined) {
     return cachedValue;
   }
+  if (!shared) return readAndKeep(key, fetcher, ttlMs);
 
+  // Not with who asks after a write, or in a call that began with another login
+  const of = `${cache.generation} ${callLogin()} ${key}`;
+  let reading = beingRead.get(of) as Promise<T> | undefined;
+  if (!reading) {
+    reading = readAndKeep(key, fetcher, ttlMs).finally(() => beingRead.delete(of));
+    beingRead.set(of, reading);
+  }
+  return reading;
+}
+
+async function readAndKeep<T>(key: string, fetcher: () => Promise<T>, ttlMs: number): Promise<T> {
   const { generation } = cache;
   const data = await fetcher();
   cache.checkReader();

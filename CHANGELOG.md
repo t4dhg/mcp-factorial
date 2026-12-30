@@ -44,6 +44,10 @@ What may need a change in how you use the server. Each point is described furthe
 - When Factorial renames or stops sending a field, more answers say so instead of giving a wrong value. An edit timesheet request without its state is "state not known", no longer "pending", and a new request no longer says that there are undecided ones about the same day. The search for documents no longer says "Found 0" when the employees come without an ID. The people with a job role or level, the contract of an employee, tasks, supplements, leaves and balances name the field that is missing.
 - A list of projects, job postings or enrollments by status says how many records have a status that this server does not know, instead of leaving them out without a word.
 - `list_candidates` shows the full name when Factorial does not send the first or the last name, instead of half a name.
+- `FACTORIAL_TIMEOUT_MS=30s` is no longer read as 30 milliseconds, nor `60.000` as 60. A value of this setting or of `FACTORIAL_MAX_RETRIES` that is not a whole number is not used, and the default stands.
+- When Factorial does not answer, the list of resources comes after 20 seconds without the employees. It took a minute and a half, after which most clients had given up and showed no resource at all, the guides included.
+- With `DOTENV_KEY` set in the environment, a line of text no longer appears among the protocol messages.
+- Several calls that need the same employee, list or other kept record at the same moment usually read it once. Each sent its own requests, which counted against Factorial's limit.
 - `factorial_attendance` `audit` with `employee_ids` of three people or more reads the employees with one request for each 100 of them, instead of one for each.
 - The server ends when its client closes the connection without a signal. It went on running, because a timer that clears the cache kept it alive.
 - Several unknown employee IDs in one call are looked up in one read of the employee list, instead of one read for each.

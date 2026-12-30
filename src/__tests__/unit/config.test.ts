@@ -68,6 +68,24 @@ describe('Config Module', () => {
       expect(mockDotenvConfig).toHaveBeenCalledWith({ path: testPath });
     });
 
+    it('keeps what dotenv prints away from the output of the protocol', () => {
+      process.env.ENV_FILE_PATH = '/custom/.env';
+      mockExistsSync.mockReturnValue(true);
+      const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+      const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      mockDotenvConfig.mockImplementationOnce(() => {
+        console.log('a remark');
+        throw new Error('unreadable');
+      });
+      expect(() => loadEnv()).toThrow('unreadable');
+      expect(log).not.toHaveBeenCalled();
+      expect(error).toHaveBeenCalledWith('a remark');
+      console.log('later');
+      expect(log).toHaveBeenCalledWith('later');
+      log.mockRestore();
+      error.mockRestore();
+    });
+
     it('should load from current working directory if .env exists', () => {
       const cwdPath = join(process.cwd(), '.env');
       mockExistsSync.mockImplementation((path: string) => path === cwdPath);
@@ -527,6 +545,9 @@ describe('Config Module', () => {
       ['', 3],
       ['-2', 3],
       ['none', 3],
+      ['5 times', 3],
+      ['1e1', 3],
+      [' 4 ', 4],
     ])('makes at least one attempt with FACTORIAL_MAX_RETRIES=%s', (value, attempts) => {
       process.env.FACTORIAL_API_KEY = 'test-key';
       process.env.FACTORIAL_MAX_RETRIES = value;
@@ -537,6 +558,11 @@ describe('Config Module', () => {
       ['0', 30000],
       ['-1', 30000],
       ['none', 30000],
+      ['30s', 30000],
+      ['60.000', 30000],
+      ['60_000', 30000],
+      ['120000ms', 120000],
+      ['+120000', 120000],
       ['9999999999', 2147483647],
     ])('waits for an answer with FACTORIAL_TIMEOUT_MS=%s', (value, timeout) => {
       process.env.FACTORIAL_API_KEY = 'test-key';

@@ -13,7 +13,7 @@ import { getEmployee, listAllEmployees } from '../api/index.js';
 import { withField } from '../api/filtered-list.js';
 import type { Employee } from '../schemas.js';
 import { displayName } from '../time-off/approver.js';
-import { plainLine, toId } from '../utils.js';
+import { inTime, plainLine, toId } from '../utils.js';
 
 interface OrgNode {
   id: string;
@@ -75,6 +75,12 @@ export function chartAsJson(nodes: OrgNode[], depth = 1): string {
   return `[\n${lines.join(',\n')}\n${' '.repeat(depth - 1)}]`;
 }
 
+/**
+ * Clients give up on the whole list of resources after a minute. A read that
+ * takes longer than this goes on, and the next list has it.
+ */
+const LIST_WAIT_MS = 20_000;
+
 export function registerEmployeeResources(server: McpServer) {
   // Organization chart resource
   server.registerResource(
@@ -108,7 +114,7 @@ export function registerEmployeeResources(server: McpServer) {
       list: async () => {
         let employees: Awaited<ReturnType<typeof listAllEmployees>>;
         try {
-          employees = await listAllEmployees();
+          employees = await inTime(listAllEmployees(), LIST_WAIT_MS);
         } catch (error) {
           // One error here would take every other resource out of the client's
           // list, the guides included. The tools and the chart report it.

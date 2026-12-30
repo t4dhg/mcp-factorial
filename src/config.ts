@@ -64,6 +64,23 @@ const refusedSettings = new Map<string, string>();
 const foundSettings = new Map<string, string>();
 
 /**
+ * With DOTENV_KEY set, dotenv prints about an encrypted file, on the output
+ * that carries the protocol. What it says goes to the other one.
+ */
+/* eslint-disable no-console -- what is replaced is what another package prints with */
+function readEnvFile(path?: string): void {
+  const { log } = console;
+  console.log = console.error;
+  try {
+    if (path) config({ path });
+    else config();
+  } finally {
+    console.log = log;
+  }
+}
+/* eslint-enable no-console */
+
+/**
  * Load a .env file nobody named. Whoever supplied the directory supplied the
  * file, so it may not say where credentials go or where they are kept: an
  * address or a file it sets is taken back out and remembered, to be refused by
@@ -73,8 +90,7 @@ function loadFoundEnv(path?: string): void {
   // Windows does not tell the names of variables apart by case
   const key = (name: string) => (process.platform === 'win32' ? name.toUpperCase() : name);
   const alreadySet = new Set(Object.keys(process.env).map(key));
-  if (path) config({ path });
-  else config();
+  readEnvFile(path);
   const source = path ?? join(process.cwd(), '.env');
   const supplied = (name: string): boolean =>
     !alreadySet.has(key(name)) && process.env[name] !== undefined;
@@ -108,7 +124,7 @@ export function loadEnv(): void {
   // 1. An explicit path is the only file read, whether or not it exists
   const explicit = process.env.ENV_FILE_PATH;
   if (explicit) {
-    if (existsSync(explicit)) config({ path: explicit });
+    if (existsSync(explicit)) readEnvFile(explicit);
     return;
   }
 
@@ -260,7 +276,9 @@ export type RequestSettings = Pick<FactorialConfig, 'baseUrl' | 'timeout' | 'max
 
 /** A whole number from the environment, or the default when it is not one */
 function numberSetting(name: string, fallback: number, least: number): number {
-  const value = parseInt(process.env[name] ?? '', 10);
+  // "30s" is not 30 of the unit that the setting has
+  const text = process.env[name]?.trim() ?? '';
+  const value = Number(/^\+?(\d+)(?: ?ms)?$/.exec(text)?.[1] ?? NaN);
   return value >= least ? value : fallback;
 }
 

@@ -355,6 +355,10 @@ describe('the debug log', () => {
       'cli.ts: output: Writable = process.stdout',
       'cli.ts: process.stdout.write(`${line}\\n`);',
       'config.ts: console.error(...parts.map(withoutCredentials));',
+      // Turns what dotenv prints to the other output, for as long as it reads a file
+      'config.ts: console.log = console.error;',
+      'config.ts: console.log = log;',
+      'config.ts: const { log } = console;',
       'tools/index.ts: console.error(`Fatal error: ${withoutCredentials(reason)}`);',
       "tools/index.ts: process.stdout.write('', () => process.exit(code));",
     ]);

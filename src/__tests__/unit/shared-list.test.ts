@@ -1,6 +1,7 @@
 /** Several who need the whole employee list at the same moment read it once */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { clearCache, getEmployee, listAllEmployees } from '../../api.js';
+import { clearCache, getEmployee, getTeam, listAllEmployees, listTeams } from '../../api.js';
+import { getEmployeesTogether } from '../../api/employees.js';
 import { cache } from '../../cache.js';
 import { inventEmployees, standInFetch, type StandInRequest } from '../helpers/stand-in.js';
 
@@ -73,4 +74,23 @@ it('reads again after a read that failed', async () => {
   expect(failed.map(({ status }) => status)).toEqual(['rejected', 'rejected']);
   vi.stubGlobal('fetch', answer);
   expect(await listAllEmployees()).toHaveLength(3);
+});
+
+it('shares the read of any other list or record too', async () => {
+  const teams = [{ id: 1, name: 'Team', employee_ids: [], lead_ids: [] }];
+  vi.stubGlobal('fetch', standInFetch({ '/teams/teams': teams }, requests));
+  await Promise.all([listTeams(), listTeams(), listTeams()]);
+  expect(requests).toHaveLength(1);
+  await Promise.allSettled([getTeam(1), getTeam(1)]);
+  expect(requests).toHaveLength(2);
+});
+
+it('does not tell who asks for one employee that the read of many failed', async () => {
+  const answer = vi.mocked(fetch);
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+    /ids/.test(url) ? Promise.resolve(Response.json({}, { status: 403 })) : answer(url, init)
+  );
+  const together = getEmployeesTogether(Array.from({ length: 40 }, (_, at) => at + 1));
+  expect(await getEmployee(2)).toMatchObject({ id: '2' });
+  await together;
 });

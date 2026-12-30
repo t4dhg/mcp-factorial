@@ -25,7 +25,6 @@ import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import { NotFoundError, UnknownEmployeeError } from '../errors.js';
 import type { ListEmployeesOptions } from '../types.js';
 import { getTeam } from './teams.js';
-import { callLogin } from '../auth/attribution.js';
 import { hasLeft } from './contracts.js';
 
 /** A page of employees, and how much of a team filter could not be answered */
@@ -215,7 +214,9 @@ export async function getEmployeesTogether(ids: Id[]): Promise<void> {
             if (!person) throw new UnknownEmployeeError(`Employee ${id} is not in the answer.`);
             return person;
           },
-          CACHE_TTL.employees
+          CACHE_TTL.employees,
+          // Who asks for one of them alone would be told that the read of all was too slow
+          false
         )
       )
     );
@@ -228,24 +229,12 @@ export async function getEmployeesTogether(ids: Id[]): Promise<void> {
  * One request answers "who is this person's approver" for a whole list.
  */
 export async function listAllEmployees(): Promise<Employee[]> {
-  cache.checkReader();
-  // Several who ask at the same moment share one read, unless a write came between
-  // or the call of one began with another login
-  const of = `${cache.generation} ${callLogin()}`;
-  if (listBeingRead?.of !== of) {
-    const list = cached(
-      'employees:all',
-      () => fetchList<Employee>(ENDPOINTS.employees),
-      CACHE_TTL.employees
-    ).finally(() => {
-      if (listBeingRead?.list === list) listBeingRead = undefined;
-    });
-    listBeingRead = { of, list };
-  }
-  return listBeingRead.list;
+  return cached(
+    'employees:all',
+    () => fetchList<Employee>(ENDPOINTS.employees),
+    CACHE_TTL.employees
+  );
 }
-
-let listBeingRead: { of: string; list: Promise<Employee[]> } | undefined;
 
 /** The words of a name: a hyphen, a dot or a comma ends one, an apostrophe does not */
 const wordsOf = (text: string): string[] =>
