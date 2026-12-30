@@ -16,7 +16,8 @@ import {
 import { readerKey } from '../../../auth/mode.js';
 import { clockOf } from '../../../attendance/zone.js';
 import { cache } from '../../../cache.js';
-import { aboutTarget, clearShown, whatItWas } from '../../../tools/targets.js';
+import { clearShown } from '../../../tools/questions.js';
+import { aboutTarget, whatItWas } from '../../../tools/targets.js';
 
 const loginOf = (employee: string, overrides: Partial<StoredLogin> = {}): StoredLogin => ({
   version: 1,

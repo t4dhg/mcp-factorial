@@ -13,7 +13,8 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { checkConfirmation, notDays } from './shared.js';
 import { idParam, inputArray } from '../schemas/shared.js';
-import { aboutTarget, forgetQuestion, whatItWas } from './targets.js';
+import { forgetQuestion } from './questions.js';
+import { aboutTarget, whatItWas } from './targets.js';
 import { noted, nothingNew, notShown, notUpdated, ofRead, requireChange } from './saved.js';
 import {
   halfDayIn,
@@ -931,7 +932,7 @@ export function registerTimeOffTool(server: McpServer) {
 
           case 'cancel': {
             if (!args.id) return textResponse('Error: id is required');
-            const check = checkConfirmation('cancel_leave', args.confirm);
+            const check = checkConfirmation('cancel_leave', args.confirm, args.id);
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('cancel_leave', args.id, check.message));
             }
@@ -1002,7 +1003,7 @@ export function registerTimeOffTool(server: McpServer) {
             } else if (args.confirmation_token) {
               return refusalResponse(TOKEN_OF_AN_OVERRIDE);
             } else {
-              const check = checkConfirmation('reject_leave', args.confirm);
+              const check = checkConfirmation('reject_leave', args.confirm, args.id);
               if (check.needsConfirmation) {
                 return textResponse(await aboutTarget('reject_leave', args.id, check.message));
               }

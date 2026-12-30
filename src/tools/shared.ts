@@ -5,8 +5,9 @@
 import { getOperationPolicy, getWarningMessage, type OperationName } from '../write-safety.js';
 import { attributionPreviewNote } from '../auth/attribution.js';
 import type * as z from 'zod';
+import { answersQuestion } from './questions.js';
 import { isRequired, TAKEN_ARGUMENTS } from './taken-arguments.js';
-import { isCalendarDate } from '../utils.js';
+import { isCalendarDate, type Id } from '../utils.js';
 
 /**
  * Category definitions for tool discovery
@@ -272,21 +273,27 @@ export function refusalOf({ error }: { error?: z.ZodError }): string | undefined
 }
 
 /**
- * Check if confirmation is required for a high-risk operation
+ * Check if confirmation is required for a high-risk operation. `confirm` counts
+ * only after the question about this record and this change was shown.
  */
 export function checkConfirmation(
   operationName: OperationName,
-  confirm?: boolean
+  confirm: boolean | undefined,
+  id: Id | undefined,
+  change = ''
 ): { needsConfirmation: true; message: string } | { needsConfirmation: false } {
   const policy = getOperationPolicy(operationName);
-  if (policy.requiresConfirmation && !confirm) {
+  if (policy.requiresConfirmation && !(confirm && answersQuestion(operationName, id, change))) {
     const warning = getWarningMessage(operationName);
     return {
       needsConfirmation: true,
       message:
         // Whose name the write will carry, before asking
         `${warning}\n\n${attributionPreviewNote()}\n\n` +
-        'To proceed, call this tool again with `confirm: true`.',
+        (confirm
+          ? '`confirm: true` was given, but not as the answer to this question: it was not shown yet, was about something else or was answered already. '
+          : '') +
+        'Nothing has been changed. To proceed, call this tool again with the same arguments and `confirm: true`.',
     };
   }
   return { needsConfirmation: false };

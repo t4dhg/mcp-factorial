@@ -411,7 +411,7 @@ export async function employeeAlreadyThere(
   ];
   if (parts.length > 0)
     parts.push(
-      'If that is the same person, they may now be in Factorial more than once: tell the user.'
+      'If that is the same person, a new record puts them in Factorial more than once: tell the user.'
     );
   if (found.unread.length > 0) {
     const ids = found.unread.map(person => String(person.id));

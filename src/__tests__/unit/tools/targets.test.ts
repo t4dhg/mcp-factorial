@@ -9,7 +9,8 @@ import { registerAtsTool } from '../../../tools/ats.js';
 import { registerEmployeesTool } from '../../../tools/employees.js';
 import { registerLocationsTool } from '../../../tools/locations.js';
 import { registerProjectsTool } from '../../../tools/projects.js';
-import { aboutTarget, clearShown } from '../../../tools/targets.js';
+import { clearShown } from '../../../tools/questions.js';
+import { aboutTarget } from '../../../tools/targets.js';
 import { registerTeamsTool } from '../../../tools/teams.js';
 import { registerTimeOffTool } from '../../../tools/time-off.js';
 import { registerTrainingTool } from '../../../tools/training.js';
@@ -38,6 +39,12 @@ let company: Parameters<typeof standInFetch>[0];
 const ask = async (tool: string, action: string, more: object = {}) => {
   const client = await connect(TOOLS[tool]);
   return callText(client, `factorial_${tool}`, { action, id: 7, ...more });
+};
+
+/** The question first, and then its answer */
+const confirmed = async (tool: string, action: string, more: object = {}) => {
+  expect(await ask(tool, action, more)).toContain('`confirm: true`');
+  return ask(tool, action, { ...more, confirm: true });
 };
 
 beforeEach(() => {
@@ -155,6 +162,20 @@ const questions: Array<[string, string, string, string, object?]> = [
     'Employee 7: "Person 7", "person7@example.com".\nAsked: end the employment on 2026-05-31.',
     TERMINATE,
   ],
+  [
+    'update_employee',
+    'employees',
+    'update',
+    'Employee 7: "Person 7", "person7@example.com", managed by employee "Person 1" (ID 1).\nAsked: ',
+    { email: 'new@example.com' },
+  ],
+  [
+    'update_team',
+    'teams',
+    'update',
+    'Team 7: "Crew", 2 members.\nAsked: ',
+    { employee_ids: [2, 3] },
+  ],
   ['delete_team', 'teams', 'delete', 'Team 7: "Crew", 2 members.'],
   ['delete_location', 'locations', 'delete', 'Location 7: "Harbour", "Porto", main location.'],
   ['cancel_leave', 'time_off', 'cancel', LEAVE],
@@ -241,6 +262,7 @@ describe('a question for a confirmation', () => {
       refused += 1;
       return Promise.resolve(Response.json({ errors: ['In use'] }, { status: 422 }));
     });
+    await ask(tool, action, more);
     const client = await connect(TOOLS[tool]);
     const answer = await client.callTool({
       name: `factorial_${tool}`,
@@ -252,8 +274,8 @@ describe('a question for a confirmation', () => {
   });
 
   it('covers every operation that asks, so a new one needs its row', () => {
-    // A backfill shows its plan, and no tool deletes a document
-    const elsewhere = new Set(['backfill_shifts', 'delete_document']);
+    // A backfill shows its plan, no tool deletes a document, and a new employee has no record yet
+    const elsewhere = new Set(['backfill_shifts', 'delete_document', 'repeat_employee']);
     const asking = Object.keys(OPERATION_POLICIES).filter(
       name => OPERATION_POLICIES[name].requiresConfirmation && !elsewhere.has(name)
     );
@@ -476,14 +498,13 @@ describe('the answer after a confirmation', () => {
       })
     );
   };
-  // This one changes nothing that was there
-  const removing = questions.filter(([operation]) => operation !== 'create_public_job_posting');
+  // An update says what it replaced in its own way
+  const removing = questions.filter(([, , action]) => !action.startsWith('update'));
 
   it.each(removing)('%s: says what it was', async (_operation, tool, action, line, more) => {
     takeWrites();
     const was = line.split('\n')[0].replace(/^[\w ]+ 7: /, 'It was: ');
-    // Also when it was confirmed at once, so that nobody saw the question
-    const text = await ask(tool, action, { ...more, confirm: true });
+    const text = await confirmed(tool, action, more);
     expect(text).toContain(was);
     expect(text).not.toContain('The question showed');
     // Read before the change: afterwards there may be nothing left to read
@@ -515,34 +536,35 @@ describe('the answer after a confirmation', () => {
     );
   });
 
-  it.each([
-    ['an hour after the question', 61],
-    ['after the clock was set back by an hour', -60],
-  ])('still says it when the first try failed, but not %s', async (_when, minutes) => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    try {
-      let fail = true;
-      takeWrites(() => {
-        if (fail) throw new Error('no connection');
-      });
-      await ask('teams', 'delete');
-      Object.assign(company['/teams/teams'][0], { name: 'Other' });
-      await ask('teams', 'delete', { confirm: true });
-      fail = false;
-      const changed = 'It was: "Other", 2 members. The question showed: "Crew", 2 members.';
-      expect(await ask('teams', 'delete', { confirm: true })).toContain(changed);
-      vi.setSystemTime(Date.now() + minutes * 60_000);
-      const late = await ask('teams', 'delete', { confirm: true });
-      expect(late).toContain('It was: "Other", 2 members.');
-      expect(late).not.toContain('The question showed');
-    } finally {
-      vi.useRealTimers();
-    }
+  it('asks again after a first try that failed, and shows what is there now', async () => {
+    let tries = 0;
+    takeWrites(() => {
+      tries += 1;
+      if (tries === 1) throw new Error('no connection');
+    });
+    await confirmed('teams', 'delete');
+    Object.assign(company['/teams/teams'][0], { name: 'Other' });
+    const again = await ask('teams', 'delete', { confirm: true });
+    expect(again).toMatch(/^Team 7: "Other", 2 members\./);
+    expect(again).toContain('but not as the answer to this question');
+    expect(tries).toBe(1);
+    const done = await ask('teams', 'delete', { confirm: true });
+    expect(done).toContain('It was: "Other", 2 members.');
+    expect(done).not.toContain('The question showed');
+    expect(tries).toBe(2);
+  });
+
+  it.each(questions)('%s: changes nothing when it is confirmed at once', async (...row) => {
+    const [, tool, action, line, more] = row;
+    takeWrites();
+    const text = await ask(tool, action, { ...more, confirm: true });
+    expect(text.startsWith(line)).toBe(true);
+    expect(text).toContain('but not as the answer to this question');
+    expect(writes()).toEqual([]);
   });
 
   it('does not take a name that could not be read for a change', async () => {
     takeWrites();
-    await ask('projects', 'delete_time');
     const answer = globalThis.fetch;
     const without = (path: string) =>
       vi.stubGlobal('fetch', (url: string | URL, init?: RequestInit) =>
@@ -551,6 +573,8 @@ describe('the answer after a confirmation', () => {
           : answer(url, init)
       );
     for (const path of ['/employees/employees', '/project_workers']) {
+      vi.stubGlobal('fetch', answer);
+      await ask('projects', 'delete_time');
       clearCache();
       without(path);
       const text = await ask('projects', 'delete_time', { confirm: true });
@@ -645,6 +669,8 @@ describe('the answer after a confirmation', () => {
         takeWrites();
         // The name that the leave itself gives is there without the employee
         Object.assign(company['/timeoff/leaves'][0], { employee_full_name: 'Person 5' });
+        await ask(tool, action);
+        clearCache();
         const answer = globalThis.fetch;
         vi.stubGlobal('fetch', (url: string | URL, init?: RequestInit) =>
           hang.some(path => String(url).includes(path))
@@ -664,6 +690,7 @@ describe('the answer after a confirmation', () => {
     vi.useFakeTimers();
     try {
       takeWrites();
+      await ask('teams', 'delete');
       const answer = globalThis.fetch;
       vi.stubGlobal('fetch', (url: string | URL, init?: RequestInit) =>
         (init?.method ?? 'GET') === 'GET' ? new Promise(() => undefined) : answer(url, init)
@@ -688,20 +715,22 @@ describe('the answer after a confirmation', () => {
     expect(text).toContain('It was: "Crew", 2 members.');
     expect(text).not.toContain('Other');
     await ask('time_off', 'cancel');
-    Object.assign(company['/timeoff/leaves'][0], { finish_on: '2026-04-30' });
-    expect(await ask('time_off', 'reject', { confirm: true })).not.toContain('question showed');
+    const before = writes().length;
+    const other = await ask('time_off', 'reject', { confirm: true });
+    expect(other).toContain('but not as the answer to this question');
+    expect(writes()).toHaveLength(before);
   });
 
   it('removes it all the same when it cannot be read, and says so', async () => {
     takeWrites();
     company['/teams/teams'] = [{ id: '8' }];
-    const text = await ask('teams', 'delete', { confirm: true });
+    const text = await confirmed('teams', 'delete');
     expect(text).toBe('Team 7 deleted successfully. What it was could not be read.');
     expect(writes()).toHaveLength(1);
   });
 
   it('reads it before the change, not after', async () => {
     takeWrites(() => Object.assign(company['/teams/teams'][0], { name: 'Gone' }));
-    expect(await ask('teams', 'delete', { confirm: true })).toContain('It was: "Crew"');
+    expect(await confirmed('teams', 'delete')).toContain('It was: "Crew"');
   });
 });

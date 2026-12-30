@@ -5,7 +5,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearCache } from '../../../api.js';
 import { registerProjectsTool } from '../../../tools/projects.js';
-import { clearShown } from '../../../tools/targets.js';
+import { clearShown } from '../../../tools/questions.js';
 import {
   callText,
   connect,

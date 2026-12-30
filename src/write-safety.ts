@@ -62,11 +62,18 @@ const POLICIES = {
     requiresPreview: true,
     impactDescription: 'Creates a new employee record in the system',
   },
-  update_employee: {
-    risk: OperationRisk.LOW,
-    requiresConfirmation: false,
+  repeat_employee: {
+    risk: OperationRisk.MEDIUM,
+    requiresConfirmation: true,
     requiresPreview: true,
-    impactDescription: 'Updates employee information',
+    impactDescription: 'Creates an employee who may be in the system already',
+  },
+  update_employee: {
+    risk: OperationRisk.MEDIUM,
+    requiresConfirmation: true,
+    requiresPreview: true,
+    impactDescription:
+      'Changes the email or the manager of an employee, and with them who gets their messages and who decides for them',
   },
   terminate_employee: {
     risk: OperationRisk.HIGH,
@@ -83,10 +90,10 @@ const POLICIES = {
     impactDescription: 'Creates a new team',
   },
   update_team: {
-    risk: OperationRisk.LOW,
-    requiresConfirmation: false,
+    risk: OperationRisk.MEDIUM,
+    requiresConfirmation: true,
     requiresPreview: true,
-    impactDescription: 'Updates team information',
+    impactDescription: 'Replaces the whole list of members or leads of the team',
   },
   delete_team: {
     risk: OperationRisk.HIGH,

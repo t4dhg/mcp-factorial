@@ -258,7 +258,11 @@ it.each(bothSizes)('%s %s sends every argument in its place, with %s', async (to
     });
     return (content as Array<{ text: string }>).map(({ text }) => text).join('\n');
   };
-  let text = await run();
+  let text = await run({ confirm: undefined });
+  if (text.includes('`confirm: true`')) {
+    expect(writes).toEqual([]);
+    text = await run();
+  }
   const token = /confirmation_token: (\S+)/.exec(text)?.[1];
   if (token) {
     expect(writes).toEqual([]);

@@ -8,7 +8,7 @@ import { clearCache } from '../../api/index.js';
 import { WriteOutcomeUnknownError } from '../../errors.js';
 import { installAttribution } from '../../auth/attribution.js';
 import { registerTeamsTool } from '../../tools/teams.js';
-import { callText, connect } from '../helpers/stand-in.js';
+import { callAnswered, callText, connect } from '../helpers/stand-in.js';
 import { deleteOne, fetchList, fetchOne, fetchPage, patchOne, postOne } from '../../http-client.js';
 
 let answer: unknown;
@@ -132,7 +132,7 @@ describe('a write', () => {
         installAttribution(server);
         registerTeamsTool(server);
       });
-      return callText(client, 'factorial_teams', { action: 'delete', id: 7, confirm: true });
+      return callAnswered(client, 'factorial_teams', { action: 'delete', id: 7, confirm: true });
     };
     for (const body of [{ id: '8' }, { errors: ['Not now'] }]) {
       answer = body;

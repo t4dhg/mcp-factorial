@@ -7,7 +7,7 @@ import { recordAlreadyThere } from '../already-there.js';
 import * as z from 'zod';
 import { oneAtATime } from './one-at-a-time.js';
 import { checkConfirmation } from './shared.js';
-import { aboutTarget, whatItWas, whatItWasIfOther } from './targets.js';
+import { aboutTarget, askAboutNew, whatItWas, whatItWasIfOther } from './targets.js';
 import {
   asJson,
   textResponse,
@@ -15,7 +15,7 @@ import {
   narrowedBy,
   otherStatusNote,
 } from '../tool-utils.js';
-import { quotedValue } from '../utils.js';
+import { exactValue } from '../utils.js';
 import { createdResponse, noted, requireChange, updateNoted } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import type { Application, Candidate } from '../schemas.js';
@@ -194,11 +194,11 @@ export function registerAtsTool(server: McpServer) {
             const asked = { title: args.title, description: args.description, status: args.status };
             // Outside people can see it from that moment
             if (args.status === 'published' || args.status === 'unlisted') {
-              const check = checkConfirmation('create_public_job_posting', args.confirm);
+              const change = `Job posting to create, visible to people outside: ${exactValue(args.title)}, ${args.status}.${args.description !== undefined ? ` Description: ${exactValue(args.description)}.` : ''}`;
+              const operation = 'create_public_job_posting';
+              const check = checkConfirmation(operation, args.confirm, undefined, change);
               if (check.needsConfirmation) {
-                return textResponse(
-                  `Job posting to create, visible to people outside: ${quotedValue(args.title)}, ${args.status}.${args.description ? ` Description: ${quotedValue(args.description)}.` : ''}\n\n${check.message}`
-                );
+                return textResponse(askAboutNew(operation, check.message, change));
               }
             }
             const note = await recordAlreadyThere('job posting', { title: args.title });
@@ -218,15 +218,14 @@ export function registerAtsTool(server: McpServer) {
             if (args.status === 'unlisted') {
               const change =
                 'Asked: status unlisted, so that anybody with its link can see it.' +
-                (args.title !== undefined ? ` New title: ${quotedValue(args.title)}.` : '') +
+                (args.title !== undefined ? ` New title: ${exactValue(args.title)}.` : '') +
                 (args.description !== undefined
-                  ? ` New description: ${quotedValue(args.description)}.`
+                  ? ` New description: ${exactValue(args.description)}.`
                   : '');
-              const check = checkConfirmation('create_public_job_posting', args.confirm);
+              const operation = 'create_public_job_posting';
+              const check = checkConfirmation(operation, args.confirm, id, change);
               if (check.needsConfirmation) {
-                return textResponse(
-                  await aboutTarget('create_public_job_posting', id, check.message, change)
-                );
+                return textResponse(await aboutTarget(operation, id, check.message, change));
               }
               which = whatItWasIfOther('create_public_job_posting', id, change);
             }
@@ -240,7 +239,7 @@ export function registerAtsTool(server: McpServer) {
 
           case 'delete_posting': {
             if (!args.id) return textResponse('Error: id is required');
-            const check = checkConfirmation('delete_job_posting', args.confirm);
+            const check = checkConfirmation('delete_job_posting', args.confirm, args.id);
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('delete_job_posting', args.id, check.message));
             }
@@ -334,7 +333,7 @@ export function registerAtsTool(server: McpServer) {
 
           case 'delete_candidate': {
             if (!args.id) return textResponse('Error: id is required');
-            const check = checkConfirmation('delete_candidate', args.confirm);
+            const check = checkConfirmation('delete_candidate', args.confirm, args.id);
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('delete_candidate', args.id, check.message));
             }
@@ -408,7 +407,7 @@ export function registerAtsTool(server: McpServer) {
 
           case 'delete_application': {
             if (!args.id) return textResponse('Error: id is required');
-            const check = checkConfirmation('delete_application', args.confirm);
+            const check = checkConfirmation('delete_application', args.confirm, args.id);
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('delete_application', args.id, check.message));
             }

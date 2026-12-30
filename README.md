@@ -474,9 +474,12 @@ A token previewed under one credential does not confirm a write under another.
 
 ### Operations That Require Confirmation
 
-The following operations require explicit confirmation (`confirm: true`). Called without it, the tool returns a warning describing the impact and makes no change. Risk is classified per operation in `src/write-safety.ts`; everything below is gated regardless of whether it is rated high or medium:
+The following operations require explicit confirmation (`confirm: true`). A first call makes no change: it answers with a question that names the record and describes the impact. `confirm: true` counts only as the answer to that question, once, within fifteen minutes, for the same record and the same change; sent on a first call, at the same moment as the question, or with other values than the question showed, it is asked again and nothing is changed. Risk is classified per operation in `src/write-safety.ts`; everything below is gated regardless of whether it is rated high or medium:
 
+- `factorial_employees({ action: 'create' })` - Only when somebody with the same email or name may already be there, or when that could not be read
+- `factorial_employees({ action: 'update' })` - With `email` or `manager_id` only: where the person logs in and who decides on their leave
 - `factorial_employees({ action: 'terminate' })` - Terminates an employee
+- `factorial_teams({ action: 'update' })` - With `employee_ids` or `lead_ids` only: the list given replaces everybody who is there, and the question says who goes and who comes
 - `factorial_teams({ action: 'delete' })` - Permanently deletes a team
 - `factorial_locations({ action: 'delete' })` - Permanently deletes a location
 - `factorial_projects({ action: 'delete' })` - Deletes a project (a soft delete in Factorial)

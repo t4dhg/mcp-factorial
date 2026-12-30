@@ -7,12 +7,12 @@ import * as z from 'zod';
 import { oneAtATime } from './one-at-a-time.js';
 import { whoIs } from './people-named.js';
 import { checkConfirmation } from './shared.js';
-import { aboutTarget, whatItWas } from './targets.js';
+import { aboutTarget, askAboutNew, askedFor, whatItWas } from './targets.js';
 import { displayName } from '../time-off/approver.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { createdResponse, noted, notShown, requireChange, updateNoted } from './saved.js';
 import { employeeAlreadyThere } from '../already-there.js';
-import { isCalendarDate, monthAndDay, quotedValue } from '../utils.js';
+import { isCalendarDate, monthAndDay, exactValue } from '../utils.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   getUnknownRecordNote,
@@ -84,7 +84,12 @@ export function registerEmployeesTool(server: McpServer) {
           .describe('list, search: only whose birthday is in this month'),
         terminated_on: z.string().optional().describe('Last day at the company (YYYY-MM-DD)'),
         termination_reason: z.string().optional().describe('Reason for termination'),
-        confirm: z.boolean().optional().describe('Confirm terminate'),
+        confirm: z
+          .boolean()
+          .optional()
+          .describe(
+            'After its question: terminate, a new email or manager, somebody who may be there already'
+          ),
       },
     },
     oneAtATime('factorial_employees', async args => {
@@ -214,11 +219,18 @@ export function registerEmployeesTool(server: McpServer) {
               manager_id: args.manager_id,
               location_id: args.location_id,
             };
-            const notes = await Promise.all([
+            const [there, manager] = await Promise.all([
               employeeAlreadyThere(required),
               whoIs('manager_id', args.manager_id),
             ]);
-            const note = notes.filter(Boolean).join(' ');
+            const note = [there, manager].filter(Boolean).join(' ');
+            if (there) {
+              const change = askedFor({ ...required, ...optional });
+              const check = checkConfirmation('repeat_employee', args.confirm, undefined, change);
+              if (check.needsConfirmation) {
+                return textResponse(askAboutNew('repeat_employee', check.message, change, note));
+              }
+            }
             const record = await noted(createEmployee({ ...required, ...optional }), () => note);
             return createdResponse({
               what: 'Employee',
@@ -242,11 +254,22 @@ export function registerEmployeesTool(server: McpServer) {
             };
             requireChange(changes);
             const id = args.id;
+            const which = whoIs('manager_id', args.manager_id, id);
+            if (args.email !== undefined || args.manager_id !== undefined) {
+              const change = askedFor(changes);
+              const check = checkConfirmation('update_employee', args.confirm, id, change);
+              if (check.needsConfirmation) {
+                const note = await which;
+                return textResponse(
+                  await aboutTarget('update_employee', id, check.message, change, note)
+                );
+              }
+            }
             return await updateNoted(
               { what: 'Employee', asked: changes },
               getEmployee(id, { fresh: true }),
               () => updateEmployee(id, changes),
-              { which: whoIs('manager_id', args.manager_id, id) }
+              { which }
             );
           }
 
@@ -260,10 +283,10 @@ export function registerEmployeesTool(server: McpServer) {
             }
             const change =
               `Asked: end the employment on ${args.terminated_on}` +
-              (args.termination_reason
-                ? `, with the reason ${quotedValue(args.termination_reason)}.`
+              (args.termination_reason !== undefined
+                ? `, with the reason ${exactValue(args.termination_reason)}.`
                 : '.');
-            const check = checkConfirmation('terminate_employee', args.confirm);
+            const check = checkConfirmation('terminate_employee', args.confirm, args.id, change);
             if (check.needsConfirmation) {
               return textResponse(
                 await aboutTarget('terminate_employee', args.id, check.message, change)

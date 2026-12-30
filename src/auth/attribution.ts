@@ -38,9 +38,19 @@ interface CallScope {
   login?: string;
   /** Whether it has come to a write */
   writes?: boolean;
+  /** When it arrived, in the order of `nextInOrder` */
+  arrived?: number;
 }
 
 const callScope = new AsyncLocalStorage<CallScope>();
+
+let order = 0;
+
+/** A number for what happens now, higher than that of all that happened before. A clock can give one twice */
+export const nextInOrder = (): number => ++order;
+
+/** When the tool call being served arrived: before it waited for its turn, if it had to */
+export const callArrived = (): number => callScope.getStore()?.arrived ?? nextInOrder();
 
 /** Called by the HTTP client after a write succeeded, with the login that it was made with */
 export function noteWriteMade(by?: StoredLogin): void {
@@ -206,6 +216,7 @@ function withAttribution(handler: AnyHandler): AnyHandler {
       unknown: 0,
       signal: extra?.signal,
       login: loginAtStart(),
+      arrived: nextInOrder(),
     };
     const call = callScope.run(scope, async () => {
       const result = (await handler(...handlerArgs)) as ToolResultLike;

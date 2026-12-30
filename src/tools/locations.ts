@@ -112,7 +112,7 @@ export function registerLocationsTool(server: McpServer) {
 
           case 'delete': {
             if (!args.id) return textResponse('Error: id is required');
-            const check = checkConfirmation('delete_location', args.confirm);
+            const check = checkConfirmation('delete_location', args.confirm, args.id);
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('delete_location', args.id, check.message));
             }

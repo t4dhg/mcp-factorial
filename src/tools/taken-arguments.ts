@@ -179,6 +179,7 @@ const TABLE = {
     ],
     create: [
       'birthday_on',
+      'confirm',
       'email',
       'first_name',
       'gender',
@@ -189,6 +190,7 @@ const TABLE = {
     ],
     update: [
       'birthday_on',
+      'confirm',
       'email',
       'first_name',
       'gender',
@@ -267,7 +269,7 @@ const TABLE = {
     list: ['employee_id', 'limit', 'page'],
     get: ['id'],
     create: ['description', 'employee_ids', 'lead_ids', 'name'],
-    update: ['description', 'employee_ids', 'id', 'lead_ids', 'name'],
+    update: ['confirm', 'description', 'employee_ids', 'id', 'lead_ids', 'name'],
     delete: ['confirm', 'id'],
   },
   factorial_time_off: {

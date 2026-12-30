@@ -9,7 +9,7 @@ MCP FactorialHR provides comprehensive access to FactorialHR data through the Mo
 ## Key Features
 
 - **14 tools**: 13 category tools with an `action` parameter (112 actions in total) and `factorial_discover`, which lists them
-- **Safety Guardrails**: Every operation that deletes a record, or terminates an employee, requires `confirm: true`. Attendance writes for another person, and all bulk attendance writes, require a confirmation token from a preview. See the README for the full lists.
+- **Safety Guardrails**: Every operation that deletes a record, or terminates an employee, requires `confirm: true`, which counts only as the answer to the question that a first call without it gives. So do changing the email or manager of an employee, replacing the members or leads of a team, and creating an employee who may be there already. Attendance writes for another person, and all bulk attendance writes, require a confirmation token from a preview. See the README for the full lists.
 - **Audit Logging**: All write operations are logged in-process for debugging. The log is in-memory, capped at 1000 entries, and not retrievable through any tool.
 - **Read-only Payroll**: Payroll data is accessible but read-only for security
 - **Pagination**: Most lists take `page` and `limit`; timesheet edit requests and short reference lists (leave types, job roles and levels, hiring stages, folders) come whole

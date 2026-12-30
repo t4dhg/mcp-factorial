@@ -9,11 +9,12 @@ import { oneAtATime } from './one-at-a-time.js';
 import { goneAmong, peopleAsNamed, unknownAmong } from './people-named.js';
 import { inputArray, idParam } from '../schemas/shared.js';
 import { checkConfirmation } from './shared.js';
-import { aboutTarget, whatItWas } from './targets.js';
+import { aboutTarget, askedFor, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { createdResponse, noted, requireChange, updateNoted } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import type { Employee, Team } from '../schemas.js';
+import { inTime, type Id } from '../utils.js';
 import { displayName } from '../time-off/approver.js';
 import {
   listTeams,
@@ -58,6 +59,37 @@ async function peopleOf(team: Team): Promise<string> {
   return `${unsent}\n\n${members ? 'Its people' : 'Its leads'}:\n${asJson(rows, marks)}${unknown}`;
 }
 
+/** How long a question waits for the team, so that it comes before the client gives up */
+const TEAM_WAIT_MS = 12_000;
+
+/** Who a new list of members or leads takes out of the team and who comes in, with their names */
+async function whoComesAndGoes(
+  id: Id,
+  asked: { employee_ids?: Id[]; lead_ids?: Id[] }
+): Promise<string> {
+  const [team, names] = await Promise.all([
+    inTime(getTeam(id, { fresh: true }), TEAM_WAIT_MS).catch(() => undefined),
+    peopleAsNamed(),
+  ]);
+  const people = (ids: string[]) =>
+    ids.length === 0
+      ? 'nobody'
+      : ids.map(one => `${one} ${names.get(one) ?? ''}`.trim()).join('; ');
+  const lines = (['employee_ids', 'lead_ids'] as const).flatMap(field => {
+    const wanted = asked[field]?.map(String);
+    if (!wanted) return [];
+    // The same people in another order are no other question
+    const now = team?.[field]
+      ?.map(String)
+      .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }));
+    const what = field === 'employee_ids' ? 'members' : 'leads';
+    return now
+      ? `Of the ${what}, taken out: ${people(now.filter(one => !wanted.includes(one)))}. New: ${people(wanted.filter(one => !now.includes(one)))}.`
+      : `Who the ${what} are now could not be read, so who is taken out is not known.`;
+  });
+  return lines.join('\n');
+}
+
 export function registerTeamsTool(server: McpServer) {
   server.registerTool(
     'factorial_teams',
@@ -81,7 +113,10 @@ export function registerTeamsTool(server: McpServer) {
         employee_ids: inputArray(idParam)
           .optional()
           .describe('Member employee IDs. An update replaces the whole list: include who stays'),
-        confirm: z.boolean().optional().describe('Confirm delete'),
+        confirm: z
+          .boolean()
+          .optional()
+          .describe('After its question: delete, or an update of who is in it'),
       },
     },
     oneAtATime('factorial_teams', async args => {
@@ -171,6 +206,17 @@ export function registerTeamsTool(server: McpServer) {
             requireChange(asked);
             const id = args.id;
             const lists = args.employee_ids ?? args.lead_ids;
+            if (lists) {
+              // Who goes is part of the question: it is another one when the team is another by then
+              const change = `${askedFor(asked)}\n${await whoComesAndGoes(id, asked)}`;
+              const check = checkConfirmation('update_team', args.confirm, id, change);
+              if (check.needsConfirmation) {
+                const note = await unknownAmong(args.lead_ids, args.employee_ids);
+                return textResponse(
+                  await aboutTarget('update_team', id, check.message, change, note)
+                );
+              }
+            }
             return await updateNoted(
               { what: 'Team', asked },
               getTeam(id, { fresh: true }),
@@ -184,7 +230,7 @@ export function registerTeamsTool(server: McpServer) {
 
           case 'delete': {
             if (!args.id) return textResponse('Error: id is required');
-            const check = checkConfirmation('delete_team', args.confirm);
+            const check = checkConfirmation('delete_team', args.confirm, args.id);
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('delete_team', args.id, check.message));
             }

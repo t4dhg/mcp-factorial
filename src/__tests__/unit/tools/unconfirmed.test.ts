@@ -2,7 +2,7 @@
  * What the server sends to Factorial when nobody has confirmed anything.
  *
  * Every action of every tool is called without the two parameters that confirm:
- * with everything else, with each option left out, with each value of each list,
+ * with everything else, with each option left out or alone, with each value of each list,
  * by the person concerned, by their approver and by somebody else. Whatever is
  * sent, by whatever way the code reaches Factorial, must be in the list below.
  */
@@ -102,9 +102,9 @@ const WITHOUT_CONFIRMATION: Record<string, string[]> = {
   'factorial_attendance log_days': ['asks'],
   'factorial_attendance log_range': ['asks'],
   'factorial_attendance update': ['PATCH /attendance/shifts/7 (own record)', 'asks'],
-  'factorial_employees create': ['POST /employees/employees'],
+  'factorial_employees create': ['asks'],
   'factorial_employees terminate': ['asks'],
-  'factorial_employees update': ['PATCH /employees/employees/7'],
+  'factorial_employees update': ['PATCH /employees/employees/7', 'asks'],
   'factorial_locations create': ['POST /locations/locations'],
   'factorial_locations delete': ['asks'],
   'factorial_locations update': ['PATCH /locations/locations/7'],
@@ -119,12 +119,13 @@ const WITHOUT_CONFIRMATION: Record<string, string[]> = {
   'factorial_projects update': [
     'PATCH /project_management/projects/7',
     'PATCH /project_management/projects/7, POST /project_management/projects/change_status',
+    'POST /project_management/projects/change_status',
   ],
   'factorial_projects update_task': ['PATCH /project_management/project_tasks/7'],
   'factorial_projects update_time': ['PATCH /project_management/time_records/7'],
   'factorial_teams create': ['POST /teams/teams'],
   'factorial_teams delete': ['asks'],
-  'factorial_teams update': ['PATCH /teams/teams/7'],
+  'factorial_teams update': ['PATCH /teams/teams/7', 'asks'],
   'factorial_time_off approve': ['POST /timeoff/leaves/approve (by the approver)', 'asks'],
   'factorial_time_off cancel': ['asks'],
   'factorial_time_off create': ['POST /timeoff/leaves'],
@@ -208,7 +209,7 @@ type Arguments = Record<string, unknown>;
 
 /**
  * The calls tried for one action: everything given, no yes-or-no option given,
- * no date or time, each other option left out in turn, and each value of each list of values.
+ * no date or time, each other option left out in turn and given alone, and each value of each list of values.
  */
 function variants(action: string, properties: Record<string, Property>): Arguments[] {
   const all = fill(action, properties);
@@ -219,9 +220,11 @@ function variants(action: string, properties: Record<string, Property>): Argumen
   const each = Object.entries(properties).flatMap(([name, { enum: values = [] }]) =>
     values.map(value => ({ ...plain, [name]: value }))
   );
+  // One change at a time: a rule can ask because of another one that is given with it
+  const alone = Object.keys(plain).map(name => ({ id: plain.id, [name]: plain[name] }));
   // Neither date nor time means now
   const now = Object.fromEntries(Object.entries(plain).filter(([key]) => !/date|time/.test(key)));
-  return [all, plain, now, ...without, ...each];
+  return [all, plain, now, ...without, ...alone, ...each];
 }
 
 it('sends only these requests without a confirmation', async () => {

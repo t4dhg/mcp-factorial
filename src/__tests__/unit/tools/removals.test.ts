@@ -3,7 +3,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { auditLogger } from '../../../audit.js';
 import { cache } from '../../../cache.js';
 import { installAttribution } from '../../../auth/attribution.js';
-import { callText, connect } from '../../helpers/stand-in.js';
+import { callAnswered, connect } from '../../helpers/stand-in.js';
 import { registerProjectsTool } from '../../../tools/projects.js';
 import { registerEmployeesTool } from '../../../tools/employees.js';
 import { approveLeave, rejectLeave } from '../../../api/index.js';
@@ -42,7 +42,7 @@ const call = async (
   tool: string,
   args: Record<string, unknown>
 ) =>
-  callText(
+  callAnswered(
     await connect(server => {
       installAttribution(server);
       register(server);

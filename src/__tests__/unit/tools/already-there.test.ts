@@ -5,6 +5,7 @@ import { registerAttendanceTool } from '../../../tools/attendance.js';
 import { registerEmployeesTool } from '../../../tools/employees.js';
 import { registerTimeOffTool } from '../../../tools/time-off.js';
 import {
+  callAnswered,
   callText,
   connect,
   inventEmployees,
@@ -745,16 +746,41 @@ describe('a new employee', () => {
   });
   afterEach(() => people.close());
 
-  const create = async (more = {}) =>
-    (await callText(people, 'factorial_employees', { action: 'create', ...given, ...more })).split(
-      '\n\n'
-    )[0];
+  /** Created also when it is asked first whether it is the same person */
+  const create = async (more = {}) => {
+    const args = { action: 'create', ...given, ...more, confirm: true };
+    return (await callAnswered(people, 'factorial_employees', args)).split('\n\n')[0];
+  };
+
+  it('is asked about first when somebody may be the same person, and only then', async () => {
+    const ask = (more = {}) =>
+      callText(people, 'factorial_employees', { action: 'create', ...given, ...more });
+    expect(await ask()).toMatch(/^Employee created:/);
+    const asked = await ask({ confirm: true });
+    expect(asked).toContain('There was already an employee with this email: employee 91');
+    expect(asked).toContain(
+      'Asked: first_name "Ana", last_name "García", email "ana@example.com".'
+    );
+    expect(asked).toContain('`confirm: true`');
+    expect(posted).toBe(1);
+    // Another person is another question
+    const other = await ask({ confirm: true, birthday_on: '1990-01-01' });
+    expect(other).toContain('but not as the answer to this question');
+    expect(posted).toBe(1);
+    expect(await ask({ confirm: true })).toMatch(/^Employee created\./);
+    expect(posted).toBe(2);
+    expect(await ask({ confirm: true })).toContain('but not as the answer to this question');
+    broken = [PEOPLE];
+    clearCache();
+    expect(await ask({ email: 'x@example.com' })).toContain('`confirm: true`');
+    expect(posted).toBe(2);
+  });
 
   it('is named as there already when the same call is repeated', async () => {
     expect(await create()).toBe('Employee created:');
     expect(await create()).toBe(
       'Employee created. There was already an employee with this email: employee 91, "Ana García". ' +
-        'If that is the same person, they may now be in Factorial more than once: tell the user.'
+        'If that is the same person, a new record puts them in Factorial more than once: tell the user.'
     );
     expect(posted).toBe(2);
   });
@@ -810,9 +836,13 @@ describe('a new employee', () => {
         ? Promise.resolve(new Response('{}', { status: 502 }))
         : answer(input, init)
     );
-    expect(await callText(people, 'factorial_employees', { action: 'create', ...given })).toContain(
-      'There was already an employee with this email: employee 2, "Person 2".'
-    );
+    expect(
+      await callAnswered(people, 'factorial_employees', {
+        action: 'create',
+        ...given,
+        confirm: true,
+      })
+    ).toContain('There was already an employee with this email: employee 2, "Person 2".');
   });
 
   it.each(['email', 'login_email', 'personal_email', 'communications_email'])(
@@ -864,7 +894,8 @@ describe('a new employee', () => {
     vi.useFakeTimers();
     try {
       const creating = create();
-      await vi.advanceTimersByTimeAsync(5000);
+      // Five seconds for the question, and five for the creation
+      await vi.advanceTimersByTimeAsync(10_000);
       expect(await creating).toBe(unread);
     } finally {
       vi.useRealTimers();
@@ -925,7 +956,7 @@ describe('a new employee', () => {
       "Employee created, but Factorial's answer does not show the value given for: gender. " +
         'Do not create it again; check the record. ' +
         'There was already an employee with this email: employee 2, "Person 2". ' +
-        'If that is the same person, they may now be in Factorial more than once: tell the user.'
+        'If that is the same person, a new record puts them in Factorial more than once: tell the user.'
     );
   });
 
@@ -968,7 +999,7 @@ describe('a new employee', () => {
         : Promise.resolve(new Response('', { status: 500 }))
     );
     vi.stubGlobal('fetch', read);
-    await create();
+    await callText(people, 'factorial_employees', { action: 'create', ...given });
     expect(read.mock.calls.filter(([, init]) => init?.method !== 'POST')).toHaveLength(1);
   });
 });

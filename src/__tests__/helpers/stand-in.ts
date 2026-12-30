@@ -102,6 +102,21 @@ export async function callText(
   return text;
 }
 
+/**
+ * Call an action the way a client has to: `confirm: true` is sent as the answer
+ * to a question. An answer that asks nothing is given back as it is, and a token is
+ * an answer already.
+ */
+export async function callAnswered(
+  client: Client,
+  name: string,
+  args: Record<string, unknown>
+): Promise<string> {
+  if (args.confirm !== true || args.confirmation_token) return callText(client, name, args);
+  const question = await callText(client, name, { ...args, confirm: undefined });
+  return question.includes('`confirm: true`') ? callText(client, name, args) : question;
+}
+
 /** The JSON array printed after the heading of a list answer */
 export function listedIds(text: string): string[] {
   const [list] = /^\[(\]|[^]*?\n\])/m.exec(text) ?? [];

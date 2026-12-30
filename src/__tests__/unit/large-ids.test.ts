@@ -13,7 +13,13 @@ import { writtenId } from '../../schemas/shared.js';
 import openFixture from '../fixtures/open-shifts.json' with { type: 'json' };
 import shiftsFixture from '../fixtures/shifts.json' with { type: 'json' };
 import { server } from '../../tools/index.js';
-import { callText, listedIds, standInFetch, type StandInRequest } from '../helpers/stand-in.js';
+import {
+  callAnswered,
+  callText,
+  listedIds,
+  standInFetch,
+  type StandInRequest,
+} from '../helpers/stand-in.js';
 
 /** As a number this is written 18446744073709550, which is the ID of somebody else */
 const LARGE = '18446744073709551';
@@ -249,7 +255,7 @@ describe('people whose IDs are the same number', () => {
     ['update', { clock_out: '18:00' }],
     ['delete', { confirm: true }],
   ])('are told apart when a shift is to be changed: %s', async (action, args) => {
-    const text = await callText(client, 'factorial_attendance', { action, id: 8, ...args });
+    const text = await callAnswered(client, 'factorial_attendance', { action, id: 8, ...args });
     expect(text).toContain(`Right (${LARGE})`);
     expect(text).toContain('confirmation_token: ');
     expect(text).not.toContain('Other');

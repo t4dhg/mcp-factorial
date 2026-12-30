@@ -1,7 +1,7 @@
-import { clearShown } from '../../../tools/targets.js';
+import { clearShown } from '../../../tools/questions.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cache } from '../../../cache.js';
-import { callText, connect } from '../../helpers/stand-in.js';
+import { callAnswered, callText, connect } from '../../helpers/stand-in.js';
 import { registerEmployeesTool } from '../../../tools/employees.js';
 
 /** What Factorial answers for the employee, with the fields a test changes */
@@ -41,8 +41,8 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-const call = async (args: Record<string, unknown>) =>
-  callText(await connect(registerEmployeesTool), 'factorial_employees', { id: 5, ...args });
+const call = async (args: Record<string, unknown>, how = callAnswered) =>
+  how(await connect(registerEmployeesTool), 'factorial_employees', { id: 5, ...args });
 
 describe('factorial_employees terminate', () => {
   const terminate = (args = {}) =>
@@ -69,37 +69,30 @@ describe('factorial_employees terminate', () => {
   });
 
   it.each([{ terminated_on: '2026-04-30' }, { termination_reason: 'Another reason' }])(
-    'says when it was confirmed with other values than the question showed: %o',
+    'asks again when it is confirmed with other values than the question showed: %o',
     async other => {
-      const remark = 'The last question was about something else.';
-      const ask = { confirm: undefined, termination_reason: 'End of project' };
-      answer = person({ terminated_on: '2026-03-31', termination_reason: 'End of project' });
-      await terminate(ask);
-      expect(await terminate({ ...ask, confirm: true })).not.toContain(remark);
-      // The answer shows the old date, so in one of the two cases the outcome is unknown
-      const text = await terminate({ ...ask, confirm: true, ...other });
-      expect(text).toContain(
-        `${remark} Asked: end the employment on 2026-03-31, with the reason "End of project". ` +
-          `Sent now: end the employment on ${other.terminated_on ?? '2026-03-31'}, ` +
-          `with the reason "${other.termination_reason ?? 'End of project'}". Tell the person.`
+      const ask = { action: 'terminate', terminated_on: '2026-03-31', termination_reason: 'End' };
+      answer = person({ terminated_on: '2026-03-31', termination_reason: 'End' });
+      await call(ask);
+      const again = await call({ ...ask, confirm: true, ...other }, callText);
+      expect(again).toContain(
+        `Asked: end the employment on ${other.terminated_on ?? '2026-03-31'}, ` +
+          `with the reason "${other.termination_reason ?? 'End'}".`
       );
-      expect(requests).toHaveLength(2);
-      // Also when the record could be read neither for the question nor now
-      const written = globalThis.fetch;
-      vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
-        (init.method ?? 'GET') === 'GET'
-          ? Promise.resolve(new Response('{}', { status: 403 }))
-          : written(url, init)
-      );
-      await terminate(ask);
-      expect(await terminate({ ...ask, confirm: true, ...other })).toContain(remark);
+      expect(again).toContain('but not as the answer to this question');
+      expect(requests).toEqual([]);
+      // The question about the first values is no longer the last one
+      expect(await call({ ...ask, confirm: true }, callText)).toContain('but not as the answer');
+      expect(requests).toEqual([]);
+      expect(await call({ ...ask, confirm: true }, callText)).toMatch(/^Employee terminated/);
+      expect(requests).toHaveLength(1);
     }
   );
 
   it('asks with the reason, and only when there is one', async () => {
     const asked = await terminate({ confirm: undefined, termination_reason: 'End\nof "project"' });
     expect(asked).toContain(
-      'Asked: end the employment on 2026-03-31, with the reason "End of \\"project\\"".\n'
+      'Asked: end the employment on 2026-03-31, with the reason "End\\nof \\"project\\"".\n'
     );
     expect(await terminate({ confirm: undefined })).toContain(
       'Asked: end the employment on 2026-03-31.\n'
@@ -162,6 +155,22 @@ describe('factorial_employees terminate', () => {
 });
 
 describe('factorial_employees update', () => {
+  it.each([{ email: 'new.address@example.com' }, { manager_id: 8 }])(
+    'asks before it changes %o, and sends other values at once',
+    async change => {
+      answer = person({ ...change, first_name: 'New' });
+      const asked = await call({ action: 'update', first_name: 'New', ...change });
+      expect(asked).toContain('`confirm: true`');
+      expect(asked).toContain('Employee 5: "Test Person", "test.person@example.com"');
+      expect(asked).toContain(`Asked: first_name "New", ${Object.keys(change)[0]} `);
+      expect(requests).toEqual([]);
+      const confirmed = { action: 'update', first_name: 'New', ...change, confirm: true };
+      expect(await call(confirmed, callText)).toMatch(/^Employee updated\. /);
+      expect(await call({ action: 'update', first_name: 'New' })).toMatch(/^Employee updated\. /);
+      expect(requests).toHaveLength(2);
+    }
+  );
+
   it('says which values Factorial did not take', async () => {
     answer = person({ first_name: 'New' });
     const text = await call({
@@ -169,6 +178,7 @@ describe('factorial_employees update', () => {
       first_name: 'New',
       email: 'new.address@example.com',
       manager_id: 8,
+      confirm: true,
     });
     expect(text).toMatch(
       /^Employee updated in part\. .*not show the new value of: email, manager_id\./
@@ -178,13 +188,13 @@ describe('factorial_employees update', () => {
 
   it('says updated when the answer shows every value, ids as text included', async () => {
     answer = person({ first_name: 'New', manager_id: '8' });
-    const text = await call({ action: 'update', first_name: 'New', manager_id: 8 });
+    const text = await call({ action: 'update', first_name: 'New', manager_id: 8, confirm: true });
     expect(text).toMatch(/^Employee updated\. /);
   });
 
   it('says nothing was updated when no value was taken', async () => {
     answer = person();
-    const text = await call({ action: 'update', email: 'new.address@example.com' });
+    const text = await call({ action: 'update', email: 'new.address@example.com', confirm: true });
     expect(text).toMatch(/^Error: .*email/);
   });
 
@@ -211,6 +221,7 @@ describe('factorial_employees update', () => {
       first_name: 'Test',
       email: 'Test.Person@example.com',
       gender: 'female',
+      confirm: true,
     });
     expect(text).toContain('not show the new value of: first_name.');
   });
@@ -223,7 +234,7 @@ describe('factorial_employees update', () => {
 
   it('shows the record next to what was not taken', async () => {
     answer = person({ first_name: 'New' });
-    const text = await call({ action: 'update', first_name: 'New', manager_id: 8 });
+    const text = await call({ action: 'update', first_name: 'New', manager_id: 8, confirm: true });
     expect(text).toContain('"manager_id": "7"');
   });
 });

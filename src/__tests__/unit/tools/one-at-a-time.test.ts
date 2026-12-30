@@ -79,21 +79,18 @@ describe.each<[string, string, string, string, string?]>([
   });
 });
 
-it('says to the second of two terminations which day the first one gave', async () => {
+it('asks again for the second of two terminations, and says which day the first one gave', async () => {
   const path = '/employees/employees/7';
   held[path] = { full_name: 'Person 7', email: 'person7@example.com' };
-  const [first, second] = await Promise.all(
-    ['2026-01-31', '2026-02-28'].map(terminated_on =>
-      callText(client, 'factorial_employees', {
-        action: 'terminate',
-        id: 7,
-        terminated_on,
-        confirm: true,
-      })
-    )
-  );
-  expect(first).not.toContain('2026-02-28');
+  const end = (terminated_on: string, confirm?: boolean) =>
+    callText(client, 'factorial_employees', { action: 'terminate', id: 7, terminated_on, confirm });
+  await end('2026-01-31');
+  const both = ['2026-01-31', '2026-02-28'].map(day => end(day, true));
+  const [first, second] = await Promise.all(both);
+  expect(first).toMatch(/^Employee terminated/);
   expect(second).toContain('already has the termination date 2026-01-31');
+  expect(second).toContain('Nothing has been changed');
+  expect(log.filter(line => line.startsWith('POST'))).toHaveLength(1);
 });
 
 describe('calls about different records', () => {

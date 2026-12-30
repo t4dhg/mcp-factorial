@@ -133,7 +133,7 @@ export function registerTrainingTool(server: McpServer) {
 
           case 'delete': {
             if (!args.id) return textResponse('Error: id is required');
-            const check = checkConfirmation('delete_training', args.confirm);
+            const check = checkConfirmation('delete_training', args.confirm, args.id);
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('delete_training', args.id, check.message));
             }
@@ -221,7 +221,7 @@ export function registerTrainingTool(server: McpServer) {
 
           case 'delete_session': {
             if (!args.id) return textResponse('Error: id is required');
-            const check = checkConfirmation('delete_session', args.confirm);
+            const check = checkConfirmation('delete_session', args.confirm, args.id);
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('delete_session', args.id, check.message));
             }
@@ -278,7 +278,7 @@ export function registerTrainingTool(server: McpServer) {
 
           case 'unenroll': {
             if (!args.id) return textResponse('Error: id (enrollment_id) is required');
-            const check = checkConfirmation('remove_enrollment', args.confirm);
+            const check = checkConfirmation('remove_enrollment', args.confirm, args.id);
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('remove_enrollment', args.id, check.message));
             }

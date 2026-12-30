@@ -1,4 +1,5 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
+import { clearShown, rememberQuestion } from '../../tools/questions.js';
 import { checkConfirmation } from '../../tools/shared.js';
 import {
   type OperationName,
@@ -25,6 +26,9 @@ describe('Write Safety Module', () => {
       // permissive default policy, making its `confirm` parameter inert.
       const gatedOperations = [
         'terminate_employee',
+        'repeat_employee',
+        'update_employee',
+        'update_team',
         'delete_team',
         'delete_location',
         'delete_shift',
@@ -72,11 +76,12 @@ describe('Write Safety Module', () => {
 
     it('should have policies for low-risk operations', () => {
       expect(OPERATION_POLICIES.update_employee).toBeDefined();
-      expect(OPERATION_POLICIES.update_employee.risk).toBe(OperationRisk.LOW);
-      expect(OPERATION_POLICIES.update_employee.requiresConfirmation).toBe(false);
+      expect(OPERATION_POLICIES.update_project).toBeDefined();
+      expect(OPERATION_POLICIES.update_project.risk).toBe(OperationRisk.LOW);
+      expect(OPERATION_POLICIES.update_project.requiresConfirmation).toBe(false);
 
-      expect(OPERATION_POLICIES.update_team).toBeDefined();
-      expect(OPERATION_POLICIES.update_team.risk).toBe(OperationRisk.LOW);
+      expect(OPERATION_POLICIES.update_location).toBeDefined();
+      expect(OPERATION_POLICIES.update_location.risk).toBe(OperationRisk.LOW);
     });
 
     it('should include impactDescription for each policy', () => {
@@ -178,7 +183,7 @@ describe('Write Safety Module', () => {
       for (const key of Object.keys(OPERATION_POLICIES)) {
         // Operation names should be verb_entity format
         expect(key).toMatch(
-          /^(create|update|delete|cancel|approve|reject|assign|archive|enroll|advance|terminate|add|remove|upload|clock|backfill)_[a-z_]+$/
+          /^(create|update|delete|cancel|approve|reject|assign|archive|enroll|advance|terminate|add|remove|upload|clock|backfill|repeat)_[a-z_]+$/
         );
       }
     });
@@ -207,8 +212,8 @@ describe('Write Safety Module', () => {
     });
 
     it('should return false for low-risk operations', () => {
-      expect(requiresConfirmation('update_employee')).toBe(false);
-      expect(requiresConfirmation('update_team')).toBe(false);
+      expect(requiresConfirmation('update_project')).toBe(false);
+      expect(requiresConfirmation('update_location')).toBe(false);
       expect(requiresConfirmation('create_shift')).toBe(false);
     });
 
@@ -240,7 +245,7 @@ describe('Write Safety Module', () => {
     });
 
     it('should return null for low-risk operations', () => {
-      const message = getWarningMessage('update_employee');
+      const message = getWarningMessage('update_project');
       expect(message).toBeNull();
     });
 
@@ -285,9 +290,80 @@ describe('Write Safety Module', () => {
 describe('checkConfirmation', () => {
   const gated = Object.entries(OPERATION_POLICIES).filter(([, p]) => p.requiresConfirmation);
 
-  it.each(gated.map(([name]) => name as OperationName))('%s asks unless confirm is true', name => {
-    expect(checkConfirmation(name).needsConfirmation).toBe(true);
-    expect(checkConfirmation(name, false).needsConfirmation).toBe(true);
-    expect(checkConfirmation(name, true).needsConfirmation).toBe(false);
+  const asks = (...given: Parameters<typeof checkConfirmation>) =>
+    checkConfirmation(...given).needsConfirmation;
+  const show = (name: OperationName, id: number | undefined, change = '') =>
+    rememberQuestion(name, id, { change });
+
+  beforeEach(() => {
+    clearShown();
+    vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  it.each(gated.map(([name]) => name as OperationName))(
+    '%s asks until its question is answered, and again after that',
+    name => {
+      expect(asks(name, undefined, 7)).toBe(true);
+      expect(asks(name, false, 7)).toBe(true);
+      // Nobody saw a question yet
+      expect(asks(name, true, 7)).toBe(true);
+      show(name, 7);
+      expect(asks(name, undefined, 7)).toBe(true);
+      expect(asks(name, true, 7)).toBe(false);
+      expect(asks(name, true, 7)).toBe(true);
+    }
+  );
+
+  it('says why a confirmation did not count, and only when there was one', () => {
+    const said = (confirm?: boolean) => {
+      const check = checkConfirmation('delete_team', confirm, 7);
+      return check.needsConfirmation ? check.message : '';
+    };
+    expect(said(true)).toContain('not as the answer to this question');
+    expect(said()).not.toContain('not as the answer');
+    expect(said()).toContain('Nothing has been changed.');
+  });
+
+  it('takes no answer to a question about something else', () => {
+    show('delete_team', 7, 'A');
+    expect(asks('delete_team', true, 8, 'A')).toBe(true);
+    expect(asks('delete_location', true, 7, 'A')).toBe(true);
+    expect(asks('delete_team', true, 7, 'B')).toBe(true);
+    expect(asks('delete_team', true, 7)).toBe(true);
+    // None of them used up the question
+    expect(asks('delete_team', true, 7, 'A')).toBe(false);
+  });
+
+  it('takes only the last question about a record, and each one about a new record', () => {
+    show('delete_team', 7, 'A');
+    show('delete_team', 7, 'B');
+    expect(asks('delete_team', true, 7, 'A')).toBe(true);
+    expect(asks('delete_team', true, 7, 'B')).toBe(false);
+    show('repeat_employee', undefined, 'A');
+    show('repeat_employee', undefined, 'B');
+    expect(asks('repeat_employee', true, undefined, 'A')).toBe(false);
+    expect(asks('repeat_employee', true, undefined, 'B')).toBe(false);
+  });
+
+  it('takes no answer from under another credential', () => {
+    show('delete_team', 7);
+    // From now on the key may not write, and nobody is logged in
+    vi.stubEnv('FACTORIAL_AUTH_MODE', 'oauth');
+    expect(asks('delete_team', true, 7)).toBe(true);
+  });
+
+  it.each([
+    [14, false],
+    [16, true],
+    [-16, true],
+  ])('%s minutes after the question, asks again: %s', (minutes, again) => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    show('delete_team', 7);
+    vi.setSystemTime(Date.now() + minutes * 60_000);
+    expect(asks('delete_team', true, 7)).toBe(again);
   });
 });

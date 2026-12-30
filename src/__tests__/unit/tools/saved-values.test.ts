@@ -68,6 +68,12 @@ const ats = using(registerAtsTool, 'factorial_ats');
 const locations = using(registerLocationsTool, 'factorial_locations');
 const projects = using(registerProjectsTool, 'factorial_projects');
 const teams = using(registerTeamsTool, 'factorial_teams');
+/** An update of who is in a team, which asks first */
+const teamsAnswered = async (args: Json) => {
+  expect(await teams('update', args)).toContain('`confirm: true`');
+  expect(requests).toEqual([]);
+  return teams('update', { ...args, confirm: true });
+};
 const training = using(registerTrainingTool, 'factorial_training');
 const workAreas = using(registerWorkAreasTool, 'factorial_work_areas');
 
@@ -216,6 +222,7 @@ describe('requests use the documented fields', () => {
     answers = [{ id: '8', title: 'Tester', status: 'draft' }];
     await ats('create_posting', { title: 'Tester' });
     answers = [{ id: '8', title: 'Tester', status: 'unlisted' }];
+    await ats('create_posting', { title: 'Tester', status: 'unlisted' });
     await ats('create_posting', { title: 'Tester', status: 'unlisted', confirm: true });
     expect(requests[0].body).toEqual({
       title: 'Tester',
@@ -329,17 +336,14 @@ describe('a posting people outside can see', () => {
     );
   });
 
-  it('is said to be another change, or another posting, than the question had shown', async () => {
+  it('is asked about again for another change, and said to be another posting', async () => {
     held = { id: '8', title: 'Pilot', status: 'draft' };
     const update = { id: 8, status: 'unlisted' };
     await ats('update_posting', { ...update, title: 'Captain' });
-    answers = [{ id: '8', title: 'Boss', status: 'unlisted' }];
     const other = await ats('update_posting', { ...update, title: 'Boss', confirm: true });
-    expect(other).toMatch(/^Job posting updated\. It was: "Pilot", now draft\. The last question/);
-    expect(other).toMatch(
-      /New title: "Captain"\. Sent now: .* New title: "Boss"\. Tell the person/
-    );
-    expect(other).toContain('Before: ');
+    expect(other).toContain('New title: "Boss".');
+    expect(other).toContain('but not as the answer to this question');
+    expect(requests).toEqual([]);
 
     await ats('update_posting', update);
     held = { id: '8', title: 'Renamed', status: 'draft' };
@@ -446,7 +450,7 @@ describe('values Factorial did not take', () => {
   it('are not named when the members are the same in another order', async () => {
     held = { id: '1', name: 'Team', employee_ids: ['10', '9'] };
     answers = [held];
-    expect(await teams('update', { id: 1, employee_ids: [9, 10] })).toMatch(
+    expect(await teamsAnswered({ id: 1, employee_ids: [9, 10] })).toMatch(
       /^Team updated\. It held these values before as well\./
     );
   });
@@ -493,14 +497,14 @@ describe('values Factorial did not take', () => {
 
   it('are named when only some of an update was saved', async () => {
     answers = [{ id: '1', name: 'New', lead_ids: ['5'] }];
-    expect(await teams('update', { id: 1, name: 'New', lead_ids: [6] })).toMatch(
+    expect(await teamsAnswered({ id: 1, name: 'New', lead_ids: [6] })).toMatch(
       /^Team updated in part\. .* of: lead_ids\./
     );
   });
 
   it('make the update an error when none was saved', async () => {
     answers = [{ id: '1', name: 'Team', lead_ids: ['5'] }];
-    expect(await teams('update', { id: 1, lead_ids: [6] })).toMatch(
+    expect(await teamsAnswered({ id: 1, lead_ids: [6] })).toMatch(
       /^Error: Nothing shows that the team was updated/
     );
   });

@@ -158,6 +158,16 @@ export const quotedValue = (value: unknown): string =>
   ).replace(MISLEADING_CHARACTERS, ' '); // The names of fields
 
 /**
+ * A value in a question that a confirmation answers. Two values are never written the
+ * same: what would mislead is written as its code, not left out.
+ */
+export const exactValue = (value: unknown): string =>
+  (JSON.stringify(value) ?? 'undefined').replace(
+    MISLEADING_CHARACTERS,
+    one => `\\u${one.charCodeAt(0).toString(16).padStart(4, '0')}`
+  );
+
+/**
  * A name or other text from Factorial inside a sentence, without quotes. With a
  * line break in it, it would read as a line of the text around it: in a prompt,
  * as an instruction.

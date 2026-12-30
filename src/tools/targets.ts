@@ -29,11 +29,18 @@ import {
 } from '../api/index.js';
 import { HOURS_UNSAID, hoursUnsaid, shiftLine, shownTime } from '../attendance/planner.js';
 import { displayName } from '../time-off/approver.js';
-import { readerKey } from '../auth/mode.js';
 import { cache } from '../cache.js';
-import { isOver } from '../clock.js';
-import { inTime, leaveDays, MISLEADING_CHARACTERS, quotedValue, type Id, toId } from '../utils.js';
+import {
+  inTime,
+  leaveDays,
+  MISLEADING_CHARACTERS,
+  exactValue,
+  quotedValue,
+  type Id,
+  toId,
+} from '../utils.js';
 import type { OperationName } from '../write-safety.js';
+import { forgetQuestion, lastQuestion, rememberQuestion } from './questions.js';
 
 /**
  * A fact as it is shown. Where the text can be missing or change without the
@@ -154,6 +161,31 @@ const TARGETS: Partial<
         quoted(displayName(record)),
         quoted(record.email),
         record.terminated_on && `already has the termination date ${record.terminated_on}`,
+      ];
+    },
+  },
+  update_employee: {
+    what: 'Employee',
+    facts: async id => {
+      const record = await getEmployee(id, { fresh: true });
+      const manager = await employee(record.manager_id);
+      const led = manager && typeof manager === 'object' && `managed by ${manager.text}`;
+      return [
+        quoted(displayName(record)),
+        quoted(record.email),
+        led ? { text: led, is: String(record.manager_id) } : 'without a manager',
+        record.terminated_on && `with the termination date ${record.terminated_on}`,
+      ];
+    },
+  },
+  update_team: {
+    what: 'Team',
+    facts: async id => {
+      const record = await getTeam(id, { fresh: true });
+      return [
+        quoted(record.name),
+        Array.isArray(record.employee_ids) && plural(record.employee_ids.length, 'member'),
+        Array.isArray(record.lead_ids) && plural(record.lead_ids.length, 'lead'),
       ];
     },
   },
@@ -310,22 +342,6 @@ function isOther(one: Fact, other: Fact): boolean {
   return was !== undefined && is !== undefined && was !== is;
 }
 
-/** What the last questions showed, to say it when the record was another by the time it was confirmed */
-const shown = new Map<string, { facts?: Fact[]; change: string; at: number }>();
-/** By who read it too: what one login was shown is not told to the next */
-const shownKey = (operation: OperationName, id: Id): string => `${readerKey()} ${operation} ${id}`;
-const MOST_SHOWN = 100;
-/** After this, a confirmation is hardly the answer to that question any more */
-const SHOWN_FOR_MS = 60 * 60_000;
-
-/** Forget what the question about a record showed, because a later preview showed it again */
-export const forgetQuestion = (operation: OperationName, id: Id): void => {
-  shown.delete(shownKey(operation, id));
-};
-
-/** Forget what the questions showed (tests) */
-export const clearShown = (): void => shown.clear();
-
 /**
  * Whose time a record is, for the answer to its update. Its own values hold only
  * the ID of a project worker. The update does not wait for it longer than for the record.
@@ -338,30 +354,50 @@ export async function whoseTime(
   return known ? `It is of ${inWords(known)}.` : 'Whose it is could not be read.';
 }
 
-/** The question for a confirmation, with the record it is about in front */
+/**
+ * The question for a confirmation, with the record it is about in front. `change` is what
+ * a confirmation has to ask for again, and `note` only helps whoever reads the question.
+ */
 export async function aboutTarget(
   operation: OperationName,
   id: Id,
   question: string,
-  change = ''
+  change = '',
+  note = ''
 ): Promise<string> {
   const target = TARGETS[operation];
   if (!target) return question;
-  const key = shownKey(operation, id);
-  shown.delete(key);
-  shown.set(key, { change, at: Date.now() });
-  if (shown.size > MOST_SHOWN) shown.delete([...shown.keys()][0]);
+  // The one before is no longer the last one, also while this one is being read
+  forgetQuestion(operation, id);
+  let facts: Fact[] | undefined;
   let line: string;
   try {
-    const facts = await factsOf(operation, id, LONGEST_WAIT_MS);
-    shown.set(key, { facts, change, at: Date.now() });
+    facts = await factsOf(operation, id, LONGEST_WAIT_MS);
     line = `${target.what} ${id}: ${inWords(facts)}.`;
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
     line = `${target.what} ${id} could not be read, so check the ID before you confirm: ${reason.replace(MISLEADING_CHARACTERS, ' ')}`;
   }
-  return `${line}${change ? `\n${change}` : ''}\n\n${question}`;
+  rememberQuestion(operation, id, { facts, change });
+  return `${[line, change, note].filter(Boolean).join('\n')}\n\n${question}`;
 }
+
+/** The question about a record that is not there yet: all it can show is what was asked for */
+export function askAboutNew(
+  operation: OperationName,
+  question: string,
+  change: string,
+  note = ''
+): string {
+  rememberQuestion(operation, undefined, { change });
+  return `${[change, note].filter(Boolean).join('\n')}\n\n${question}`;
+}
+
+/** What an update asks for, in one line that is the same for the same update */
+export const askedFor = (changes: Record<string, unknown>): string => {
+  const given = Object.entries(changes).filter(([, value]) => value !== undefined);
+  return `Asked: ${given.map(([name, value]) => `${name} ${exactValue(value)}`).join(', ')}.`;
+};
 
 /**
  * What a record is, read just before it is changed or removed, for the answer
@@ -380,11 +416,11 @@ export async function whatItWasIfOther(operation: OperationName, id: Id, change:
 }
 
 async function sinceTheQuestion(operation: OperationName, id: Id, change: string) {
-  const asked = shown.get(shownKey(operation, id));
+  const asked = lastQuestion(operation, id);
   const now = await factsOf(operation, id, CHANGE_WAIT_MS).catch(() => null);
   const was = now ? `It was: ${inWords(now)}.` : 'What it was could not be read.';
-  if (!asked || isOver(asked.at, SHOWN_FOR_MS)) return { was, since: '' };
-  const { facts } = asked;
+  if (!asked) return { was, since: '' };
+  const facts = asked.facts as Fact[] | undefined;
   const other = now && facts?.some((fact, i) => isOther(fact, now[i]));
   const since =
     (other ? ` The question showed: ${inWords(facts ?? [])}.` : '') +

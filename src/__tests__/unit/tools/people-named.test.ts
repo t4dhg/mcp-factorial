@@ -4,7 +4,7 @@ import { clearCache } from '../../../api.js';
 import { registerEmployeesTool } from '../../../tools/employees.js';
 import { registerProjectsTool } from '../../../tools/projects.js';
 import { registerTeamsTool } from '../../../tools/teams.js';
-import { callText, connect, inventEmployees } from '../../helpers/stand-in.js';
+import { callAnswered, callText, connect, inventEmployees } from '../../helpers/stand-in.js';
 
 /** 2 and 3 have the same name, and 3 has left; Factorial calls 4 active after the last day */
 const people = () => {
@@ -57,7 +57,7 @@ describe('a write that names people says who they are', () => {
   });
 
   const heading = async (tool: string, args: Record<string, unknown>) =>
-    (await callText(client, tool, args)).split('\n\n')[0];
+    (await callAnswered(client, tool, { ...args, confirm: true })).split('\n\n')[0];
   const update = (manager_id: number) =>
     heading('factorial_employees', { action: 'update', id: 2, manager_id });
 

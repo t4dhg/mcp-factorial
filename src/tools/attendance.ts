@@ -102,7 +102,8 @@ import {
   resolveEmployeeName,
   resolveTargetEmployeeId,
 } from '../attendance/identity.js';
-import { aboutTarget, forgetQuestion, whatItWas } from './targets.js';
+import { rememberQuestion } from './questions.js';
+import { aboutTarget, whatItWas } from './targets.js';
 import { payloadFingerprint, requireTargetConfirmation } from '../attendance/gate.js';
 
 const RETRY_NOTE =
@@ -766,7 +767,7 @@ export function registerAttendanceTool(server: McpServer) {
 
           case 'delete': {
             if (!args.id) return textResponse('Error: id is required');
-            const check = checkConfirmation('delete_shift', args.confirm);
+            const check = checkConfirmation('delete_shift', args.confirm, args.id);
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('delete_shift', args.id, check.message));
             }
@@ -781,7 +782,8 @@ export function registerAttendanceTool(server: McpServer) {
               token: args.confirmation_token,
             });
             if (!gate.proceed) {
-              forgetQuestion('delete_shift', args.id);
+              // The preview shows the shift, so it is the question that the next confirmation answers
+              rememberQuestion('delete_shift', args.id, { change: '' });
               return textResponse(gate.message);
             }
             const was = await whatItWas('delete_shift', args.id);

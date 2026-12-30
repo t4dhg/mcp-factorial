@@ -30,7 +30,15 @@ function capture(): {
   } as unknown as McpServer;
   registerTimeOffTool(fake);
   if (!handler) throw new Error('tool not registered');
-  return { handler, config: config as never };
+  const send = handler;
+  // A confirmation is the answer to a question, unless a token is
+  const answered: Handler = async (args, ...rest) => {
+    if (args.confirm !== true || args.confirmation_token) return send(args, ...rest);
+    const question = await send({ ...args, confirm: undefined }, ...rest);
+    const asked = question.content[0].text.includes('`confirm: true`');
+    return asked ? send(args, ...rest) : question;
+  };
+  return { handler: answered, config: config as never };
 }
 
 const TOKEN = /confirmation_token: ([0-9a-f]{32})/;

@@ -56,7 +56,7 @@ export function payloadFingerprint(payload: unknown): string {
  * confirms: a plan previewed as the logged-in user must not be executed with
  * the company API key because the login went away in between.
  */
-function recordedUnder(): string {
+export function recordedUnder(): string {
   try {
     const actor = writeActor();
     return actor.kind === 'user' ? `employee ${actor.login.employee_id}` : 'company';

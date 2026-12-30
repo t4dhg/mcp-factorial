@@ -5,7 +5,12 @@
  * token must not carry the old decision over to the new record.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { callText, connect, inventEmployees, type StandInRequest } from '../../helpers/stand-in.js';
+import {
+  callAnswered,
+  connect,
+  inventEmployees,
+  type StandInRequest,
+} from '../../helpers/stand-in.js';
 import { registerAttendanceTool } from '../../../tools/attendance.js';
 import { registerTimeOffTool } from '../../../tools/time-off.js';
 import { clearCache } from '../../../api.js';
@@ -154,9 +159,9 @@ const changes: Array<[string, Record<string, unknown>, string]> = [
 
 const confirmed = async (args: Record<string, unknown>, between: () => void) => {
   const client = await connect(registerAttendanceTool);
-  const preview = await callText(client, 'factorial_attendance', args);
+  const preview = await callAnswered(client, 'factorial_attendance', args);
   between();
-  const answer = await callText(client, 'factorial_attendance', {
+  const answer = await callAnswered(client, 'factorial_attendance', {
     ...args,
     confirmation_token: TOKEN.exec(preview)?.[1],
   });
@@ -195,8 +200,8 @@ describe('a shift that changed after the preview', () => {
 
   it.each(shiftCalls)('%s: goes through when nothing changed', async (_name, args) => {
     const client = await connect(registerAttendanceTool);
-    const preview = await callText(client, 'factorial_attendance', args);
-    await callText(client, 'factorial_attendance', {
+    const preview = await callAnswered(client, 'factorial_attendance', args);
+    await callAnswered(client, 'factorial_attendance', {
       ...args,
       confirmation_token: TOKEN.exec(preview)?.[1],
     });
@@ -245,11 +250,11 @@ describe('a token of another call', () => {
     async ({ args, other }) => {
       if (args.action === 'clock_out') shift.clock_out = null;
       const client = await connect(registerAttendanceTool);
-      const preview = await callText(client, 'factorial_attendance', args);
+      const preview = await callAnswered(client, 'factorial_attendance', args);
       const confirmation_token = TOKEN.exec(preview)?.[1];
       expect(confirmation_token, preview).toBeDefined();
       const changed = { ...args, ...other, confirmation_token };
-      const answer = await callText(client, 'factorial_attendance', changed);
+      const answer = await callAnswered(client, 'factorial_attendance', changed);
       expect(TOKEN.exec(answer)?.[1]).not.toBe(confirmation_token);
       expect(answer).toMatch(TOKEN);
       expect(writes).toEqual([]);
@@ -265,7 +270,7 @@ it('asks before a shift is deleted, and says what it was, with the clock time', 
   });
   const client = await connect(registerAttendanceTool);
   for (const confirm of [undefined, true]) {
-    const text = await callText(client, 'factorial_attendance', {
+    const text = await callAnswered(client, 'factorial_attendance', {
       action: 'delete',
       id: 555,
       confirm,
@@ -315,7 +320,7 @@ describe('clocking somebody else out now', () => {
     const client = await connect(registerAttendanceTool);
     shift.employee_id = '2';
     open = [work()];
-    const preview = await callText(client, 'factorial_attendance', args);
+    const preview = await callAnswered(client, 'factorial_attendance', args);
     expect(preview).toContain('Nothing is open for this person');
   });
 
@@ -323,7 +328,7 @@ describe('clocking somebody else out now', () => {
     openStatus = 500;
     const client = await connect(registerAttendanceTool);
     const own = { action: 'clock_out', employee_id: 1 };
-    const answer = await callText(client, 'factorial_attendance', own);
+    const answer = await callAnswered(client, 'factorial_attendance', own);
     expect(answer).not.toContain('look at status first');
     expect(writes).toHaveLength(1);
   });
@@ -430,8 +435,8 @@ it('says after the own entry of a past day that it is after the last day, and no
   const own = { action: 'clock_in', employee_id: 1 };
   const past = { ...own, date: '2026-03-02', time: '09:00' };
   const words = 'The last day of this person at the company is 2026-02-27';
-  expect(await callText(client, 'factorial_attendance', past)).toContain(words);
-  expect(await callText(client, 'factorial_attendance', own)).not.toContain(words);
+  expect(await callAnswered(client, 'factorial_attendance', past)).toContain(words);
+  expect(await callAnswered(client, 'factorial_attendance', own)).not.toContain(words);
   expect(writes).toHaveLength(2);
 });
 
@@ -502,7 +507,7 @@ describe('an edit request for a shift', () => {
   it("warns when the shift is another person's", async () => {
     const client = await connect(registerAttendanceTool);
     const args = { ...shiftCalls[2][1], employee_id: 2 };
-    const preview = await callText(client, 'factorial_attendance', args);
+    const preview = await callAnswered(client, 'factorial_attendance', args);
     expect(preview).toContain('for Person 2 (2)');
     expect(preview).toContain('it belongs to Person 3 (3), NOT to the person');
     expect(writes).toEqual([]);
@@ -510,7 +515,7 @@ describe('an edit request for a shift', () => {
 
   it('says nothing of the kind for their own shift', async () => {
     const client = await connect(registerAttendanceTool);
-    const preview = await callText(client, 'factorial_attendance', shiftCalls[2][1]);
+    const preview = await callAnswered(client, 'factorial_attendance', shiftCalls[2][1]);
     expect(preview).not.toContain('belongs to');
   });
 
@@ -523,7 +528,7 @@ describe('an edit request for a shift', () => {
   it('shows no detail that the shift does not hold', async () => {
     const client = await connect(registerAttendanceTool);
     for (const args of shiftCalls.map(([, call]) => call)) {
-      const preview = await callText(client, 'factorial_attendance', args);
+      const preview = await callAnswered(client, 'factorial_attendance', args);
       expect(preview).toContain('2026-03-02 09:00-17:00');
       expect(preview).not.toMatch(/17:00 \(|null|workable/);
     }
@@ -538,7 +543,7 @@ describe('an edit request for a shift', () => {
   it('still warns when the owner of the shift cannot be read', async () => {
     shift.employee_id = '99';
     const client = await connect(registerAttendanceTool);
-    const preview = await callText(client, 'factorial_attendance', shiftCalls[2][1]);
+    const preview = await callAnswered(client, 'factorial_attendance', shiftCalls[2][1]);
     expect(preview).toContain('it belongs to employee (99), NOT to the person');
     expect(preview).toMatch(TOKEN);
   });
@@ -546,7 +551,7 @@ describe('an edit request for a shift', () => {
   it('says that the owner was not checked when the shift cannot be read', async () => {
     shiftStatus = 404;
     const client = await connect(registerAttendanceTool);
-    const preview = await callText(client, 'factorial_attendance', shiftCalls[2][1]);
+    const preview = await callAnswered(client, 'factorial_attendance', shiftCalls[2][1]);
     expect(preview).toMatch(/whose it is was not checked: \S.*\n/);
     expect(preview).toMatch(TOKEN);
   });
@@ -562,9 +567,9 @@ describe('a leave decided for another approver', () => {
 
   const decided = async (between: () => void, more: Record<string, unknown> = {}) => {
     const client = await connect(registerTimeOffTool);
-    const preview = await callText(client, 'factorial_time_off', { ...args, ...more });
+    const preview = await callAnswered(client, 'factorial_time_off', { ...args, ...more });
     between();
-    const answer = await callText(client, 'factorial_time_off', {
+    const answer = await callAnswered(client, 'factorial_time_off', {
       ...args,
       ...more,
       confirmation_token: TOKEN.exec(preview)?.[1],
@@ -625,7 +630,10 @@ describe('a leave decided for another approver', () => {
 
   it('a refusal does not tell the leave type to somebody who is not the approver', async () => {
     const client = await connect(registerTimeOffTool);
-    const refusal = await callText(client, 'factorial_time_off', { action: 'approve', id: 301 });
+    const refusal = await callAnswered(client, 'factorial_time_off', {
+      action: 'approve',
+      id: 301,
+    });
     expect(refusal).toContain('Refused');
     expect(refusal).not.toContain('Holidays');
   });
@@ -633,12 +641,12 @@ describe('a leave decided for another approver', () => {
 
 it('a live clock-in says which moment is recorded', async () => {
   const client = await connect(registerAttendanceTool);
-  const preview = await callText(client, 'factorial_attendance', {
+  const preview = await callAnswered(client, 'factorial_attendance', {
     action: 'clock_in',
     employee_id: 3,
   });
   expect(preview).toContain('what is recorded is the moment of the confirming call');
-  const declared = await callText(client, 'factorial_attendance', {
+  const declared = await callAnswered(client, 'factorial_attendance', {
     action: 'clock_in',
     employee_id: 3,
     date: '2026-03-02',

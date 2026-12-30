@@ -354,7 +354,7 @@ export function registerProjectsTool(server: McpServer) {
 
           case 'delete': {
             if (!args.id) return textResponse('Error: id is required');
-            const check = checkConfirmation('delete_project', args.confirm);
+            const check = checkConfirmation('delete_project', args.confirm, args.id);
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('delete_project', args.id, check.message));
             }
@@ -453,7 +453,7 @@ export function registerProjectsTool(server: McpServer) {
 
           case 'delete_task': {
             if (!args.id) return textResponse('Error: id is required');
-            const check = checkConfirmation('delete_task', args.confirm);
+            const check = checkConfirmation('delete_task', args.confirm, args.id);
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('delete_task', args.id, check.message));
             }
@@ -510,7 +510,7 @@ export function registerProjectsTool(server: McpServer) {
 
           case 'remove_worker': {
             if (!args.id) return textResponse('Error: id (project_worker_id) is required');
-            const check = checkConfirmation('remove_project_worker', args.confirm);
+            const check = checkConfirmation('remove_project_worker', args.confirm, args.id);
             if (check.needsConfirmation) {
               return textResponse(
                 await aboutTarget('remove_project_worker', args.id, check.message)
@@ -633,7 +633,7 @@ export function registerProjectsTool(server: McpServer) {
 
           case 'delete_time': {
             if (!args.id) return textResponse('Error: id is required');
-            const check = checkConfirmation('delete_time', args.confirm);
+            const check = checkConfirmation('delete_time', args.confirm, args.id);
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('delete_time', args.id, check.message));
             }

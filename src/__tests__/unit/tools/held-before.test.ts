@@ -10,7 +10,7 @@ import { registerProjectsTool } from '../../../tools/projects.js';
 import { registerTeamsTool } from '../../../tools/teams.js';
 import { registerTrainingTool } from '../../../tools/training.js';
 import { registerWorkAreasTool } from '../../../tools/work-areas.js';
-import { callText, connect } from '../../helpers/stand-in.js';
+import { callAnswered, callText, connect } from '../../helpers/stand-in.js';
 
 let records: Record<string, Record<string, unknown>>;
 let log: string[];
@@ -56,9 +56,10 @@ afterEach(() => {
 });
 
 const teams = async (args: object) =>
-  callText(await connect(registerTeamsTool), 'factorial_teams', {
+  callAnswered(await connect(registerTeamsTool), 'factorial_teams', {
     action: 'update',
     id: 1,
+    confirm: true,
     ...args,
   });
 

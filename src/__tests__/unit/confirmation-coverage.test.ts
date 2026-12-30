@@ -112,15 +112,15 @@ function caseArms(source: string): Array<{ action: string; body: string }> {
 /** A gate as every handler writes it: its answer decides, and the next thing is to stop */
 const OBEYED = {
   confirm:
-    /\bconst (\w+) = checkConfirmation\(\s*'\w+',\s*args\.confirm\s*\);\s*if \(\1\.needsConfirmation\) \{\s*return /g,
+    /\bconst (\w+) = checkConfirmation\(\s*(?:'\w+'|operation),\s*args\.confirm,\s*(?:args\.id|id|undefined)(?:,\s*change)?\s*\);\s*if \(\1\.needsConfirmation\) \{\s*return /g,
   token:
-    /\bconst (\w+) = requireTargetConfirmation\(\{(?:(?!requireTargetConfirmation)[\s\S])*?\n\s*\}\);\s*if \(!\1\.proceed\) (?:return |\{(?:\s*forgetQuestion\([^;]*;)?\s*return )/g,
+    /\bconst (\w+) = requireTargetConfirmation\(\{(?:(?!requireTargetConfirmation)[\s\S])*?\n\s*\}\);\s*if \(!\1\.proceed\) (?:return |\{(?:\s*(?:\/\/.*\s*)?(?:forget|remember)Question\([^;]*;)?\s*return )/g,
 };
 
 /** What a failure says, because a gate that is there can be refused too */
 const HOW =
   'Write the gate before the write, not inside another block, and stop at once: ' +
-  "`const check = checkConfirmation('operation', args.confirm); if (check.needsConfirmation) { return ...` or " +
+  "`const check = checkConfirmation('operation', args.confirm, args.id); if (check.needsConfirmation) { return ...` or " +
   '`const gate = requireTargetConfirmation({ ... }); if (!gate.proceed) return ...`. Found otherwise in:';
 
 const naming = (names: string[]) => new RegExp(`\\b(?:${names.join('|')})\\b`);
@@ -440,7 +440,7 @@ describe('Confirmation coverage across tool handlers', () => {
 
 describe('What the guard takes for a gate', () => {
   const confirm = (rest: string) =>
-    `case 'x': {\n const check = checkConfirmation('delete_team', args.confirm);\n${rest}`;
+    `case 'x': {\n const check = checkConfirmation('delete_team', args.confirm, args.id);\n${rest}`;
   const stop = 'if (check.needsConfirmation) {\n return textResponse(check.message);\n }\n';
   const token = (rest: string) =>
     `case 'x': {\n const gate = requireTargetConfirmation({\n token,\n });\n${rest}`;

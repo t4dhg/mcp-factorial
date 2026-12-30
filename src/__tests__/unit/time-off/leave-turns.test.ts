@@ -85,6 +85,11 @@ afterEach(() => {
 
 const together = async (...calls: Array<Record<string, unknown>>) => {
   const client = await connect(registerTimeOffTool);
+  // What has to be asked first is asked before any of them is sent
+  for (const args of calls.filter(({ confirm }) => confirm)) {
+    const question = await callText(client, 'factorial_time_off', { ...args, confirm: undefined });
+    expect(question).toContain('`confirm: true`');
+  }
   return Promise.all(calls.map(args => callText(client, 'factorial_time_off', args)));
 };
 const create = (employee_id: number) => ({

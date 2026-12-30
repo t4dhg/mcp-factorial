@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { callText, connect } from '../../helpers/stand-in.js';
+import { callAnswered, connect } from '../../helpers/stand-in.js';
 import { registerTrainingTool } from '../../../tools/training.js';
 
 describe('factorial_training unenroll', () => {
@@ -23,7 +23,7 @@ describe('factorial_training unenroll', () => {
   });
 
   const unenroll = async (args = {}) =>
-    callText(await connect(registerTrainingTool), 'factorial_training', {
+    callAnswered(await connect(registerTrainingTool), 'factorial_training', {
       action: 'unenroll',
       id: 31,
       ...args,
@@ -65,7 +65,7 @@ describe('factorial_training unenroll', () => {
   });
 
   it('does not try to enroll somebody at a path that could take the id for another person', async () => {
-    await callText(await connect(registerTrainingTool), 'factorial_training', {
+    await callAnswered(await connect(registerTrainingTool), 'factorial_training', {
       action: 'enroll',
       training_id: 1,
       employee_id: 5,
@@ -80,7 +80,7 @@ describe('factorial_training enroll', () => {
   const enroll = async (status: number) => {
     vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
     vi.stubGlobal('fetch', async () => Response.json({ errors: ['No'] }, { status }));
-    return callText(await connect(registerTrainingTool), 'factorial_training', {
+    return callAnswered(await connect(registerTrainingTool), 'factorial_training', {
       action: 'enroll',
       training_id: 1,
       employee_id: 5,
