@@ -400,3 +400,63 @@ describe('factorial_employees create', () => {
     expect(await create()).toContain('does not show the value given for: email, manager_id.');
   });
 });
+
+describe('who joined between two days', () => {
+  let people: ReturnType<typeof inventEmployees>;
+  beforeEach(() => {
+    clearCache();
+    vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
+    people = inventEmployees(5);
+    ['2026-01-01', '2026-03-31T10:00:00Z', '2026-04-01', null, '2025-12-31'].forEach(
+      (date, i) => (people[i].seniority_calculation_date = date)
+    );
+    people[1].active = false;
+    vi.stubGlobal('fetch', standInFetch({ '/employees/employees': people }));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+  const list = async (args: Record<string, unknown>) =>
+    callText(await connect(registerEmployeesTool), 'factorial_employees', {
+      action: 'list',
+      ...args,
+    });
+
+  it('shows them with the date, both days counted, and says who has no date', async () => {
+    const text = await list({ joined_from: '2026-01-01', joined_to: '2026-03-31' });
+    expect(listedIds(text)).toEqual(['1', '2']);
+    expect(text).toContain('"seniority_calculation_date":"2026-03-31T10:00:00Z"');
+    expect(text).toContain('with joined_from 2026-01-01 and joined_to 2026-03-31');
+    expect(text).toContain('(seniority_calculation_date) for 1 of the people looked at');
+    expect(text).toContain('Not active, such as somebody who has left: 1 of the 2');
+  });
+
+  it('takes one of the two days, and a search with none found', async () => {
+    expect(listedIds(await list({ joined_from: '2026-04-01' }))).toEqual(['3']);
+    const until = await list({ joined_to: '2025-12-31' });
+    expect(listedIds(until)).toEqual(['5']);
+    expect(until).toContain('"seniority_calculation_date":"2025-12-31"');
+    const day = '2026-01-01';
+    expect(listedIds(await list({ joined_from: day, joined_to: day }))).toEqual(['1']);
+    const none = await list({ action: 'search', query: 'Person 4', joined_from: '2026-01-01' });
+    expect(none).toContain('No employees found');
+    expect(none).toContain('(seniority_calculation_date) for 1');
+  });
+
+  it('leaves a list without the two as it was', async () => {
+    const text = await list({});
+    expect(text).not.toContain('seniority_calculation_date');
+    expect(text).not.toContain('seniority counts from');
+  });
+
+  it('refuses days the wrong way round, and a field that is gone', async () => {
+    const wrong = await list({ joined_from: '2026-04-01', joined_to: '2026-03-01' });
+    expect(wrong).toContain('joined_from 2026-04-01 is after joined_to 2026-03-01');
+    expect(await list({ joined_from: '2026-02-30' })).toContain('This day does not exist');
+    people.forEach(person => delete person.seniority_calculation_date);
+    expect(await list({ joined_from: '2026-04-01' })).toContain(
+      'without seniority_calculation_date'
+    );
+  });
+});

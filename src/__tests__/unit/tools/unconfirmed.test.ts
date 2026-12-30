@@ -48,7 +48,7 @@ function valueFor(action: string, name: string, schema: Property): unknown {
   if (/clock_out|time_to/.test(name)) return '10:00';
   if (/clock_in|^time/.test(name)) return '09:00';
   if (/exclude/.test(name)) return '2026-03-03';
-  if (/date|_on$|_at$|^from$|^to$/.test(name)) return '2026-03-02';
+  if (/date|_on$|_at$|^from$|^to$|^joined_/.test(name)) return '2026-03-02';
   if (/dir$/.test(name)) return '/nonexistent/folder';
   return 'Placeholder';
 }

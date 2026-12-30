@@ -19,7 +19,7 @@ import {
   updateEmployee,
   terminateEmployee,
 } from '../api/index.js';
-import { idParam } from '../schemas/shared.js';
+import { dateString, idParam } from '../schemas/shared.js';
 
 export function registerEmployeesTool(server: McpServer) {
   server.registerTool(
@@ -58,6 +58,14 @@ export function registerEmployeesTool(server: McpServer) {
         manager_id: idParam
           .optional()
           .describe('Manager ID. list and search show only the people of that manager'),
+        joined_from: dateString
+          .optional()
+          .describe(
+            'First day, YYYY-MM-DD. list and search show only the people who joined from then on, by the date that their seniority counts from, which can be earlier than the contract'
+          ),
+        joined_to: dateString
+          .optional()
+          .describe('Last day, YYYY-MM-DD: only people who joined up to then'),
         terminated_on: z.string().optional().describe('Termination date (YYYY-MM-DD)'),
         termination_reason: z.string().optional().describe('Reason for termination'),
         confirm: z.boolean().optional().describe('Confirm high-risk operation'),
@@ -71,7 +79,15 @@ export function registerEmployeesTool(server: McpServer) {
             if (args.action === 'search' && !args.query) {
               return textResponse('Error: query is required for search action');
             }
+            const { joined_from, joined_to } = args;
+            if (joined_from && joined_to && joined_from > joined_to) {
+              return textResponse(
+                `Error: joined_from ${joined_from} is after joined_to ${joined_to}. Nothing was read.`
+              );
+            }
             const result = await listEmployees({
+              joined_from,
+              joined_to,
               query: args.query || undefined,
               team_id: args.team_id,
               location_id: args.location_id,
@@ -89,6 +105,9 @@ export function registerEmployeesTool(server: McpServer) {
               location_id: e.location_id,
               manager_id: e.manager_id,
               active: e.active,
+              ...((joined_from ?? joined_to) && {
+                seniority_calculation_date: e.seniority_calculation_date,
+              }),
               ...(e.terminated_on && { terminated_on: e.terminated_on }),
             }));
             const hidden = result.unlistedTeamMembers;
@@ -104,14 +123,23 @@ export function registerEmployeesTool(server: McpServer) {
                 : '') +
               (result.activeUnknown > 0
                 ? `Factorial does not say of ${result.activeUnknown} of the ${total} found in all whether they are active.\n\n`
+                : '') +
+              (result.undated > 0
+                ? `Factorial has no date that seniority counts from (seniority_calculation_date) for ${result.undated} of the people looked at, so they are not in this answer.\n\n`
                 : '');
             const { team_id, location_id, manager_id } = args;
-            const filters = narrowedBy({ team_id, location_id, manager_id });
+            const filters = narrowedBy({
+              team_id,
+              location_id,
+              manager_id,
+              joined_from,
+              joined_to,
+            });
             const matching = (args.query ? ` matching "${args.query}"` : '') + filters;
             if (args.query && result.meta.total === 0) {
               const elsewhere =
                 filters && `.${filters.replace(' with', ' Without')} there may be somebody.`;
-              return textResponse(`${note}No employees found${matching}${elsewhere}`);
+              return textResponse(`${note}${active}No employees found${matching}${elsewhere}`);
             }
             return textResponse(
               `${note}${active}Found ${result.data.length} employees${matching} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary, { of: result.data, fields: ['terminated_on'] })}`

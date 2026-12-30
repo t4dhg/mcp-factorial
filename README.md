@@ -669,7 +669,7 @@ The server implements exponential backoff for rate limits. If you're hitting lim
 
 ### Missing Data
 
-- **Hiring date**: Factorial has no `hired_on` field. Use `seniority_calculation_date` of the employee
+- **Hiring date**: Factorial has no `hired_on` field. Use `seniority_calculation_date` of the employee, or `joined_from` and `joined_to` of `factorial_employees` `list`
 - **Team membership**: Some employees may not be assigned to teams
 - **Empty responses**: Check if the resource exists in your Factorial account
 

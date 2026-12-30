@@ -47,6 +47,9 @@ export interface ListEmployeesOptions {
   manager_id?: Id;
   page?: number;
   limit?: number;
+  /** First and last day, YYYY-MM-DD, of the date that seniority counts from */
+  joined_from?: string;
+  joined_to?: string;
 }
 
 /**

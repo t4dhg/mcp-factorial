@@ -32,6 +32,8 @@ export interface EmployeePage extends PaginatedResponse<Employee> {
   /** Of all who match, not only of this page: how many are not active, and of how many it is not said */
   notActive: number;
   activeUnknown: number;
+  /** Of the people who match the other filters: how many have no date to compare with joined_from and joined_to */
+  undated: number;
 }
 
 /**
@@ -70,9 +72,22 @@ export async function listEmployees(options?: ListEmployeesOptions): Promise<Emp
       e => String(e.location_id) === locationId
     );
   }
+  const { joined_from: from, joined_to: to } = options ?? {};
+  let undated = 0;
+  if (from !== undefined || to !== undefined) {
+    const dated = withField(employees, 'seniority_calculation_date').filter(
+      e => e.seniority_calculation_date
+    );
+    undated = employees.length - dated.length;
+    employees = dated.filter(e => {
+      const joined = (e.seniority_calculation_date ?? '').slice(0, 10);
+      return (from === undefined || joined >= from) && (to === undefined || joined <= to);
+    });
+  }
 
   return {
     ...sliceForPagination(employees, buildPaginationParams(options)),
+    undated,
     unlistedTeamMembers,
     notActive: employees.filter(e => e.active === false).length,
     activeUnknown: employees.filter(e => typeof e.active !== 'boolean').length,
