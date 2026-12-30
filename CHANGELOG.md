@@ -38,6 +38,7 @@ What may need a change in how you use the server. Each point is described furthe
 - `factorial_attendance` `list` and `get` say that of a time such as `2000-01-01T09:00:00Z` only 09:00 counts, as the clock time at the person's location. `list` said that times are HH:MM, which reads as if the Z were true.
 - `factorial_attendance` `list` says when `start_on` is after `end_on`. It answered "Found 0 shifts".
 - The attendance prompts no longer say that the audit, the gaps or the day have already been read when that reading failed.
+- A write answered with 408 (Request Timeout) says that Factorial may have made the change all the same. It read as a refusal.
 - `factorial_documents` `list_folders` takes `folder_id` and gives only the folders directly inside it. It gave every folder.
 - `factorial_employees` `search`, and `factorial_documents` `search` by a person's name, stop with an error when Factorial no longer sends the names of people under the fields that this server knows. An empty preferred name was enough to say that nobody was found.
 - `factorial_time_off` `list_leaves` with `pending_for_me` says that `page` and `limit` do not apply.

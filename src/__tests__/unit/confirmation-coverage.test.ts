@@ -96,6 +96,48 @@ function caseArms(source: string): Array<{ action: string; body: string }> {
   return arms;
 }
 
+/** A gate as every handler writes it: its answer decides, and the next thing is to stop */
+const OBEYED = {
+  confirm:
+    /\bconst (\w+) = checkConfirmation\(\s*'\w+',\s*args\.confirm\s*\);\s*if \(\1\.needsConfirmation\) \{\s*return /g,
+  token:
+    /\bconst (\w+) = requireTargetConfirmation\(\{(?:(?!requireTargetConfirmation)[\s\S])*?\n\s*\}\);\s*if \(!\1\.proceed\) (?:return |\{(?:\s*forgetQuestion\([^;]*;)?\s*return )/g,
+};
+
+/** What a failure says, because a gate that is there can be refused too */
+const HOW =
+  'Write the gate before the write, not inside another block, and stop at once: ' +
+  "`const check = checkConfirmation('operation', args.confirm); if (check.needsConfirmation) { return ...` or " +
+  '`const gate = requireTargetConfirmation({ ... }); if (!gate.proceed) return ...`. Found otherwise in:';
+
+const naming = (names: string[]) => new RegExp(`\\b(?:${names.join('|')})\\b`);
+
+/**
+ * Whether every gate of an arm is obeyed, and one comes before the first of the
+ * writes. That a gate is called says nothing: its answer can be dropped, or the
+ * write can stand above it. A handler written in another way fails here, and is
+ * written like the others or added to the pattern after a look at it. It reads
+ * text, so it finds what somebody forgets and not what somebody hides.
+ */
+function obeysGate(
+  body: string,
+  gate: keyof typeof OBEYED,
+  writes: string[],
+  inBlock = false
+): boolean {
+  const code = body.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
+  const calls = code.match(/\b(?:checkConfirmation|requireTargetConfirmation)\(/g) ?? [];
+  const obeyed = [OBEYED.confirm, OBEYED.token].map(form => [...code.matchAll(form)]);
+  const [own] = gate === 'confirm' ? obeyed[0] : obeyed[1];
+  if (own === undefined || calls.length !== obeyed.flat().length) return false;
+  // The formatter indents, so a gate in a block stands further in than the first line
+  const first = /\{\n( *)/.exec(code)?.[1].length ?? 0;
+  const indent = own.index - code.lastIndexOf('\n', own.index) - 1;
+  // Neither above the gate nor in the answer that stops
+  const stopped = code.indexOf(';\n', own.index + own[0].length);
+  return (inBlock || indent === first) && !naming(writes).test(code.slice(0, stopped));
+}
+
 /** Every gated (tool file, action) pair, read from the handler sources */
 function gatedActions(): Array<{ file: string; action: string }> {
   const pairs: Array<{ file: string; action: string }> = [];
@@ -141,10 +183,10 @@ function destructiveActions(): Array<{ file: string; action: string; gated: bool
     const source = readFileSync(path.join(toolsDir, file), 'utf8');
 
     for (const { action, body } of caseArms(source)) {
-      const callsDestructive = destructive.some(fn => new RegExp(`\\b${fn}\\s*\\(`).test(body));
+      const callsDestructive = naming(destructive).test(body);
       if (!callsDestructive) continue;
 
-      results.push({ file, action, gated: body.includes('checkConfirmation(') });
+      results.push({ file, action, gated: obeysGate(body, 'confirm', destructive) });
     }
   }
 
@@ -169,10 +211,11 @@ const ATTENDANCE_WRITE_CALLS = [
 function attendanceWriteArms(): Array<{ action: string; gated: boolean }> {
   const source = readFileSync(path.join(toolsDir, 'attendance.ts'), 'utf8');
   return caseArms(source)
-    .filter(({ body }) =>
-      ATTENDANCE_WRITE_CALLS.some(fn => new RegExp(`\\b${fn}\\s*\\(`).test(body))
-    )
-    .map(({ action, body }) => ({ action, gated: body.includes('requireTargetConfirmation(') }));
+    .filter(({ body }) => naming(ATTENDANCE_WRITE_CALLS).test(body))
+    .map(({ action, body }) => ({
+      action,
+      gated: obeysGate(body, 'token', ATTENDANCE_WRITE_CALLS),
+    }));
 }
 
 /** Every (tool file, action) pair that consults the token gate */
@@ -214,7 +257,7 @@ const LEAVE_DECISION_CALLS = ['approveLeave', 'rejectLeave'];
 function leaveDecisionArms(): Array<{ action: string; checked: boolean; tokenGated: boolean }> {
   const source = readFileSync(path.join(toolsDir, 'time-off.ts'), 'utf8');
   return caseArms(source)
-    .filter(({ body }) => LEAVE_DECISION_CALLS.some(fn => new RegExp(`\\b${fn}\\s*\\(`).test(body)))
+    .filter(({ body }) => naming(LEAVE_DECISION_CALLS).test(body))
     .map(({ action, body }) => {
       const check = body.indexOf('checkLeaveApprover(');
       const write = Math.min(
@@ -226,7 +269,8 @@ function leaveDecisionArms(): Array<{ action: string; checked: boolean; tokenGat
         action,
         // The check has to come before the write, not merely appear in the arm.
         checked: check >= 0 && check < write,
-        tokenGated: body.includes('requireTargetConfirmation('),
+        // Inside a block, because only an override asks
+        tokenGated: obeysGate(body, 'token', LEAVE_DECISION_CALLS, true),
       };
     });
 }
@@ -253,7 +297,7 @@ describe('Approver check across leave decisions', () => {
     const ungated = leaveDecisionArms()
       .filter(a => !a.tokenGated)
       .map(a => `time-off.ts: case '${a.action}'`);
-    expect(ungated).toEqual([]);
+    expect(ungated, `${HOW}\n${ungated.join('\n')}`).toEqual([]);
   });
 
   it('exposes approveLeave and rejectLeave as the only leave decision calls in the API layer', () => {
@@ -289,7 +333,7 @@ describe('Target-identity gate across attendance writes', () => {
     const ungated = attendanceWriteArms()
       .filter(a => !a.gated)
       .map(a => `attendance.ts: case '${a.action}'`);
-    expect(ungated, `attendance writes with no identity gate:\n${ungated.join('\n')}`).toEqual([]);
+    expect(ungated, `${HOW}\n${ungated.join('\n')}`).toEqual([]);
   });
 
   it("keeps the README's list of token-gated operations in step with the code", () => {
@@ -346,10 +390,7 @@ describe('Confirmation coverage across tool handlers', () => {
       .filter(entry => !entry.gated && EXEMPT[entry.action] === undefined)
       .map(entry => `${entry.file}: case '${entry.action}'`);
 
-    expect(
-      ungated,
-      `destructive actions with no confirmation gate:\n${ungated.join('\n')}`
-    ).toEqual([]);
+    expect(ungated, `${HOW}\n${ungated.join('\n')}`).toEqual([]);
   });
 
   it('keeps the exemption registry justified', () => {
@@ -369,5 +410,95 @@ describe('Confirmation coverage across tool handlers', () => {
     expect(inReadme.length).toBeGreaterThanOrEqual(16);
 
     expect(inReadme).toEqual(inCode);
+  });
+});
+
+describe('What the guard takes for a gate', () => {
+  const confirm = (rest: string) =>
+    `case 'x': {\n const check = checkConfirmation('delete_team', args.confirm);\n${rest}`;
+  const stop = 'if (check.needsConfirmation) {\n return textResponse(check.message);\n }\n';
+  const token = (rest: string) =>
+    `case 'x': {\n const gate = requireTargetConfirmation({\n token,\n });\n${rest}`;
+  const write = 'await gone(args.id);';
+
+  it('accepts one that is obeyed before the write', () => {
+    expect(obeysGate(confirm(stop + write), 'confirm', ['gone'])).toBe(true);
+    expect(
+      obeysGate(token(`if (!gate.proceed) return textResponse('');\n${write}`), 'token', ['gone'])
+    ).toBe(true);
+  });
+
+  it.each([
+    ['an answer that is dropped', confirm(write)],
+    ['a write above it', confirm(stop).replace('const check', `${write}\n const check`) + write],
+    ['a question that does not stop', confirm(stop.replace('return ', 'log(') + write)],
+    [
+      'one that is only in a comment',
+      `case 'x': {\n // ${confirm(stop).slice(11).replaceAll('\n', '')}\n${write}`,
+    ],
+    ['the other gate', token(`if (!gate.proceed) return textResponse('');\n${write}`)],
+    ['a second one that is dropped', confirm(stop + token('') + write)],
+    ['none', `case 'x': {\n${write}`],
+  ])('refuses %s', (_, body) => {
+    expect(obeysGate(body, 'confirm', ['gone'])).toBe(false);
+  });
+
+  it.each([
+    ['dropped', token(write)],
+    ['turned round', token(`if (gate.proceed) return textResponse('');\n${write}`)],
+    ['below the write', `${write}\n${token("if (!gate.proceed) return textResponse('');")}`],
+  ])('refuses a token gate that is %s', (_, body) => {
+    expect(obeysGate(body, 'token', ['gone'])).toBe(false);
+  });
+
+  it.each([
+    [
+      'in a block of its own',
+      confirm(`${stop} }\n${write}`).replace(' const', ' if (y) {\n   const'),
+    ],
+    [
+      'with a write in the answer that stops',
+      confirm(stop.replace('check.message', 'await gone(1)')),
+    ],
+    [
+      'below a write by another name',
+      `case 'x': {\n const run = gone;\n${confirm(stop).slice(12)}`,
+    ],
+  ])('refuses one %s', (_, body) => {
+    expect(obeysGate(body, 'confirm', ['gone'])).toBe(false);
+  });
+
+  it('is not gone round by a helper outside the actions', () => {
+    const writes = naming([
+      ...destructiveApiFunctions(),
+      ...ATTENDANCE_WRITE_CALLS,
+      ...LEAVE_DECISION_CALLS,
+    ]);
+    const files = readdirSync(toolsDir).filter(file => file.endsWith('.ts'));
+    const outside = files.filter(file => {
+      const source = readFileSync(path.join(toolsDir, file), 'utf8');
+      const code = source
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .replace(/^\s*\/\/.*$/gm, '')
+        .replace(/^import [\s\S]*?;$/gm, '');
+      // What stands before the first action, and every part of the file without one
+      const helpers = [
+        code.slice(0, /case '[a-z_]+':/.exec(code)?.index),
+        ...code
+          .split(/^(?=(?:export )?(?:async )?(?:function|const) )/m)
+          .filter(part => !/case '[a-z_]+':/.test(part)),
+      ];
+      return helpers.some(part => writes.test(part));
+    });
+    expect(outside, 'Move the write into its action, after the gate').toEqual([]);
+  });
+
+  it('is not gone round by a request that a tool sends itself', () => {
+    const sends =
+      /\b(?:factorialRequest|postOne|patchOne|putOne|deleteOne|postAction|credentialedFetch|fetch)\s*[(<]/;
+    const files = readdirSync(toolsDir).filter(file => file.endsWith('.ts'));
+    expect(files.length).toBeGreaterThan(10);
+    expect(sends.test("await factorialRequest('/teams/teams/1', { method: 'DELETE' })")).toBe(true);
+    expect(files.filter(f => sends.test(readFileSync(path.join(toolsDir, f), 'utf8')))).toEqual([]);
   });
 });

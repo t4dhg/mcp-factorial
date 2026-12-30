@@ -516,6 +516,8 @@ function wasNotSent(error: Error): boolean {
 function wasRefused(error: Error): boolean {
   if (error instanceof ServerError || error instanceof TimeoutError) return false;
   if (error instanceof NetworkError) return wasNotSent(error);
+  // Factorial, or a server before it, gave up waiting: it can have the whole request
+  if (error instanceof HttpError && error.statusCode === 408) return false;
   // After 301 to 303 the write may have been carried out; 307 and 308 say it was not
   if (error instanceof RedirectError) return error.statusCode >= 307;
   // Any other error of ours is an answer of Factorial that refuses the request.

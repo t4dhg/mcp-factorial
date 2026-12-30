@@ -65,6 +65,11 @@ describe('a write with no usable answer', () => {
       /^Could not reach Factorial \(\w+\)\. /,
     ],
     [
+      'says that the request timed out',
+      (_, response) => void response.writeHead(408).end('{}'),
+      /408.* Factorial may have made this change/,
+    ],
+    [
       'is an error of the server',
       (_, response) => void response.writeHead(502).end('Bad'),
       /^Server error \(502\)\. Factorial said: Bad\. Factorial may/,
