@@ -277,7 +277,7 @@ export const CALLS: Record<string, () => Promise<unknown>> = {
   getLeaveTypeNames: () => api.getLeaveTypeNames([{ leave_type_id: '1', leave_type_name: null }]),
   getLeaveType: () => api.getLeaveType(7),
   listAllowances: () => api.listAllowances(page),
-  listAllowanceBalances: () => api.listAllowanceBalances(7),
+  listAllowanceBalances: () => api.listAllowanceBalances([7]),
   createLeave: () => api.createLeave({ employee_id: 7, ...leave }),
   updateLeave: () => api.updateLeave(7, leave),
   cancelLeave: () => api.cancelLeave(7),

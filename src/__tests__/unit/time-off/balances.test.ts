@@ -6,7 +6,7 @@ import {
   standInFetch,
   type StandInRequest,
 } from '../../helpers/stand-in.js';
-import { registerTimeOffTool } from '../../../tools/time-off.js';
+import { balanceNote, registerTimeOffTool } from '../../../tools/time-off.js';
 import { registerTimeOffPrompts } from '../../../prompts/time-off.js';
 import { clearCache } from '../../../api.js';
 import { clearResolvedNames } from '../../../attendance/identity.js';
@@ -215,6 +215,73 @@ describe('time-off balances and half days', () => {
     const report = (messages[0].content as { text: string }).text;
     expect(report).toContain('(10 of 112;');
     expect(report).toContain('"start_on":"2026-12-10"');
+  });
+
+  const several = async (more = {}) => {
+    const text = await call({ action: 'list_allowances', employee_ids: [2, 3, 2], ...more });
+    const rows = /\n\n(\[[^]*)$/.exec(text)?.[1] ?? 'null';
+    return { text, rows: JSON.parse(rows) as Array<Record<string, unknown>> | null };
+  };
+
+  it('gives the balances of several people, with whose each is', async () => {
+    company['/timeoff/allowance_stats'].push(stat(1, '10', '9.0'));
+    const { text, rows } = await several();
+    expect(rows?.map(r => [r.employee_id, r.employee_name, r.allowance_name, r.unit])).toEqual([
+      ['3', 'Person 3', 'Holidays', 'days'],
+      ['2', 'Person 2', 'Holidays', 'days'],
+      ['2', 'Person 2', 'Compensation', 'hours'],
+      ['2', 'Person 2', null, null],
+    ]);
+    expect(text).toContain('Time-off balances today: 4, employee IDs asked for: 2. ');
+    expect(text).not.toMatch(
+      /Left or|Not known|no balance|check the ID|could not be read|page and limit/
+    );
+    expect(rows?.some(row => 'active' in row)).toBe(false);
+    const asked = requests.find(r => r.path === '/timeoff/allowance_stats');
+    expect(text).toContain(balanceNote([]));
+    expect(asked?.query.getAll('employee_ids[]')).toEqual(['2', '3']);
+    expect((await several({ limit: 2 })).text).toMatch(/^page and limit are not used/);
+    expect((await several({ limit: 2 })).rows).toHaveLength(4);
+  });
+
+  it('says who of several has left, has no balance or is not known', async () => {
+    const [one, two, three] = company['/employees/employees'];
+    Object.assign(two, { active: false, terminated_on: '2026-03-31' });
+    Object.assign(three, { active: false, terminated_on: '2099-01-01' });
+    Object.assign(one, { active: false });
+    const { text, rows } = await several({ employee_ids: [1, 2, 3, 88] });
+    expect(rows?.every(row => row.active === false)).toBe(true);
+    expect(text).toContain('Left or not active, so these balances are what Factorial');
+    expect(text).toContain('not leave that they can take: 2.');
+    expect(text).toContain('Left or not active: 1.');
+    expect(text).toContain('do not say that they can take these days: 3.');
+    expect(text).toContain('not a balance of 0, for employee: 1, 88.');
+    expect(text).toContain('Not in the list of employees, so check the ID: 88.');
+  });
+
+  it.each([
+    ['cannot be read', () => Promise.resolve(new Response('{}', { status: 403 }))],
+    ['do not come', () => new Promise<Response>(() => undefined)],
+  ])('still gives the balances of several when the employees %s', async (_, employees) => {
+    vi.useFakeTimers();
+    const read = globalThis.fetch;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      url.includes('/employees/employees') ? employees() : read(url, init)
+    );
+    const answer = several();
+    await vi.advanceTimersByTimeAsync(5_001);
+    const { text, rows } = await answer;
+    vi.useRealTimers();
+    expect(text).toContain('The list of employees could not be read');
+    expect(rows).toHaveLength(4);
+    expect(text).toContain('do not say that they can take these days: 2, 3.');
+    expect(text).not.toContain('check the ID');
+  });
+
+  it('refuses several people together with one, and nobody', async () => {
+    expect((await several({ employee_id: 1 })).text).toContain('not both. Nothing was read.');
+    expect((await several({ employee_ids: [] })).text).toContain('names nobody');
+    expect(requests).toEqual([]);
   });
 
   it('says that the balances of one employee have no pages', async () => {

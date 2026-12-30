@@ -271,7 +271,7 @@ const TABLE = {
     get_leave: ['id'],
     list_types: [],
     get_type: ['id'],
-    list_allowances: ['employee_id', 'limit', 'page'],
+    list_allowances: ['employee_id', 'employee_ids', 'limit', 'page'],
     create: ['description', 'employee_id', 'finish_on', 'half_day', 'leave_type_id', 'start_on'],
     update: ['description', 'finish_on', 'half_day', 'id', 'start_on'],
     cancel: ['confirm', 'id'],

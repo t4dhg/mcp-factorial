@@ -251,6 +251,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 - `factorial_ats` `list_candidates` takes `job_posting_id` and gives who applied to it, with the IDs of those who are not in the list of candidates. It named the argument as not used.
 - `factorial_employees` `list` and `search` take `birthday_month`, 1 to 12, and show whose birthday is in it, by day and without the year of birth.
+- `factorial_time_off` `list_allowances` takes `employee_ids` for the balances of several people in one answer, such as those of a team, and says who has none, has left or is not in the list of employees.
 - `factorial_time_off` `list_leaves`: `employee_ids` asks for the leaves of several people, such as those of a team, and the answer says who has none and which ID is not in the list of employees.
 - `factorial_employees` `list` and `search`: `joined_from` and `joined_to` show who joined between two days, with the date (`seniority_calculation_date`), and say how many people have none.
 - `factorial_contracts` `by_job_role` and `by_job_level`, and `factorial_time_off` `list_leaves`, take `fields: "compact"` for shorter rows. With made-up records, 100 people with their contracts take about 25,000 characters instead of 294,000, and 100 approved leaves 16,000 instead of 31,000. Without it the rows are as before.

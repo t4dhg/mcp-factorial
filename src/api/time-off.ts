@@ -255,19 +255,22 @@ function unlimitedIn(allowance: Allowance | undefined): boolean | null {
 }
 
 /**
- * The balance of one employee in each of their allowances, as of today
+ * The balance of each of these employees in each of their allowances, as of today
  */
-export async function listAllowanceBalances(employeeId: Id): Promise<AllowanceBalance[]> {
-  validateId(employeeId, 'employee');
+export async function listAllowanceBalances(employeeIds: Id[]): Promise<AllowanceBalance[]> {
+  // Without a person Factorial refuses the request, and nobody was asked about
+  if (employeeIds.length === 0) return [];
+  employeeIds.forEach(id => validateId(id, 'employee'));
+  const wanted = new Set(employeeIds.map(String));
 
   const [stats, allowances] = await Promise.all([
-    fetchList<unknown>(ENDPOINTS.allowanceStats, { params: { employee_ids: [employeeId] } }),
+    fetchList<unknown>(ENDPOINTS.allowanceStats, { params: { employee_ids: [...wanted] } }),
     fetchList<Allowance>(ENDPOINTS.allowances),
   ]);
   const definitions = new Map(allowances.map(a => [String(a.id), a]));
   return stats
     .map(readBalance)
-    .filter(stat => String(stat.employee_id) === String(employeeId))
+    .filter(stat => wanted.has(String(stat.employee_id)))
     .map(stat => {
       const definition = definitions.get(String(stat.allowance_id));
       return {

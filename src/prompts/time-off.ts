@@ -32,7 +32,7 @@ export function registerTimeOffPrompts(server: McpServer) {
       const id = toId(employee_id);
       const [employee, balances, all] = await Promise.all([
         getEmployee(id),
-        listAllowanceBalances(id).catch(getUserMessage),
+        listAllowanceBalances([id]).catch(getUserMessage),
         listLeavesInRange([id]),
       ]);
       const leaves = all

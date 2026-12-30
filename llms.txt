@@ -32,7 +32,7 @@ Each category is one tool; the names below are values of its `action` parameter.
 
 ### Time Off (`factorial_time_off`, 10 actions)
 - list_leaves, get_leave, list_types, get_type, list_allowances, create, update, cancel, approve, reject
-- list_leaves takes employee_id for one person or employee_ids for several, such as those of a team
+- list_leaves and list_allowances (balances) take employee_id for one person or employee_ids for several, such as those of a team
 - A leave is decided by its own approver (the employee's timeoff_manager_id). list_leaves and get_leave carry timeoff_manager_id, timeoff_manager_name and routed_to_me on every leave; list_leaves with pending_for_me: true returns exactly the requests awaiting the caller's decision. Pending does not mean pending for the caller.
 - approve and reject refuse a leave routed to someone else, naming the approver, and refuse every leave when the server does not know who the caller is (no user login and no FACTORIAL_EMPLOYEE_ID). Under a company API key they are refused outright unless FACTORIAL_ALLOW_COMPANY_KEY_APPROVALS=true, because the decision would be recorded under the key's account. Acting on another approver's behalf needs override_approver: true plus override_reason, returns a preview and a confirmation token first, and is recorded in the audit log.
 

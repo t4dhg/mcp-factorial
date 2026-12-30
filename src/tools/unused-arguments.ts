@@ -35,9 +35,9 @@ const isImpossible = (id: unknown): boolean =>
 /** A page or limit that the pager does not take as it was given, and what it took */
 function changedPaging(args: Arguments): string {
   // These two read every page, and say so themselves
-  const { action, employee_id, pending_for_me } = args;
+  const { action, employee_id, employee_ids, pending_for_me } = args;
   if (action === 'list_leaves' && pending_for_me) return '';
-  if (action === 'list_allowances' && employee_id !== undefined) return '';
+  if (action === 'list_allowances' && (employee_id ?? employee_ids) !== undefined) return '';
   const asked = args as { page?: number; limit?: number };
   const taken = buildPaginationParams(asked);
   const changed = (['page', 'limit'] as const)

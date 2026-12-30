@@ -328,6 +328,50 @@ export function whoseBalance(person: Employee | null): string {
     : 'Whether this person still works there could not be read, so do not say that they can take these days.';
 }
 
+const PAGES_NOT_USED = 'page and limit are not used: every balance';
+
+/** The balances of several people, and what the rows do not say about them */
+async function balancesOf(ids: Id[]): Promise<string> {
+  const [balances, directory] = await Promise.all([
+    listAllowanceBalances(ids),
+    inTime(loadEmployeeDirectory(), EXTRA_READ_MS).catch(() => null),
+  ]);
+  const people = [...new Set(ids.map(String))];
+  const having = new Set(balances.map(({ employee_id }) => String(employee_id)));
+  const about = (which: (id: string, person?: Employee) => unknown, words: string) => {
+    const those = people.filter(id => which(id, directory?.get(id)));
+    return those.length > 0 && `${words}: ${those.join(', ')}.`;
+  };
+  const gone = (person?: Employee) => person && hasLeft(person);
+  const notes = [
+    about(
+      (id, person) => having.has(id) && gone(person),
+      `Left or not active, ${NOT_TO_TAKE.slice(0, -1)}`
+    ),
+    about((id, person) => !having.has(id) && gone(person), 'Left or not active'),
+    about(
+      (id, person) => having.has(id) && !gone(person) && person?.active !== true,
+      'Not known to be active today, so do not say that they can take these days'
+    ),
+    about(
+      id => !having.has(id),
+      'Factorial returned no balance, which is not a balance of 0, for employee'
+    ),
+    directory && about((_, person) => !person, 'Not in the list of employees, so check the ID'),
+    !directory && 'The list of employees could not be read, so there are no names here.',
+  ].filter(Boolean);
+  const rows = balances.map(({ employee_id, ...balance }) => ({
+    employee_id,
+    employee_name: displayName(directory?.get(String(employee_id))),
+    ...(directory?.get(String(employee_id))?.active === false && { active: false }),
+    ...balance,
+  }));
+  return (
+    `Time-off balances today: ${rows.length}, employee IDs asked for: ${people.length}. ` +
+    `${rows.length > 0 ? balanceNote(balances) : ''}${notes.map(note => `\n\n${note}`).join('')}\n\n${asJson(rows)}`
+  );
+}
+
 /** What to say first when a date given for a list cannot be used to check it */
 function datesNotChecked(start_on?: string, finish_on?: string): string {
   const unread = notDays({ start_on, finish_on }, 'leaves');
@@ -344,7 +388,7 @@ export function registerTimeOffTool(server: McpServer) {
       title: 'FactorialHR Time Off',
       description:
         'Manage leave requests: list, get, create, update, cancel, approve, reject, view types and ' +
-        'allowances. list_allowances with employee_id gives the balance of a person: what was ' +
+        'allowances. list_allowances with employee_id or employee_ids gives the balance of a person: what was ' +
         'taken and, unless unlimited, what is left. Approve or reject only requests whose time-off approver is you: pending does ' +
         'not mean pending for you, and a credential that would let a decision through does not ' +
         "make another approver's request yours. You are the employee who logged in, or under a " +
@@ -379,7 +423,7 @@ export function registerTimeOffTool(server: McpServer) {
         employee_ids: inputArray(idParam)
           .optional()
           .describe(
-            'list_leaves: several employees instead of one, such as the employee_ids of a team'
+            'list_leaves, list_allowances: several employees instead of one, such as the employee_ids of a team'
           ),
         leave_type_id: idParam
           .optional()
@@ -607,9 +651,25 @@ export function registerTimeOffTool(server: McpServer) {
           }
 
           case 'list_allowances': {
+            const several = args.employee_ids;
+            if (several && args.employee_id !== undefined) {
+              return textResponse(
+                'Error: give employee_ids or employee_id, not both. Nothing was read.'
+              );
+            }
+            if (several?.length === 0) {
+              return textResponse(
+                'Error: employee_ids is empty, so it names nobody. Nothing was read.'
+              );
+            }
+            if (several) {
+              const text = await balancesOf(several);
+              const paged = args.page !== 1 || args.limit !== 100;
+              return textResponse((paged ? `${PAGES_NOT_USED} is here.\n\n` : '') + text);
+            }
             if (args.employee_id !== undefined) {
               const [balances, person] = await Promise.all([
-                listAllowanceBalances(args.employee_id),
+                listAllowanceBalances([args.employee_id]),
                 inTime(getEmployee(args.employee_id), EXTRA_READ_MS).catch(() => null),
               ]);
               const name = person && displayName(person);
@@ -620,7 +680,7 @@ export function registerTimeOffTool(server: McpServer) {
               // Both have a default, so what was given is known only when it differs
               const note =
                 args.page !== 1 || args.limit < balances.length
-                  ? 'page and limit are not used: every balance of the employee is here.\n\n'
+                  ? `${PAGES_NOT_USED} of the employee is here.\n\n`
                   : '';
               return textResponse(
                 note +
@@ -633,7 +693,7 @@ export function registerTimeOffTool(server: McpServer) {
             const result = await listAllowances({ page: args.page, limit: args.limit });
             return textResponse(
               "Allowances defined by the time-off policies. These are rules, not anybody's balance: " +
-                `pass employee_id for the balances of one employee.${ownEmployeeHint()} ` +
+                `pass employee_id for the balances of one employee, employee_ids for several.${ownEmployeeHint()} ` +
                 `Found ${result.data.length} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data)}`
             );
           }
