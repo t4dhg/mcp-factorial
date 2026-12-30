@@ -13,7 +13,6 @@ What may need a change in how you use the server. Each point is described furthe
 
 - **Settings.** A `.env` file that the server finds by itself supplies only `FACTORIAL_*`, `DEBUG` and `TZ`. If yours also sets something for Node, such as `NODE_TLS_REJECT_UNAUTHORIZED`, set that in the environment of the server. If `FACTORIAL_BASE_URL` answers with a redirect to another scheme, host or port, or redirects a write with 301, 302 or 303, set the address it leads to.
 - **Arguments that were ignored now count**, so the same call can return fewer records or none: for example `query` and `manager_id` in `factorial_employees` `list`, `employee_id` in `factorial_documents` `list`, `folder_id` in `list_folders`, `candidate_id` in `factorial_ats` `list_applications`, `email` (the whole address) and `job_posting_id` in `list_candidates` and `status` in `list_postings`. An argument that an action does not take is named in a note that comes before the result, as a content item of its own: a script that reads only the first item gets the note.
-- **Arguments that were ignored now count**, so the same call can return fewer records or none: for example `query` and `manager_id` in `factorial_employees` `list`, `employee_id` in `factorial_documents` `list`, `folder_id` in `list_folders`, `candidate_id` in `factorial_ats` `list_applications`, `email` (the whole address) in `list_candidates` and `status` in `list_postings`. An argument that an action does not take is named in a note that comes before the result, as a content item of its own: a script that reads only the first item gets the note.
 - **Removals.** `delete_task`, `remove_worker`, `delete` of a project, `unenroll` and archiving or unarchiving a work area send the requests that Factorial documents, and are an error when its answer does not show the change.
 - **A list that cannot be filtered is an error.** When no record that Factorial sends has the field a filter needs, the answer is an error that names the field, and no longer an empty list.
 - **Other people in a list.** `factorial_contracts` `by_job_role` and `by_job_level` go by the contract in force today and leave out people who have left. They give the total and take `page`.
@@ -252,6 +251,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Added
 
+- `factorial_documents` `get` says whose document it is, who added it and who was asked to sign it. `author_id` and `signees` hold the access ID of a person, which is not their employee ID.
 - `factorial_time_off` `list_leaves` gives `days_taken` of each leave, so that days can be added up without reading each leave. It names the leaves that are partly outside the days asked for. The note on pending and rejected leaves also counts cancelled ones, says that none of them was granted, and no longer repeats their dates or calls them duplicates.
 - Names beside the IDs that a list gave alone: `employee_name` in `factorial_projects` `list_workers`, `factorial_training` `list_enrollments` and `factorial_payroll` `list_supplements`, `list_tax_ids` and `list_family`, with `employee_active: false` for somebody who is not active; and `phase_name` in `factorial_ats` `list_applications` and `get_application`, which also say that a phase is not one of the hiring stages of `list_stages`.
 - `factorial_projects` `list_tasks` gives `due_on` and `assignees` of each task.
@@ -490,7 +490,7 @@ No runtime code changed in this release. No tool or prompt was added, removed or
 
 ### Fixed
 
-The API-first re-verification of every schema against live `2026-07-01` responses (or the `2026-07-01` reference where this tenant has no records) showed that several schemas never matched the API on `2025-10-01` either. They are corrected here rather than carried forward:
+The API-first re-verification of every schema against live `2026-07-01` responses (or against the `2026-07-01` reference where no live record was checked) showed that several schemas never matched the API on `2025-10-01` either. They are corrected here rather than carried forward:
 
 - **Document**: the API returns `filename`, `content_type`, `file_size` and `extension`; there are no `name`, `mime_type`, `size_bytes` or `file_url` fields, which is why the documents tool reported every document as `[No name]` with an unknown type and why payslip downloads always fell back to `document-{id}.pdf`. The schema, the download code and the tool summaries now use the real fields (the summary keys `name` and `mime_type` are kept, populated from `filename` and `content_type`). Added `leave_id`, `is_company_document`, `is_management_document`, `is_pending_assignment`, `signature_status`, `signees` and `deleted_at`.
 - **Folder**: `parent_id` is `parent_folder_id`; added `active` and `space`; removed `created_at` and `updated_at`, which folders do not have.

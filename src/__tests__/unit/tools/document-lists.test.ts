@@ -212,3 +212,84 @@ describe('factorial_documents lists', () => {
     expect(lines).not.toContain('.pdf');
   });
 });
+
+describe('factorial_documents get', () => {
+  const [ann, bob] = inventEmployees(2);
+  let company: Parameters<typeof standInFetch>[0];
+  let requests: StandInRequest[];
+
+  beforeEach(() => {
+    clearCache();
+    requests = [];
+    vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
+    company = {
+      '/employees/employees': [
+        { ...ann, id: '1', access_id: '52', full_name: 'Ann Example', active: true },
+        // The access of Ann is the employee ID of nobody, that of Bob is the ID of Ann
+        { ...bob, id: '2', access_id: '1', full_name: 'Bob Example', active: false },
+      ],
+      '/documents/documents': [
+        { ...document(5, 2, '9'), author_id: '1', signees: ['52', '2'] },
+        document(6, null, '9'),
+      ],
+    };
+    vi.stubGlobal('fetch', standInFetch(company, requests));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  const get = async (id: number) =>
+    callText(await connect(registerDocumentsTool), 'factorial_documents', { action: 'get', id });
+  const whom = (text: string) =>
+    JSON.parse(text.slice(text.lastIndexOf('\n\n{'))) as Record<string, unknown>;
+
+  it('names the owner by the employee ID, and the author and signees by the access ID', async () => {
+    const text = await get(5);
+    expect(text).toContain('"author_id": "1"');
+    expect(whom(text)).toEqual({
+      employee: { employee_id: '2', name: 'Bob Example', active: false },
+      author: { employee_id: '2', name: 'Bob Example', active: false },
+      signees: [
+        { employee_id: '1', name: 'Ann Example' },
+        { access_id: '2', name: null },
+      ],
+    });
+    expect(text).toContain('which is not their employee ID');
+  });
+
+  it('gives the document when nobody can be read', async () => {
+    delete company['/employees/employees'];
+    const text = await get(5);
+    expect(text).toMatch(/^Document details:/);
+    expect(whom(text)).toEqual({
+      employee: { employee_id: '2', name: null },
+      author: { access_id: '1', name: null },
+      signees: [
+        { access_id: '52', name: null },
+        { access_id: '2', name: null },
+      ],
+    });
+  });
+
+  it.each([
+    [{ author_id: '1' }, { author: { employee_id: '2', name: 'Bob Example', active: false } }],
+    [{ signees: ['52'] }, { signees: [{ employee_id: '1', name: 'Ann Example' }] }],
+    [{ employee_id: '1' }, { employee: { employee_id: '1', name: 'Ann Example' } }],
+  ])('names whom a document has when it holds only %j', async (only, expected) => {
+    (company['/documents/documents'] as object[]).push({ ...document(7, null, '9'), ...only });
+    expect(whom(await get(7))).toEqual(expected);
+  });
+
+  it('names a person without a full name by the first and the last one', async () => {
+    const [ann] = company['/employees/employees'] as Array<Record<string, unknown>>;
+    Object.assign(ann, { full_name: null, first_name: 'Ann', last_name: 'Other' });
+    expect(await get(5)).toContain('"name": "Ann Other"');
+  });
+
+  it('reads nobody for a document that names nobody', async () => {
+    expect(await get(6)).not.toContain('Who the IDs are');
+    expect(JSON.stringify(requests)).not.toContain('/employees/employees');
+  });
+});

@@ -8,8 +8,8 @@ import { dateString, resourceId, writtenId } from './shared.js';
 /**
  * Training schema
  *
- * Response field set taken from the 2026-07-01 reference; the verification
- * tenant has no trainings, so it could not be checked against a live record.
+ * Response field set taken from the 2026-07-01 reference; not checked
+ * against a live record.
  * Note that the cost totals are serialised as decimal strings.
  */
 export const TrainingSchema = z.object({
@@ -79,8 +79,8 @@ export type UpdateTrainingInput = z.infer<typeof UpdateTrainingInputSchema>;
 /**
  * Training Session schema
  *
- * Response field set taken from the 2026-07-01 reference; the verification
- * tenant has no sessions, so it could not be checked against a live record.
+ * Response field set taken from the 2026-07-01 reference; not checked
+ * against a live record.
  */
 export const TrainingSessionSchema = z.object({
   id: resourceId,
@@ -133,8 +133,8 @@ export type UpdateTrainingSessionInput = z.infer<typeof UpdateTrainingSessionInp
  * Training Membership (Enrollment) schema
  *
  * Response field set taken from the 2026-07-01 reference for
- * /trainings/training_memberships; the verification tenant has no trainings,
- * so it could not be checked against a live record.
+ * /trainings/training_memberships; not checked
+ * against a live record.
  */
 export const TrainingMembershipSchema = z.object({
   id: resourceId,

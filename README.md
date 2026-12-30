@@ -543,7 +543,7 @@ Document and contract list operations return **summary format** by default to pr
 
 - Returns: `id`, `name`, `folder_id`, `employee_id`, `mime_type`, `created_on` (6 fields)
 - Default limit: 100 documents per page
-- For full details: Use `factorial_documents({ action: 'get', id: X })` for complete metadata
+- For full details: Use `factorial_documents({ action: 'get', id: X })` for complete metadata, with the names of the person it belongs to, of who added it and of who was asked to sign it
 
 **Contracts** (`factorial_contracts({ action: 'list' })`):
 

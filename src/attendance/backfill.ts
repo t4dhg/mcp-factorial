@@ -61,7 +61,7 @@ async function readWindow(employeeIds: Id[], startOn: string, endOn: string) {
   // so a single-page read once made every window over 100 days go blind
   // after day 100 and report the rest as not workable.
   // listReviews is the only read this function isolates: it is a newer,
-  // less-verified signal (verified against one tenant on one day) than the
+  // less-verified signal (verified on one day only) than the
   // others. When it fails no date is known as signed off, so a write to such
   // a day is planned, and Factorial refuses it; the preview says so. Letting it reject the whole
   // Promise.all would turn one tenant's 403 or schema mismatch on this one

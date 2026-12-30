@@ -108,7 +108,7 @@ function rewriteShiftWriteError(error: unknown, employeeId: Id | undefined): nev
 /**
  * List shifts. Refuses an unbounded query: with no date range, no ids and no
  * updated_at the endpoint returns every shift in the company (tens of
- * thousands of records on a real tenant).
+ * thousands of records in a large one).
  */
 export async function listShifts(
   options: ListShiftsOptions = {}

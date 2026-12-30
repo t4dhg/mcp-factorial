@@ -85,7 +85,7 @@ export function registerTeamsTool(server: McpServer) {
               page: args.page,
               limit: args.limit,
             });
-            // Factorial keeps people who have left in their team (verified live 2026-12-30)
+            // Factorial keeps people who have left in their team (verified live)
             const anybody = result.data.some(t => t.employee_ids?.length || t.lead_ids?.length);
             const people = anybody ? await getPeople() : new Map<string, Employee>();
             const notActive = (ids: Team['employee_ids'] | null | undefined) =>

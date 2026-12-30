@@ -8,8 +8,8 @@ import { dateString, resourceId, writtenId } from './shared.js';
 /**
  * Project schema
  *
- * Response field set taken from the 2026-07-01 reference; the verification
- * tenant has no projects, so it could not be checked against a live record.
+ * Response field set taken from the 2026-07-01 reference; not checked
+ * against a live record.
  */
 export const ProjectSchema = z.object({
   id: resourceId,
@@ -59,8 +59,8 @@ export type UpdateProjectInput = z.infer<typeof UpdateProjectInputSchema>;
  *
  * A project task links a project (or subproject) to a task in the tasks
  * module; the task's own name, description and due date live on that task.
- * Response field set taken from the 2026-07-01 reference; the verification
- * tenant has no project tasks, so it could not be checked against a live record.
+ * Response field set taken from the 2026-07-01 reference; not checked
+ * against a live record.
  */
 export const ProjectTaskSchema = z.object({
   id: resourceId,
@@ -96,8 +96,8 @@ export type UpdateProjectTaskInput = z.infer<typeof UpdateProjectTaskInputSchema
 /**
  * Project Worker schema
  *
- * Response field set taken from the 2026-07-01 reference; the verification
- * tenant has no project workers, so it could not be checked against a live record.
+ * Response field set taken from the 2026-07-01 reference; not checked
+ * against a live record.
  */
 export const ProjectWorkerSchema = z.object({
   id: resourceId,
@@ -125,8 +125,8 @@ export type AssignProjectWorkerInput = z.infer<typeof AssignProjectWorkerInputSc
 /**
  * Time Record schema
  *
- * Response field set taken from the 2026-07-01 reference; the verification
- * tenant has no time records, so it could not be checked against a live record.
+ * Response field set taken from the 2026-07-01 reference; not checked
+ * against a live record.
  */
 export const TimeRecordSchema = z.object({
   id: resourceId,

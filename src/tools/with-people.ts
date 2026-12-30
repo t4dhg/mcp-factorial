@@ -26,3 +26,25 @@ export async function withPeople<T extends { employee_id?: unknown }>(records: T
   const marks = { of, fields: of.length > 0 ? ['employee_active'] : [] };
   return { rows, marks, note: unread ? UNREAD : '' };
 }
+
+/**
+ * Finds a person by the ID of their access, which is another number than their employee
+ * ID. Factorial gives it for the assignees of a task and the author and signees of a document.
+ */
+export function byAccess(people: Map<string, Employee>) {
+  const known = new Map(
+    [...people.values()]
+      .filter(person => person.access_id != null)
+      .map(person => [String(person.access_id), person])
+  );
+  return (access_id: unknown) => {
+    const person = known.get(String(access_id));
+    return person ? whoIs(person) : { access_id: String(access_id), name: null };
+  };
+}
+
+export const whoIs = (person: Employee) => ({
+  employee_id: person.id,
+  name: displayName(person),
+  ...(person.active === false && { active: false }),
+});

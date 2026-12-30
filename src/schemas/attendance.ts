@@ -148,9 +148,7 @@ export type WorkedTime = z.infer<typeof WorkedTimeSchema>;
  * One signed-off date on an employee's timesheet.
  *
  * A date with a review record is closed for writing: Factorial answers a shift
- * POST on it with a 403. Verified live on 2026-09-07 against the two months a
- * field report had established were closed; the reviewed dates matched them
- * exactly and covered nothing else.
+ * POST on it with a 403 (verified live on 2026-07-01).
  */
 export const AttendanceReviewSchema = z
   .object({

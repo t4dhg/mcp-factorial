@@ -2,8 +2,8 @@
  * Work Area schemas
  *
  * Response field set taken from the 2026-07-01 reference for
- * /locations/work_areas; the verification tenant has no work areas, so it
- * could not be checked against a live record.
+ * /locations/work_areas; not checked
+ * against a live record.
  */
 
 import { z } from 'zod';

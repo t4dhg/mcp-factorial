@@ -49,7 +49,7 @@ import {
   deleteTimeRecord,
 } from '../api/index.js';
 import { idParam } from '../schemas/shared.js';
-import { withPeople } from './with-people.js';
+import { byAccess, withPeople } from './with-people.js';
 
 const taskStatus = UpdateProjectTaskInputSchema.shape.status;
 const PROJECT_STATUSES = ['active', 'closed', 'draft'];
@@ -299,22 +299,7 @@ export function registerProjectsTool(server: McpServer) {
               getTaskNames(result.data),
               result.data.some(task => task?.task_id) ? getPeople() : new Map<string, Employee>(),
             ]);
-            // A task is assigned to the access of a person, which has another ID than the employee
-            const byAccess = new Map(
-              [...people.values()]
-                .filter(person => person.access_id != null)
-                .map(person => [String(person.access_id), person])
-            );
-            const assignee = (access_id: string) => {
-              const person = byAccess.get(access_id);
-              return person
-                ? {
-                    employee_id: person.id,
-                    name: displayName(person),
-                    ...(person.active === false && { active: false }),
-                  }
-                : { access_id, name: null };
-            };
+            const assignee = byAccess(people);
             const rows = result.data.map(task => {
               const found = named.get(String(task?.task_id));
               return {

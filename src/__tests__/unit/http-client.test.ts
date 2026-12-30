@@ -548,9 +548,7 @@ describe('HTTP Client', () => {
     });
 
     // Factorial pages list endpoints at 100 items and says so in
-    // meta.has_next_page (verified live on 2026-09-06 on estimated_times and
-    // worked_times: 249 days came back as 100 + 100 + 49). Reading only the
-    // first page made every date-window feature go blind after day 100.
+    // meta.has_next_page. Reading only the first page made every date-window feature go blind after day 100.
     it('follows meta.has_next_page until every page has been read', async () => {
       const page = (from: number, count: number, hasNext: boolean) => ({
         ok: true,

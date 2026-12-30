@@ -1,10 +1,9 @@
 /**
  * Payroll schemas: PayrollSupplement, TaxIdentifier, FamilySituation
  *
- * Response field sets taken from the 2026-07-01 reference. The verification
- * tenant has no supplements or family situations, and the identifiers endpoint
- * refuses to list without a `country` filter, so none of these could be
- * checked against a live record.
+ * Response field sets taken from the 2026-07-01 reference; not checked
+ * against a live record. The identifiers endpoint refuses to list without a
+ * `country` filter.
  */
 
 import { z } from 'zod';

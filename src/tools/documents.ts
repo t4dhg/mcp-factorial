@@ -15,7 +15,8 @@ import {
   type Id,
 } from '../utils.js';
 import * as z from 'zod';
-import type { Document } from '../schemas.js';
+import type { Document, Employee } from '../schemas.js';
+import { byAccess, whoIs } from './with-people.js';
 import { buildPaginationParams, formatPaginationInfo, sliceForPagination } from '../pagination.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import {
@@ -24,6 +25,7 @@ import {
   listDocuments,
   listEmployeeDocuments,
   getDocument,
+  getPeople,
   downloadEmployeePayslips,
   downloadEmployeeDocument,
   searchEmployees,
@@ -211,7 +213,24 @@ export function registerDocumentsTool(server: McpServer) {
           case 'get': {
             if (!args.id) return textResponse('Error: id is required');
             const doc = await getDocument(args.id);
-            return textResponse(`Document details:\n\n${asJson(doc)}`);
+            const { author_id, signees, employee_id } = doc;
+            const named = [author_id, employee_id, ...(signees ?? [])].some(id => id != null);
+            const people = named ? await getPeople() : new Map<string, Employee>();
+            const who = byAccess(people);
+            const owner = people.get(String(employee_id));
+            const whom = {
+              ...(employee_id != null && {
+                employee: owner ? whoIs(owner) : { employee_id, name: null },
+              }),
+              ...(author_id != null && { author: who(author_id) }),
+              ...(signees?.length && { signees: signees.map(who) }),
+            };
+            return textResponse(
+              `Document details:\n\n${asJson(doc)}` +
+                (named
+                  ? `\n\nWho the IDs are (author_id and signees hold the access_id of a person, which is not their employee ID; a name that is null could not be read or is not on record):\n\n${asJson(whom)}`
+                  : '')
+            );
           }
 
           case 'get_by_employee': {

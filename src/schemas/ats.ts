@@ -8,8 +8,8 @@ import { resourceId, writtenId } from './shared.js';
 /**
  * Job Posting schema
  *
- * Response field set taken from the 2026-07-01 reference; the verification
- * tenant has no job postings, so it could not be checked against a live record.
+ * Response field set taken from the 2026-07-01 reference; not checked
+ * against a live record.
  */
 export const JobPostingSchema = z.object({
   id: resourceId,
@@ -70,8 +70,8 @@ export type UpdateJobPostingInput = z.infer<typeof UpdateJobPostingInputSchema>;
 /**
  * Candidate schema
  *
- * Response field set taken from the 2026-07-01 reference; the verification
- * tenant has no candidates, so it could not be checked against a live record.
+ * Response field set taken from the 2026-07-01 reference; not checked
+ * against a live record.
  */
 export const CandidateSchema = z.object({
   id: resourceId,
@@ -122,8 +122,8 @@ export type UpdateCandidateInput = z.infer<typeof UpdateCandidateInputSchema>;
 /**
  * Application schema
  *
- * Response field set taken from the 2026-07-01 reference; the verification
- * tenant has no applications, so it could not be checked against a live record.
+ * Response field set taken from the 2026-07-01 reference; not checked
+ * against a live record.
  * Foreign keys are prefixed `ats_` (ats_job_posting_id, ats_candidate_id) and
  * the pipeline position is `ats_application_phase_id`.
  */
