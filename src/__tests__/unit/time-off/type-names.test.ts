@@ -81,9 +81,9 @@ describe('the name of the type of a leave', () => {
       leave('9', '2', { approved: false, deleted_at: '2026-01-02' }),
       leave('10', '2', { half_day: null, deleted_at: '2026-01-02' }),
     ];
-    const { start_on, finish_on, employee_full_name } = leave('7', '2');
+    const { start_on, finish_on, days_taken, employee_full_name } = leave('7', '2');
     const base = { employee_id: '2', employee_name: employee_full_name ?? 'Person 2' };
-    const days = { start_on, finish_on };
+    const days = { start_on, finish_on, days_taken };
     const list = /\[\n[\s\S]*\n\]/;
     const whole = await timeOff({ action: 'list_leaves' });
     const short = await timeOff({ action: 'list_leaves', fields: 'compact' });

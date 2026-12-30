@@ -86,11 +86,28 @@ function leaveRow(
     start_on: leave.start_on,
     finish_on: leave.finish_on,
     half_day: leave.half_day,
+    // As Factorial counts them, without the days that are no workdays
+    days_taken: leave.days_taken ?? null,
     // null while the request is pending
     approved: leave.approved,
     deleted_at: leave.deleted_at,
     ...routing,
   };
+}
+
+/** Adding up the rows for the days asked for would count days outside them */
+function daysOutside(leaves: Leave[], from?: string, to?: string): string {
+  // A bound that is no real day was not compared with anything
+  const day = (value?: string) => (value && isCalendarDate(value) ? value : undefined);
+  const [first, last] = [day(from), day(to)];
+  const some = leaves
+    .filter(
+      l => (first && l.start_on.slice(0, 10) < first) || (last && l.finish_on.slice(0, 10) > last)
+    )
+    .map(l => l.id);
+  return some.length > 0
+    ? `days_taken counts the whole leave, and part of it is outside the days asked for in: ${some.join(', ')}.\n\n`
+    : '';
 }
 
 /** The rows of a list, whole or without what a row says only by being empty */
@@ -107,6 +124,7 @@ function leaveRows(rows: Array<ReturnType<typeof leaveRow>>, compact: boolean): 
     start_on: row.start_on,
     finish_on: row.finish_on,
     ...(row.half_day && { half_day: row.half_day }),
+    ...(row.days_taken !== null && { days_taken: row.days_taken }),
     approved: row.approved,
     ...(row.deleted_at && { deleted_at: row.deleted_at }),
     // Who is to decide matters only while nobody has
@@ -570,7 +588,7 @@ export function registerTimeOffTool(server: McpServer) {
               );
               return textResponse(
                 `${unread}${notComplete}Found ${rows.length} pending ${rows.length === 1 ? 'leave' : 'leaves'} routed to ` +
-                  `you, ${me}${narrowedBy(asked)} (every page read, so page and limit do not apply):\n\n${leaveRows(rows, compact)}`
+                  `you, ${me}${narrowedBy(asked)} (every page read, so page and limit do not apply):\n\n${daysOutside(leaves, args.start_on, args.finish_on)}${leaveRows(rows, compact)}`
               );
             }
 
@@ -587,16 +605,14 @@ export function registerTimeOffTool(server: McpServer) {
             const summary = result.data.map((l, i) =>
               leaveRow(l, typeNames[i], routeLeave(l, directory, callerId), directory)
             );
-            const daysOf = (leaves: Leave[]) =>
-              leaves
-                .map(l => `${l.start_on}${l.finish_on !== l.start_on ? ` to ${l.finish_on}` : ''}`)
-                .join(', ');
             const open = result.data.filter(l => l.approved !== true && l.deleted_at === null);
             const pending = open.filter(l => l.approved === null);
             const rejected = open.filter(l => l.approved === false);
+            const cancelled = result.data.filter(l => l.deleted_at);
             const counts = [
-              pending.length > 0 && `${pending.length} pending: ${daysOf(pending)}.`,
-              rejected.length > 0 && `${rejected.length} rejected: ${daysOf(rejected)}.`,
+              pending.length > 0 && `${pending.length} pending (approved: null)`,
+              rejected.length > 0 && `${rejected.length} rejected (approved: false)`,
+              cancelled.length > 0 && `${cancelled.length} cancelled (deleted_at)`,
             ].filter(Boolean);
             const partial = result.meta.page > 1 || result.meta.hasNextPage;
             const without = [...new Set(several?.map(String))].filter(
@@ -613,12 +629,11 @@ export function registerTimeOffTool(server: McpServer) {
                 : '');
             const pendingNote =
               counts.length > 0
-                ? `\n\n${partial ? 'On this page only, ' : ''}${counts.join(' ')} These do not block attendance writes and are not counted as ` +
-                  'leave by gaps, audit or the planner. A pending record on a date that already ' +
-                  'has approved leave is usually a duplicate worth cleaning up.'
+                ? `\n\n${partial ? 'On this page only, ' : ''}${counts.join(', ')}. None of these is leave that was granted: gaps, audit and ` +
+                  'log_range in factorial_attendance do not count them, and their days_taken does not belong in a sum of leave taken.'
                 : '';
             return textResponse(
-              `${unread}Found ${result.data.length} leaves${narrowedBy(asked)} (${formatPaginationInfo(result.meta)}):\n\n${leaveRows(summary, compact)}${nobody}${pendingNote}${routingNote(summary, callerId !== undefined)}`
+              `${unread}Found ${result.data.length} leaves${narrowedBy(asked)} (${formatPaginationInfo(result.meta)}):\n\n${daysOutside(result.data, args.start_on, args.finish_on)}${leaveRows(summary, compact)}${nobody}${pendingNote}${routingNote(summary, callerId !== undefined)}`
             );
           }
 

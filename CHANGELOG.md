@@ -252,6 +252,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Added
 
+- `factorial_time_off` `list_leaves` gives `days_taken` of each leave, so that days can be added up without reading each leave. It names the leaves that are partly outside the days asked for. The note on pending and rejected leaves also counts cancelled ones, says that none of them was granted, and no longer repeats their dates or calls them duplicates.
 - `factorial_projects` `list_time` adds up the minutes of every record found, in all and for each person on each project, with their names, and says how many records give no minutes.
 - `factorial_attendance` `audit` takes `employee_ids` and then gives the target and tracked hours of each of these people, with the dates that lack hours.
 - `factorial_ats` `list_candidates` takes `job_posting_id` and gives who applied to it, with the IDs of those who are not in the list of candidates. It named the argument as not used.

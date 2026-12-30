@@ -1,5 +1,6 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { inventEmployees, standInFetch } from '../../helpers/stand-in.js';
 
 vi.stubEnv('FACTORIAL_API_KEY', 'test-key');
 const mockFetch = vi.fn();
@@ -59,11 +60,14 @@ describe('list_leaves', () => {
       })
     ).content[0].text;
 
-    expect(text).toContain('\n\n1 pending: 2026-02-04');
+    expect(text).toContain('\n\n1 pending (approved: null). None of these');
     expect(text).not.toContain('rejected');
+    expect(text).not.toContain('duplicate');
     expect(text).not.toContain('On this page only');
     expect(text).toContain('2026-02-04');
-    expect(text).toContain('do not block attendance writes');
+    expect(text).toContain(
+      'do not count them, and their days_taken does not belong in a sum of leave taken.'
+    );
   });
 
   it('says nothing about pending records when every leave is approved', async () => {
@@ -85,7 +89,7 @@ describe('list_leaves', () => {
       })
     ).content[0].text;
 
-    expect(text).not.toMatch(/\d+ (pending|rejected)|do not block/);
+    expect(text).not.toMatch(/\d+ (pending|rejected)|leave that was granted/);
   });
 
   it('does not call a rejected leave pending, and says that it counts one page', async () => {
@@ -103,7 +107,9 @@ describe('list_leaves', () => {
     );
 
     const { text } = (await captureHandler()({ action: 'list_leaves' })).content[0];
-    expect(text).toMatch(/On this page only, 1 pending: [\d-]+\. 1 rejected: [\d-]+\. These/);
+    expect(text).toMatch(
+      /On this page only, 1 pending \(approved: null\), 1 rejected \(approved: false\)\. None/
+    );
   });
 
   const pageOf = (data: unknown[], page = 1) => {
@@ -119,22 +125,81 @@ describe('list_leaves', () => {
     return captureHandler()({ action: 'list_leaves', page }).then(({ content }) => content[0].text);
   };
 
-  it('gives the days of each kind, and leaves a cancelled leave out', async () => {
+  it('counts each kind, a cancelled leave as cancelled only', async () => {
     const text = await pageOf([
       { ...leave('1', null), finish_on: '2026-02-06' },
       { ...leave('2', false), start_on: '2026-03-01', finish_on: '2026-03-01' },
       { ...leave('3', null), deleted_at: '2026-01-01' },
     ]);
     expect(text).toContain(
-      '\n\n1 pending: 2026-02-04 to 2026-02-06. 1 rejected: 2026-03-01. These'
+      '\n\n1 pending (approved: null), 1 rejected (approved: false), 1 cancelled (deleted_at). None of these'
     );
   });
 
   it('counts rejected leaves also when none is pending', async () => {
-    expect(await pageOf([leave('1', false)])).toContain('\n\n1 rejected: 2026-02-04. These');
+    expect(await pageOf([leave('1', false)])).toContain(
+      '\n\n1 rejected (approved: false). None of these'
+    );
   });
 
   it('says that the last page is only one of them', async () => {
     expect(await pageOf([leave('1', null)], 2)).toContain('On this page only, 1 pending');
+  });
+
+  it('says that a cancelled leave, still marked approved, was not taken', async () => {
+    const text = await pageOf([{ ...leave('1', true), deleted_at: '2026-01-01', days_taken: 5 }]);
+    expect(text).toContain('\n\n1 cancelled (deleted_at). None of these is leave that was granted');
+  });
+
+  it('names the leaves outside the days asked for also among those pending for the caller', async () => {
+    vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '1');
+    const people = inventEmployees(2).map((one, i) => ({
+      ...one,
+      id: String(i + 1),
+      timeoff_manager_id: '1',
+    }));
+    mockFetch.mockImplementation(
+      standInFetch({
+        '/employees/employees': people,
+        '/timeoff/leaves': [{ ...leave('5', null), start_on: '2026-01-30' }],
+      })
+    );
+    const text = (
+      await captureHandler()({
+        action: 'list_leaves',
+        pending_for_me: true,
+        start_on: '2026-02-01',
+      })
+    ).content[0].text;
+    vi.stubEnv('FACTORIAL_EMPLOYEE_ID', undefined);
+    expect(text).toContain('part of it is outside the days asked for in: 5.');
+  });
+
+  it.each(['full', 'compact'])('gives the days that each leave takes, %s', async fields => {
+    await pageOf([
+      { ...leave('1', true), start_on: '2026-01-30', days_taken: 4 },
+      { ...leave('2', true), days_taken: 0.5, half_day: 'end_of_day' },
+      { ...leave('3', true), finish_on: '2026-03-02', days_taken: 19 },
+      leave('4', true),
+      { ...leave('5', true), finish_on: '2026-02-28T00:00:00', days_taken: 0 },
+    ]);
+    const list = async (args: Record<string, unknown>) =>
+      (await captureHandler()({ action: 'list_leaves', fields, page: 1, ...args })).content[0].text;
+    const text = await list({ start_on: '2026-02-01', finish_on: '2026-02-28' });
+    const taken = [...text.matchAll(/"id":"(\d)".*"days_taken":([\d.]+|null)/g)];
+    expect(taken.map(([, id, days]) => `${id}: ${days}`)).toEqual([
+      '1: 4',
+      '2: 0.5',
+      '3: 19',
+      ...(fields === 'full' ? ['4: null'] : []),
+      '5: 0',
+    ]);
+    expect(text).toContain('part of it is outside the days asked for in: 1, 3.');
+    expect(await list({ start_on: '2026-01-30' })).not.toContain('outside');
+    expect(await list({ start_on: '2026-02-01' })).toContain('asked for in: 1.');
+    expect(await list({})).not.toContain('outside');
+    expect(await list({ start_on: '2026-2-1', finish_on: 'March' })).not.toContain(
+      'part of it is outside'
+    );
   });
 });
