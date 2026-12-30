@@ -21,7 +21,7 @@ const window = { start_on: DAYS[0], end_on: DAYS[3] };
 
 type Row = Record<string, unknown>;
 let company: Record<string, Row[] | Row | number>;
-let people: Record<string, Row>;
+let people: Record<string, Row | number>;
 let asked: URL[];
 
 const perDay = (employee_id: string, values: Array<number | null>, field: string): Row[] =>
@@ -55,6 +55,8 @@ describe('audit of several people', () => {
         ...perDay('2', [480, 480, 480, 480], 'expected_minutes'),
         ...perDay('3', [240, 240, null, null], 'expected_minutes'),
       ],
+      // Read when a person is not found by ID
+      '/employees/employees': [{ id: '7', full_name: 'Person Seven', active: true }],
       '/attendance/shifts': [],
       '/timeoff/leaves': [],
       '/attendance/reviews': [{ id: '1', employee_id: '2', date: DAYS[0] }],
@@ -262,7 +264,37 @@ describe('audit of several people', () => {
       );
     }
     expect(asked).toEqual([]);
-    expect(await audit({ employee_ids: [2, 88] })).toContain('Employee 88 could not be resolved');
+    expect(await audit({ employee_ids: [88] })).toContain('Employee 88 could not be resolved');
+    expect(await audit({ employee_ids: [88, 89] })).toContain(
+      'Factorial gives no employee for any of these IDs: 88, 89.'
+    );
+    // No hours are read for nobody
+    expect(asked.some(({ pathname }) => pathname.endsWith('/worked_times'))).toBe(false);
+  });
+
+  it('gives the others when nobody has one of the IDs, and says which', async () => {
+    const text = await audit({ employee_ids: [88, 2, 89, 3] });
+    expect(text).toMatch(
+      /^Not in this answer, because Factorial gives no employee for these IDs: 88, 89\.\n\nAttendance of 2 people/
+    );
+    expect([...text.matchAll(/^- .*\((\d+)\)/gm)].map(([, id]) => id)).toEqual(['2', '3']);
+    const read = asked.find(({ pathname }) => pathname.endsWith('/worked_times'));
+    expect(read?.searchParams.getAll('employee_ids[]')).toEqual(['2', '3']);
+  });
+
+  it('is an error when an employee cannot be read for another reason', async () => {
+    for (const status of [400, 403, 422]) {
+      people[3] = status;
+      const text = await audit({ employee_ids: [2, 3] });
+      expect(text).toMatch(/^Error: /);
+      expect(text).not.toContain('gives no employee');
+    }
+    delete people[3];
+    expect(await audit({ employee_ids: [2, 3] })).toContain('gives no employee for this ID: 3.');
+    // Nobody can be said not to exist when the list of people cannot be read
+    clearCache();
+    company['/employees/employees'] = 404;
+    expect(await audit({ employee_ids: [2, 3] })).toContain('Employee 3 could not be resolved');
   });
 
   it('keeps every one of many people, in the order asked for', async () => {

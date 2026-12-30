@@ -1004,7 +1004,7 @@ export function registerAttendanceTool(server: McpServer) {
               people.forEach(id => validateId(id, 'employee'));
               const window = { startOn: args.start_on, endOn: args.end_on };
               const { tolerance_minutes: toleranceMinutes } = args;
-              const ledgers = await buildLedgers(
+              const { ledgers, unknown } = await buildLedgers(
                 people,
                 window.startOn,
                 window.endOn,
@@ -1013,7 +1013,11 @@ export function registerAttendanceTool(server: McpServer) {
               return textResponse(
                 (args.statuses?.length || (args.format && args.format !== 'summary')
                   ? 'format and statuses are not used: they are for the audit of one person.\n\n'
-                  : '') + formatAudits(ledgers, { ...window, toleranceMinutes })
+                  : '') +
+                  (unknown.length > 0
+                    ? `Not in this answer, because Factorial gives no employee for ${unknown.length === 1 ? 'this ID' : 'these IDs'}: ${unknown.join(', ')}.\n\n`
+                    : '') +
+                  formatAudits(ledgers, { ...window, toleranceMinutes })
               );
             }
             const employeeId = resolveTargetEmployeeId(args.employee_id);

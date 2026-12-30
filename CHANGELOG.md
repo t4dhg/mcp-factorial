@@ -41,6 +41,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- `factorial_attendance` `audit` with `employee_ids` names the IDs that Factorial gives nobody for, and gives the hours of the others. One such ID made the whole audit fail.
 - A list that names the size of its pages, says neither its total nor whether a page follows, and gives the first page again for the second, is an error. The first page was taken for the whole list.
 - `factorial_projects` `list_time` adds up minutes that Factorial writes as text. They were counted as unknown.
 - `factorial_attendance` `audit` with `employee_ids` says of a day named as missing or short when it is today and not over.

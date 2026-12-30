@@ -8,7 +8,7 @@
  */
 
 import { cache } from '../cache.js';
-import { AuthorizationError, WriteOutcomeUnknownError } from '../errors.js';
+import { AuthorizationError, UnknownEmployeeError, WriteOutcomeUnknownError } from '../errors.js';
 import { employmentNote } from './employment.js';
 import { clockOf, type LocalClock } from './zone.js';
 import {
@@ -237,6 +237,15 @@ export async function buildLedger(
 /** How many people are looked up at the same time */
 const PEOPLE_AT_ONCE = 5;
 
+/** Each of `items` looked up, a group at a time, in their order */
+async function inGroups<T, R>(items: T[], look: (item: T) => Promise<R>): Promise<R[]> {
+  const all: R[] = [];
+  for (let first = 0; first < items.length; first += PEOPLE_AT_ONCE) {
+    all.push(...(await Promise.all(items.slice(first, first + PEOPLE_AT_ONCE).map(look))));
+  }
+  return all;
+}
+
 export interface PersonLedger {
   id: Id;
   name: string;
@@ -246,22 +255,41 @@ export interface PersonLedger {
   today: string;
 }
 
-/** The ledgers of several people, in the order asked for, from one read of the window */
+/**
+ * The ledgers of several people, in the order asked for, from one read of the
+ * window, and the IDs that nobody has. Those are left out of the read, and it is
+ * an error when nobody is left.
+ */
 export async function buildLedgers(
   employeeIds: Id[],
   startOn: string,
   endOn: string,
   toleranceMinutes?: number
-): Promise<PersonLedger[]> {
+): Promise<{ ledgers: PersonLedger[]; unknown: Id[] }> {
   [startOn, endOn].forEach(assertDate);
   const dates = enumerateDates(startOn, endOn);
   const now = new Date();
-  const reads = await readWindow(employeeIds, startOn, endOn);
-  const ledgerOf = async (id: Id): Promise<PersonLedger> => {
+  const named = await inGroups(employeeIds, async id => {
+    try {
+      return [{ id, name: await resolveEmployeeName(id) }];
+    } catch (error) {
+      const nobody = error instanceof Error && error.cause instanceof UnknownEmployeeError;
+      if (!nobody || employeeIds.length === 1) throw error;
+      return [];
+    }
+  });
+  const people = named.flat();
+  if (people.length === 0) {
+    throw new Error(`Factorial gives no employee for any of these IDs: ${employeeIds.join(', ')}.`);
+  }
+  const reads = await readWindow(
+    people.map(({ id }) => id),
+    startOn,
+    endOn
+  );
+  const ledgerOf = async ({ id, name }: { id: Id; name: string }): Promise<PersonLedger> => {
     const theirs = <T extends { employee_id: string | number }>(records: T[]) =>
       records.filter(record => String(record.employee_id) === String(id));
-    // First, because it keeps the record that the other two look up as well
-    const name = await resolveEmployeeName(id);
     const [clock, employment] = await Promise.all([
       clockOf(id, now),
       employmentNote(id, startOn, endOn),
@@ -290,12 +318,10 @@ export async function buildLedgers(
       today: clock.today,
     };
   };
-  const ledgers: PersonLedger[] = [];
-  for (let first = 0; first < employeeIds.length; first += PEOPLE_AT_ONCE) {
-    const some = employeeIds.slice(first, first + PEOPLE_AT_ONCE);
-    ledgers.push(...(await Promise.all(some.map(ledgerOf))));
-  }
-  return ledgers;
+  return {
+    ledgers: await inGroups(people, ledgerOf),
+    unknown: employeeIds.filter(id => !people.some(one => one.id === id)),
+  };
 }
 
 /**
