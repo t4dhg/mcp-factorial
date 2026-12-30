@@ -24,7 +24,12 @@ import {
   narrowedBy,
   notSent,
 } from '../tool-utils.js';
-import { openAlready, requestAlreadyThere, shiftAlreadyThere } from '../already-there.js';
+import {
+  openAlready,
+  openToClose,
+  requestAlreadyThere,
+  shiftAlreadyThere,
+} from '../already-there.js';
 import { inTurn, inTurnOfClock, waitsItsTurn } from '../attendance/turns.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
@@ -82,6 +87,7 @@ import {
 } from '../attendance/backfill.js';
 import {
   getConfiguredEmployeeId,
+  isConfiguredIdentity,
   resolveEmployeeName,
   resolveTargetEmployeeId,
 } from '../attendance/identity.js';
@@ -620,9 +626,8 @@ export function registerAttendanceTool(server: McpServer) {
             const [there, clock, employment] = await Promise.all([
               shiftAlreadyThere({ ...input, date: args.date }),
               clockOf(employeeId, arrived),
-              employmentNote(employeeId, args.date, args.date),
+              employmentNote(employeeId, args.date, args.date, { fresh: true }),
             ]);
-            // Not in the fingerprint: it can only stop being true
             const note = [
               notWorkedYet(clock, arrived, { ...input, date: args.date }),
               employment,
@@ -635,7 +640,7 @@ export function registerAttendanceTool(server: McpServer) {
               employeeId,
               readsWhatIsThere: true,
               // With what is there, so that a shift which appeared after the preview is shown first
-              fingerprint: payloadFingerprint({ input, there }),
+              fingerprint: payloadFingerprint({ input, there, employment }),
               preview: `Create shift for ${name} (${employeeId}) on ${args.date} ${args.clock_in ?? '?'}-${args.clock_out ?? 'open'}${detailLines(details)}${note}`,
               token: args.confirmation_token,
             });
@@ -677,7 +682,7 @@ export function registerAttendanceTool(server: McpServer) {
               ? await Promise.all([
                   shiftAlreadyThere(then, args.id),
                   clockOf(employeeId, arrived),
-                  date && employmentNote(employeeId, date, date),
+                  date && employmentNote(employeeId, date, date, { fresh: true }),
                 ])
               : [];
             const ahead = [clock && notWorkedYet(clock, arrived, then), employment, there]
@@ -701,6 +706,7 @@ export function registerAttendanceTool(server: McpServer) {
                 input,
                 shown: boundShift(existing),
                 there,
+                employment,
               }),
               readsWhatIsThere: true,
               preview: `Update shift ${args.id} of ${name} (${employeeId}), currently ${shiftRecord(existing)}: ${changes}${ahead}${stays}`,
@@ -857,6 +863,13 @@ export function registerAttendanceTool(server: McpServer) {
             // Said, and not bound to the token: it never decides what is written
             const open =
               args.action === 'clock_in' && !declared ? await openAlready(employeeId) : '';
+            // Somebody else's clock-out has a preview, so it says what is open
+            const closesNow =
+              args.action === 'clock_out' &&
+              !declared &&
+              (!isConfiguredIdentity(employeeId) || args.confirmation_token !== undefined)
+                ? await openToClose(employeeId)
+                : '';
             const note = (there || open) && `\n\n${there || open}`;
             // The clock at the person's location, which is the one Factorial shows
             let moment = `${args.date} ${args.time}`;
@@ -867,7 +880,7 @@ export function registerAttendanceTool(server: McpServer) {
             const gate = requireTargetConfirmation({
               operation: args.action,
               employeeId,
-              readsWhatIsThere: declared && args.action === 'clock_in',
+              readsWhatIsThere: declared === (args.action === 'clock_in'),
               // Bound to the person, the payload and the declared moment (if any), not the second.
               fingerprint: payloadFingerprint({
                 action: args.action,
@@ -877,6 +890,7 @@ export function registerAttendanceTool(server: McpServer) {
                 closes: openShift ? { id: openShift.id, start: startOf(openShift) } : null,
                 ...(replaces && { shown: closing ? boundShift(closing) : null }),
                 there,
+                closesNow,
               }),
               preview:
                 `${verb} ${name} (${employeeId}) ${declared ? moment : `now (${moment}); what is recorded is the moment of the confirming call`}` +
@@ -888,6 +902,7 @@ export function registerAttendanceTool(server: McpServer) {
                   : '') +
                 detailLines(details) +
                 (replaces ? `\nThe shift is now: ${isNow}.` : '') +
+                (closesNow && `\n${closesNow}`) +
                 note,
               token: args.confirmation_token,
               // With several open, the caller has to see which one this closes
@@ -1221,7 +1236,11 @@ export function registerAttendanceTool(server: McpServer) {
             const gate = requireTargetConfirmation({
               operation: 'backfill_shifts',
               employeeId,
-              fingerprint: planFingerprint(employeeId, plan.writes, args.observations, plan),
+              fingerprint: planFingerprint(employeeId, plan.writes, args.observations, {
+                ...plan,
+                said: [facts.coverage?.employment, facts.coverage?.not_known, facts.undecided],
+              }),
+              readsWhatIsThere: true,
               preview,
               token: args.confirmation_token,
               always: true,

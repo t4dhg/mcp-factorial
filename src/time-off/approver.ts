@@ -128,9 +128,12 @@ async function nameOrNull(employeeId: string): Promise<string | null> {
 }
 
 /** The record of somebody, undefined when they cannot be read */
-async function employeeIfRead(employeeId: string): Promise<Employee | undefined> {
+async function employeeIfRead(
+  employeeId: string,
+  options?: { fresh?: boolean }
+): Promise<Employee | undefined> {
   try {
-    return await getEmployee(toId(employeeId));
+    return await getEmployee(toId(employeeId), options);
   } catch {
     return undefined;
   }
@@ -283,7 +286,9 @@ export async function checkLeaveApprover(
 
   const employeeLabel = employeeName + (gone && `, who ${gone}`);
   const subject = `leave ${leave.id} of ${employeeLabel}, ${leaveDays(leave)}`;
-  const approverGone = approverId ? goneWords(await employeeIfRead(approverId)) : '';
+  const approverGone = approverId
+    ? goneWords(await employeeIfRead(approverId, { fresh: true }))
+    : '';
   const approverLabel = approverId
     ? label(approverId, await nameOrNull(approverId)) + (approverGone && `, who ${approverGone}`)
     : null;
@@ -382,6 +387,9 @@ export async function checkLeaveApprover(
         leaveId: leave.id,
         employeeId: leave.employee_id,
         approverId,
+        // Whether either of them left the company, which the preview says
+        gone,
+        approverGone,
         callerId,
         reason,
         approved: leave.approved,

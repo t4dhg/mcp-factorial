@@ -868,9 +868,11 @@ describe('factorial_attendance tool', () => {
       expect(text).toContain('Shift created');
       expect(text).toContain(`${LAST} 2026-12-30`);
       expect(await textOf({ ...shift, date: '2026-12-30' }, person)).not.toContain(LAST);
-      // It is no part of what a token confirms
-      const token = TOKEN.exec(await textOf(shift, person))?.[1];
-      expect(await textOf({ ...shift, confirmation_token: token }, {})).toContain('Shift created');
+      // A token confirms what the preview said of the person, and nothing else
+      const token = TOKEN.exec(await textOf(shift, {}))?.[1];
+      const later = await textOf({ ...shift, confirmation_token: token }, person);
+      expect(later).toContain('The plan changed');
+      expect(later).toContain(`${LAST} 2026-12-30`);
     });
 
     it('are named by an update that moves a shift there', async () => {
@@ -885,11 +887,20 @@ describe('factorial_attendance tool', () => {
       const change = { action: 'update', id: 101 };
       const moved = (await call({ ...change, date: '2026-12-31' })).content[0].text;
       expect(moved).toContain(`${LAST} 2026-12-30`);
-      routed.person.terminated_on = '2027-12-30';
-      clearCache();
-      const confirmation_token = TOKEN.exec(moved)?.[1];
-      await call({ ...change, date: '2026-12-31', confirmation_token });
-      expect(mockFetch.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(true);
+      const written = () => mockFetch.mock.calls.some(([, init]) => init?.method === 'PATCH');
+      const again = async (answer: string) => {
+        clearCache();
+        const confirmation_token = TOKEN.exec(answer)?.[1];
+        const next = { ...change, date: '2026-12-31', confirmation_token };
+        return (await call(next)).content[0].text;
+      };
+      routed.person.terminated_on = '2026-12-29';
+      const changed = await again(moved);
+      expect(changed).toContain('The plan changed');
+      expect(changed).toContain(`${LAST} 2026-12-29`);
+      expect(written()).toBe(false);
+      await again(changed);
+      expect(written()).toBe(true);
       const later = (await call({ ...change, clock_out: '18:00' })).content[0].text;
       expect(later).toMatch(TOKEN);
       expect(later).not.toContain(LAST);

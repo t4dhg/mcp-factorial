@@ -44,6 +44,8 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- The preview of a `clock_out` now for another person names the shift or the break that is open. It named only the person. The token is refused when something else is open by then.
+- The token of `create`, of an `update` with a date, of `log_range` and `log_days`, and of a decision for another approver, is refused when Factorial says since the preview that the person had left before the days written, or that one of the two in a decision has left. For `log_range` and `log_days` it is refused also when a leave was asked for since. Before, the write was made.
 - The answer to a project that was created or updated, and to a worker who was assigned, says that minutes or costs shown as null were not calculated, so that they are not read as zero.
 - A leave whose leave type is empty (`null`; Factorial's reference does not promise one) no longer makes every list of leaves, `audit` and `gaps` fail for the people in it.
 - The prompt `time_off_report` gives the balances also when the leaves could not be read, and says that the leaves are missing. It failed.

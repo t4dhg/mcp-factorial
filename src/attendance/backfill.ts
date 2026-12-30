@@ -102,12 +102,13 @@ export async function gatherFacts(
   employeeId: Id,
   startOn: string,
   endOn: string,
-  now: Date = new Date()
+  now: Date = new Date(),
+  options?: { fresh?: boolean }
 ): Promise<PlanFacts> {
   [startOn, endOn].forEach(assertDate);
   const [clock, employment, reads] = await Promise.all([
     clockOf(employeeId, now),
-    employmentNote(employeeId, startOn, endOn),
+    employmentNote(employeeId, startOn, endOn, options),
     readWindow([employeeId], startOn, endOn),
   ]);
   return factsFrom(reads, startOn, endOn, clock, employment);
@@ -178,6 +179,7 @@ function factsFrom(
     leaves: cover,
     leaveHours: hoursOfLeave(leaves),
     reviews: new Set(reviews.map(review => review.date)),
+    undecided: stillOpen(leaves, inWindow, all => all.join('; ')),
     coverage: {
       ...measureCoverage(
         enumerateDates(startOn, endOn),
@@ -217,7 +219,7 @@ export async function planBackfill(
   startOn: string,
   endOn: string
 ): Promise<{ plan: BackfillPlan; facts: PlanFacts }> {
-  const facts = await gatherFacts(request.employee_id, startOn, endOn);
+  const facts = await gatherFacts(request.employee_id, startOn, endOn, new Date(), { fresh: true });
   return { plan: buildBackfillPlan(request, facts), facts };
 }
 

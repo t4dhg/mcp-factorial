@@ -141,6 +141,8 @@ export interface PlanFacts {
   leaveHours?: Map<string, string[]>;
   /** Dates whose timesheet has been signed off; closed for writing */
   reviews: Set<string>;
+  /** Every leave and shift that is still open, where the coverage names the first few */
+  undecided?: string;
   /** What the reads covered; absent when the facts were not read from the API */
   coverage?: FactsCoverage;
 }
@@ -594,12 +596,15 @@ export function notKnown(
 /** Leave that nobody decided yet or that has no end, and shifts that nobody closed: the days do not show it */
 export function stillOpen(
   leaves: Array<LeaveLike & { id: number | string }>,
-  shifts: Array<UnplacedShift & Pick<ExistingShift, 'workable'>>
+  shifts: Array<UnplacedShift & Pick<ExistingShift, 'workable'>>,
+  listed: (all: string[]) => string = firstFew
 ): string | undefined {
   const named = (some: typeof leaves) =>
     some
       .filter(leave => leave.deleted_at === null)
-      .sort((a, b) => a.start_on.localeCompare(b.start_on))
+      .sort(
+        (a, b) => a.start_on.localeCompare(b.start_on) || String(a.id).localeCompare(String(b.id))
+      )
       .map(leave => {
         const cover = coverOf(leave);
         return plainLine(
@@ -615,13 +620,13 @@ export function stillOpen(
   const breaks = starts(open.filter(shift => shift.workable === false));
   const parts = [
     asked.length > 0 &&
-      `Leave asked for and not decided yet: ${firstFew(asked)}. Here it does not count as leave.`,
+      `Leave asked for and not decided yet: ${listed(asked)}. Here it does not count as leave.`,
     endless.length > 0 &&
-      `Approved leave without an end date: ${firstFew(endless)}. Each counts on every day from its start, so check that it still goes on.`,
+      `Approved leave without an end date: ${listed(endless)}. Each counts on every day from its start, so check that it still goes on.`,
     unclosed.length > 0 &&
-      `Shifts without a clock-out: ${firstFew(unclosed)}. Their hours may be missing from the tracked time.`,
+      `Shifts without a clock-out: ${listed(unclosed)}. Their hours may be missing from the tracked time.`,
     breaks.length > 0 &&
-      `Breaks without an end: ${firstFew(breaks)}. What was worked after them may not be on record.`,
+      `Breaks without an end: ${listed(breaks)}. What was worked after them may not be on record.`,
   ].filter(Boolean);
   return parts.length > 0 ? parts.join(' ') : undefined;
 }
@@ -1068,7 +1073,11 @@ export function planFingerprint(
     onLeave,
     openBefore,
     unplaced,
-  }: Pick<BackfillPlan, 'alongside' | 'onLeave' | 'openBefore' | 'unplaced'> = {
+    said = [],
+  }: Pick<BackfillPlan, 'alongside' | 'onLeave' | 'openBefore' | 'unplaced'> & {
+    /** What the preview says of the person and the days, such as a last day */
+    said?: (string | undefined)[];
+  } = {
     alongside: [],
     onLeave: [],
     openBefore: [],
@@ -1081,6 +1090,7 @@ export function planFingerprint(
     ...onLeave.map(day => `${day.date} is on leave ${[day.cover, ...day.hours].join(', ')}`),
     ...openBefore.map(shift => `${shift.date} ${shift.clock_in} is open`).sort(),
     ...unplaced.map(shift => `${timesOf(shift)} is not placed`).sort(),
+    ...said.filter(Boolean),
   ].join('\n');
   return createHash('sha256')
     .update(`${employeeId}\n${observations ?? ''}\n${canonical}`)

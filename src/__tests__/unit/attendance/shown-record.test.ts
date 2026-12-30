@@ -9,6 +9,7 @@ import { callText, connect, inventEmployees, type StandInRequest } from '../../h
 import { registerAttendanceTool } from '../../../tools/attendance.js';
 import { registerTimeOffTool } from '../../../tools/time-off.js';
 import { clearCache } from '../../../api.js';
+import { clearResolvedNames } from '../../../attendance/identity.js';
 import shiftsFixture from '../../fixtures/shifts.json' with { type: 'json' };
 
 const TOKEN = /confirmation_token: (\S+)/;
@@ -17,13 +18,24 @@ let shift: Record<string, unknown>;
 let leave: Record<string, unknown>;
 let shiftStatus: number;
 let approver: string;
+let gone: Record<string, Record<string, unknown>>;
+let openStatus: number;
+let leaves: Record<string, unknown>[];
+let worked: Record<string, unknown>[];
+let open: Record<string, unknown>[];
 let writes: StandInRequest[];
 
 beforeEach(() => {
   clearCache();
+  clearResolvedNames();
   writes = [];
   shiftStatus = 200;
   approver = '4';
+  gone = {};
+  openStatus = 200;
+  leaves = [];
+  worked = [];
+  open = [];
   shift = {
     ...base,
     id: '555',
@@ -66,7 +78,11 @@ beforeEach(() => {
       }
       return Promise.resolve(Response.json({ ...shift, ...body }));
     }
-    const people = inventEmployees(4).map(person => ({ ...person, timeoff_manager_id: approver }));
+    const people = inventEmployees(4).map(person => ({
+      ...person,
+      timeoff_manager_id: approver,
+      ...gone[person.id],
+    }));
     const id = path.split('/').at(-1);
     if (path.startsWith('/attendance/shifts/')) {
       return Promise.resolve(Response.json(shift, { status: shiftStatus }));
@@ -79,10 +95,20 @@ beforeEach(() => {
         })
       );
     }
-    const open = /^\/attendance\/(open_)?shifts$/.test(path) && shift.clock_out === null;
+    if (path === '/attendance/open_shifts' && (open.length > 0 || openStatus !== 200)) {
+      return Promise.resolve(
+        Response.json({ data: open, meta: { has_next_page: false } }, { status: openStatus })
+      );
+    }
+    const plans = /^\/(attendance\/(shifts|estimated_times|worked_times|reviews)|timeoff\/leaves)$/;
+    if ((url.searchParams.has('start_on') || url.searchParams.has('from')) && plans.test(path)) {
+      const data = path.endsWith('leaves') ? leaves : path.endsWith('worked_times') ? worked : [];
+      return Promise.resolve(Response.json({ data, meta: { has_next_page: false } }));
+    }
+    const isOpen = /^\/attendance\/(open_)?shifts$/.test(path) && shift.clock_out === null;
     return Promise.resolve(
       Response.json({
-        data: open ? [{ ...shift, status: 'opened' }] : people,
+        data: isOpen ? [{ ...shift, status: 'opened' }] : people,
         meta: { has_next_page: false },
       })
     );
@@ -246,6 +272,139 @@ it('asks before a shift is deleted, and says what it was, with the clock time', 
   expect(writes).toHaveLength(1);
 });
 
+describe('clocking somebody else out now', () => {
+  const args = { action: 'clock_out', employee_id: 3 };
+  const work = () => ({ ...shift, clock_out: null, status: 'opened' });
+
+  it('names what is open, and the confirmation goes through', async () => {
+    open = [work()];
+    const { preview, answer } = await confirmed(args, () => {});
+    expect(preview).toContain('Open now: shift 555, since 2026-03-02 09:00.');
+    expect(preview).not.toContain('Factorial decides which one');
+    expect(answer).toContain('Clock out recorded for Person 3 (3)');
+    expect(writes).toHaveLength(1);
+  });
+
+  it.each([
+    ['a break', () => (open = [{ ...work(), id: '556', workable: false }]), 'shift 556, since'],
+    ['another start', () => (open = [{ ...work(), clock_in: '10:00' }]), '2026-03-02 10:00'],
+    ['a second one', () => open.push({ ...work(), id: '557' }), 'Factorial decides which one'],
+    ['a failed read', () => (openStatus = 403), 'could not be read: look at status first'],
+    ['a kind', () => (open = [{ ...work(), workable: false }]), '09:00 (a break).'],
+  ])('refuses the token when what is open became %s', async (_, between, shown) => {
+    open = [work()];
+    const { preview, answer } = await confirmed(args, between);
+    expect(preview).not.toContain(shown);
+    expect(answer).toContain('The plan changed');
+    expect(answer).toContain('could be read only one of the two times');
+    expect(answer).toContain(shown);
+    expect(writes).toEqual([]);
+  });
+
+  it('does not mind the order in which Factorial gives them', async () => {
+    open = [work(), { ...work(), id: '557' }];
+    await confirmed(args, () => open.reverse());
+    expect(writes).toHaveLength(1);
+  });
+
+  it('says that nothing is open', async () => {
+    const client = await connect(registerAttendanceTool);
+    shift.employee_id = '2';
+    open = [work()];
+    const preview = await callText(client, 'factorial_attendance', args);
+    expect(preview).toContain('Nothing is open for this person');
+  });
+
+  it('asks nothing more for the own record', async () => {
+    openStatus = 500;
+    const client = await connect(registerAttendanceTool);
+    const own = { action: 'clock_out', employee_id: 1 };
+    const answer = await callText(client, 'factorial_attendance', own);
+    expect(answer).not.toContain('look at status first');
+    expect(writes).toHaveLength(1);
+  });
+});
+
+it.each([
+  [
+    'log_days',
+    { days: [{ date: '2026-03-03', segments: [{ clock_in: '09:00', clock_out: '13:00' }] }] },
+  ],
+  ['create', { date: '2026-03-03', clock_in: '09:00', clock_out: '13:00' }],
+  ['update', { id: 555, date: '2026-03-03' }],
+])('%s: the token is refused when the person has left since', async (action, more) => {
+  const { preview, answer } = await confirmed({ action, employee_id: 3, ...more }, () => {
+    gone = { 3: { terminated_on: '2026-03-02' } };
+  });
+  expect(preview).toMatch(TOKEN);
+  expect(answer).toContain('The plan changed');
+  expect(answer).toContain('The last day of this person at the company is 2026-03-02');
+  expect(writes).toEqual([]);
+});
+
+describe.each([
+  [
+    'log_days',
+    { days: [{ date: '2026-03-03', segments: [{ clock_in: '09:00', clock_out: '13:00' }] }] },
+  ],
+  [
+    'log_range',
+    {
+      start_on: '2026-03-03',
+      end_on: '2026-03-03',
+      segments: [{ clock_in: '09:00', clock_out: '13:00' }],
+    },
+  ],
+])('%s: what is there changed after the preview', (action, more) => {
+  const args = { action, employee_id: 3, ...more };
+  const asked = (id: number) => ({
+    ...leave,
+    ...{ id: String(id), employee_id: '3', approved: null, half_day: null },
+    ...{ start_on: '2026-03-03', finish_on: '2026-03-03' },
+  });
+  const day = { id: '1', employee_id: '3', date: '2026-03-03', tracked_minutes: 0 };
+  beforeEach(() => {
+    worked = [{ ...day, day_type: 'workday' }];
+    const [plain, expected] = [globalThis.fetch, { ...day, expected_minutes: 480 }];
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+      String(input).includes('/estimated_times')
+        ? Promise.resolve(Response.json({ data: [expected], meta: { has_next_page: false } }))
+        : plain(input, init)
+    );
+  });
+
+  it('refuses the token when a leave was asked for since', async () => {
+    const { preview, answer } = await confirmed(args, () => (leaves = [asked(71)]));
+    expect(preview).toMatch(TOKEN);
+    expect(answer).toContain('The plan changed');
+    expect(answer).toContain('could be read only one of the two times');
+    expect(answer).toContain('(leave 71)');
+    expect(writes).toEqual([]);
+  });
+
+  it('refuses it also when that leave is not among the first few', async () => {
+    leaves = [1, 2, 3, 4, 5, 6].map(asked);
+    const { preview, answer } = await confirmed(args, () => (leaves[5] = asked(7)));
+    expect(preview).toContain('; and 1 more');
+    expect(answer).toContain('The plan changed');
+    expect(writes).toEqual([]);
+  });
+
+  it('refuses it when a day is of a kind that is not known by then', async () => {
+    const { preview, answer } = await confirmed(args, () => (worked[0].day_type = 'other'));
+    expect(preview).toMatch(TOKEN);
+    expect(answer).toContain('The plan changed');
+    expect(writes).toEqual([]);
+  });
+
+  it('does not mind the order in which Factorial gives the leaves', async () => {
+    leaves = [asked(71), asked(72)];
+    const { answer } = await confirmed(args, () => leaves.reverse());
+    expect(answer).not.toContain('The plan changed');
+    expect(writes.length).toBeGreaterThan(0);
+  });
+});
+
 describe('an edit request for a shift', () => {
   it("warns when the shift is another person's", async () => {
     const client = await connect(registerAttendanceTool);
@@ -319,6 +478,20 @@ describe('a leave decided for another approver', () => {
     });
     return { preview, answer };
   };
+
+  it.each([
+    ['the person', '3'],
+    ['the approver', '4'],
+  ])('refuses the token when %s has left since', async (_, id) => {
+    const { preview, answer } = await decided(() => {
+      gone = { [id]: { active: false, terminated_on: '2026-03-02' } };
+    });
+    expect(preview).toMatch(TOKEN);
+    expect(answer).toContain('The plan changed');
+    expect(answer).toContain('could be read only one of the two times');
+    expect(answer).toContain(`(employee ${id}), who is not active`);
+    expect(writes).toEqual([]);
+  });
 
   it.each([
     ['day', { finish_on: '2026-04-20' }, '2026-04-01 to 2026-04-20'],

@@ -186,18 +186,35 @@ export const shiftAlreadyThere = (wanted: NewShift, changed?: Id): Promise<strin
     changed === undefined ? 'new' : 'changed'
   );
 
-/** One line on the shifts that somebody has not clocked out of, or nothing */
-export async function openAlready(employeeId: Id): Promise<string> {
-  let open: string[];
+/** The shifts that somebody has not clocked out of, or null when they could not be read */
+async function openLines(employeeId: Id): Promise<string[] | null> {
   try {
-    open = (await inTime(listOpenShifts(employeeId, ONCE), READ_LIMIT_MS)).map(shift =>
+    return (await inTime(listOpenShifts(employeeId, ONCE), READ_LIMIT_MS)).map(shift =>
       plainLine(
         `shift ${shift.id}, since ${shift.date} ${(clockTime(shift.clock_in) ?? '?').replace(/^(\d{2}:\d{2}):\d{2}$/, '$1')}${shift.workable === false ? ' (a break)' : ''}`
       )
     );
   } catch {
-    return 'Whether a shift was already open could not be read: look at status.';
+    return null;
   }
+}
+
+/** One line on what a clock-out at this moment is about, for its preview */
+export async function openToClose(employeeId: Id): Promise<string> {
+  const open = await openLines(employeeId);
+  if (!open) return 'What is open for this person could not be read: look at status first.';
+  if (open.length === 0)
+    return 'Nothing is open for this person, so there may be nothing to close.';
+  const one = `Open now: ${open.sort().join('; ')}.`;
+  return open.length === 1
+    ? one
+    : `${one} Factorial decides which one this closes: to close a certain one, use action update with its id.`;
+}
+
+/** One line on the shifts that somebody has not clocked out of, or nothing */
+export async function openAlready(employeeId: Id): Promise<string> {
+  const open = await openLines(employeeId);
+  if (!open) return 'Whether a shift was already open could not be read: look at status.';
   if (open.length === 0) return '';
   const one = open.length === 1;
   return (

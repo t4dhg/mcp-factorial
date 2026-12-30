@@ -13,8 +13,14 @@ const LONGEST_MS = 5_000;
  * A sentence for days from `first` to `last`, which stands before and after a
  * write; empty when nothing stands out
  */
-export async function employmentNote(employeeId: Id, first: string, last: string): Promise<string> {
-  const person = await inTime(getEmployee(employeeId), LONGEST_MS).catch(() => null);
+export async function employmentNote(
+  employeeId: Id,
+  first: string,
+  last: string,
+  /** `fresh` before a write, which must not go by a record up to five minutes old */
+  options?: { fresh?: boolean }
+): Promise<string> {
+  const person = await inTime(getEmployee(employeeId, options), LONGEST_MS).catch(() => null);
   if (!person) return 'Whether this person worked at the company on these days could not be read.';
   const [start, end] = [dayIn(person.seniority_calculation_date), dayIn(person.terminated_on)];
   const remarks: string[] = [];
