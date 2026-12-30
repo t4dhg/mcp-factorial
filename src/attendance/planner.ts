@@ -112,6 +112,8 @@ export interface FactsCoverage {
   reviews_error: string | null;
   /** Days and leaves with a value that is not known here, see notKnown */
   not_known?: string;
+  /** Leave of a type that Factorial calls workable, see workableLeave */
+  workable_leave?: string;
   /** What can still change these days, see stillOpen */
   still_open?: string;
   /** Set when today is one of the days: it is compared as if it were over */
@@ -154,9 +156,24 @@ const NOT_IN_HOURS =
 /** The types of a day that this server knows, see DayFacts */
 const DAY_TYPES: ReadonlySet<string> = new Set(['workday', 'saturday', 'sunday', 'bank_holiday']);
 
+const isWeekend = (day: DayFacts | undefined): boolean =>
+  day?.day_type === 'saturday' || day?.day_type === 'sunday';
+
 /** A day off for everyone, on which it does not matter whether hours are expected */
 export const isDayOff = (day: DayFacts | undefined): boolean =>
-  day?.day_type === 'saturday' || day?.day_type === 'sunday' || day?.day_type === 'bank_holiday';
+  isWeekend(day) || day?.day_type === 'bank_holiday';
+
+/**
+ * A weekend day on which this person does not work. Factorial expects 0 minutes
+ * on one (verified live), so hours that it does expect are those of a contract
+ * with work on that day.
+ */
+const isFreeWeekend = (day: DayFacts): boolean =>
+  isWeekend(day) && !((day.expected_minutes ?? 0) > 0) && !day.hours_not_counted;
+
+/** A day on which hours can be missing */
+const isWorkday = (day: DayFacts): boolean =>
+  day.day_type === 'workday' || (isWeekend(day) && !isFreeWeekend(day));
 
 /** Measure how much of a date window the per-day facts cover */
 export function measureCoverage(
@@ -215,7 +232,8 @@ export function formatCoverage(coverage: FactsCoverage): string {
   const notKnownHere = coverage.not_known ? ` ${coverage.not_known}` : '';
   const notOver = coverage.not_over ? ` ${coverage.not_over}` : '';
   const employment = coverage.employment ? ` ${coverage.employment}` : '';
-  const warnings = `${employment}${notKnownHere}${reviewsWarning}${clockWarning}${notOver}${open}`;
+  const workable = coverage.workable_leave ? ` ${coverage.workable_leave}` : '';
+  const warnings = `${employment}${notKnownHere}${workable}${reviewsWarning}${clockWarning}${notOver}${open}`;
   if (coverage.first_uncovered === null) return `${base}${warnings}`;
   return (
     `${base} Days without contract data (${coverage.first_uncovered} to ${coverage.last_uncovered}) ` +
@@ -304,6 +322,8 @@ export interface Gap {
   half_day_leave: 'beggining_of_day' | 'end_of_day' | null;
   /** Set on a day with leave for some hours: missing_minutes leaves them out */
   leave_minutes?: number;
+  /** Set on a Saturday or a Sunday, which log_range leaves out */
+  weekend?: true;
   /**
    * The timesheet for this date has been signed off and is closed for
    * writing. log_range and log_days both skip it (daySkipReason's signed_off
@@ -618,6 +638,26 @@ export function notKnown(
   return sentences.length > 0 ? sentences.join(' ') : undefined;
 }
 
+/**
+ * Approved leave of a type that Factorial calls workable. What it means for the
+ * hours of the day is not in the reference, and was not seen on a real account.
+ */
+export function workableLeave(
+  leaves: Array<LeaveLike & { id: number | string; leave_type_id?: number | string | null }>,
+  workableTypes: ReadonlySet<string>
+): string | undefined {
+  const named = leaves
+    .filter(leave => leave.approved === true && leave.deleted_at === null)
+    .filter(leave => workableTypes.has(String(leave.leave_type_id)))
+    .map(leave => plainLine(`${leaveDays(leave)} (leave ${leave.id})`))
+    .sort();
+  if (named.length === 0) return undefined;
+  return (
+    `Leave of a type that Factorial calls workable, which can be work somewhere else: ${firstFew(named)}. ` +
+    'It counts as leave here, so the hours that it covers are never shown as missing. Whether they were worked, only the person can say.'
+  );
+}
+
 /** Leave that nobody decided yet or that has no end, and shifts that nobody closed: the days do not show it */
 export function stillOpen(
   leaves: Array<LeaveLike & { id: number | string }>,
@@ -678,6 +718,10 @@ export function hoursOfLeave(leaves: LeaveLike[]): Map<string, string[]> {
   return all;
 }
 
+/** Why a weekend day is left out though hours that the contract expects are missing */
+const WORKED_WEEKEND =
+  'weekend, though hours that the contract expects are missing: write the ones that were worked with log_days';
+
 function daySkipReason(date: string, request: PlanRequest, facts: PlanFacts): SkippedDay | null {
   if (date > facts.today) {
     return {
@@ -701,8 +745,10 @@ function daySkipReason(date: string, request: PlanRequest, facts: PlanFacts): Sk
   }
   const day = facts.days.get(date);
   if (request.mode === 'range') {
-    if (day?.day_type === 'saturday' || day?.day_type === 'sunday') {
-      return { date, reason: 'weekend' };
+    if (day && isWeekend(day)) {
+      return lacking(day, facts.leaves.get(date) ?? null) > DEFAULT_TOLERANCE_MINUTES
+        ? { date, reason: 'weekend', detail: WORKED_WEEKEND }
+        : { date, reason: 'weekend' };
     }
     if (day?.day_type === 'bank_holiday') {
       return { date, reason: 'bank_holiday' };
@@ -1128,6 +1174,10 @@ export function owedWithLeave(expected: number, cover: LeaveCover | null): numbe
   return Math.max(0, (half ? Math.round(expected / 2) : expected) - minutes);
 }
 
+/** The minutes that a day still asks for; below 0 when more were tracked */
+const lacking = (day: DayFacts, cover: LeaveCover | null): number =>
+  (cover === 'full' ? 0 : owedWithLeave(day.expected_minutes ?? 0, cover)) - day.tracked_minutes;
+
 /** Whether leave takes the whole day: by itself, or because its hours are all that the day asks for */
 const wholeDayOff = (day: DayFacts | undefined, cover: LeaveCover | null | undefined): boolean => {
   const expected = day?.expected_minutes ?? 0;
@@ -1148,7 +1198,7 @@ export function countJudgedDays(dates: string[], facts: PlanFacts): JudgedDays {
     const day = facts.days.get(date);
     const weekday = new Date(`${date}T00:00:00Z`).getUTCDay();
     // A day of a type that is not known here is no gap either, see computeGaps
-    const off = day ? day.day_type !== 'workday' : weekday === 0 || weekday === 6;
+    const off = day ? !isWorkday(day) : weekday === 0 || weekday === 6;
     return date <= facts.today && !off && !wholeDayOff(day, facts.leaves.get(date));
   });
   const known = workdays.filter(date => (facts.days.get(date)?.expected_minutes ?? null) !== null);
@@ -1164,11 +1214,10 @@ export function computeGaps(facts: PlanFacts, toleranceMinutes = DEFAULT_TOLERAN
   const gaps: Gap[] = [];
   for (const [date, day] of [...facts.days.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     if (date > facts.today) continue;
-    if (day.day_type !== 'workday') continue;
+    if (!isWorkday(day)) continue;
     if (day.expected_minutes === null) continue;
     const cover = facts.leaves.get(date) ?? null;
-    if (cover === 'full') continue;
-    const missing = owedWithLeave(day.expected_minutes, cover) - day.tracked_minutes;
+    const missing = lacking(day, cover);
     if (missing <= toleranceMinutes) continue;
     gaps.push({
       date,
@@ -1177,6 +1226,7 @@ export function computeGaps(facts: PlanFacts, toleranceMinutes = DEFAULT_TOLERAN
       missing_minutes: missing,
       half_day_leave: partsOf(cover).half,
       leave_minutes: partsOf(cover).minutes || undefined,
+      ...(day.day_type !== 'workday' && { weekend: true as const }),
       signed_off: facts.reviews.has(date),
     });
   }
@@ -1253,7 +1303,7 @@ export function computeLedger(
     let status: LedgerStatus;
     if (date > facts.today) status = 'future';
     else if (!day) status = 'no_contract_data';
-    else if (day?.day_type === 'saturday' || day?.day_type === 'sunday') status = 'weekend';
+    else if (isFreeWeekend(day)) status = 'weekend';
     else if (day?.day_type === 'bank_holiday') status = 'bank_holiday';
     else if (wholeDayOff(day, leave)) status = 'on_leave';
     else if (day.expected_minutes === null) status = 'no_contract_data';
@@ -1426,7 +1476,11 @@ export function formatPlanPreview(
     };
     const notInHours = ({ detail }: SkippedDay) => detail === NOT_IN_HOURS;
     const uncounted = plan.skippedDays.filter(notInHours);
-    const others = plan.skippedDays.filter(day => !notInHours(day));
+    const worked = plan.skippedDays.filter(({ detail }) => detail === WORKED_WEEKEND);
+    const others = plan.skippedDays.filter(day => !notInHours(day) && !worked.includes(day));
+    if (worked.length > 0) {
+      lines.push(`    ${worked.length} ${WORKED_WEEKEND} (${worked.map(d => d.date).join(', ')})`);
+    }
     if (uncounted.length > 0) {
       const dates = uncounted.map(day => day.date).join(', ');
       lines.push(`    ${uncounted.length} ${NOT_IN_HOURS} (not written: ${dates})`);

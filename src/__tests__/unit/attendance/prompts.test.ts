@@ -519,6 +519,14 @@ describe('attendance prompts', () => {
     ).rejects.toThrow(/date/);
   });
 
+  it('today prompt writes nothing on a weekend, also when hours are missing', async () => {
+    routeFetch();
+    const out = text(await prompts.get('attendance_today')!.handler({ segments: '09:00-13:00' }));
+    expect(out).toContain(
+      '3. If today is a Saturday or a Sunday, write nothing, also when hours are missing: report'
+    );
+  });
+
   it('today prompt instructs writing nothing and reporting the partial day when today is short', async () => {
     routeFetch([], false, { '2026-12-28': 120 });
     const out = text(await prompts.get('attendance_today')!.handler({ segments: '09:00-13:00' }));

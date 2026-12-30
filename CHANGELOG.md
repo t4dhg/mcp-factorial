@@ -44,6 +44,8 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- `audit` and `gaps` show the hours that are missing on a Saturday or a Sunday on which the contract expects hours. Before, every weekend day counted as free: the expected total held its hours, but no day was named. `log_range` still leaves weekends out, and its preview now names such days when hours are missing and says to write them with `log_days`. `attendance_today` still writes nothing on a weekend, and now reports the missing hours.
+- An audit, `gaps` and a bulk preview name approved leave of a type that Factorial calls `workable`. It still counts as leave.
 - Answers say so when Factorial stops sending a field that they rely on, as after a change of name: what tells a leave for some hours from one for a whole day, the first and last day of a person, how often a salary is paid, and the description and emails of a team. Without the IDs of employees, the organization chart and the other answers that read the whole list of employees are an error. The chart showed one person.
 - The organization chart, and the questions before a change, give the first and last name of a person whose full name is empty.
 - The parameters `workable`, `half_day`, `location_type` and `workplace_id` of `factorial_attendance` say for which writes Factorial does not document them. The answer said it only after the write.

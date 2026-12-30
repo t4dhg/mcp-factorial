@@ -24,7 +24,7 @@ import {
   listWorkedTimes,
 } from '../api/attendance.js';
 import { getEmployeesTogether } from '../api/employees.js';
-import { listLeavesInRange } from '../api/time-off.js';
+import { getWorkableLeaveTypes, listLeavesInRange } from '../api/time-off.js';
 import type { AttendanceReview, Shift } from '../schemas.js';
 import {
   assertDate,
@@ -42,6 +42,7 @@ import {
   notKnown,
   stillOpen,
   unplacedShifts,
+  workableLeave,
   measureCoverage,
   type BackfillPlan,
   type DayFacts,
@@ -77,12 +78,14 @@ async function readWindow(employeeIds: Id[], startOn: string, endOn: string) {
   // log_range, log_days and all five prompts), not just the signed-off
   // signal it actually carries.
   const range = { employee_ids: employeeIds, start_on: startOn, end_on: endOn };
-  const [worked, estimated, shifts, leaves, reviewsResult] = await Promise.all([
+  const reading = listLeavesInRange(employeeIds, startOn, endOn);
+  const [worked, estimated, shifts, leaves, workableTypes, reviewsResult] = await Promise.all([
     listWorkedTimes(range),
     listEstimatedTimes(range),
     // The day before as well: a shift that began then can end on the first day
     listShiftsInRange(employeeIds, dayBefore(startOn), endOn),
-    listLeavesInRange(employeeIds, startOn, endOn),
+    reading,
+    getWorkableLeaveTypes(reading),
     listReviews(range).then(
       (reviews): { reviews: AttendanceReview[]; error: string | null } => ({
         reviews,
@@ -94,7 +97,7 @@ async function readWindow(employeeIds: Id[], startOn: string, endOn: string) {
       })
     ),
   ]);
-  return { worked, estimated, shifts, leaves, reviewsResult };
+  return { worked, estimated, shifts, leaves, workableTypes, reviewsResult };
 }
 
 /** Read everything the planner needs for one employee and date window */
@@ -116,7 +119,7 @@ export async function gatherFacts(
 
 /** The facts of the one employee that these reads are about */
 function factsFrom(
-  { worked, estimated, shifts, leaves, reviewsResult }: WindowReads,
+  { worked, estimated, shifts, leaves, workableTypes, reviewsResult }: WindowReads,
   startOn: string,
   endOn: string,
   clock: LocalClock,
@@ -148,8 +151,10 @@ function factsFrom(
       types.push({ date: day.date, day_type: null });
       days.set(day.date, facts);
     }
-    // On a day off nothing is expected, whatever it is counted in
-    if (!isDayOff(facts) && hoursNotCounted(day)) facts.hours_not_counted = true;
+    // On a day off nothing is expected, whatever it is counted in, but for half days of a weekend
+    const counted = !hoursNotCounted(day);
+    const halfDays = facts.day_type !== 'bank_holiday' && (day.estimated_half_days ?? 0) > 0;
+    if (!counted && (!isDayOff(facts) || halfDays)) facts.hours_not_counted = true;
     else facts.expected_minutes = day.expected_minutes;
   }
 
@@ -168,6 +173,7 @@ function factsFrom(
     )
     .map(([date]) => date);
   const unknown = notKnown(types, leaves, uncounted);
+  const workable = workableLeave(leaves, workableTypes);
 
   return {
     today: clock.today,
@@ -192,6 +198,7 @@ function factsFrom(
       ),
       ...(employment && { employment }),
       ...(unknown && { not_known: unknown }),
+      ...(workable && { workable_leave: workable }),
       ...(open && { still_open: open }),
       ...(clock.today >= startOn &&
         clock.today <= endOn && {
@@ -319,6 +326,7 @@ export async function buildLedgers(
         estimated: theirs(reads.estimated),
         shifts: theirs(reads.shifts),
         leaves: theirs(reads.leaves),
+        workableTypes: reads.workableTypes,
         reviewsResult: {
           reviews: theirs(reads.reviewsResult.reviews),
           error: reads.reviewsResult.error,

@@ -204,6 +204,20 @@ export async function getLeaveTypeNames(
 }
 
 /**
+ * The IDs of the types that Factorial calls workable, read only when one of these
+ * leaves is approved. Empty when the types cannot be read: it only adds a remark.
+ */
+export async function getWorkableLeaveTypes(leaves: Promise<Leave[]>): Promise<Set<string>> {
+  if (!(await leaves).some(leave => leave.approved)) return new Set();
+  const types = await inTime(listLeaveTypes(), TYPE_NAMES_WAIT_MS).catch((): unknown[] => []);
+  return new Set(
+    (types as Array<Partial<LeaveType> | null>)
+      .filter(type => type?.workable === true)
+      .map(type => String(type?.id))
+  );
+}
+
+/**
  * Get a specific leave type by ID
  */
 export async function getLeaveType(id: Id): Promise<LeaveType> {

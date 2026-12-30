@@ -170,6 +170,7 @@ function remarksOn({ ledger, coverage, today }: PersonLedger, toleranceMinutes: 
       `Days without contract data (${coverage.first_uncovered} to ${coverage.last_uncovered}) are usually before the start or after the end of employment. If that is not the case here, the read is incomplete and these totals must not be trusted.`,
     coverage.employment,
     coverage.not_known,
+    coverage.workable_leave,
     coverage.still_open,
   ].filter((remark): remark is string => Boolean(remark));
 }
@@ -280,11 +281,19 @@ export function formatGaps(input: GapsReportInput): string {
   // A signed-off date is closed for writing: log_range and log_days both skip
   // it, so telling the reader to fill every listed gap the same way sends
   // them at a call that will refuse the ones marked "signed off" above.
-  const byHand = openGaps.filter(g => g.half_day_leave || g.leave_minutes).length;
+  const onPartLeave = (g: Gap) => Boolean(g.half_day_leave || g.leave_minutes);
+  const partly = openGaps.filter(onPartLeave).length;
+  const weekend = openGaps.filter(g => g.weekend && !onPartLeave(g)).map(g => g.date);
+  const byHand = partly + weekend.length;
   const parts: string[] = [];
-  if (byHand > 0) {
+  if (partly > 0) {
     parts.push(
       'Write what was worked on a day with leave for a part of it with log_days: log_range leaves it out.'
+    );
+  }
+  if (weekend.length > 0) {
+    parts.push(
+      `The contract expects hours on a weekend here (${weekend.join(', ')}). Write what was worked then with log_days: log_range leaves weekends out.`
     );
   }
   if (openGaps.length > byHand) {
@@ -315,6 +324,6 @@ export function formatGaps(input: GapsReportInput): string {
   return (
     `${gaps.length} ${gapDay} with missing hours for ${employee.name} (${employee.id}), ${hours(total)} in total.\n` +
     `${formatCoverage(coverage)}\n\n` +
-    `${rows.join('\n')}\n\nWeekends, bank holidays and full-day leave are excluded. ${instruction}`
+    `${rows.join('\n')}\n\nWeekends without expected hours, bank holidays and full-day leave are excluded. ${instruction}`
   );
 }
