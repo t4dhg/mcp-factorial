@@ -115,7 +115,7 @@ function saidOfWrite(result: ToolResult, record: object | undefined): ToolResult
 }
 
 /** The time of every record found, in all and for each person on each project */
-async function timeInAll(sums: WorkerTime[]): Promise<string> {
+async function timeInAll(sums: WorkerTime[], workersUnread: boolean): Promise<string> {
   if (sums.length === 0) return '';
   const total = sums.reduce((all, { records }) => all + records, 0);
   const people = sums.some(({ employee_id }) => employee_id)
@@ -134,10 +134,13 @@ async function timeInAll(sums: WorkerTime[]): Promise<string> {
       : `employee ${employee_id}`;
     const who = employee_id
       ? `${person} on project ${project_id}, ${worker}`
-      : `${worker}, whose project and person could not be found`;
+      : `${worker}${workersUnread ? '' : ', whose project and person could not be found'}`;
     return `- ${plainLine(who)}: ${said(one)} (records: ${records})`;
   });
-  return `In all ${total} records found, not only those on this page: ${said({ minutes: sum('minutes'), without: sum('without') })}.\n${lines.join('\n')}\n\n`;
+  const unread = workersUnread
+    ? 'The list of project workers could not be read, so nothing here says which project and person each of them is. They are not known to be missing: list_workers gives the list, or the reason.\n'
+    : '';
+  return `In all ${total} records found, not only those on this page: ${said({ minutes: sum('minutes'), without: sum('without') })}.\n${unread}${lines.join('\n')}\n\n`;
 }
 
 export function registerProjectsTool(server: McpServer) {
@@ -503,7 +506,7 @@ export function registerProjectsTool(server: McpServer) {
                 `Left out because Factorial does not list their project worker, so the project and the person are not known: ${result.unplaced}.`,
             ].filter(line => line !== false);
             const note = leftOut.length > 0 ? `${leftOut.join('\n')}\n\n` : '';
-            const time = await timeInAll(result.sums);
+            const time = await timeInAll(result.sums, result.workersUnread);
             return textResponse(
               `${note}${time}Found ${result.data.length} time records${narrowedBy({
                 project_worker_id: args.project_worker_id,

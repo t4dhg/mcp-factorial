@@ -396,6 +396,15 @@ it('shows the part of the name of a candidate that is there', async () => {
   expect(text).not.toContain('undefined');
 });
 
+it('shows the full name of a candidate whose first and last names are empty', async () => {
+  const names = { first_name: null, last_name: '', full_name: 'Person Seven' };
+  vi.stubGlobal('fetch', standInFetch({ '/ats/candidates': [{ ...record, ...names }] }, []));
+  const text = await callText(await connect(registerAtsTool), 'factorial_ats', {
+    action: 'list_candidates',
+  });
+  expect(text).toContain('"name":"Person Seven"');
+});
+
 it('does not make up a name of a candidate and takes a work area without a date for one in use', async () => {
   vi.stubGlobal(
     'fetch',

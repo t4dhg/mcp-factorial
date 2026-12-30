@@ -17,5 +17,10 @@ describe('formatCategory', () => {
 
   it('names the available categories when asked for one that does not exist', () => {
     expect(formatCategory('nonsense')).toMatch(/^Error: Unknown category/);
+    expect(formatCategory('constructor')).toMatch(/^Error: Unknown category: "constructor"/);
+  });
+
+  it('takes the name of the tool, which its own list gives', () => {
+    expect(formatCategory('factorial_teams')).toBe(formatCategory('teams'));
   });
 });

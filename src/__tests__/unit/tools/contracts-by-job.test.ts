@@ -118,6 +118,34 @@ describe('factorial_contracts by job', () => {
     ]);
   });
 
+  it('finds the same people when the ids of the job catalog come as numbers', async () => {
+    const asked = [
+      { action: 'by_job_role', job_role_id: PILOT },
+      { action: 'by_job_level', job_level_id: Number(SENIOR_PILOT) },
+    ];
+    const before = await Promise.all(asked.map(call));
+    expect(before.map(people)).toEqual([['1', '3'], ['1']]);
+    clearCache();
+    for (const path of ['/job_catalog/roles', '/job_catalog/levels']) {
+      company[path] = company[path].map(one => ({
+        ...one,
+        id: Number(one.id),
+        ...(one.role_id !== undefined && { role_id: Number(one.role_id) }),
+      }));
+    }
+    expect(await Promise.all(asked.map(call))).toEqual(before);
+  });
+
+  it.each([null, undefined])(
+    'counts who has a level whose role is %s as not known',
+    async role_id => {
+      Object.assign(company['/job_catalog/levels'][0], { role_id });
+      const text = await call({ action: 'by_job_role', job_role_id: PILOT });
+      expect(people(text)).toEqual(['3']);
+      expect(text).toContain('4 more present employees');
+    }
+  );
+
   it('gives one short row for each person when asked, with the same words around it', async () => {
     Object.assign(company['/contracts/contract-versions'][0], {
       ends_on: '2026-12-31',

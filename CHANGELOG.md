@@ -44,6 +44,9 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- `factorial_projects` `list_time` says when the list of project workers could not be read. It said of each worker that the project and person "could not be found", which reads as if they had been removed.
+- `by_job_role` and `by_job_level` work when Factorial sends the IDs of the job catalog as numbers, `download_payslips` when a folder has no name, and `list_candidates` gives the full name when the first and last names are empty.
+- `factorial_discover` takes the name of a tool too, such as `factorial_teams`, as its own list gives it.
 - A list that has nothing of somebody says when no employee has that ID, and when it is the `access_id` of a person. Before, "Found 0 documents for employee 999" read as a person without documents. The same holds for `download_payslips`, for the list of people under a manager, and for a list of shifts, contracts, teams, time-off balances, enrollments, project workers, time records, supplements, tax identifiers and family situations.
 - The number of participants of a training is read again after an enrollment is removed, and work areas after a location is deleted. Before, the old ones could be shown for up to 5 and 15 minutes.
 - `time_off_report` says that a leave with `approved: false` was not granted, so that it is not counted as time off.

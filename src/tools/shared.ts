@@ -196,10 +196,14 @@ export const NOT_DOCUMENTED = new Set([
  * Lives here rather than in tools/index.ts because that module builds the whole
  * server as an import side effect, which a unit test cannot pull in.
  */
-export function formatCategory(category: string): string {
-  const cat = CATEGORIES[category as keyof typeof CATEGORIES];
+export function formatCategory(asked: string): string {
+  // The list of categories gives the name of the tool
+  const category = asked.trim().replace(/^factorial_/, '');
+  const cat = Object.hasOwn(CATEGORIES, category)
+    ? CATEGORIES[category as keyof typeof CATEGORIES]
+    : undefined;
   if (!cat) {
-    return `Error: Unknown category: "${category}". Available: ${Object.keys(CATEGORIES).join(', ')}`;
+    return `Error: Unknown category: "${asked}". Available: ${Object.keys(CATEGORIES).join(', ')}`;
   }
   const guide =
     'guide' in cat && cat.guide

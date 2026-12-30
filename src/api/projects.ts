@@ -370,7 +370,12 @@ export async function listTimeRecords(
   projectWorkerId?: Id,
   options: PaginationInput & TimeRecordFilters = {}
 ): Promise<
-  PaginatedResponse<TimeRecord> & { undated: number; unplaced: number; sums: WorkerTime[] }
+  PaginatedResponse<TimeRecord> & {
+    undated: number;
+    unplaced: number;
+    sums: WorkerTime[];
+    workersUnread: boolean;
+  }
 > {
   const { project_id, employee_id, starts_on, ends_on } = options;
   if (project_id !== undefined) validateId(project_id, 'project');
@@ -392,9 +397,13 @@ export async function listTimeRecords(
       field: 'project_worker_id',
     },
   ]);
+  let workersUnread = false;
   // Without a filter by them they only say whose the time is
   if (!placed && all.length > 0) {
-    assigned = await inTime(readWorkers(), EXTRA_READ_MS).catch(() => []);
+    assigned = await inTime(readWorkers(), EXTRA_READ_MS).catch(() => {
+      workersUnread = true;
+      return [];
+    });
   }
   const workers = new Map(assigned.map(worker => [String(worker.id), worker]));
   const ranged = starts_on !== undefined || ends_on !== undefined;
@@ -412,6 +421,7 @@ export async function listTimeRecords(
   return {
     ...sliceForPagination(found, buildPaginationParams(options)),
     sums: addUp(found, workers),
+    workersUnread,
     undated: ranged ? theirs.filter(({ date }) => !date).length : 0,
     unplaced: placed
       ? all.filter(record => !workerOf(record) && (!record.date || inRange(record))).length

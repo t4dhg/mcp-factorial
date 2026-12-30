@@ -313,16 +313,19 @@ export async function listEmployeesByJobRole(
     listJobTreeNodes('level'),
     listJobTreeNodes('role'),
   ]);
-  const role = roles.find(r => r.id === String(jobRoleId));
+  const role = roles.find(r => String(r.id) === String(jobRoleId));
   if (!role) throw new Error(`There is no job role ${jobRoleId}. list_roles gives the ids.`);
 
-  const roleOfLevel = new Map(levels.map(l => [l.id, l.role_id]));
+  // A level without its role says nothing about the role, as one that is not there
+  const roleOfLevel = new Map(
+    levels.filter(l => l.role_id != null).map(l => [String(l.id), String(l.role_id)])
+  );
   const roleNodeOfLevelNode = new Map(levelNodes.map(n => [n.uuid, n.ancestor_uuid]));
   const roleNodeName = new Map(roleNodes.map(n => [n.uuid, n.name]));
 
   return listEmployeesWhere(contract => {
     const roleId = roleOfLevel.get(String(contract.job_catalog_level_id));
-    if (roleId !== undefined) return roleId === role.id;
+    if (roleId !== undefined) return roleId === String(role.id);
     const name = roleNodeName.get(
       roleNodeOfLevelNode.get(contract.job_catalog_tree_node_uuid ?? '') ?? ''
     );
@@ -348,7 +351,7 @@ export async function listEmployeesByJobLevel(
   validateId(jobLevelId, 'job level');
 
   const levels = await listJobLevels();
-  if (!levels.some(l => l.id === String(jobLevelId))) {
+  if (!levels.some(l => String(l.id) === String(jobLevelId))) {
     throw new Error(`There is no job level ${jobLevelId}. list_levels gives the ids.`);
   }
   return listEmployeesWhere(

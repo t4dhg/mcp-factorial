@@ -90,7 +90,7 @@ const PHASES =
 
 /** Half a name is another name, so the full one stands in when Factorial does not send a part */
 function candidateName({ first_name, last_name, full_name }: Partial<Candidate>) {
-  const parts = [first_name, last_name].filter(part => part !== undefined);
+  const parts = [first_name, last_name].filter(Boolean);
   return (parts.length < 2 && full_name) || parts.join(' ') || undefined;
 }
 

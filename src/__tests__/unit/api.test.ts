@@ -404,32 +404,35 @@ describe('API Client', () => {
         expect(result.filename).toBe('Contract.pdf');
       });
 
-      it('should use fallback when direct endpoint returns 404', async () => {
-        const documents = [
-          { ...documentRecord },
-          { ...documentRecord, id: '2', filename: 'Policy.pdf', file_size: 67890 },
-        ];
+      it.each(['1', 1])(
+        'should use fallback when direct endpoint returns 404 (ID %j)',
+        async id => {
+          const documents = [
+            { ...documentRecord, id },
+            { ...documentRecord, id: '2', filename: 'Policy.pdf', file_size: 67890 },
+          ];
 
-        // First call (direct endpoint) returns 404
-        mockFetch.mockResolvedValueOnce({
-          ok: false,
-          status: 404,
-          text: async () => 'Not found',
-        });
+          // First call (direct endpoint) returns 404
+          mockFetch.mockResolvedValueOnce({
+            ok: false,
+            status: 404,
+            text: async () => 'Not found',
+          });
 
-        // Second call (fallback list endpoint) succeeds
-        mockFetch.mockResolvedValueOnce({
-          ok: true,
-          status: 200,
-          json: async () => ({ data: documents }),
-        });
+          // Second call (fallback list endpoint) succeeds
+          mockFetch.mockResolvedValueOnce({
+            ok: true,
+            status: 200,
+            json: async () => ({ data: documents }),
+          });
 
-        const result = await getDocument(1);
+          const result = await getDocument(1);
 
-        expect(mockFetch).toHaveBeenCalledTimes(2);
-        expect(result.id).toBe('1');
-        expect(result.filename).toBe('Contract.pdf');
-      });
+          expect(mockFetch).toHaveBeenCalledTimes(2);
+          expect(result.id).toBe(id);
+          expect(result.filename).toBe('Contract.pdf');
+        }
+      );
 
       it('should throw error when document not found in fallback', async () => {
         const documents = [{ ...documentRecord, id: '2', filename: 'Policy.pdf' }];

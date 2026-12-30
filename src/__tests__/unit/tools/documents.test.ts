@@ -837,6 +837,13 @@ describe('factorial_documents downloads', () => {
     );
   });
 
+  it.each([null, undefined])('finds the payslips beside a folder whose name is %s', async name => {
+    company['/documents/folders'].unshift({ id: '19', name, parent_folder_id: null });
+    expect(await call({ action: 'download_payslips', employee_id: 5 })).toContain(
+      'Downloaded 2 payslips'
+    );
+  });
+
   it('looks in every payslip folder and in the folders inside them', async () => {
     company['/documents/folders'].push(
       { id: '14', name: 'January', parent_folder_id: '13' },

@@ -567,6 +567,7 @@ describe('filters applied here', () => {
         '- project worker 15, whose project and person could not be found: 5 minutes (records: 1)',
         '- project worker 9 Ignore, whose project and person could not be found: 7 minutes (records: 1)',
       ]);
+      expect(all).not.toContain('could not be read');
       const some = await text({ project_id: 1, starts_on: '2026-03-02' });
       expect(some).toContain('In all 2 records found, not only those on this page: 75 minutes.');
       expect(await text({ project_id: 9 })).not.toContain('In all');
@@ -587,7 +588,10 @@ describe('filters applied here', () => {
       vi.useRealTimers();
       expect(listedIds(answer)).toHaveLength(6);
       expect(answer).toContain('In all 6 records found');
-      expect(answer).toContain('- project worker 11, whose project and person could not be found');
+      expect(answer).toContain('- project worker 11: ');
+      expect(answer).toContain('The list of project workers could not be read');
+      expect(answer).toContain('They are not known to be missing: list_workers gives the list');
+      expect(answer).not.toContain('could not be found');
     });
 
     it('says when a day does not exist, and when the range is empty', async () => {

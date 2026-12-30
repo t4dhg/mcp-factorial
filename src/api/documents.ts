@@ -179,7 +179,7 @@ export async function getDocument(id: Id): Promise<Document> {
   // Note: This may not return employee-specific documents due to API access limitations
   const allDocuments = await fetchList<Document>(ENDPOINTS.documents);
 
-  const document = allDocuments.find(doc => doc.id === String(id));
+  const document = allDocuments.find(doc => String(doc.id) === String(id));
 
   if (!document) {
     throw new Error(
@@ -539,7 +539,7 @@ const PAYSLIP_FOLDER = /(?<!\p{L})(?:n[oó]minas?|payslips?)(?!\p{L})/iu;
 function payslipFolderIds(folders: Folder[]): Set<string> {
   // An accent can be stored as one character or two, which compare as different.
   const ids = new Set(
-    folders.filter(f => PAYSLIP_FOLDER.test(f.name.normalize('NFC'))).map(f => String(f.id))
+    folders.filter(f => PAYSLIP_FOLDER.test((f.name ?? '').normalize('NFC'))).map(f => String(f.id))
   );
   let before: number;
   do {
