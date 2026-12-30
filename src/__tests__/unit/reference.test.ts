@@ -20,6 +20,8 @@ interface Operation {
   query: Record<string, string>;
   body: Record<string, string>;
   required: string[];
+  /** The fields of a record of a list; `?` at the end when the reference does not promise it */
+  answer?: Record<string, string>;
 }
 const reference = JSON.parse(
   readFileSync(new URL('../fixtures/reference.json', import.meta.url), 'utf8')
@@ -242,5 +244,140 @@ describe('the values of the published reference', () => {
     expect(given.filter(value => !documented.includes(value))).toEqual(['closed']);
     // A posting is deleted with its own action
     expect(documented.filter(value => !given.some(one => one === value))).toEqual(['deleted']);
+  });
+});
+
+/** A field that is no longer in the reference is one that an answer may have lost */
+describe('the fields of the published reference', () => {
+  const records: Array<[string, { shape: object }]> = [
+    ['/ats/applications', schemas.ApplicationSchema],
+    ['/ats/candidates', schemas.CandidateSchema],
+    ['/ats/hiring_stages', schemas.HiringStageSchema],
+    ['/ats/job_postings', schemas.JobPostingSchema],
+    ['/attendance/edit_timesheet_requests', schemas.EditTimesheetRequestSchema],
+    ['/attendance/estimated_times', schemas.EstimatedTimeSchema],
+    ['/attendance/open_shifts', schemas.OpenShiftSchema],
+    ['/attendance/reviews', schemas.AttendanceReviewSchema],
+    ['/attendance/shifts', schemas.ShiftSchema],
+    ['/attendance/worked_times', schemas.WorkedTimeSchema],
+    ['/contracts/contract_versions', schemas.ContractSchema],
+    ['/documents/documents', schemas.DocumentSchema],
+    ['/documents/folders', schemas.FolderSchema],
+    ['/employees/employees', schemas.EmployeeSchema],
+    ['/job_catalog/levels', schemas.JobLevelSchema],
+    ['/job_catalog/roles', schemas.JobRoleSchema],
+    ['/job_catalog/tree_nodes', schemas.JobTreeNodeSchema],
+    ['/locations/locations', schemas.LocationSchema],
+    ['/locations/work_areas', schemas.WorkAreaSchema],
+    ['/payroll/family_situations', schemas.FamilySituationSchema],
+    ['/payroll/supplements', schemas.PayrollSupplementSchema],
+    ['/payroll_employees/identifiers', schemas.TaxIdentifierSchema],
+    ['/project_management/project_tasks', schemas.ProjectTaskSchema],
+    ['/project_management/project_workers', schemas.ProjectWorkerSchema],
+    ['/project_management/projects', schemas.ProjectSchema],
+    ['/project_management/time_records', schemas.TimeRecordSchema],
+    ['/teams/teams', schemas.TeamSchema],
+    ['/timeoff/allowance_stats', schemas.AllowanceStatSchema],
+    ['/timeoff/allowances', schemas.AllowanceSchema],
+    ['/timeoff/leave_types', schemas.LeaveTypeSchema],
+    ['/timeoff/leaves', schemas.LeaveSchema],
+    ['/trainings/sessions', schemas.TrainingSessionSchema],
+    ['/trainings/training_memberships', schemas.TrainingMembershipSchema],
+    ['/trainings/trainings', schemas.TrainingSchema],
+  ];
+  const answered = (path: string) => reference.operations[`GET ${path}`].answer ?? {};
+  const byPath = (of: (path: string, shape: Record<string, z.ZodType>) => string[]) =>
+    Object.fromEntries(
+      records
+        .map(([path, { shape }]) => [path, of(path, shape as Record<string, z.ZodType>)] as const)
+        .filter(([, found]) => found.length > 0)
+    );
+
+  it('are all that the schemas name, but for those that are known', () => {
+    expect(
+      byPath((path, shape) => Object.keys(shape).filter(field => !(field in answered(path))))
+    ).toEqual({
+      // Every live leave type has it
+      '/timeoff/leave_types': ['eau_eligible'],
+    });
+  });
+
+  it('have no value that a schema refuses', () => {
+    expect(
+      byPath((path, shape) =>
+        Object.entries(answered(path)).flatMap(([field, type]) =>
+          (/\((.+)\)/.exec(type)?.[1].split('|') ?? [])
+            .filter(
+              value =>
+                shape[field] && !type.startsWith('array') && !shape[field].safeParse(value).success
+            )
+            .map(value => `${field}: ${value}`)
+        )
+      )
+    ).toEqual({});
+  });
+
+  /**
+   * Attendance, leaves and balances are compared with their schema when they are read, so one record
+   * without such a field is an error for the whole list.
+   */
+  it('that an answer cannot be read without are promised, but for those that are known', () => {
+    const read = /^\/(attendance\/|timeoff\/(leaves|allowance_stats)$)/;
+    expect(
+      byPath((path, shape) =>
+        Object.keys(shape).filter(
+          field =>
+            read.test(path) &&
+            answered(path)[field]?.endsWith('?') &&
+            !shape[field].safeParse(undefined).success
+        )
+      )
+    ).toEqual({
+      // Live records have them all, as null when empty. One that is not there is
+      // refused and not read as empty: an open shift would look closed, or a
+      // rejected leave pending.
+      '/attendance/open_shifts': [
+        'clock_out',
+        'location_type',
+        'workplace_id',
+        'time_settings_break_configuration_id',
+      ],
+      '/attendance/shifts': [
+        'clock_in',
+        'clock_out',
+        'in_source',
+        'out_source',
+        'observations',
+        'location_type',
+        'half_day',
+        'workable',
+        'workplace_id',
+        'time_settings_break_configuration_id',
+      ],
+      '/timeoff/leaves': [
+        'leave_type_id',
+        'finish_on',
+        'half_day',
+        'approved',
+        'description',
+        'deleted_at',
+      ],
+    });
+  });
+
+  it('are compared for every list, also for the three without a schema', () => {
+    const byHand: Record<string, string[]> = {
+      '/api_public/credentials': ['company_id'],
+      '/ats/application_phases': ['id', 'name'],
+      '/tasks/tasks': ['id', 'name', 'content', 'due_on', 'status', 'assignee_ids'],
+    };
+    for (const [path, fields] of Object.entries(byHand)) {
+      expect(fields.filter(field => !(field in answered(path)))).toEqual([]);
+    }
+    const lists = Object.keys(reference.operations).filter(
+      name => name.startsWith('GET ') && !name.includes('{')
+    );
+    const compared = [...records.map(([path]) => path), ...Object.keys(byHand)];
+    expect(lists.sort()).toEqual(compared.map(path => `GET ${path}`).sort());
   });
 });

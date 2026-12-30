@@ -22,13 +22,19 @@ const output = process.argv[3] ?? new URL('src/__tests__/fixtures/reference.json
 const site = 'https://apidoc.factorialhr.com';
 
 async function get(address, attempt = 1) {
-  const response = await fetch(address, { signal: AbortSignal.timeout(30_000) });
-  if (response.ok) return response.text();
-  if (attempt < 4 && (response.status === 429 || response.status >= 500)) {
+  let problem;
+  try {
+    const response = await fetch(address, { signal: AbortSignal.timeout(30_000) });
+    if (response.ok) return await response.text();
+    problem = response.status;
+  } catch (error) {
+    problem = error.cause?.code ?? error.name;
+  }
+  if (attempt < 4 && !(problem >= 400 && problem < 500 && problem !== 429)) {
     await new Promise(resolve => setTimeout(resolve, 2000 * attempt));
     return get(address, attempt + 1);
   }
-  throw new Error(`${response.status} for ${address}`);
+  throw new Error(`${problem} for ${address}`);
 }
 
 /** The paths of `src/endpoints.ts`, the only place the server names one */
@@ -77,6 +83,10 @@ function operationsOf(page) {
           .filter(parameter => parameter.in === 'query');
         const content = Object.values(operation.requestBody?.content ?? {})[0];
         const body = follow(document, content?.schema);
+        const answered = Object.values(operation.responses?.['200']?.content ?? {})[0]?.schema;
+        const whole = follow(document, answered);
+        // A list wraps its records; every other answer is the record
+        const record = follow(document, follow(document, whole.properties?.data).items ?? whole);
         found.push([
           `${method.toUpperCase()} ${resource}`,
           {
@@ -89,6 +99,16 @@ function operationsOf(page) {
             ),
             // Of the body only: live lists answer without the parameters marked required
             required: [...(body.required ?? [])].sort(),
+            // Of lists only, to keep the file small
+            ...(method === 'get' &&
+              !resource.includes('{') && {
+                answer: sorted(
+                  Object.entries(record.properties ?? {}).map(([name, schema]) => [
+                    name,
+                    describe(document, schema) + (record.required?.includes(name) ? '' : '?'),
+                  ])
+                ),
+              }),
           },
         ]);
       }

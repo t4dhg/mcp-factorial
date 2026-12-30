@@ -18,11 +18,47 @@
     "DELETE /timeoff/leaves/{id}": { "query": {}, "body": {}, "required": [] },
     "DELETE /trainings/sessions/{id}": { "query": {}, "body": {}, "required": [] },
     "DELETE /trainings/trainings/{id}": { "query": {}, "body": {}, "required": [] },
-    "GET /api_public/credentials": { "query": {}, "body": {}, "required": [] },
+    "GET /api_public/credentials": {
+      "query": {},
+      "body": {},
+      "required": [],
+      "answer": {
+        "company_id": "string",
+        "email": "string?",
+        "employee_id": "string",
+        "first_name": "string?",
+        "full_name": "string?",
+        "gdpr_tos": "boolean?",
+        "id": "string",
+        "last_name": "string?",
+        "legal_name": "string?",
+        "locale": "string?",
+        "login_email": "string?",
+        "logo": "string?",
+        "name": "string?",
+        "onboarded_on": "string?",
+        "role": "string?",
+        "subscription_plan": "string?",
+        "tin": "string?",
+        "to_be_deleted": "string?",
+        "tos": "boolean?"
+      }
+    },
     "GET /ats/application_phases": {
       "query": { "ats_job_posting_ids[]": "array<string>", "ids[]": "array<string>" },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "active_applications_count": "integer?",
+        "applications_count": "integer?",
+        "ats_hiring_stage_id": "string?",
+        "ats_job_posting_id": "string",
+        "editable": "boolean",
+        "id": "string",
+        "name": "string",
+        "phase_type": "string(initial|normal|hired|screening|interview|assessment|offer)",
+        "position": "integer"
+      }
     },
     "GET /ats/application_phases/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /ats/applications": {
@@ -37,7 +73,25 @@
         "search": "string"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "ats_application_phase_id": "string?",
+        "ats_candidate_id": "string",
+        "ats_conversation_id": "string?",
+        "ats_job_posting_id": "string",
+        "ats_rejection_reason_id": "string?",
+        "company_id": "string",
+        "cover_letter": "string?",
+        "created_at": "string",
+        "cv": "object?",
+        "employee_id": "string?",
+        "id": "string",
+        "medium": "string?",
+        "phone": "string?",
+        "qualified": "boolean?",
+        "rating_average": "integer?",
+        "source_id": "string?"
+      }
     },
     "GET /ats/applications/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /ats/candidates": {
@@ -55,13 +109,42 @@
         "team_ids[]": "array<string>"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "ats_job_posting_ids": "array<string>?",
+        "company_id": "string?",
+        "consent_expiration_date": "string?",
+        "consent_given_at": "string?",
+        "consent_to_talent_pool": "boolean?",
+        "created_at": "string",
+        "email": "string?",
+        "first_name": "string",
+        "full_name": "string",
+        "gender": "string(female|male|unanswered|other)?",
+        "id": "string",
+        "inactive_since": "string?",
+        "last_name": "string",
+        "medium": "string?",
+        "personal_url": "string?",
+        "phone_number": "string?",
+        "score": "number?",
+        "source_id": "string?",
+        "talent_pool": "boolean",
+        "updated_at": "string"
+      }
     },
     "GET /ats/candidates/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /ats/hiring_stages": {
       "query": { "ats_application_phase_id": "string", "ids[]": "array<string>" },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "company_id": "string",
+        "id": "string",
+        "label": "string",
+        "name": "string(new|screening|interview|assessment|offer|hired)",
+        "position": "integer"
+      }
     },
     "GET /ats/hiring_stages/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /ats/job_postings": {
@@ -73,7 +156,36 @@
         "team_id": "string"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "ats_company_id": "string",
+        "category": "string(administration_and_secretariat|design_and_architecture|education_and_social_policy|engineering|finance|hr|it|legal|management_and_consulting|marketing_and_communication|nursing_and_therapy|physicians|public_sector|purchasing_materials_administration_and_logistics|sales|sciences_and_research|service_industry_and_manufacturing|sports_art_and_creative_jobs|other)?",
+        "company_id": "string",
+        "contract_type": "string(indefinite|temporary|intern|training|freelance|vendor_contractor|volunteer|per_hour|other|alternant|interim|minijob|werkstudent|apprenticeship|pj|clt|jovem_aprendiz|a_termo_incerto|a_termo_certo|de_curta_duracao|de_muita_curta_duracao|promessa_de_trabalho|a_tempo_parcial|com_pluralidade_de_empregadores|teletrabalho|pre_reforma|recibos_verdes|estagio|sem_termo|apprentissage|fixed_discontinued|apprendistato)?",
+        "cover_letter_requirement": "string(mandatory|optional|do_not_ask)",
+        "created_at": "string",
+        "cv_requirement": "string(mandatory|optional|do_not_ask)",
+        "description": "string?",
+        "hide_salary": "boolean?",
+        "id": "string",
+        "legal_entity_id": "string?",
+        "location_id": "string?",
+        "personal_url_requirement": "string(mandatory|optional|do_not_ask)",
+        "phone_requirement": "string(mandatory|optional|do_not_ask)",
+        "photo_requirement": "string(mandatory|optional|do_not_ask)",
+        "published_at": "string?",
+        "remote": "boolean",
+        "salary_format": "string(fixed_amount|range)?",
+        "salary_from_amount_in_cents": "integer?",
+        "salary_period": "string(annual|monthly|daily)",
+        "salary_to_amount_in_cents": "integer?",
+        "schedule_type": "string(full_time|part_time)?",
+        "status": "string(draft|published|unlisted|archived|cancelled|deleted)",
+        "team_id": "string?",
+        "title": "string",
+        "url": "string?",
+        "workplace_type": "string(onsite|remote|hybrid)?"
+      }
     },
     "GET /ats/job_postings/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /attendance/edit_timesheet_requests": {
@@ -86,18 +198,63 @@
         "start_on": "string"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "approved": "boolean?",
+        "attendance_shift_id": "string?",
+        "clock_in": "string?",
+        "clock_out": "string?",
+        "date": "string?",
+        "employee_id": "string",
+        "id": "string",
+        "location_type": "string(office|business_trip|work_from_home)?",
+        "observations": "string?",
+        "reason": "string?",
+        "reference_date": "string?",
+        "request_type": "string(create_shift|delete_shift|update_shift)",
+        "time_settings_break_configuration_id": "string?",
+        "workable": "boolean?"
+      }
     },
     "GET /attendance/edit_timesheet_requests/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /attendance/estimated_times": {
       "query": { "employee_ids[]": "array<string>", "end_on": "string", "start_on": "string" },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "breaks": "array<any>",
+        "company_id": "string",
+        "date": "string",
+        "employee_id": "string",
+        "estimated_half_days": "integer",
+        "expected_minutes": "number",
+        "id": "string",
+        "minutes": "number",
+        "overtime_minutes": "number",
+        "regular_minutes": "number",
+        "shifts": "array<any>",
+        "source": "string(shift_management|work_schedule|contract_hours|none)",
+        "time_unit": "string(minute|half_day|none)"
+      }
     },
     "GET /attendance/open_shifts": {
       "query": { "employee_ids[]": "array<string>" },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "automatic_clock_in": "boolean",
+        "clock_in": "string",
+        "clock_out": "string?",
+        "date": "string",
+        "employee_id": "string",
+        "id": "string",
+        "location_type": "string?",
+        "reference_date": "string",
+        "status": "string(opened|closed|created)",
+        "time_settings_break_configuration_id": "string?",
+        "workable": "boolean",
+        "workplace_id": "string?"
+      }
     },
     "GET /attendance/reviews": {
       "query": {
@@ -107,7 +264,14 @@
         "start_on": "string"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "author_id": "string",
+        "date": "string",
+        "employee_id": "string",
+        "id": "string",
+        "reviewed_at": "string"
+      }
     },
     "GET /attendance/shifts": {
       "query": {
@@ -124,7 +288,34 @@
         "workable": "boolean"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "clock_in": "string?",
+        "clock_in_with_seconds": "string?",
+        "clock_out": "string?",
+        "company_id": "string",
+        "created_at": "string",
+        "date": "string",
+        "employee_id": "string",
+        "half_day": "string(beginning_of_day|end_of_day)?",
+        "id": "string",
+        "in_location_accuracy": "number?",
+        "in_location_latitude": "number?",
+        "in_location_longitude": "number?",
+        "in_source": "string?",
+        "location_type": "string(office|business_trip|work_from_home)?",
+        "minutes": "integer",
+        "observations": "string?",
+        "out_location_accuracy": "number?",
+        "out_location_latitude": "number?",
+        "out_location_longitude": "number?",
+        "out_source": "string?",
+        "reference_date": "string",
+        "time_settings_break_configuration_id": "string?",
+        "updated_at": "string",
+        "workable": "boolean?",
+        "workplace_id": "string?"
+      }
     },
     "GET /attendance/shifts/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /attendance/worked_times": {
@@ -136,7 +327,20 @@
         "start_on": "string"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "company_id": "string",
+        "date": "string",
+        "day_type": "string(saturday|sunday|bank_holiday|workday)",
+        "employee_id": "string",
+        "id": "string",
+        "minutes": "integer",
+        "multiplied_minutes": "integer",
+        "pending_minutes": "integer",
+        "time_unit": "string(minute|half_day|none)",
+        "tracked_minutes": "integer",
+        "worked_time_blocks": "array<any>"
+      }
     },
     "GET /contracts/contract_versions": {
       "query": {
@@ -148,7 +352,61 @@
         "updated_at_lteq": "string"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "annual_working_time_distribution": "string(limit_workdays|limit_daily_hours)?",
+        "bank_holiday_treatment": "string(workable|non_workable)",
+        "company_id": "string",
+        "contracts_es_tariff_group_id": "string?",
+        "country": "string?",
+        "created_at": "string",
+        "de_base_salary_type_id": "string?",
+        "de_contract_type_id": "string?",
+        "effective_on": "string",
+        "employee_id": "string",
+        "ends_on": "string?",
+        "es_contract_observations": "string?",
+        "es_contract_type_id": "string?",
+        "es_cotization_group": "integer?",
+        "es_education_level_id": "string?",
+        "es_has_teleworking_contract": "boolean?",
+        "es_job_description": "string?",
+        "es_professional_category_id": "string?",
+        "es_working_day_type_id": "string?",
+        "fr_coefficient": "string?",
+        "fr_contract_type_id": "string?",
+        "fr_employee_type": "string?",
+        "fr_forfait_jours": "boolean",
+        "fr_jours_par_an": "integer?",
+        "fr_level_id": "string?",
+        "fr_mutual_id": "string?",
+        "fr_professional_category_id": "string?",
+        "fr_step_id": "string?",
+        "fr_work_type_id": "string?",
+        "has_payroll": "boolean",
+        "has_trial_period": "boolean?",
+        "id": "string?",
+        "job_catalog_level_id": "string?",
+        "job_catalog_tree_node_uuid": "string?",
+        "job_title": "string?",
+        "max_legal_yearly_hours": "integer?",
+        "max_work_days_in_row": "integer?",
+        "max_work_minutes_per_day": "integer?",
+        "maximum_weekly_hours": "integer?",
+        "min_rest_hours_in_row": "integer?",
+        "min_rest_minutes_between_days": "integer?",
+        "pt_contract_type_id": "string?",
+        "salary_amount": "integer?",
+        "salary_frequency": "string?",
+        "starts_on": "string?",
+        "trial_period_ends_on": "string?",
+        "updated_at": "string",
+        "version_data": "object?",
+        "working_hours": "integer?",
+        "working_hours_frequency": "string?",
+        "working_time_percentage_in_cents": "integer?",
+        "working_week_days": "string?"
+      }
     },
     "GET /contracts/contract_versions/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /documents/documents": {
@@ -163,7 +421,29 @@
         "leave_id": "string"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "author_id": "string?",
+        "company_id": "string?",
+        "content_type": "string?",
+        "created_at": "string",
+        "deleted_at": "string?",
+        "employee_id": "string?",
+        "extension": "string?",
+        "file_size": "integer?",
+        "filename": "string",
+        "folder_id": "string?",
+        "id": "string",
+        "is_company_document": "boolean?",
+        "is_management_document": "boolean?",
+        "is_pending_assignment": "boolean?",
+        "leave_id": "string?",
+        "public": "boolean",
+        "signature_status": "string(pending|partially_signed|declined|completed|bounced_email|cancelled|error|expired)?",
+        "signees": "array<string>?",
+        "space": "string",
+        "updated_at": "string"
+      }
     },
     "GET /documents/documents/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /documents/folders": {
@@ -174,7 +454,15 @@
         "name": "string"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "active": "boolean",
+        "company_id": "string?",
+        "id": "string",
+        "name": "string",
+        "parent_folder_id": "string?",
+        "space": "string"
+      }
     },
     "GET /documents/folders/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /employees/employees": {
@@ -193,16 +481,95 @@
         "updated_at_gteq": "string"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "access_id": "string",
+        "active": "boolean?",
+        "address_line_1": "string?",
+        "address_line_2": "string?",
+        "age_number": "integer?",
+        "attendable": "boolean",
+        "bank_number": "string?",
+        "bank_number_format": "string(iban|sort_code_and_account_number|routing_number_and_account_number|clabe|other|bank_name_and_account_number)?",
+        "birth_name": "string?",
+        "birthday_on": "string?",
+        "birthplace": "string?",
+        "city": "string?",
+        "communications_email": "string?",
+        "company_id": "string",
+        "company_identifier": "string?",
+        "contact_name": "string?",
+        "contact_number": "string?",
+        "country": "string?",
+        "country_of_birth": "string?",
+        "created_at": "string",
+        "default_work_area_id": "string?",
+        "disability_percentage_cents": "integer?",
+        "email": "string?",
+        "first_name": "string",
+        "full_name": "string",
+        "gender": "string?",
+        "id": "string",
+        "identifier": "string?",
+        "identifier_expiration_date": "string?",
+        "identifier_type": "string?",
+        "is_terminating": "boolean",
+        "last_name": "string",
+        "legal_entity_id": "string?",
+        "location_id": "string",
+        "login_email": "string?",
+        "manager_id": "string?",
+        "nationality": "string?",
+        "personal_email": "string?",
+        "phone_number": "string?",
+        "postal_code": "string?",
+        "preferred_name": "string?",
+        "pronouns": "string?",
+        "seniority_calculation_date": "string?",
+        "social_security_number": "string?",
+        "state": "string?",
+        "swift_bic": "string?",
+        "terminated_on": "string?",
+        "termination_observations": "string?",
+        "termination_reason": "string?",
+        "termination_reason_type": "string?",
+        "termination_type_description": "string?",
+        "timeoff_manager_id": "string?",
+        "unconfirmed_communications_email": "string?",
+        "updated_at": "string"
+      }
     },
     "GET /employees/employees/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /job_catalog/levels": {
       "query": { "ids[]": "array<string>", "role_ids[]": "array<string>" },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "archived": "boolean",
+        "id": "string",
+        "is_default": "boolean",
+        "name": "string",
+        "order": "integer",
+        "role_id": "string",
+        "role_name": "string"
+      }
     },
     "GET /job_catalog/levels/{id}": { "query": {}, "body": {}, "required": [] },
-    "GET /job_catalog/roles": { "query": { "ids[]": "array<string>" }, "body": {}, "required": [] },
+    "GET /job_catalog/roles": {
+      "query": { "ids[]": "array<string>" },
+      "body": {},
+      "required": [],
+      "answer": {
+        "archived": "boolean",
+        "company_id": "string",
+        "competencies_ids": "array<string>?",
+        "description": "string?",
+        "id": "string",
+        "legal_entities_ids": "array<string>",
+        "name": "string",
+        "supervisors_ids": "array<string>?"
+      }
+    },
     "GET /job_catalog/roles/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /job_catalog/tree_nodes": {
       "query": {
@@ -212,12 +579,41 @@
         "uuids[]": "array<string>"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "ancestor_uuid": "string?",
+        "created_at": "string",
+        "description": "string?",
+        "full_path_to_root": "array<any>?",
+        "job_catalog_title": "string?",
+        "name": "string?",
+        "type": "string(jobcatalog_treeroot|jobcatalog_treefamily|jobcatalog_treefunction|jobcatalog_treerole|jobcatalog_treelevel)",
+        "updated_at": "string",
+        "uuid": "string"
+      }
     },
     "GET /locations/locations": {
       "query": { "employee_ids[]": "array<string>", "ids[]": "array<string>", "main": "boolean" },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "address_line_1": "string?",
+        "address_line_2": "string?",
+        "city": "string?",
+        "company_id": "string",
+        "country": "string?",
+        "id": "string",
+        "latitude": "number?",
+        "longitude": "number?",
+        "main": "boolean",
+        "name": "string",
+        "phone_number": "string?",
+        "postal_code": "string?",
+        "radius": "number?",
+        "siret": "string?",
+        "state": "string?",
+        "timezone": "string?"
+      }
     },
     "GET /locations/locations/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /locations/work_areas": {
@@ -227,13 +623,25 @@
         "only_non_archived": "boolean"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "archived_at": "string?",
+        "id": "string",
+        "location_id": "string",
+        "name": "string"
+      }
     },
     "GET /locations/work_areas/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /payroll/family_situations": {
       "query": { "employee_ids[]": "array<string>" },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "civil_status": "string(single|cohabitating|divorced|married|unknown|civil_partnership|separated|widow|not_applicable)?",
+        "employee_id": "string",
+        "id": "string",
+        "number_of_dependants": "integer?"
+      }
     },
     "GET /payroll/supplements": {
       "query": {
@@ -246,7 +654,27 @@
         "to": "string"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "amount_in_cents": "integer?",
+        "company_id": "string",
+        "contracts_compensation_id": "string?",
+        "contracts_taxonomy_id": "string?",
+        "created_at": "unknown?",
+        "currency": "string?",
+        "description": "string?",
+        "effective_on": "string?",
+        "employee_id": "string",
+        "employee_observations": "array<string>?",
+        "equivalent_minutes_in_cents": "integer?",
+        "id": "string",
+        "legal_entity_id": "string?",
+        "minutes_in_cents": "integer?",
+        "payroll_policy_period_id": "string?",
+        "raw_minutes_in_cents": "integer?",
+        "unit": "string(money|units|time)",
+        "updated_at": "unknown?"
+      }
     },
     "GET /payroll/supplements/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /payroll_employees/identifiers": {
@@ -257,7 +685,14 @@
         "legal_entities_ids[]": "array<string>"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "country": "string(pt|de|it)",
+        "employee_id": "string",
+        "id": "string",
+        "social_security_number": "string?",
+        "tax_id": "string?"
+      }
     },
     "GET /payroll_employees/identifiers/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /project_management/project_tasks": {
@@ -273,7 +708,14 @@
         "task_ids[]": "array<string>"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "follow_up": "boolean",
+        "id": "string",
+        "project_id": "string",
+        "subproject_id": "string?",
+        "task_id": "string"
+      }
     },
     "GET /project_management/project_tasks/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /project_management/project_workers": {
@@ -292,7 +734,17 @@
         "updated_after": "string"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "assigned": "boolean",
+        "company_labor_cost_cents": "integer?",
+        "employee_id": "string",
+        "id": "string",
+        "inputed_minutes": "integer?",
+        "labor_cost_cents": "integer?",
+        "project_id": "string",
+        "spending_cost_cents": "integer?"
+      }
     },
     "GET /project_management/project_workers/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /project_management/projects": {
@@ -309,7 +761,25 @@
         "updated_after": "string"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "client_id": "string?",
+        "code": "string?",
+        "description": "string?",
+        "due_date": "string?",
+        "employees_assignment": "string(manual|company)",
+        "fixed_cost_cents": "integer?",
+        "id": "string",
+        "inputed_minutes": "integer?",
+        "is_billable": "boolean",
+        "labor_cost_cents": "integer?",
+        "legal_entity_id": "string",
+        "name": "string",
+        "spending_cost_cents": "integer?",
+        "start_date": "string?",
+        "status": "string(active|closed|draft|processing)",
+        "total_cost_cents": "integer?"
+      }
     },
     "GET /project_management/projects/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /project_management/time_records": {
@@ -324,7 +794,18 @@
         "year": "integer"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "attendance_shift_id": "string?",
+        "clock_in": "string?",
+        "clock_out": "string?",
+        "date": "string?",
+        "id": "string",
+        "imputed_minutes": "integer?",
+        "observations": "string?",
+        "project_worker_id": "string",
+        "subproject_id": "string?"
+      }
     },
     "GET /project_management/time_records/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /tasks/tasks": {
@@ -339,10 +820,37 @@
         "task_status": "string(todo|in_progress|done|discarded)"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "assignee_ids": "array<string>",
+        "author_employee_id": "string?",
+        "company_id": "string",
+        "completed_at": "string?",
+        "completed_by_id": "string?",
+        "content": "string?",
+        "created_at": "string",
+        "due_on": "string?",
+        "id": "string",
+        "name": "string",
+        "status": "string(todo|in_progress|done|discarded)?",
+        "updated_at": "string"
+      }
     },
     "GET /tasks/tasks/{id}": { "query": {}, "body": {}, "required": [] },
-    "GET /teams/teams": { "query": { "ids[]": "array<string>" }, "body": {}, "required": [] },
+    "GET /teams/teams": {
+      "query": { "ids[]": "array<string>" },
+      "body": {},
+      "required": [],
+      "answer": {
+        "avatar": "string?",
+        "company_id": "string",
+        "description": "string?",
+        "employee_ids": "array<string>?",
+        "id": "string",
+        "lead_ids": "array<string>?",
+        "name": "string"
+      }
+    },
     "GET /teams/teams/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /timeoff/allowance_stats": {
       "query": {
@@ -352,7 +860,30 @@
         "reference_date": "string"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "accrued_incidences": "string",
+        "accumulated_carry_over": "string",
+        "allowance_id": "string",
+        "available_days": "string",
+        "available_incidences": "string",
+        "cycle_carry_overs": "array<any>",
+        "cycles": "array<any>",
+        "employee_id": "string",
+        "id": "string",
+        "incidences": "string",
+        "max_balance_cap": "string?",
+        "outstanding_units": "string",
+        "policy_allowance": "string",
+        "prorated_allowance_days": "string",
+        "total": "string",
+        "total_accrued_units": "string",
+        "total_in_decimal": "string?",
+        "used_carry_over": "string",
+        "used_days": "string",
+        "used_units_until_reference_date": "string",
+        "year": "integer"
+      }
     },
     "GET /timeoff/allowance_stats/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /timeoff/allowances": {
@@ -362,7 +893,45 @@
         "timeoff_policy_id": "string"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "accrued_denominator_in_cents": "integer?",
+        "accrued_factor_in_cents": "integer?",
+        "accrued_units_availability": "string(current_cycle|next_cycle)?",
+        "allowance_type": "string(days|hours)",
+        "available_days": "string(all_days|generated_days|generated_days_monthly|generated_days_monthly_first_day|monthly_fifteenth|mensiversary|bimonthly_first_and_fifteenth|bimonthly_fifteenth_and_last)",
+        "carry_over_days": "integer?",
+        "carry_over_units_in_cents": "integer?",
+        "count_holiday_as_workable": "boolean",
+        "cycle_length": "integer?",
+        "cycle_start": "string?",
+        "days_type": "string(working_days|natural_days|natural_days_only_range|french_calendar_days|french_ouvres)?",
+        "employee_carry_over_starting_year": "integer?",
+        "expire_in_months": "integer?",
+        "frequency": "string(monthly_flexible|yearly|lifetime)?",
+        "holiday_allowance_in_cents": "integer?",
+        "id": "string",
+        "leave_type_ids": "array<string>",
+        "maximum_amount_in_cents": "integer?",
+        "name": "string",
+        "negative_counter_type": "string(negative_counter_disabled|negative_counter_enabled)?",
+        "position": "integer?",
+        "proration_type": "string(proration_enabled|proration_disabled)",
+        "pto_proratio_enabled": "boolean?",
+        "range_type": "string(exact_range|extra_non_working_days_at_end)?",
+        "rounding": "string(half_day|decimals|quarters|round_up)",
+        "send_notification": "boolean?",
+        "source_units": "string(base_units|overtime_units|by_worked_time)?",
+        "tenure_period_transition": "string(beginning_of_cycle|end_of_cycle|after_milestone)?",
+        "tenure_periods": "array<any>",
+        "tenure_periods_enabled": "boolean?",
+        "timeoff_cycle": "string",
+        "timeoff_policy_id": "string",
+        "unlimited_accrued_hours": "boolean?",
+        "unlimited_carry_over": "boolean?",
+        "unlimited_carry_over_expiration": "boolean?",
+        "unlimited_holidays": "boolean?"
+      }
     },
     "GET /timeoff/allowances/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /timeoff/leave_types": {
@@ -378,7 +947,32 @@
         "reference_date": "string"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "accrues": "boolean?",
+        "active": "boolean?",
+        "allow_endless": "boolean?",
+        "allowance_ids": "array<string>",
+        "approval_required": "boolean?",
+        "attachment": "boolean",
+        "color": "string",
+        "company_id": "string",
+        "description": "string?",
+        "details_required": "boolean",
+        "editable": "boolean?",
+        "half_days_units_enabled": "boolean?",
+        "id": "string",
+        "identifier": "string",
+        "is_attachment_mandatory": "boolean?",
+        "max_days_in_cents": "integer?",
+        "min_days_in_cents": "integer?",
+        "name": "string",
+        "payable": "boolean?",
+        "restricted": "boolean?",
+        "translated_name": "string?",
+        "visibility": "boolean",
+        "workable": "boolean"
+      }
     },
     "GET /timeoff/leave_types/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /timeoff/leaves": {
@@ -398,7 +992,28 @@
         "type_is_workable": "boolean"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "approved": "boolean?",
+        "company_id": "string",
+        "created_at": "string?",
+        "days_taken": "number",
+        "deleted_at": "string?",
+        "description": "string?",
+        "duration_attributes": "string?",
+        "employee_full_name": "string?",
+        "employee_id": "string",
+        "finish_on": "string?",
+        "half_day": "string?",
+        "hours_amount_in_cents": "integer?",
+        "id": "string",
+        "leave_type_id": "string?",
+        "leave_type_name": "string?",
+        "reason": "string?",
+        "start_on": "string",
+        "start_time": "string?",
+        "updated_at": "string"
+      }
     },
     "GET /timeoff/leaves/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /trainings/sessions": {
@@ -417,7 +1032,27 @@
         "training_ids[]": "array<string>"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "description": "string?",
+        "due_date": "string?",
+        "duration": "string?",
+        "ends_at": "string?",
+        "id": "string",
+        "link": "string?",
+        "location": "string?",
+        "modality": "string(online|inperson|mixed)?",
+        "name": "string",
+        "parent_id": "string?",
+        "schedule": "string(scheduled|selfpaced)?",
+        "session_attendance_ids": "array<string>?",
+        "session_feedback_id": "string?",
+        "starts_at": "string?",
+        "status": "string?",
+        "subsidized": "boolean",
+        "training_class_id": "string?",
+        "training_id": "string"
+      }
     },
     "GET /trainings/sessions/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /trainings/training_memberships": {
@@ -432,7 +1067,16 @@
         "training_id": "string"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "access_id": "string",
+        "employee_id": "string",
+        "id": "string",
+        "status": "string(notassigned|notstarted|missing|started|partiallycompleted|completed)",
+        "training_completed_at": "string?",
+        "training_due_date": "string?",
+        "training_id": "string"
+      }
     },
     "GET /trainings/training_memberships/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /trainings/trainings": {
@@ -450,7 +1094,44 @@
         "with_expired_memberships": "boolean"
       },
       "body": {},
-      "required": []
+      "required": [],
+      "answer": {
+        "author_employee_id": "string?",
+        "author_id": "string",
+        "catalog": "boolean",
+        "category_ids": "array<string>?",
+        "code": "string?",
+        "company_id": "string",
+        "competency_ids": "array<string>",
+        "cost": "integer",
+        "cost_decimal": "string",
+        "created_at": "string?",
+        "description": "string",
+        "external": "boolean",
+        "external_provider": "string?",
+        "fundae_subsidized": "boolean",
+        "id": "string",
+        "is_mandatory": "boolean",
+        "name": "string",
+        "number_of_expired_participants": "integer?",
+        "objectives": "string?",
+        "status": "string(draft|active|deleted)?",
+        "subsidized": "boolean",
+        "subsidized_cost": "integer",
+        "subsidized_cost_decimal": "string",
+        "total_cost": "integer?",
+        "total_cost_decimal": "string?",
+        "total_duration": "number",
+        "total_participants": "integer",
+        "total_training_cost": "string",
+        "total_training_indirect_cost": "string",
+        "total_training_salary_cost": "string",
+        "total_training_subsidized_cost": "string",
+        "training_attendance_status": "string(notassigned|notstarted|missing|started|partiallycompleted|completed)",
+        "updated_at": "string?",
+        "valid_for": "integer?",
+        "year": "integer"
+      }
     },
     "GET /trainings/trainings/{id}": { "query": {}, "body": {}, "required": [] },
     "POST /ats/applications": {

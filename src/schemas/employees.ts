@@ -172,12 +172,11 @@ export const ContractSchema = z.object({
   has_trial_period: z.boolean().optional(),
   trial_period_ends_on: z.string().nullable().optional(),
 
-  // Job catalog references
-  // Absent from the 2026-07-01 reference but still returned, filled in on the
-  // contracts written before the job catalog tree and null on newer ones.
+  // Job catalog references. There is none to the role, which is reached through
+  // the level or the tree node.
+  // Filled in on the contracts written before the job catalog tree and null on
+  // newer ones.
   job_catalog_level_id: resourceId.nullable().optional(),
-  // Never returned by the API. The role is reached through the level or the tree node.
-  job_catalog_role_id: resourceId.nullable().optional(),
   // Added in API 2026-01-01: level node in the job catalog tree (job_catalog/tree_nodes)
   job_catalog_tree_node_uuid: z.string().nullable().optional(),
 
