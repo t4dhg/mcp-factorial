@@ -158,12 +158,11 @@ export function defaultWindow(today: string): { start_on: string; end_on: string
   return { start_on: `${today.slice(0, 7)}-01`, end_on: today };
 }
 
+/** What was not given is filled in. An end in an earlier month brings the start with it. */
 function resolveWindow(startOn: string | undefined, endOn: string | undefined, today: string) {
-  const fallback = defaultWindow(today);
-  return {
-    start_on: startOn && startOn.trim() !== '' ? startOn.trim() : fallback.start_on,
-    end_on: endOn && endOn.trim() !== '' ? endOn.trim() : fallback.end_on,
-  };
+  const end_on = endOn?.trim() || today;
+  const month = DATE.test(end_on) && end_on < today ? end_on : today;
+  return { start_on: startOn?.trim() || defaultWindow(month).start_on, end_on };
 }
 
 function toolCall(args: Record<string, unknown>): string {
@@ -389,7 +388,9 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
         start_on: z
           .string()
           .optional()
-          .describe('Start date YYYY-MM-DD (default: 1st of this month)'),
+          .describe(
+            'Start date YYYY-MM-DD (default: 1st of this month, or of the month of an earlier end_on)'
+          ),
         end_on: z.string().optional().describe('End date YYYY-MM-DD (default: today)'),
         employee_id: z
           .string()
@@ -453,7 +454,9 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
         start_on: z
           .string()
           .optional()
-          .describe('Start date YYYY-MM-DD (default: 1st of this month)'),
+          .describe(
+            'Start date YYYY-MM-DD (default: 1st of this month, or of the month of an earlier end_on)'
+          ),
         end_on: z.string().optional().describe('End date YYYY-MM-DD (default: today)'),
         employee_id: z
           .string()
@@ -639,7 +642,9 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
         start_on: z
           .string()
           .optional()
-          .describe('Start date YYYY-MM-DD (default: 1st of this month)'),
+          .describe(
+            'Start date YYYY-MM-DD (default: 1st of this month, or of the month of an earlier end_on)'
+          ),
         end_on: z.string().optional().describe('End date YYYY-MM-DD (default: today)'),
         employee_id: z
           .string()

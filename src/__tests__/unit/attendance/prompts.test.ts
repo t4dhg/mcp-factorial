@@ -536,3 +536,43 @@ describe('attendance prompts', () => {
     );
   });
 });
+
+describe('a window of which one end is given', () => {
+  const CASES = [
+    ['an end in an earlier month', { end_on: '2026-11-20' }, '2026-11-01', '2026-11-20'],
+    ['an end in this month', { end_on: '2026-12-05' }, '2026-12-01', '2026-12-05'],
+    ['an end in a later month', { end_on: '2027-01-15' }, '2026-12-01', '2027-01-15'],
+    ['both', { start_on: ' 2026-10-05 ', end_on: '2026-11-20' }, '2026-10-05', '2026-11-20'],
+    ['an end between spaces', { end_on: ' 2026-11-20 ' }, '2026-11-01', '2026-11-20'],
+    ['an end in another form', { end_on: '20/11/2026' }, '2026-12-01', '20/11/2026'],
+    ['only a start', { start_on: '2026-10-05' }, '2026-10-05', '2026-12-10'],
+    ['neither', { start_on: ' ', end_on: '' }, '2026-12-01', '2026-12-10'],
+  ] as const;
+
+  beforeEach(() => {
+    vi.useFakeTimers({ now: new Date('2026-12-10T09:00:00Z'), toFake: ['Date'] });
+    clearCache();
+    routeFetch();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it.each(CASES)('begins before it ends: %s', async (_, given, from, to) => {
+    const { prompts } = capture();
+    for (const name of ['attendance_audit', 'attendance_fill', 'attendance_reconcile']) {
+      const answer = await prompts.get(name)!.handler({
+        employee_id: '2',
+        segments: '09:00-17:00',
+        known_absences: 'none',
+        ...given,
+      });
+      const { text } = answer.messages[0].content;
+      expect(text.split('\n')[0]).toContain(`from ${from} to ${to} `);
+      expect(text).not.toContain('is after end_on');
+      if (name === 'attendance_fill') {
+        expect(text).toContain(
+          `"action":"log_range","employee_id":2,"start_on":"${from}","end_on":"${to}"`
+        );
+      }
+    }
+  });
+});
