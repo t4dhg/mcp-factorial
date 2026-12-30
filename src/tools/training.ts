@@ -92,7 +92,7 @@ export function registerTrainingTool(server: McpServer) {
               ...(t.status && t.status !== 'active' && { status: t.status }),
             }));
             return textResponse(
-              `Found ${result.data.length} trainings (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
+              `Found ${result.data.length} trainings (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary, { of: result.data, fields: ['status'] })}`
             );
           }
 

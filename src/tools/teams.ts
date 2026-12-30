@@ -38,7 +38,9 @@ async function peopleOf(team: Team): Promise<string> {
   });
   const unlisted = ids.filter(id => !people.has(id)).join(', ');
   const unknown = unlisted ? `\n\nNot in the list of employees: ${unlisted}.` : '';
-  return `\n\nIts people:\n${asJson(rows)}${unknown}`;
+  const listed = ids.flatMap(id => people.get(id) ?? []);
+  const marks = { of: listed, fields: listed.length > 0 ? ['active'] : [] };
+  return `\n\nIts people:\n${asJson(rows, marks)}${unknown}`;
 }
 
 export function registerTeamsTool(server: McpServer) {

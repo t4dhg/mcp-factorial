@@ -177,7 +177,7 @@ export function registerDocumentsTool(server: McpServer) {
               !(await listFolders()).some(f => String(f.id) === String(args.folder_id));
             const note = unknown ? `\n\nThere is no folder ${args.folder_id} in the list.` : '';
             return textResponse(
-              `Found ${folders.length} folders${inFolder(args.folder_id)}:\n\n${asJson(summary)}${note}`
+              `Found ${folders.length} folders${inFolder(args.folder_id)}:\n\n${asJson(summary, { of: folders, fields: ['active'] })}${note}`
             );
           }
 
@@ -204,7 +204,7 @@ export function registerDocumentsTool(server: McpServer) {
               ...(d.deleted_at && { deleted_at: d.deleted_at }),
             }));
             return textResponse(
-              `Found ${result.data.length} documents${narrowedBy({ folder_id: args.folder_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
+              `Found ${result.data.length} documents${narrowedBy({ folder_id: args.folder_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary, { of: result.data, fields: ['deleted_at'] })}`
             );
           }
 
@@ -234,7 +234,7 @@ export function registerDocumentsTool(server: McpServer) {
               ...(d.deleted_at && { deleted_at: d.deleted_at }),
             }));
             return textResponse(
-              `Found ${result.data.length} documents for employee ${args.employee_id}${inFolder(args.folder_id)} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
+              `Found ${result.data.length} documents for employee ${args.employee_id}${inFolder(args.folder_id)} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary, { of: result.data, fields: ['deleted_at'] })}`
             );
           }
 
@@ -269,10 +269,14 @@ export function registerDocumentsTool(server: McpServer) {
               created_on: dayAdded(d),
               ...(d.deleted_at && { deleted_at: d.deleted_at }),
             }));
+            const shown = result.data.map(d => ({
+              deleted_at: d.deleted_at,
+              employee_active: found.get(String(d.employee_id))?.active,
+            }));
             // Two people can share a name: say how many were looked at.
             const people = `${employees.length} ${employees.length === 1 ? 'employee matches' : 'employees match'} "${args.employee_name}".`;
             return textResponse(
-              `${people} Found ${result.data.length} documents${inFolder(folder)}${narrowedBy({ document_pattern: args.document_pattern })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
+              `${people} Found ${result.data.length} documents${inFolder(folder)}${narrowedBy({ document_pattern: args.document_pattern })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary, { of: shown, fields: ['deleted_at', 'employee_active'] })}`
             );
           }
 

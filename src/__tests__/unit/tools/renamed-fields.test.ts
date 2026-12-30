@@ -396,7 +396,7 @@ it('does not make up a name of a candidate and takes a work area without a date 
   );
   const client = await connect(registerAtsTool, registerWorkAreasTool);
   const candidates = await callText(client, 'factorial_ats', { action: 'list_candidates' });
-  expect(candidates).toContain('No record of this list has: name, email.');
+  expect(candidates).toContain('No record of this list has: name, email, inactive_since.');
   expect(candidates).not.toContain('undefined');
   const areas = await callText(client, 'factorial_work_areas', { action: 'list' });
   expect(areas).toContain('No record of this list has: location_id.');

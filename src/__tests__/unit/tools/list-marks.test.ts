@@ -6,6 +6,7 @@ import { registerAttendanceTool } from '../../../tools/attendance.js';
 import { registerContractsTool } from '../../../tools/contracts.js';
 import { registerDocumentsTool } from '../../../tools/documents.js';
 import { registerEmployeesTool } from '../../../tools/employees.js';
+import { registerTeamsTool } from '../../../tools/teams.js';
 import { registerTimeOffTool } from '../../../tools/time-off.js';
 import { registerTrainingTool } from '../../../tools/training.js';
 import { callText, connect } from '../../helpers/stand-in.js';
@@ -16,6 +17,7 @@ const TOOLS = [
   registerAttendanceTool,
   registerContractsTool,
   registerDocumentsTool,
+  registerTeamsTool,
   registerTimeOffTool,
   registerTrainingTool,
 ];
@@ -162,7 +164,11 @@ const ROWS: Row[] = [
   ],
 ];
 
+/** Whether Factorial says of a person if they are active */
+let activeSent = true;
+
 beforeEach(() => {
+  activeSent = true;
   clearCache();
   vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
   vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '');
@@ -172,23 +178,102 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-it.each(ROWS)('%s %j marks the record', async (tool, args, path, record, mark, ordinary) => {
-  const [field, value] = Object.entries(mark)[0] as [string, unknown];
-  const records = [value, ...ordinary].map((v, i) => ({ id: `${i + 71}`, ...record, [field]: v }));
+const answer = async (tool: string, args: object, path: string, records: object[]) => {
   vi.stubGlobal('fetch', async (input: string) => {
     const asked = new URL(input).pathname;
     if (asked.endsWith('/employees/employees') && !asked.endsWith(path)) {
-      const person = { id: '5', full_name: 'Invented Person', active: true };
+      const person = { id: '5', full_name: 'Invented Person', ...(activeSent && { active: true }) };
       return Response.json({ data: [person], meta: { has_next_page: false } });
     }
+    if (/\/\d+$/.test(asked)) return Response.json(records[0]);
     return Response.json({
       data: asked.endsWith(path) ? records : [],
       meta: { has_next_page: false },
     });
   });
-  const text = await callText(await connect(...TOOLS), tool, args);
+  return callText(await connect(...TOOLS), tool, args as Record<string, unknown>);
+};
+
+it.each(ROWS)('%s %j marks the record', async (tool, args, path, record, mark, ordinary) => {
+  const [field, value] = Object.entries(mark)[0] as [string, unknown];
+  const records = [value, ...ordinary].map((v, i) => ({ id: `${i + 71}`, ...record, [field]: v }));
+  const text = await answer(tool, args, path, records);
   const lines = text.split('\n').filter(line => /^\s*\{/.test(line));
   expect(lines, text).toHaveLength(records.length);
   expect(JSON.parse(lines[0].replace(/,$/, ''))[field]).toBe(value);
   for (const line of lines.slice(1)) expect(line).not.toContain(`"${field}"`);
+});
+
+it.each(ROWS)(
+  '%s %j says when Factorial sends no such field',
+  async (tool, args, path, record, mark, ordinary) => {
+    const [field] = Object.keys(mark);
+    // One record that has it, without a value, shows that it is still sent
+    for (const [other, said] of [
+      [{}, true],
+      [{ [field]: ordinary[0] }, false],
+    ] as const) {
+      clearCache();
+      const text = await answer(tool, args, path, [
+        { id: '71', ...record },
+        { id: '72', ...record, ...other },
+      ]);
+      // One shift without its fields is an error already
+      const refused = tool === 'factorial_attendance';
+      const named = new RegExp(
+        `^Error: .* ${field}: |No record of this list has: [^.]*\\b${field}\\b.* So nothing here says`
+      );
+      expect(named.test(text), text).toBe(said || refused);
+      expect(text).not.toContain(`which records have ${field}`);
+      const gone = /No record of this list has: ([^.]*)/.exec(text)?.[1].split(', ') ?? [];
+      expect(gone).toEqual([...new Set(gone)]);
+    }
+  }
+);
+
+it('says it of an application only when both of its marks are gone', async () => {
+  const [tool, args, path] = ROWS.find(([, a]) => a.action === 'list_applications')!;
+  const list = async (extra: object) => {
+    clearCache();
+    return answer(tool, args, path, [{ id: '71', ...extra }]);
+  };
+  expect(await list({})).toMatch(
+    /So nothing here says which records were turned down, or were rejected\.$/m
+  );
+  for (const [gone, still] of [
+    ['ats_rejection_reason_id', { qualified: false }],
+    ['qualified', { ats_rejection_reason_id: '4' }],
+  ] as const) {
+    const text = await list(still);
+    expect(text).toMatch(new RegExp(`No record of this list has: [^.]*\\b${gone}\\.`));
+    expect(text).not.toContain('nothing here says');
+  }
+});
+
+it('says it when Factorial does not say of a person whether they are active', async () => {
+  const search = () =>
+    answer(
+      'factorial_documents',
+      { action: 'search', employee_name: 'Invented' },
+      '/documents/documents',
+      [{ id: '71', filename: 'A.pdf', employee_id: '5', deleted_at: null }]
+    );
+  expect(await search()).not.toContain('nothing here says');
+  // A team is one record at an address of its own
+  let member = '5';
+  const team = () =>
+    answer('factorial_teams', { action: 'get', id: 1 }, '/teams/teams/1', [
+      { id: '1', name: 'A', employee_ids: [member], lead_ids: [] },
+    ]);
+  expect(await team()).toMatch(/Its people:\n\[\n.*Invented Person"\}\n\]$/);
+  activeSent = false;
+  clearCache();
+  expect(await team()).toMatch(/ has: active\. .* which records are not active\.$/);
+  // Nobody of the team was read, so nothing is known of any field
+  member = '6';
+  clearCache();
+  expect(await team()).not.toContain('nothing here says');
+  expect(await search()).toMatch(
+    /, active \(of the employee\)\. .* are of somebody who is not active\.$/
+  );
 });

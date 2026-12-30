@@ -497,7 +497,9 @@ export function registerTimeOffTool(server: McpServer) {
               name: t.name,
               ...(t.active === false && { active: false }),
             }));
-            return textResponse(`Found ${types.length} leave types:\n\n${asJson(summary)}`);
+            return textResponse(
+              `Found ${types.length} leave types:\n\n${asJson(summary, { of: types, fields: ['active'] })}`
+            );
           }
 
           case 'get_type': {

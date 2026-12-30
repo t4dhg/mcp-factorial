@@ -34,8 +34,8 @@ describe('factorial_documents lists', () => {
         {
           '/employees/employees': inventEmployees(60),
           '/documents/folders': [
-            { id: '9', name: 'People', parent_folder_id: null },
-            { id: '10', name: 'Payslips', parent_folder_id: '9' },
+            { id: '9', name: 'People', parent_folder_id: null, active: true },
+            { id: '10', name: 'Payslips', parent_folder_id: '9', active: true },
           ],
           '/documents/documents': [
             ...Array.from({ length: 150 }, (_, i) => document(i + 1, 1, '10')),

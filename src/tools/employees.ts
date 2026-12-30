@@ -114,7 +114,7 @@ export function registerEmployeesTool(server: McpServer) {
               return textResponse(`${note}No employees found${matching}${elsewhere}`);
             }
             return textResponse(
-              `${note}${active}Found ${result.data.length} employees${matching} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
+              `${note}${active}Found ${result.data.length} employees${matching} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary, { of: result.data, fields: ['terminated_on'] })}`
             );
           }
 

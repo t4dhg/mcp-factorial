@@ -100,16 +100,58 @@ function absentFrom(records: unknown[]): string[] {
   );
 }
 
+/** What a record without its mark would hide */
+const UNSAID: Record<string, string> = {
+  active: 'are not active',
+  ats_rejection_reason_id: 'were rejected',
+  deleted_at: 'were deleted',
+  employee_active: 'are of somebody who is not active',
+  ends_on: 'have ended or will end',
+  inactive_since: 'are not active',
+  qualified: 'were turned down',
+  status: 'are drafts or were deleted',
+  terminated_on: 'have a last day',
+};
+
+/** A mark that comes from another record, under the name that Factorial gives it */
+const SENT_AS: Record<string, string> = {
+  employee_active: 'active (of the employee)',
+};
+
+/** Marks that say the same: a row still shows it by the one that is there */
+const SAME_MARK: Record<string, string> = {
+  ats_rejection_reason_id: 'qualified',
+  qualified: 'ats_rejection_reason_id',
+};
+
 /**
  * A value for an answer. Indented, a list takes up to twice the characters, so
  * each of its records gets one line; a single record keeps a line per field.
+ *
+ * `marks` are the fields that a row has only when they say something, with the
+ * records they come from: without them, no row would be marked and none would
+ * say why.
  */
-export function asJson(value: unknown): string {
+export function asJson(
+  value: unknown,
+  marks: { of: readonly object[]; fields: readonly string[] } = { of: [], fields: [] }
+): string {
   if (!Array.isArray(value) || value.length === 0) return JSON.stringify(value, null, 2);
   const list = `[\n${value.map(onOneLine).join(',\n')}\n]`;
   const absent = absentFrom(value);
-  if (absent.length === 0) return list;
-  return `${list}\n\nNo record of this list has: ${absent.join(', ')}. Factorial did not send it, and may have renamed it.`;
+  const unmarked = marks.fields.filter(field =>
+    marks.of.every(record => (record as Record<string, unknown>)[field] === undefined)
+  );
+  const gone = [...absent, ...unmarked];
+  if (gone.length === 0) return list;
+  const hidden = unmarked
+    .filter(
+      field => !marks.fields.includes(SAME_MARK[field]) || unmarked.includes(SAME_MARK[field])
+    )
+    .map(field => UNSAID[field] ?? `have ${field}`);
+  const unsaid =
+    hidden.length > 0 ? ` So nothing here says which records ${hidden.join(', or ')}.` : '';
+  return `${list}\n\nNo record of this list has: ${gone.map(field => SENT_AS[field] ?? field).join(', ')}. Factorial did not send it, and may have renamed it.${unsaid}`;
 }
 
 /**

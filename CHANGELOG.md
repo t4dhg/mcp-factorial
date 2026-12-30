@@ -224,6 +224,7 @@ What may need a change in how you use the server. Each point is described furthe
 - **`factorial_projects` `update_time` says whose time record it changed.** Its answer held only the ID of a project worker, so a wrong ID did not show. It now names the person and the project when they can be read, as `delete_time` does.
 - **`factorial_teams` `update` gives the names of the people who are no longer in the team or among its leads.** They stand beside the IDs; somebody whose name cannot be read has only the ID.
 - **A download into a folder that is not named from the root says which folder that became.** `output_dir` is described as an absolute path or one that starts with `~/`; any other was taken from the folder the server runs in, which the caller does not know.
+- **A list says when Factorial no longer sends what its marks come from.** A row says that a document was deleted, a contract ends or somebody has a last day only when it is so. If Factorial renamed such a field, no row was marked and nothing said why. The answer now names the field and says what it does not show.
 
 ### Added
 
