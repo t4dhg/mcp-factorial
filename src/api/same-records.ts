@@ -75,6 +75,8 @@ export interface SameRecord {
   name: string;
   /** What Factorial says of its state, unless it is active; empty when nothing */
   state: string;
+  /** Set when Factorial says of a project worker that they are on the project now */
+  assigned?: true;
 }
 
 /**
@@ -136,6 +138,7 @@ export async function listSameRecords(
       id: String(record.id),
       name: shown && typeof record[shown] === 'string' ? record[shown] : '',
       state: stateOf(record),
+      ...(record.assigned === true && { assigned: true as const }),
     }));
 }
 

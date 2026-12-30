@@ -56,7 +56,7 @@ export function registerPayrollTool(server: McpServer) {
           .enum(['full', 'compact'])
           .optional()
           .default('compact')
-          .describe('list_supplements: "compact" leaves out what is empty'),
+          .describe('list_supplements: "full" gives every field'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
       },

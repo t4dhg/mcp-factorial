@@ -47,11 +47,9 @@ const shortRow = ({ employee, contract, contracts_in_force }: EmployeeWithContra
   // Which of the levels of a role; a newer contract has the node instead
   ...(contract?.job_catalog_level_id
     ? { job_catalog_level_id: contract.job_catalog_level_id }
-    : contract?.job_catalog_tree_node_uuid && {
-        job_catalog_tree_node_uuid: contract.job_catalog_tree_node_uuid,
-      }),
+    : { job_catalog_tree_node_uuid: contract?.job_catalog_tree_node_uuid }),
   salary_amount: contract?.salary_amount,
-  ...(contract?.salary_currency && { salary_currency: contract.salary_currency }),
+  salary_currency: contract?.salary_currency,
   salary_frequency: contract?.salary_frequency,
   working_hours: contract?.working_hours,
   working_hours_frequency: contract?.working_hours_frequency,

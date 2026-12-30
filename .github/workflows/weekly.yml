@@ -1,0 +1,47 @@
+name: Weekly check
+
+# What changes without a commit here: the published reference of Factorial, and
+# what is known about the dependencies. GitHub writes to the person who last
+# changed the schedule when it fails, and stops it after 60 days without
+# activity in the repository.
+on:
+  schedule:
+    - cron: '23 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dependencies:
+    name: Dependencies
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+      # Reads package-lock.json, so nothing has to be installed
+      - name: Audit all dependencies
+        run: npm run audit
+
+  reference:
+    name: Factorial reference
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+      - name: Install dependencies
+        run: npm ci
+      # The diff in the log says what Factorial changed. When it is right, write
+      # the file again with scripts/reference.mjs and see which tests then fail.
+      - name: Compare the published reference with the one the tests use
+        run: |
+          set -euo pipefail
+          KNOWN=src/__tests__/fixtures/reference.json
+          VERSION=$(node -p "require('./$KNOWN').version")
+          node scripts/reference.mjs "$VERSION" "$RUNNER_TEMP/reference.json"
+          diff -u "$KNOWN" "$RUNNER_TEMP/reference.json"

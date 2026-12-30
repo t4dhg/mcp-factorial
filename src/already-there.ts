@@ -460,6 +460,23 @@ export const recordAlreadyThere = (
         : ''
   );
 
+/**
+ * The same for a person on a project, and the project worker that they are when
+ * Factorial says that they are on it now: there is nothing to assign then
+ */
+export async function workerAlreadyThere(wanted: {
+  project_id: Id;
+  employee_id: Id;
+}): Promise<{ note: string; assigned?: string }> {
+  let assigned: string | undefined;
+  const note = await alreadyThere('project worker', async () => {
+    const same = await listSameRecords('project worker', wanted, ONCE);
+    assigned = same.find(worker => worker.assigned)?.id;
+    return { same };
+  });
+  return { note, assigned };
+}
+
 /** The same for a task of a project */
 export const taskAlreadyThere = (wanted: { project_id: Id; name: string }): Promise<string> =>
   alreadyThere('task', async () => {

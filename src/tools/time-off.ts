@@ -572,7 +572,7 @@ export function registerTimeOffTool(server: McpServer) {
           .enum(['full', 'compact'])
           .optional()
           .default('compact')
-          .describe('list_leaves: "compact" leaves out what is empty'),
+          .describe('list_leaves: "full" gives every field'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
         confirm: z.boolean().optional().describe('Confirm cancel/reject'),

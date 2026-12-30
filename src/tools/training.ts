@@ -78,7 +78,7 @@ export function registerTrainingTool(server: McpServer) {
         name: z
           .string()
           .optional()
-          .describe('Name of the training or session. Factorial requires one for a session'),
+          .describe('Name of the training or session. create and create_session need one'),
         description: z.string().optional().describe('Description'),
         starts_on: z.string().optional().describe('Start date (YYYY-MM-DD), also with a time'),
         ends_on: z.string().optional().describe('End date (YYYY-MM-DD), also with a time'),
@@ -155,6 +155,11 @@ export function registerTrainingTool(server: McpServer) {
           case 'create_session': {
             if (!args.training_id) {
               return textResponse('Error: training_id is required');
+            }
+            if (!args.name?.trim()) {
+              return textResponse(
+                'Error: name is required: Factorial takes no session without one. Nothing was sent.'
+              );
             }
             const asked = {
               name: args.name,

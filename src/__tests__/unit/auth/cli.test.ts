@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -42,12 +42,41 @@ describe('command line', () => {
     await expect(readLine('Again: ', closed.input, new PassThrough())).rejects.toThrow('closed');
   });
 
-  it('recognises its commands and nothing else', () => {
+  it.each(['logn', 'LOGIN', 'serve', 'toString'])('ends with an error for %s', async word => {
+    expect(isCliCommand(word)).toBe(true);
+    const errors: string[] = [];
+    expect(await runCli([word], io, line => errors.push(line))).toBe(1);
+    expect(errors.join()).toContain(`Error: there is no command "${word}".\n\nUsage: `);
+    // What a client reads as messages stays empty
+    expect(out).toEqual([]);
+  });
+
+  it('writes that error on stderr when nothing else is asked for', async () => {
+    const written = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    const code = await runCli(['serve'], io);
+    const lines = written.mock.calls.map(([line]) => String(line));
+    written.mockRestore();
+    expect(code).toBe(1);
+    expect(lines.join('')).toMatch(/^Error: there is no command "serve"/);
+    expect(out).toEqual([]);
+  });
+
+  it.each(['placeholder0123', 'placeholderplaceh'])(
+    'does not repeat what can be a key: %s',
+    async word => {
+      const errors: string[] = [];
+      expect(await runCli([word], io, line => errors.push(line))).toBe(1);
+      expect(errors.join()).toMatch(/^Error: there is no such command\./);
+      expect(errors.join()).not.toContain(word);
+    }
+  );
+
+  it('recognises its commands and leaves the rest to the server', () => {
     for (const command of ['login', 'logout', 'whoami', 'help', '--help']) {
       expect(isCliCommand(command), command).toBe(true);
     }
-    // No argument, or anything else, starts the MCP server as before.
-    for (const other of [undefined, '', '--stdio', 'serve', 'LOGIN']) {
+    // No argument, or an option, starts the MCP server as before.
+    for (const other of [undefined, '', '--stdio', '-v']) {
       expect(isCliCommand(other), String(other)).toBe(false);
     }
   });

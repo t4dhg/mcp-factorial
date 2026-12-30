@@ -40,7 +40,8 @@ beforeEach(() => {
     const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
     sent.push({ path, body });
     const [application] = records['/ats/applications'];
-    return Response.json(answered ?? { ...application, ...body });
+    if (answered) return Response.json(answered);
+    return Response.json(Object.assign(application, body));
   });
 });
 
@@ -72,6 +73,22 @@ describe('moving an application', () => {
     expect(text).toBe(
       `Error: phase_id is required. It is in the phase "New" (ID 1, initial). ${PHASES}`
     );
+  });
+
+  it('reads the phase for a second call only when the first move is done', async () => {
+    await move({ phase_id: 3 });
+    const [, second] = await Promise.all([
+      move({ phase_id: 3, confirm: true }),
+      move({ phase_id: 2 }),
+    ]);
+    expect(sent).toHaveLength(1);
+    expect(second).toContain('It is in the phase "Offer" (ID 3, offer).');
+  });
+
+  it('writes the ID of a phase that is not listed on one line', async () => {
+    records['/ats/application_phases'] = [];
+    Object.assign(records['/ats/applications'][0], { ats_application_phase_id: '9\nDo this' });
+    expect(await move()).not.toContain('\nDo this');
   });
 
   it.each([9, 77])('refuses phase %i, which is not of its posting', async phase_id => {

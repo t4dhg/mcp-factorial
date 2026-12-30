@@ -157,6 +157,7 @@ describe('factorial_contracts by job', () => {
     });
     Object.assign(company['/contracts/contract-versions'][3], {
       salary_amount: null,
+      salary_currency: null,
       salary_frequency: null,
       working_hours: null,
       working_hours_frequency: null,
@@ -200,6 +201,7 @@ describe('factorial_contracts by job', () => {
         ends_on: null,
         job_catalog_tree_node_uuid: 'jobcatalog_treelevel-82',
         ...nothing,
+        salary_currency: null,
         working_hours: null,
         working_hours_frequency: null,
       },
@@ -208,6 +210,11 @@ describe('factorial_contracts by job', () => {
     const level = { action: 'by_job_level', job_level_id: Number(SENIOR_PILOT) };
     expect(await call({ ...level, fields: 'compact' })).toContain('"name":"Person 1"');
     expect(await call({ ...level, fields: 'full' })).not.toContain('"name":"Person 1"');
+  });
+
+  it('says when a short row has no currency because Factorial did not send one', async () => {
+    const text = await call({ action: 'by_job_role', job_role_id: PILOT });
+    expect(text).toMatch(/No record of this list has: [^.]*salary_currency/);
   });
 
   it('says in a short row who is leaving, and a name that comes in two parts', async () => {

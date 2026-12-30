@@ -66,35 +66,146 @@ const commands = (workflow: string): string[] =>
 
 describe('a release', () => {
   const release = text('publish.yml');
+  const [verify, publish] = release.split(/^jobs:$/m)[1].split(/^ {2}publish:$/m);
 
   it('is staged only after every check that a pull request gets', () => {
     const checks = commands(text('ci.yml'));
-    const before = commands(release);
-    expect(before.pop()).toBe('npm stage publish --access public');
+    const before = commands(verify);
     expect(checks).toEqual(expect.arrayContaining(['npm run lint', 'npm run audit']));
     expect(checks.length).toBeGreaterThanOrEqual(11);
     expect(before).toEqual(expect.arrayContaining(checks));
   });
 
-  it('skips no step, forgives none and has one job', () => {
-    expect(release).not.toMatch(/^[ -]*["']?(if|continue-on-error)["']?:/m);
-    expect(release.split(/^jobs:$/m)[1].match(/^ {2}\S.*$/gm)).toEqual(['  publish:']);
+  it('skips no step, forgives none and has two jobs, one after the other', () => {
+    expect(release).not.toMatch(/^[ -]*["']?(if|continue-on-error|shell)["']?\s*:/m);
+    const jobs = release.split(/^jobs:$/m)[1].match(/^ {2}\w.*$/gm);
+    expect(jobs).toEqual(['  verify:', '  publish:']);
+    expect(publish).toMatch(/^ {4}needs: verify$/m);
   });
 
-  it('is of the version that its tag names', () => {
-    const check = [
-      '      - name: Check that the tag names the version',
-      '        run: |',
-      '          set -euo pipefail',
-      '          VERSION=$(node -p "require(\'./package.json\').version")',
-      '          if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then',
-      '            echo "The tag $GITHUB_REF_NAME does not name version $VERSION of package.json."',
-      '            exit 1',
-      '          fi',
-      '',
-    ].join('\n');
-    expect(release).toContain(check);
-    expect(release.indexOf(check)).toBeLessThan(release.indexOf('run: npm ci'));
+  /** Without its comments and empty lines */
+  const plain = (workflow: string): string =>
+    workflow
+      .split('\n')
+      .map(line => line.replace(/(^|\s)#.*$/, '').trimEnd())
+      .filter(Boolean)
+      .join('\n');
+
+  // Whole, because a step or a permission more is what must not go unseen
+  it('is sent by a job that only takes the file, compares it and stages it', () => {
+    expect(plain(publish).replace(/@[0-9a-f]{40}$/gm, '')).toBe(
+      `    name: Publish Package
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+      - uses: actions/download-artifact
+        with:
+          name: factorial-package
+          path: \${{ runner.temp }}/factorial-package
+      - name: Check that it is the package whose checksum was noted
+        env:
+          SHA256: \${{ needs.verify.outputs.sha256 }}
+        run: echo "$SHA256  $RUNNER_TEMP/factorial-package/t4dhg-mcp-factorial-\${GITHUB_REF_NAME#v}.tgz" | sha256sum -c -
+      - name: Stage the release
+        run: npm stage publish "$RUNNER_TEMP/factorial-package/t4dhg-mcp-factorial-\${GITHUB_REF_NAME#v}.tgz" --access public`
+    );
+  });
+
+  it('is checked by a job that cannot publish', () => {
+    expect(plain(release.split(/^jobs:$/m)[0])).toBe(
+      "name: Publish to npm\non:\n  push:\n    tags:\n      - 'v*'"
+    );
+    expect(plain(verify)).toContain(`  verify:
+    name: Verify Package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      sha256: \${{ steps.package.outputs.sha256 }}
+    steps:
+`);
+    expect(verify.match(/permissions["']?:/g)).toHaveLength(1);
+  });
+
+  it('has its checksum noted before the package is installed and run, and is handed over', () => {
+    const steps = plain(verify);
+    expect(steps).toContain(`
+        run: npm run check:package -- "$RUNNER_TEMP/factorial-package"
+      - name: Note the checksum of the package
+        id: package
+        working-directory: \${{ runner.temp }}/factorial-package
+        run: |
+          set -euo pipefail
+          sha256sum ./*.tgz
+          echo "sha256=$(sha256sum ./*.tgz | cut -d ' ' -f 1)" >> "$GITHUB_OUTPUT"
+      - name: Install release candidate as a consumer
+`);
+    expect(steps.replace(/@[0-9a-f]{40}$/gm, '')).toMatch(
+      /\n {6}- uses: actions\/upload-artifact\n {8}with:\n {10}name: factorial-package\n {10}path: \$\{\{ runner\.temp \}\}\/factorial-package\/\*\.tgz\n {10}if-no-files-found: error$/
+    );
+  });
+
+  // Whole up to here, because a step before or another commit would undo the checks
+  it('is of a commit on main and of the version that its tag names, before any code of it runs', () => {
+    const steps = plain(verify).replace(/@[0-9a-f]{40}$/gm, '');
+    expect(steps.split('    steps:\n')[1].split('      - name: Audit all dependencies')[0]).toBe(
+      `      - uses: actions/checkout
+        with:
+          fetch-depth: 0
+      - name: Setup Node.js
+        uses: actions/setup-node
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check that the tag is on main
+        run: |
+          set -euo pipefail
+          if ! git merge-base --is-ancestor HEAD origin/main; then
+            echo "The commit of the tag $GITHUB_REF_NAME is not on main."
+            exit 1
+          fi
+      - name: Check that the tag names the version
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "The tag $GITHUB_REF_NAME does not name version $VERSION of package.json."
+            exit 1
+          fi
+      - name: Install dependencies
+        run: npm ci
+`
+    );
+  });
+});
+
+describe('the weekly check', () => {
+  const weekly = text('weekly.yml');
+
+  it('looks at the dependencies and the reference, skips nothing and holds no secret', () => {
+    expect(weekly).toMatch(/^ {2}schedule:\n {4}- cron: '\d+ \d+ \* \* \d'$/m);
+    expect(commands(weekly)).toEqual(['npm run audit', 'npm ci', '|']);
+    // To the end of the file, so that nothing forgives a difference or writes the fixture first
+    expect(weekly.split('      - name: Install dependencies\n')[1].replace(/^ +#.*\n/gm, '')).toBe(
+      `        run: npm ci
+      - name: Compare the published reference with the one the tests use
+        run: |
+          set -euo pipefail
+          KNOWN=src/__tests__/fixtures/reference.json
+          VERSION=$(node -p "require('./$KNOWN').version")
+          node scripts/reference.mjs "$VERSION" "$RUNNER_TEMP/reference.json"
+          diff -u "$KNOWN" "$RUNNER_TEMP/reference.json"
+`
+    );
+    expect(weekly).not.toMatch(/secrets\.|^[ -]*["']?(if|continue-on-error|shell)["']?\s*:/m);
   });
 });
 

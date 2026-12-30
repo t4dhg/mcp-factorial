@@ -139,12 +139,32 @@ it('leaves out a day of leave that was refused', async () => {
   const day = { start_on: FRIDAY, finish_on: FRIDAY };
   records['/timeoff/leaves'] = [{ ...leave, approved: false, ...day }];
   expect(await audit()).toContain(LEFT('3 days'));
-  // One that ends before it starts is on no day, and the audit still answers
-  records['/timeoff/leaves'] = [
-    { ...leave, approved: null, start_on: FRIDAY, finish_on: '2026-03-01' },
-  ];
-  clearCache();
-  expect(await audit()).toContain(LEFT('3 days'));
+});
+
+it('answers when a leave ends before it starts, and says so of an approved one', async () => {
+  const backwards = { ...leave, start_on: '2026-03-10', finish_on: '2026-03-09' };
+  records['/timeoff/leaves'] = [{ ...backwards, approved: null }];
+  const pending = await audit();
+  expect(pending).toContain('days: 1 complete, 1 missing.');
+  expect(pending).not.toContain('ends before it starts');
+  records['/timeoff/leaves'] = [{ ...backwards, deleted_at: '2026-03-01T00:00:00Z' }];
+  expect(await audit()).not.toContain('ends before it starts');
+  // Of a type that is said to count as leave, which this one does not
+  records['/timeoff/leave-types'] = [{ id: '5', name: 'Away', workable: true }];
+  records['/timeoff/leaves'] = [backwards];
+  const said =
+    'Approved leave that ends before it starts: leave 1 from 2026-03-10 to 2026-03-09. Which days it is for is not known';
+  for (const action of ['audit', 'gaps']) {
+    const text = await audit({ action });
+    expect(text).toContain(said);
+    expect(text).not.toContain('is after end_on');
+    expect(text).not.toContain('calls workable');
+  }
+});
+
+it('keeps a day with leave asked for that has no end', async () => {
+  records['/timeoff/leaves'] = [{ ...leave, approved: null, start_on: FRIDAY, finish_on: null }];
+  expect(await audit({ format: 'table' })).toContain(`${FRIDAY}  workday`);
 });
 
 it('gives a weekend without data as the reason for skipping it', async () => {

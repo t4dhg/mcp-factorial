@@ -257,6 +257,40 @@ describe.each(CREATIONS)(
   }
 );
 
+describe('somebody who is on the project already', () => {
+  const args = { action: 'assign_worker', project_id: 4, employee_id: 5 };
+  const path = '/project_management/project_workers';
+  const writes = () => requests.filter(({ method }) => method !== 'GET');
+
+  it('is not assigned again', async () => {
+    const one = { project_id: '4', employee_id: '5' };
+    records[path] = [
+      { id: '700', ...one, assigned: false },
+      { id: '701', ...one, assigned: true },
+    ];
+    const text = await callText(client, 'factorial_projects', args);
+    expect(text).toContain('Error: employee 5 is on project 4 already, as project worker 701.');
+    expect(text).toContain('Nothing was sent.');
+    expect(writes()).toEqual([]);
+  });
+
+  it('does not keep others from being assigned', async () => {
+    records[path] = [
+      { id: '700', project_id: '4', employee_id: '6', assigned: true },
+      { id: '701', project_id: '6', employee_id: '5', assigned: true },
+    ];
+    expect(await callText(client, 'factorial_projects', args)).toMatch(/^Worker assigned/);
+    expect(writes()).toHaveLength(1);
+  });
+});
+
+it.each([undefined, '', '  '])('sends no training session with the name %j', async name => {
+  const args = { action: 'create_session', training_id: 4, name };
+  const text = await callText(client, 'factorial_training', args);
+  expect(text).toMatch(/^Error: name is required/);
+  expect(requests).toEqual([]);
+});
+
 it('does not wait long for the list', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
   records['/teams/teams'] = [];

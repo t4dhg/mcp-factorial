@@ -199,10 +199,7 @@ function factsFrom(
     leaveHours: hoursOfLeave(leaves),
     askedLeave: new Set(
       expandLeaves(
-        leaves
-          // One that ends before it starts is on no day, and must not stop the read
-          .filter(l => l.approved === null && (!l.finish_on || l.finish_on >= l.start_on))
-          .map(one => ({ ...one, approved: true })),
+        leaves.filter(leave => leave.approved === null).map(one => ({ ...one, approved: true })),
         endOn
       ).keys()
     ),

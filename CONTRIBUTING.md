@@ -168,7 +168,7 @@ Releases are **staged by CI and promoted by a human**. Pushing a tag does not pu
    git push origin main vX.Y.Z
    ```
 
-3. The `Publish to npm` workflow checks that the tag names the version in `package.json`, runs the checks of CI on Node 24, those on the packed package included, and then runs `npm stage publish`. It authenticates over OIDC as a trusted publisher, so there is no npm token anywhere in the repository or its secrets. The tarball is uploaded but **is not installable yet**.
+3. The `Publish to npm` workflow checks that the tag is on `main` and names the version in `package.json`, and runs the checks of CI on Node 24, those on the packed package included. A second job, which installs nothing and runs no code of the repository or its dependencies, then runs `npm stage publish` on the file that the first job packed, after comparing its checksum with the one noted before the package was installed and run. Only that job has the token that can publish. It authenticates over OIDC as a trusted publisher, so there is no npm token anywhere in the repository or its secrets. The tarball is uploaded but **is not installable yet**.
 
 4. Inspect what CI produced, then promote it. This step needs npm 11.19.0 or later locally (`npm install -g npm@latest`):
 
@@ -181,7 +181,7 @@ Releases are **staged by CI and promoted by a human**. Pushing a tag does not pu
 
    `npm stage reject <stage-id>` discards it instead.
 
-   Check the `shasum` reported by `npm stage view` against the one in the workflow log. Matching means the artifact being approved is the one that workflow built.
+   Check the `shasum` reported by `npm stage view` against the `shasum` in the log of the job `Publish Package`. The checksum in the log of `Verify Package` is a SHA-256, which is another number. Matching means the artifact being approved is the one that workflow built.
 
    **Run `approve` from a real terminal.** It needs a TTY to open the browser authentication flow, and fails with `EOTP` from a non-interactive shell such as an editor's task runner. With an authenticator app you can pass the code instead and it will work anywhere:
 

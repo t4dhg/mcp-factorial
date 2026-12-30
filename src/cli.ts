@@ -12,9 +12,13 @@ import { describeLogin, openInBrowser, runLogin, runLogout, type LoginIo } from 
 
 const COMMANDS = ['login', 'logout', 'whoami', 'help', '--help', '-h'];
 
-/** True when the first argument is a command rather than a request to serve */
+/**
+ * True when the first argument is a word, so a command, or asks for help. An
+ * unknown word is a mistyped command: a server that starts and waits says
+ * nothing of it. An unknown option starts the server, as it always did.
+ */
 export function isCliCommand(argument: string | undefined): boolean {
-  return argument !== undefined && COMMANDS.includes(argument);
+  return Boolean(argument) && (COMMANDS.includes(argument ?? '') || !argument?.startsWith('-'));
 }
 
 const HELP = [
@@ -57,8 +61,20 @@ export async function readLine(
   }
 }
 
+/** What is no plain word is not repeated: it can be a key that was given in the wrong place */
+const named = (word: string): string =>
+  /^[a-z]{1,16}$/i.test(word) ? `command "${word}"` : 'such command';
+
+const toStderr = (line: string): void => {
+  process.stderr.write(`${line}\n`);
+};
+
 /** Run one command; the return value is the process exit code */
-export async function runCli(args: string[], io: LoginIo = terminalIo): Promise<number> {
+export async function runCli(
+  args: string[],
+  io: LoginIo = terminalIo,
+  printError: (line: string) => void = toStderr
+): Promise<number> {
   try {
     // Somebody who asks what a command does has not asked for it to be done
     switch (args.some(arg => ['--help', '-h'].includes(arg)) ? 'help' : args[0]) {
@@ -71,9 +87,15 @@ export async function runCli(args: string[], io: LoginIo = terminalIo): Promise<
       case 'whoami':
         io.print(describeLogin());
         return 0;
-      default:
+      case 'help':
+      case '--help':
+      case '-h':
         io.print(HELP);
         return 0;
+      default:
+        // Not on stdout: a client that starts the server so reads messages there
+        printError(`Error: there is no ${named(args[0])}.\n\n${HELP}`);
+        return 1;
     }
   } catch (error) {
     io.print(`Error: ${error instanceof Error ? error.message : String(error)}`);

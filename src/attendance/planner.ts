@@ -603,16 +603,20 @@ function together(one: LeaveCover, other: LeaveCover): LeaveCover {
   return minutes > 0 ? `${half}+${minutes}min` : half;
 }
 
+/** Whether a leave ends before it starts, so that nobody can tell which days it is on */
+const isBackwards = ({ start_on, finish_on }: Pick<LeaveLike, 'start_on' | 'finish_on'>) =>
+  Boolean(finish_on && finish_on < start_on);
+
 /**
  * Turn leave records into a per-date cover map. Only approved, undeleted
  * leaves count; a pending (approved: null) or rejected leave does not block
  * anything. A leave with no end covers every day to `until`, the last one that
- * was asked for.
+ * was asked for. One that ends before it starts is on no day, see `notKnown`.
  */
 export function expandLeaves(leaves: LeaveLike[], until: string): Map<string, LeaveCover> {
   const cover = new Map<string, LeaveCover>();
   for (const leave of leaves) {
-    if (leave.approved !== true || leave.deleted_at !== null) continue;
+    if (leave.approved !== true || leave.deleted_at !== null || isBackwards(leave)) continue;
     const last = leave.finish_on ?? (leave.start_on > until ? leave.start_on : until);
     const kind = coverOf(leave);
     for (const date of enumerateDates(leave.start_on, last)) {
@@ -667,7 +671,15 @@ export function notKnown(
     .filter(hoursUnsaid)
     .map(leave => plainLine(`${leaveDays(leave)} (leave ${leave.id})`))
     .sort();
+  const backwards = leaves
+    .filter(leave => leave.approved === true && leave.deleted_at === null)
+    .filter(isBackwards)
+    .map(leave => plainLine(`leave ${leave.id} from ${leave.start_on} to ${leave.finish_on}`))
+    .sort();
   const sentences = [
+    backwards.length > 0 &&
+      `Approved leave that ends before it starts: ${firstFew(backwards)}. Which days it is for ` +
+        'is not known, so it counts on none here. Look at it in Factorial before you write on days near it.',
     uncounted.length > 0 &&
       `Factorial gives 0 expected minutes for ${firstFew([...uncounted].sort())}, ` +
         'but counts these days in half days or has no schedule for them. So the hours that are ' +
@@ -697,7 +709,7 @@ export function workableLeave(
   workableTypes: ReadonlySet<string>
 ): string | undefined {
   const named = leaves
-    .filter(leave => leave.approved === true && leave.deleted_at === null)
+    .filter(leave => leave.approved === true && leave.deleted_at === null && !isBackwards(leave))
     .filter(leave => workableTypes.has(String(leave.leave_type_id)))
     .map(leave => plainLine(`${leaveDays(leave)} (leave ${leave.id})`))
     .sort();

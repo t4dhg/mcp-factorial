@@ -43,6 +43,8 @@ try {
       `Published lifecycle script: ${lifecycle}`
     );
   }
+  // npm takes a registry, a tag or an access from here when it publishes the file
+  assert.equal(manifest.publishConfig, undefined, 'The package says how it is to be published');
   const paths = new Set(packed.files.map(file => file.path));
   for (const entry of [
     manifest.main,

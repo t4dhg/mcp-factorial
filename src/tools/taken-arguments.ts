@@ -384,7 +384,7 @@ const REQUIRED: Record<string, readonly string[]> = {
   'factorial_teams create': ['name'],
   'factorial_time_off create': ['employee_id', 'leave_type_id', 'start_on', 'finish_on'],
   'factorial_training create': ['name'],
-  'factorial_training create_session': ['training_id'],
+  'factorial_training create_session': ['training_id', 'name'],
   'factorial_work_areas create': ['location_id', 'name'],
 };
 

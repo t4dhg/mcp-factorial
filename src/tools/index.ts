@@ -143,7 +143,7 @@ const SHUTDOWN_WAIT_MS = 1_500;
 
 async function main() {
   // `mcp-factorial login` and its siblings are run by a person in a terminal;
-  // anything else, including no argument at all, serves MCP on stdio.
+  // no argument, or an option that is not known, serves MCP on stdio.
   if (isCliCommand(process.argv[2])) {
     // Should nothing be left to wait for before the command ends, it has failed
     process.exitCode = 1;

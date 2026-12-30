@@ -347,6 +347,7 @@ describe('the debug log', () => {
     );
     expect(prints.sort()).toEqual([
       'cli.ts: output: Writable = process.stdout',
+      'cli.ts: process.stderr.write(`${line}\\n`);',
       'cli.ts: process.stdout.write(`${line}\\n`);',
       'config.ts: console.error(...parts.map(withoutCredentials));',
       // Turns what dotenv prints to the other output, for as long as it reads a file

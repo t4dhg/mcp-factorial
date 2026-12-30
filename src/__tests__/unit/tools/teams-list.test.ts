@@ -83,6 +83,7 @@ describe('people of a team who are not active', () => {
     const one = await callText(await connect(registerTeamsTool), 'factorial_teams', {
       ...{ action: 'get', id: 1 },
     });
+    expect(one).toMatch(/"id": "1",\n\s+"name": "A"/);
     expect(one.match(/"id":"[67]".*"has_left":true/g)).toHaveLength(2);
     expect(one.match(/has_left/g)).toHaveLength(2);
   });
