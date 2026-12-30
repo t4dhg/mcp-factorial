@@ -105,6 +105,25 @@ describe('a write that names people says who they are', () => {
     );
   });
 
+  it('does not call somebody assigned when the answer says that they are not', async () => {
+    const usual = fetch;
+    vi.stubGlobal('fetch', async (input: string, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? Response.json({ id: '7', project_id: '5', employee_id: '2', assigned: false })
+        : usual(input, init)
+    );
+    const args = { action: 'assign_worker', project_id: 5, employee_id: 2 };
+    const said = await callText(client, 'factorial_projects', args);
+    expect(said).toMatch(/^Factorial recorded this with assigned: false, so nothing shows/);
+    expect(said).toContain('list_workers. employee_id 2 is "Sam Example".');
+    expect(said).not.toContain('Worker assigned');
+    expect(said).not.toContain('does not show');
+    const other = await callText(client, 'factorial_projects', { ...args, project_id: 6 });
+    expect(other).toContain(
+      'assigned: false, and its answer does not show the value given for: project_id, so'
+    );
+  });
+
   it('says which people put in a team are no employees', async () => {
     const put = { employee_ids: [2, 77, 901], lead_ids: [77] };
     const said =

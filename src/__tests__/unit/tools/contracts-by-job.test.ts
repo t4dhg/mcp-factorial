@@ -299,6 +299,50 @@ describe('factorial_contracts by job', () => {
     }
   });
 
+  it('says of whom several contracts could be in force, and shows the one that get_with_employee shows', async () => {
+    const one = await call({ action: 'by_job_role', job_role_id: PILOT });
+    expect(one).not.toContain('contracts_in_force');
+    company['/contracts/contract-versions'].unshift({
+      ...contract(20, 1, '2025-01-01', { level: SENIOR_PILOT }),
+      salary_amount: 100,
+    });
+    clearCache();
+    const mixed = await call({ action: 'by_job_role', job_role_id: PILOT });
+    expect(people(mixed)).toHaveLength(2);
+    expect(mixed.match(/"contracts_in_force":/g)).toHaveLength(1);
+    expect(mixed).toContain('Not certain where contracts_in_force is given');
+    company['/contracts/contract-versions'].unshift({
+      ...contract(22, 3, '2026-02-01', { level: SENIOR_PILOT }),
+      salary_amount: 300,
+    });
+    company['/contracts/contract-versions'].push({
+      ...contract(21, 3, null, { level: SENIOR_PILOT }),
+      salary_amount: 200,
+    });
+    clearCache();
+    for (const fields of ['full', 'compact']) {
+      for (const args of [
+        { action: 'by_job_role', job_role_id: PILOT },
+        { action: 'by_job_level', job_level_id: 81 },
+      ]) {
+        const text = await call({ ...args, fields });
+        const rows = text.split('\n').filter(line => /"contracts_in_force":/.test(line));
+        expect(text).toContain('Not certain where contracts_in_force is given');
+        const own = /"contract_id":"(\d+)"|"contract":\{"id":"(\d+)"/;
+        for (const row of rows) {
+          const person = Number(/"employee_id":"(\d+)"/.exec(row)?.[1]);
+          const single = await call({ action: 'get_with_employee', employee_id: person });
+          const [, short, full] = own.exec(row)!;
+          expect(single.replace(/\s/g, '')).toContain(`"contract":{"id":"${short ?? full}"`);
+          expect(single).toMatch(/^Not certain: \d contracts/);
+        }
+        if (args.action === 'by_job_role') {
+          expect(rows.map(row => /"contracts_in_force":(\d)/.exec(row)?.[1])).toEqual(['2', '3']);
+        }
+      }
+    }
+  });
+
   it('says so when the contract shown is not in force', async () => {
     expect(await call({ action: 'get_with_employee', employee_id: 1 })).toMatch(
       /^Employee with contract:/

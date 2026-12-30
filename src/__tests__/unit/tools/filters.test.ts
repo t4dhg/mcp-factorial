@@ -218,6 +218,16 @@ describe('factorial_payroll list_tax_ids without a country', () => {
     expect(listedIds(await list({ country: 'de' }))).toEqual(['de']);
   });
 
+  it.each([{}, { country: 'de' }, { employee_id: 6 }])(
+    'says that nobody of another country can be in it: %j',
+    async args => {
+      serve();
+      expect(await list(args)).toMatch(
+        /\n\nThis list only ever holds identifiers of Portugal, Germany and Italy\. .*see identifier in factorial_employees get\.$/
+      );
+    }
+  );
+
   it('keeps to the country when Factorial ignores it, and lists nobody twice', async () => {
     serve();
     let countries: Array<string | undefined> = ['pt', 'de', 'it'];

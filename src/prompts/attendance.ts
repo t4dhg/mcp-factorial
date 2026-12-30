@@ -591,6 +591,13 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
           FILL_PROCEDURE,
           '',
           `Preview call: ${toolCall(rangeCall)}`,
+          ...(window.start_on <= now && window.end_on >= now
+            ? [
+                window.start_on === now
+                  ? 'Of its days only today has come: write nothing for it while the working day is not over.'
+                  : 'It includes today: while the working day is not over, end it on the day before.',
+              ]
+            : []),
           `Verify call: ${toolCall({ action: 'audit', employee_id: employeeId, start_on: window.start_on, end_on: window.end_on })}`,
           '',
           'For days worked outside the pattern (a Saturday, a half day next to half-day leave), write them one by one with action log_days, for example ' +

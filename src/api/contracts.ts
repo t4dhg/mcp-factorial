@@ -164,6 +164,9 @@ function contractsInForce(contracts: Contract[], today = localToday()): Contract
   );
 }
 
+const byStart = (a: Contract, b: Contract): number =>
+  (a.effective_on ?? '').localeCompare(b.effective_on ?? '');
+
 /**
  * Get the contract in force for an employee. When there is none, the first to
  * start, or else the last that ended: see `contractState`.
@@ -171,7 +174,7 @@ function contractsInForce(contracts: Contract[], today = localToday()): Contract
 export async function getLatestContract(employeeId: Id): Promise<Contract | null> {
   validateId(employeeId, 'employee');
   const own = await contractsOf(employeeId);
-  const byDate = own.sort((a, b) => (a.effective_on ?? '').localeCompare(b.effective_on ?? ''));
+  const byDate = own.sort(byStart);
   return (
     contractsInForce(byDate).at(-1) ??
     byDate.find(c => contractState(c) === 'not started') ??
@@ -186,6 +189,8 @@ export async function getLatestContract(employeeId: Id): Promise<Contract | null
 export interface EmployeeWithContract {
   employee: Employee;
   contract: Contract | null;
+  /** How many contracts could be the one in force, only when the records do not settle it */
+  contracts_in_force?: number;
 }
 
 /** What a record says of whether somebody still works there */
@@ -277,11 +282,16 @@ async function listEmployeesWhere(
     const left = hasLeft(employee, today);
     if (left === 'not active') notActive += 1;
     if (left) continue;
-    const inForce = contractsInForce(byEmployee.get(String(employee.id)) ?? []);
+    const inForce = contractsInForce(byEmployee.get(String(employee.id)) ?? []).sort(byStart);
     const answers = new Set(inForce.map(test));
     const [answer] = answers;
     if (answers.size !== 1 || answer === undefined) undetermined += 1;
-    else if (answer) results.push({ employee, contract: inForce[0] });
+    else if (answer) {
+      // The same one as for getLatestContract
+      const contract = inForce.at(-1) ?? null;
+      const several = inForce.length > 1 && { contracts_in_force: inForce.length };
+      results.push({ employee, contract, ...several });
+    }
   }
   const unsent = (['terminated_on', 'active'] as const).filter(
     field => employees.length > 0 && employees.every(employee => employee[field] === undefined)

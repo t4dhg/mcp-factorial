@@ -340,6 +340,27 @@ describe('attendance prompts', () => {
     expect(JSON.parse(call![1])).toMatchObject({ jitter_minutes: 5, variation_minutes: 10 });
   });
 
+  it.each([
+    ['2026-12-21', '2026-12-27', undefined],
+    ['2026-12-21', '2026-12-28', 'end it on the day before'],
+    ['2026-12-21', '2026-12-31', 'end it on the day before'],
+    ['2026-12-28', '2026-12-28', 'write nothing for it while the working day is not over'],
+    ['2026-12-29', '2026-12-31', undefined],
+  ])(
+    'fill prompt says when its own call includes today: %s to %s',
+    async (start_on, end_on, said) => {
+      timezone = 'UTC';
+      routeFetch();
+      const out = text(
+        await prompts.get('attendance_fill')!.handler({ segments: '09:00-13:00', start_on, end_on })
+      );
+      expect(out).toContain(`"end_on":"${end_on}"`);
+      const [, line] = out.split('Preview call: ')[1].split('\n');
+      if (said) expect(line).toContain(said);
+      else expect(line).toMatch(/^Verify call/);
+    }
+  );
+
   it('fill prompt rejects a malformed pattern before reading anything', async () => {
     routeFetch();
     await expect(

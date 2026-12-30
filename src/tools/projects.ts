@@ -480,6 +480,16 @@ export function registerProjectsTool(server: McpServer) {
               missing.length > 0
                 ? `, but Factorial's answer does not show the value given for: ${missing.join(', ')}. Do not assign it again; check with list_workers`
                 : '';
+            if (worker.assigned === false) {
+              const doubt = [
+                `Factorial recorded this with assigned: false${missing.length > 0 ? `, and its answer does not show the value given for: ${missing.join(', ')}` : ''}, so nothing shows that the person is on the project. Do not assign them again; check with list_workers.`,
+                note,
+              ];
+              return saidOfWrite(
+                textResponse(`${doubt.filter(Boolean).join(' ')}\n\n${asJson(worker)}`),
+                worker
+              );
+            }
             const assigned = textResponse(
               `Worker assigned${other}${note ? `. ${note}` : other ? '.' : ':'}\n\n${asJson(worker)}`
             );

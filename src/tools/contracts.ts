@@ -36,7 +36,7 @@ const CENTS = 'salary_amount is in cents: divide it by 100.';
 const HOURS = 'working_hours is in hundredths of an hour: 4000 is 40 hours.';
 
 /** Who somebody is, and their pay with the hours that it is for */
-const shortRow = ({ employee, contract }: EmployeeWithContract) => ({
+const shortRow = ({ employee, contract, contracts_in_force }: EmployeeWithContract) => ({
   employee_id: employee.id,
   name: displayName(employee),
   ...(employee.terminated_on && { terminated_on: employee.terminated_on }),
@@ -54,14 +54,18 @@ const shortRow = ({ employee, contract }: EmployeeWithContract) => ({
   salary_frequency: contract?.salary_frequency,
   working_hours: contract?.working_hours,
   working_hours_frequency: contract?.working_hours_frequency,
+  ...(contracts_in_force && { contracts_in_force }),
 });
 
 function describeByJob(job: string, result: EmployeesByJob, compact: boolean): string {
   const list = asJson(compact ? result.data.map(shortRow) : result.data);
   const note =
     result.undetermined > 0
-      ? `\n\nNot complete: ${result.undetermined} more present employees have no contract in force that says whether this applies to them.`
+      ? `\n\nNot complete: ${result.undetermined} more present employees have no contract in force, or none that settles whether this applies to them.`
       : '';
+  const several = result.data.some(row => row.contracts_in_force)
+    ? '\n\nNot certain where contracts_in_force is given: that many contracts could be the one in force, and the contract, pay and hours are of one of them. Use list with employee_id to see their days.'
+    : '';
   const inactive =
     result.notActive > 0
       ? `\n\nLeft out, whatever their job: ${result.notActive} who are not active, though Factorial gives no last day of theirs.`
@@ -72,7 +76,7 @@ function describeByJob(job: string, result: EmployeesByJob, compact: boolean): s
       : '';
   return (
     `Found ${result.meta.total ?? result.data.length} present employees ${job} by their contract in force on ${localToday()} ` +
-    `(${formatPaginationInfo(result.meta)}). ${CENTS} ${HOURS}\n\n${list}${note}${inactive}${unsent}`
+    `(${formatPaginationInfo(result.meta)}). ${CENTS} ${HOURS}\n\n${list}${several}${note}${inactive}${unsent}`
   );
 }
 

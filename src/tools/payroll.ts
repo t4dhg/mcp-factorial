@@ -102,7 +102,8 @@ export function registerPayrollTool(server: McpServer) {
             );
             const { rows, marks, note } = await withPeople(result.data);
             return textResponse(
-              `Found ${result.data.length} tax identifiers${narrowedBy({ employee_id: args.employee_id, country: args.country })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}${result.data.length === 0 ? await getUnknownIdNote(args.employee_id) : ''}`
+              `Found ${result.data.length} tax identifiers${narrowedBy({ employee_id: args.employee_id, country: args.country })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}${result.data.length === 0 ? await getUnknownIdNote(args.employee_id) : ''}\n\n` +
+                'This list only ever holds identifiers of Portugal, Germany and Italy. That somebody is not in it does not mean that they have none: see identifier in factorial_employees get.'
             );
           }
 
