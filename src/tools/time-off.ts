@@ -252,7 +252,11 @@ async function personOf(employeeId: unknown, name?: string | null): Promise<stri
 /** What looks wrong in the days of a leave that is written: a remark, the write goes on */
 async function daysToCheck(
   employeeId: unknown,
-  { start_on, finish_on }: { start_on?: string | null; finish_on?: string | null }
+  {
+    start_on,
+    finish_on,
+    half_day,
+  }: { start_on?: string | null; finish_on?: string | null; half_day?: string | null }
 ): Promise<string> {
   const remarks: string[] = [];
   // Another way to write a day cannot be compared as text
@@ -260,6 +264,10 @@ async function daysToCheck(
   const [start, finish] = [day(start_on), day(finish_on)];
   if (start && finish && finish < start)
     remarks.push(`It ends on ${finish}, before it starts on ${start}: check the dates.`);
+  if (half_day && half_day !== 'all_day' && start && finish && start < finish)
+    remarks.push(
+      `half_day was given or is set, and the leave is of several days, ${start} to ${finish}: check that half a day is meant.`
+    );
   const id = toId(employeeId as Id);
   const person =
     isPossibleId(id) && !isRoundedId(id)
@@ -729,6 +737,7 @@ export function registerTimeOffTool(server: McpServer) {
               daysToCheck(args.employee_id, {
                 start_on: args.start_on,
                 finish_on: args.finish_on,
+                half_day: args.half_day,
               }),
             ]);
             const there = found.filter(Boolean).join(' ');
@@ -798,7 +807,9 @@ export function registerTimeOffTool(server: McpServer) {
                 employeeId,
                 leave.employee_full_name ?? (samePerson ? before?.employee_full_name : null)
               ),
-              args.start_on || args.finish_on ? daysToCheck(employeeId, leave) : '',
+              args.start_on || args.finish_on || args.half_day
+                ? daysToCheck(employeeId, leave)
+                : '',
             ]);
             const missing = unsaved(leave, changes);
             // The text of half_day goes on with what the record has

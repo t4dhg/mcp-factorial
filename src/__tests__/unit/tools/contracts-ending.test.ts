@@ -66,7 +66,7 @@ describe('contracts that end between two days', () => {
       job_title: 'Pilot',
       effective_on: '2025-01-01',
       ends_on: '2026-01-01',
-      followed_by: { id: '6', effective_on: '2026-01-02' },
+      followed_by: { id: '6', effective_on: '2026-01-02', ends_on: null },
     });
     expect(last).toEqual({
       id: '1',
@@ -153,6 +153,15 @@ describe('contracts that end between two days', () => {
       { 1: '"replaced_by":{"id":"2"},"followed_by":{"id":"2"}' },
     ],
     [
+      'of two from the same day, the one without an end',
+      [
+        [1, '2025-01-01', '2026-03-31'],
+        [2, '2025-06-01', null],
+        [3, '2025-06-01', '2026-02-01'],
+      ],
+      { 1: '"replaced_by":{"id":"2"},"followed_by":{"id":"2"}' },
+    ],
+    [
       'one from the same day does not replace it',
       [
         [1, '2025-01-01T00:00:00Z', '2026-03-31'],
@@ -170,6 +179,12 @@ describe('contracts that end between two days', () => {
       const row = text.split('\n').find(line => line.includes(`{"id":"${id}"`)) ?? '';
       const others = [...row.matchAll(/"(?:replaced|followed)_by":\{"id":"\d+"/g)];
       expect(others.map(([other]) => `${other}}`).join(',')).toBe(words);
+      // The day to go by is the last day of that one
+      for (const [, other, ends] of row.matchAll(/_by":\{"id":"(\d+)"[^}]*"ends_on":([^}]*)\}/g)) {
+        const end = versions.find(([one]) => String(one) === other)?.[2];
+        expect(ends).toBe(JSON.stringify(end?.slice(0, 10) ?? null));
+      }
+      expect(row.match(/_by":\{[^}]*"ends_on"/g) ?? []).toHaveLength(others.length);
     }
   });
 

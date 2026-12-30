@@ -45,7 +45,7 @@ export async function listContracts(
   return sliceForPagination(filtered, params);
 }
 
-type ContractName = Pick<Contract, 'id' | 'effective_on'>;
+type ContractName = Pick<Contract, 'id' | 'effective_on' | 'ends_on'>;
 
 /** A contract that ends in the days asked for */
 export interface EndingContract {
@@ -95,11 +95,20 @@ export async function listContractsEnding(
           ends_on: c.ends_on?.slice(0, 10),
         }));
       const start = contract.effective_on?.slice(0, 10) ?? null;
-      const name = ({ id, effective_on }: ContractName) => ({ id, effective_on });
+      const name = ({ id, effective_on, ends_on }: ContractName) => ({
+        id,
+        effective_on,
+        ends_on: ends_on ?? null,
+      });
       const later = others
         .filter(c => has(start) && has(c.effective_on) && c.effective_on > start)
         .filter(c => (c.effective_on ?? '') <= end)
-        .sort((a, b) => (a.effective_on ?? '').localeCompare(b.effective_on ?? ''))
+        .sort(
+          (a, b) =>
+            (a.effective_on ?? '').localeCompare(b.effective_on ?? '') ||
+            // Of two from the same day, the one that ends last, or not at all
+            (a.ends_on || '9999').localeCompare(b.ends_on || '9999')
+        )
         .at(-1);
       const own = { ...contract, effective_on: start, ends_on: end };
       const byDate = [...others, own].sort((a, b) =>

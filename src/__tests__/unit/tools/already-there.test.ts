@@ -701,6 +701,31 @@ describe('the days of a leave that is written', () => {
     expect(await createLeave({ start_on: '2026-03-09' })).toContain(backwards);
   });
 
+  it('says when half a day is set for several days, new or changed, and not for one day', async () => {
+    const several =
+      'the leave is of several days, 2026-03-03 to 2026-03-05: check that half a day is meant';
+    expect(await createLeave({ half_day: 'finish' })).toContain(several);
+    expect(await createLeave({ half_day: 'finish', finish_on: '2026-03-03' })).not.toContain(
+      'several days'
+    );
+    expect(await createLeave({ half_day: 'all_day' })).not.toContain('several days');
+    records[LEAVES] = [leave('5', '2026-03-03', '2026-03-05')];
+    const read = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+      init?.method === 'PATCH'
+        ? Promise.resolve(
+            Response.json(Object.assign(records[LEAVES][0], JSON.parse(String(init.body))))
+          )
+        : read(input, init)
+    );
+    const change = { action: 'update', id: 5, half_day: 'finish' };
+    expect(await callText(client, 'factorial_time_off', change)).toContain(several);
+    // Half a day that was there before, and only the last day moves
+    records[LEAVES] = [{ ...leave('5', '2026-03-03', '2026-03-03'), half_day: 'end_of_day' }];
+    const longer = { action: 'update', id: 5, finish_on: '2026-03-05' };
+    expect(await callText(client, 'factorial_time_off', longer)).toContain(several);
+  });
+
   it('says when a new one goes past the last day of the person, and not when it ends by then', async () => {
     person().terminated_on = '2026-03-04';
     const text = await createLeave();

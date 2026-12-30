@@ -148,7 +148,7 @@ export function registerContractsTool(server: McpServer) {
                 : 'The employees could not be read, so whose contracts these are is given by the ID alone, and not who has left.\n\n';
               return textResponse(
                 `${names}Found ${rows.length} contracts${narrowedBy({ employee_id, ends_from, ends_to })} (${formatPaginationInfo(ending.meta)}), the first to end first. ` +
-                  'A contract without a last day in Factorial is not here. replaced_by is a later contract of the same person that took effect by that day, so go by the last day of that one, not of this row. followed_by is the contract of the same person that is in force on the day after.' +
+                  'A contract without a last day in Factorial is not here. replaced_by is a later contract of the same person that took effect by that day (of several from the same day, the one that ends last), so go by its ends_on, not by that of this row; null is no last day. followed_by is the contract of the same person that is in force on the day after.' +
                   `\n\n${asJson(rows)}`
               );
             }

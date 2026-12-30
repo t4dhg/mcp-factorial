@@ -548,7 +548,7 @@ Document and contract list operations return **summary format** by default to pr
 **Contracts** (`factorial_contracts({ action: 'list' })`):
 
 - Returns: `id`, `employee_id`, `job_title`, `effective_on`, and `ends_on` when the contract has a last day
-- `ends_from` and `ends_to`: only the contracts that end in those days, with whose they are, `replaced_by` when a later contract of that person took effect by then, and `followed_by` when another one is in force on the day after
+- `ends_from` and `ends_to`: only the contracts that end in those days, with whose they are, `replaced_by` (with its own last day) when a later contract of that person took effect by then, and `followed_by` when another one is in force on the day after
 - Default limit: 100 contracts per page
 
 Most lists accept `page` and `limit`. Timesheet edit requests and short reference lists (leave types, job roles and levels, hiring stages, folders) come whole.
