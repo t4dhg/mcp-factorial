@@ -190,8 +190,8 @@ async function preRead(label: string, intro: string, read: () => Promise<string>
 const STATUS_LEGEND = [
   'Statuses: complete (tracked within tolerance of expected), missing (no worked time on record),',
   'short (hours tracked but under expected by more than the tolerance), over (hours in excess),',
-  'weekend, bank_holiday, on_leave (approved leave for all that the day asks), half_day_leave (approved half day; the',
-  'other half may be missing), not_workable (the contract expects 0 minutes), no_contract_data',
+  'weekend, bank_holiday, on_leave (approved leave for all that the day asks), half_day_leave (approved half day, however',
+  'many hours are tracked: compare them with the half that is left), not_workable (the contract expects 0 minutes), no_contract_data',
   '(Factorial gives no expected hours for the date: usually before the start or after the end of employment, or it',
   'counts the day in half days or has no schedule for it; never a fact about hours), future (after today, never written). Separately, a day may be marked signed off, meaning its',
   'timesheet has been reviewed and is closed for writing whatever its status says. A day with approved leave for some',
@@ -209,56 +209,58 @@ const STATUS_LEGEND = [
  */
 const AUDIT_PROCEDURE = [
   'Do this:',
-  '1. Read the Data read line. If it names days without contract data that are not before the start or after the end of employment, say so first and treat the audit as unreliable.',
+  '1. Read the Data read line. If it names days without contract data that are not before the start or after the end of employment, say so first and treat the audit as unreliable. If it says that expected hours are not known, or names a day type or a leave that is not known, name those days with the reason: nothing can be told of their hours. Say which leave is asked for and not decided yet, and which shifts have no clock-out.',
   '2. Report expected vs workday expected vs tracked hours for the window and the count of days per status.',
-  '3. List every missing day (no worked time on record) separately from every short day (some hours, not enough), with the hours involved, grouped by month. List over days. Mention half_day_leave days whose worked half has no record.',
-  '4. Name any day marked signed off; those cannot be corrected by writing hours, only through create_edit_request.',
-  '5. If nothing needs attention, say so in one line.',
-  '6. Write nothing. This is a read-only report.',
+  '3. List every missing day (no worked time on record) separately from every short day (some hours, not enough), with the hours involved, grouped by month. List every over day with the size of the excess. Mention the half_day_leave days with fewer or more hours than the half that is left.',
+  '4. Say how many days are signed off. Those cannot be corrected by writing hours, only through create_edit_request. A settled day that is signed off is only counted in the summary: format table shows which it is.',
+  '5. Hours on a weekend, a bank holiday, a whole day of leave or a not_workable day are in the tracked total, and the summary does not list the day. When the total is more than the listed days explain, look at format table.',
+  '6. If nothing needs attention, say so in one line.',
+  '7. Write nothing. This is a read-only report.',
 ].join('\n');
 
 const FILL_PROCEDURE = [
   'Do this, in order:',
-  '1. Read the Data read line. If it names days without contract data that are not before the start or after the end of employment, stop and report; do not write.',
-  '2. Tell the person which days are short (some hours tracked, not enough) and which are missing (no worked time on record), and ask whether any of them were not worked (illness without a leave record, a day off). Put such days in exclude_dates, which keeps the whole range as one call and shows the exclusions in the preview; prefer this to narrowing the range or running it on sub-ranges. Never invent hours.',
-  '3. Preview the write with log_range. Nothing is written by this call.',
-  '4. Show the person the preview: how many days and records, the hours, every skipped day with its reason, and every day that already holds other shifts. Ask them to confirm.',
+  '1. Read the Data read line. If it names days without contract data that are not before the start or after the end of employment, stop and report; do not write. If it names leave asked for and not decided yet, or a day type that is not known, ask the person about those days before you go on: log_range takes them as days that were worked.',
+  '2. Tell the person which days are short (some hours tracked, not enough) and which are missing (no worked time on record), and ask whether any of them were not worked (illness without a leave record, a day off). Put such days in exclude_dates, which keeps the whole range as one call and shows the exclusions in the preview; prefer this to narrowing the range or running it on sub-ranges. Never invent hours. If the range ends today and the working day is not over, leave today out.',
+  '3. Preview the write with log_range. Nothing is written by this call. If it says that there is nothing to write, there is no token: report why each day was skipped, and stop.',
+  '4. Show the person the preview: how many days and records, the hours, every skipped day with its reason, and every day that already holds other shifts. Ask them to confirm. A day with leave for a part of it is skipped: write the hours that were worked with log_days, when the person has said which they were.',
   '5. Only after they confirm, repeat exactly the same call adding the confirmation_token from the preview. The token lasts 15 minutes and matches only that plan. If it expired, run the preview again.',
-  '6. If the result says the write stopped part way, re-run the identical call; the planner writes only what is still missing.',
-  '7. Verify with audit and report what changed. Every workday should read complete.',
+  '6. If the result says that the write stopped or that records failed, do what it says. If it says not to run it again, do not. If it says to wait a minute, wait. Otherwise make the preview again, which plans only what is still missing, and ask the person to confirm that new one.',
+  '7. Verify with audit and report what changed. A workday that was written should read complete, and one with half a day of leave still reads half_day_leave. One that reads short or over got other hours than the contract expects, or a segment was skipped: report it. A day that was skipped, excluded or signed off reads what it read before.',
 ].join('\n');
 
 const TODAY_PROCEDURE = [
-  'Decide as follows:',
-  '1. Check status. If the employee is clocked in (an open shift), write nothing and report that a shift is open.',
-  '2. If the status is complete, weekend, bank_holiday, on_leave, not_workable or future, write nothing and report in one line why.',
-  '3. If the status is no_contract_data, write nothing and report that Factorial gives no expected hours for today, with the reason if the Data read line has one. Also write nothing, and report that sentence, if the Data read line says that the last day of the person is past or that they are not active.',
-  '4. If the status is half_day_leave, write nothing and report it; the worked half needs a person to say which half it was. Do the same if the day shows leave for some hours (as in leave:90min): a person says which hours were worked.',
-  '5. If the status is short (some hours already tracked, not enough), write nothing and report the partial day; a person decides how to complete it.',
-  '6. If the status is missing, no leave is shown and no shift is on record, preview the write with log_days. If the preview says that records end after now, write nothing and report it: those hours were not worked yet. Otherwise, in this same session, repeat the identical call adding the confirmation_token from the preview. This unattended confirmation is allowed only when the employee is the configured identity (the logged-in user, or FACTORIAL_EMPLOYEE_ID when this server uses no login).',
-  '7. If the status is missing but a shift is already on record for today, write nothing and report the partial day; a person decides how to complete it.',
-  '8. Verify with audit and report in one line what was written or why nothing was.',
+  'Decide as follows. Nobody may be there to answer, so when a step says to write nothing, report it and stop:',
+  '1. Check status. If the employee is clocked in (an open shift), write nothing and report that a shift is open. A break that has no end is one too.',
+  '2. Read the Data read line, also of the audit of today. Write nothing, and report its sentence, if it names leave asked for and not decided yet, a day type or a leave that is not known, or a shift or a break without an end, if it says that something could not be read or that Factorial does not say what kind of day it is, or if it says that the last day of the person is past or that they are not active. If today is marked signed off, write nothing and report that it can be corrected only with create_edit_request.',
+  '3. If the status is complete, weekend, bank_holiday, on_leave, not_workable or future, write nothing and report in one line why. If the status is over, write nothing and report by how much: a person decides what is wrong with the records.',
+  '4. If the status is no_contract_data, write nothing and report that Factorial gives no expected hours for today, with the reason if the Data read line has one.',
+  '5. If the status is half_day_leave, write nothing and report it; the worked half needs a person to say which half it was. Do the same if the day shows leave for some hours (as in leave:90min): a person says which hours were worked.',
+  '6. If the status is short (some hours already tracked, not enough), or missing with a shift already on record for today, write nothing and report the partial day; a person decides how to complete it.',
+  `7. If the status is missing, no leave is shown and no shift is on record, preview the write with log_days. Write nothing, and report why, in each of these cases: the hours of the pattern are not the expected hours of today, within ${DEFAULT_TOLERANCE_MINUTES} minutes; the preview gives no confirmation_token; it lists fewer records than the pattern has segments, or says that a segment is skipped; it names another shift, also one of yesterday, or leave; it says that records end after now, because those hours were not worked yet. Otherwise, in this same session, repeat the identical call adding the confirmation_token from the preview. This unattended confirmation is allowed only when the employee is the configured identity (the logged-in user, or FACTORIAL_EMPLOYEE_ID when this server uses no login). For anybody else, stop and ask.`,
+  '8. Verify with audit and report in one line what was written or why nothing was. If the result says not to run it again, or to wait, do not write again in this session.',
 ].join('\n');
 
 const RECONCILE_PROCEDURE = [
   'Do this:',
-  '1. Read the Data read line. If it names days without contract data that are not before the start or after the end of employment, say so first and treat the audit as unreliable.',
-  '2. Match each missing day (no worked time on record) and each short day (some hours, not enough) against the known absences above.',
-  '3. Report only the days that disagree: a day with no hours that the person did not say was an absence, and an absence they did state that shows as complete or over.',
-  '4. Say explicitly which known absences have no matching leave record in Factorial, since those are the ones that need a leave request rather than hours.',
+  '1. Read the Data read line. If it names days without contract data that are not before the start or after the end of employment, say so first and treat the audit as unreliable. If it says that expected hours are not known, or names a day type or a leave that is not known, name those days with the reason: nothing can be told of their hours.',
+  '2. Use an audit with format table, which has every day. The default summary only counts the days that are complete or on leave, and those are needed here.',
+  '3. Match the days against the known absences, and report only the days that disagree: a missing day (no worked time on record) or a short day (some hours, not enough) that the person did not say was an absence, and an absence they did state that holds worked hours.',
+  '4. Say explicitly which known absences on a workday have no leave on their day in the table, since those are the ones that need a leave request rather than hours. If the Data read line names leave asked for and not decided yet on that day, say that instead. Say which days of leave the person did not state.',
   '5. Write nothing. This is a read-only reconciliation.',
 ].join('\n');
 
 const FILL_DAYS_PROCEDURE = [
   'Do this, in order:',
   '1. Read the status of each requested day, as an audit of those dates gives it. If any is signed off, its shift cannot be written; tell the person to use create_edit_request for it instead.',
-  '2. If any requested day already shows complete or over, ask the person before writing over it; log_days refuses a segment that overlaps an existing shift, so drop days that do not need one.',
-  '3. Preview the write with log_days. Nothing is written by this call.',
-  '4. Show the person the preview: how many days and records, the hours, every skipped day with its reason, and every day that already holds other shifts. Ask them to confirm.',
-  '5. Only after they confirm, repeat exactly the same call adding the confirmation_token from the preview. The token lasts 15 minutes and matches only that plan. If it expired, run the preview again.',
-  '6. If the result says the write stopped part way, re-run the identical call; the planner writes only what is still missing.',
-  '7. Verify with audit over the same dates and report what changed.',
-  '8. Write nothing for a day not listed. Never invent hours.',
+  '2. log_days also writes on a weekend, a bank holiday, a day with half a day or some hours of leave, a day with leave that is not decided yet and a day without contract data. Name such days to the person, and ask whether they worked then. A whole day of approved leave is skipped.',
+  '3. If a requested day already shows hours, tell the person. log_days replaces nothing: it leaves out a segment that overlaps an existing shift, and adds one that does not, so a day that is complete becomes over. Drop the days that need nothing.',
+  '4. Preview the write with log_days. Nothing is written by this call. If it says that there is nothing to write, there is no token: report why, and stop. If it says that records end after now, ask whether those hours were worked.',
+  '5. Show the person the preview: how many days and records, the hours, every skipped day with its reason, and every day that already holds other shifts. Ask them to confirm.',
+  '6. Only after they confirm, repeat exactly the same call adding the confirmation_token from the preview. The token lasts 15 minutes and matches only that plan. If it expired, run the preview again.',
+  '7. If the result says that the write stopped or that records failed, do what it says. If it says not to run it again, do not. If it says to wait a minute, wait. Otherwise make the preview again, which plans only what is still missing, and ask the person to confirm that new one.',
+  '8. Verify with audit over the same dates and report what changed.',
+  '9. Write nothing for a day not listed. Never invent hours.',
 ].join('\n');
 
 /** Procedure text per prompt, published as a resource as well as embedded in the prompt */
@@ -272,7 +274,7 @@ const PROMPT_BODIES = new Map<string, string>([
 
 export const REGISTRO_HORARIO_GUIDE = `# Registro horario with factorial_attendance
 
-This guide is for the model driving the tool. Every step below is a call to the \`factorial_attendance\` tool with an \`action\`. Times are HH:MM on the clock at the person's location. Dates are YYYY-MM-DD.
+This guide is for the model driving the tool. Every call below is to the \`factorial_attendance\` tool with an \`action\`. Times are HH:MM on the clock at the person's location. Dates are YYYY-MM-DD.
 
 ## What the data means
 
@@ -281,18 +283,19 @@ This guide is for the model driving the tool. Every step below is a call to the 
 - **Day type** and bank holidays come from the company calendar in Factorial (\`worked_times.day_type\`).
 - **Leave** comes from approved \`timeoff/leaves\` records. Pending or rejected leave does not count.
 - ${STATUS_LEGEND}
-- **Signed off** days have had their timesheet reviewed in Factorial. They are closed for writing: a shift POST on one is refused with a 403. The server reads them, marks them in an audit, and skips them in a plan, so a preview never queues a write that cannot succeed. To correct one, use \`create_edit_request\`, which files a request for a person to approve; filing it notifies whoever approves timesheets. Do not try to write the hours directly.
+- **Signed off** days have had their timesheet reviewed in Factorial. They are closed for writing: a shift POST on one is refused with a 403. The server reads them, marks them in an audit, and skips them in a plan. When it could not read them, the Data read line says so, and a write to such a day fails. To correct one, use \`create_edit_request\`, which files a request for a person to approve; filing it notifies whoever approves timesheets. Do not try to write the hours directly.
 - **Times are applied by Factorial as they are.** HH:MM goes in and comes back as the same wall-clock time. The server never converts between zones, so there is nothing to compensate for.
-- An audit covers **one employee**. The day counts in its header sum to the number of days in the window, which is the cheapest check that you are reading the whole range.
-- \`list\` returns one employee's shifts by default (the configured identity). Pass \`employee_ids: []\` for the whole company, which is rarely what you want.
-- **\`over\` means the tracked minutes exceed expected by more than the tolerance**, so it is never merely rounding: a forgotten clock-out or a shift entered twice are the common causes. Report every \`over\` day with the size of the excess; never delete or overwrite records to correct one on your own initiative, ask the person whose record it is instead.
-- Every \`gaps\`, \`audit\` and bulk preview starts with a **Data read** line saying how many days of the window have contract data and how many leave, shift and signed-off records were read. If it reports uncovered days that are not before the start or after the end of employment, stop and report; do not write. If it reports fewer leave records than you expect for the window, say so before reasoning about leave; a leave the server did not read is a leave the planner will happily write over.
+- An audit lists the days of **one employee**. With \`employee_ids\` it gives the totals of several, and names the days that are missing or short. It only counts the \`over\` ones, so audit that person alone to see them. The day counts for a person sum to the number of days in the window, which is the cheapest check that you are reading the whole range.
+- \`list\` returns the shifts of the configured identity by default, and those of the whole company when there is none. Pass \`employee_ids: []\` for the whole company, which is rarely what you want.
+- **\`over\` means the tracked minutes exceed expected by more than the tolerance**, so it is never merely rounding: a forgotten clock-out or a shift entered twice are the common causes. Hours on a weekend, a bank holiday or a day with a whole or half day of leave are never \`over\`: \`format: "table"\` shows them. Report every \`over\` day with the size of the excess; never delete or overwrite records to correct one on your own initiative, ask the person whose record it is instead.
+- \`gaps\`, the \`audit\` of one employee and every bulk preview have a **Data read** line near the top, saying how many days of the window have contract data and how many leave, shift and signed-off records were read. If it reports uncovered days that are not before the start or after the end of employment, stop and report; do not write. If it reports fewer leave records than you expect for the window, say so before reasoning about leave; a leave the server did not read is a leave the planner will happily write over. An audit with \`employee_ids\` has no such line: it says what was wrong under the person it is about, or above the list when it holds for everybody.
 - The server reads every page of every list, so a window of any length is read completely. There is no need to split a range into chunks unless the result is too large to read; if it is, use \`format: "summary"\` on \`audit\` or split by month.
 
 ## Workflow A: audit and report
 
-1. \`audit\` with \`start_on\`, \`end_on\` (default \`format\` is \`summary\`: only the days needing attention).
-2. Read the Data read line first. Then report: expected vs workday expected vs tracked for the window, the \`missing\` days (no worked time on record) separately from the \`short\` days (some hours, not enough), any \`over\` days, any \`half_day_leave\` days whose worked half is untracked, any \`no_contract_data\` days with the warning above, and any days marked signed off.
+Call \`audit\` with \`start_on\` and \`end_on\`. The default \`format\` is \`summary\`: only the days needing attention.
+
+${AUDIT_PROCEDURE}
 
 Example report, which is the shape to copy:
 
@@ -303,37 +306,38 @@ Example report, which is the shape to copy:
 > 6 days over by more than the tolerance, 4h30 in excess in total: 5 February, 19 February, ... A forgotten clock-out or a duplicated shift are the likely causes; ask before treating them as settled.
 > Nothing is signed off, so any of the above can still be corrected.
 
-3. Write nothing. An audit is read-only.
-
 ## Workflow B: fill what is missing
 
-1. \`gaps\` for the window to see which workdays are short and by how much.
-2. Ask the person for their usual daily pattern if you do not have it, as segments such as \`[{"clock_in":"09:00","clock_out":"14:00"},{"clock_in":"15:00","clock_out":"18:00"}]\`. Never invent hours; the record is a legal document of time actually worked.
-3. \`log_range\` with \`start_on\`, \`end_on\`, \`segments\`, and usually \`jitter_minutes\` (5 to 10) and an \`observations\` note saying why the records are being entered now. The first call returns a **preview** and a \`confirmation_token\`; nothing is written. The preview skips weekends, bank holidays, approved leave, days the contract does not expect work, future dates, days without contract data, signed-off days, and any segment overlapping an existing shift. Backfilled records show the real working day and hours on the attendance sheet; Factorial's activity log separately shows they were entered later through the API. Both are correct, and neither can be altered.
-4. Show the preview to the person and ask them to confirm. Only then repeat the identical call with \`confirmation_token\`. The token lasts 15 minutes and matches exactly that plan. A bulk write always needs this step; there is no way around it and you must not look for one.
-5. Days the person did not work in the range (sick without a leave record, a day off) go in \`exclude_dates\`, which keeps the whole range as one call and shows the exclusions in the preview. Prefer this to narrowing the range or running sub-ranges. Days worked outside the pattern (a Saturday, a half day) are written with \`log_days\`, which takes explicit dates and segments.
-6. If the write stops part way, the result says where. Re-running the identical call is safe: the planner re-reads existing shifts and writes only what is still missing.
-7. \`audit\` the same window again and report what changed. Every workday should now read \`complete\`. A day already signed off still reads whatever it read before; that is corrected only through \`create_edit_request\`, not by re-running the write.
+Call \`gaps\` for the window to see which workdays are short and by how much. Ask the person for their usual daily pattern if you do not have it, as segments such as \`[{"clock_in":"09:00","clock_out":"14:00"},{"clock_in":"15:00","clock_out":"18:00"}]\`. The record is a legal document of time actually worked.
+
+${FILL_PROCEDURE}
+
+- \`log_range\` takes \`start_on\`, \`end_on\`, \`segments\`, and usually \`jitter_minutes\` (5 to 10) and an \`observations\` note saying why the records are being entered now. It skips weekends, bank holidays, approved leave, also for a part of the day, days the contract does not expect work, future dates, days without contract data, signed-off days, and any segment overlapping an existing shift.
+- A bulk write always needs the preview and the yes of the person; there is no way around it and you must not look for one.
+- Days worked outside the pattern (a Saturday, a half day) are written with \`log_days\`: see Workflow E.
+- Backfilled records show the real working day and hours on the attendance sheet; Factorial's activity log separately shows they were entered later through the API. Both are correct, and the activity log cannot be altered through this server.
 
 ## Workflow C: today's record (for a daily routine)
 
-1. \`status\` to see whether the employee is clocked in. If a shift is open, do not write; report it.
-2. \`audit\` with \`start_on\` and \`end_on\` both set to today. If the status for today is \`complete\`, \`weekend\`, \`bank_holiday\`, \`on_leave\` or \`not_workable\`, there is nothing to do; report in one line.
-3. If today is \`missing\` and shows no leave, \`log_days\` with \`days: [{"date": today, "segments": [...]}]\`, the person's stated pattern, and \`jitter_minutes\`. If the preview says that records end after now, write nothing and report it: those hours were not worked yet. Otherwise repeat the same call with the returned \`confirmation_token\` in the same session, only if the target is the configured identity (\`FACTORIAL_EMPLOYEE_ID\`). For anyone else, stop and ask.
-4. If today shows leave for a part of the day (\`half_day_leave\`, or \`leave:90min\`), write nothing: a person says which hours were worked. If today is \`short\` rather than \`missing\` (some hours are already on record, just not enough), write nothing; a person decides how to complete a partial day.
-5. Report in one line what was written or why nothing was. Run the routine a little after the working day ends, because the jitter can move the end of a record by some minutes.
+Call \`status\`, and \`audit\` with \`start_on\` and \`end_on\` both set to today. The write is \`log_days\` with \`days: [{"date": today, "segments": [...]}]\`, the person's stated pattern, and \`jitter_minutes\`.
+
+${TODAY_PROCEDURE}
+
+Run the routine a little after the working day ends, because the jitter can move the end of a record by some minutes.
 
 MCP has no scheduler. To run this daily, schedule it in the client: in Claude Code, \`/schedule\` creates a routine that invokes the \`attendance_today\` prompt, and \`/loop\` repeats it while a session is open; any cron can run \`claude -p\` with the prompt as its input.
 
 ## Workflow D: reconcile against what you already know
 
-1. Gather the known absences the person can state from memory (days off, sick days, trips), as free text.
-2. \`attendance_reconcile\` runs the audit and reports only the days that disagree with that statement: a day with no hours the person did not mention, or a stated absence that shows as complete or over instead. Read-only.
+Gather the known absences the person can state from memory (days off, sick days, trips), as free text, and call \`audit\` for the window with \`format: "table"\`. The \`attendance_reconcile\` prompt has this audit already read.
+
+${RECONCILE_PROCEDURE}
 
 ## Workflow E: log specific days out of pattern
 
-1. For dates that do not follow the regular daily pattern (a Saturday worked, a half day), state each date and its own segments.
-2. \`attendance_fill_days\` (or \`log_days\` directly) builds one call for the whole list, previewed and confirmed the same way as Workflow B.
+For dates that do not follow the regular daily pattern (a Saturday worked, a half day), the person states each date and its own segments. One \`log_days\` call takes the whole list.
+
+${FILL_DAYS_PROCEDURE}
 
 ## Rules that always apply
 
@@ -341,7 +345,7 @@ MCP has no scheduler. To run this daily, schedule it in the client: in Claude Co
 - Never pass a \`confirmation_token\` without the person having seen the preview it belongs to, except in Workflow C for the configured identity.
 - Never delete or overwrite records to make an audit look right. Report discrepancies instead.
 - \`jitter_minutes\` and \`variation_minutes\` exist to stop reconstructed records reading as a machine wrote them: identical timestamps on 40 consecutive days are obviously not a record of anything. They vary the minutes of hours the person tells you they worked. They are not a licence to invent days, or to guess at hours nobody stated. If you do not know what someone worked, ask; do not smooth it over with jitter.
-- \`jitter_minutes\` varies segments within a day and cannot make the start time drift across days. \`variation_minutes\` moves a whole day together, which is what produces day-to-day drift. Use both when reconstructing a long stretch.
+- \`jitter_minutes\` varies each segment by itself, by a few minutes around the stated times. \`variation_minutes\` moves a whole day together. Use both when reconstructing a long stretch.
 - The records carry the \`observations\` note; write in it why they were entered (for example "Entered from calendar records on 2026-09-06").
 `;
 
@@ -463,9 +467,8 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
           .string()
           .optional()
           .describe(
-            'Vary each time within a day by up to this many minutes (default 8, 0 for exact ' +
-              'times). Varies segments within a day; it cannot make the start time drift across ' +
-              'days, which is what variation_minutes is for.'
+            'Vary each segment by itself by up to this many minutes (default 8, 0 for exact ' +
+              'times). To move a whole day together, use variation_minutes.'
           ),
         variation_minutes: z
           .string()
@@ -664,7 +667,7 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
             ledger,
             coverage,
             toleranceMinutes: DEFAULT_TOLERANCE_MINUTES,
-            format: 'summary',
+            format: 'table',
           });
         }
       );

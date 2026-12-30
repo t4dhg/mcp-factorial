@@ -160,14 +160,12 @@ describe('the guide', () => {
   });
 
   it('explains jitter_minutes and variation_minutes are for different things', () => {
-    expect(REGISTRO_HORARIO_GUIDE).toMatch(
-      /jitter_minutes.*varies segments within a day and cannot make the start time drift/
-    );
+    expect(REGISTRO_HORARIO_GUIDE).toMatch(/jitter_minutes.*varies each segment by itself/);
     expect(REGISTRO_HORARIO_GUIDE).toMatch(/variation_minutes.*moves a whole day together/);
   });
 
   it('prefers exclude_dates over splitting a range in Workflow B', () => {
-    expect(REGISTRO_HORARIO_GUIDE).toMatch(/exclude_dates.*Prefer this to narrowing the range/);
+    expect(REGISTRO_HORARIO_GUIDE).toMatch(/exclude_dates.*prefer this to narrowing the range/);
   });
 
   it('explains that backfilled records and the activity log both stay correct', () => {
@@ -175,7 +173,9 @@ describe('the guide', () => {
       /Backfilled records show the real working day and hours on the attendance sheet/
     );
     expect(REGISTRO_HORARIO_GUIDE).toMatch(/entered later through the API/);
-    expect(REGISTRO_HORARIO_GUIDE).toMatch(/Both are correct, and neither can be altered/);
+    expect(REGISTRO_HORARIO_GUIDE).toMatch(
+      /Both are correct, and the activity log cannot be altered through this server/
+    );
   });
 
   it('does not document date/time arguments on clock_in or clock_out', () => {
@@ -398,7 +398,7 @@ describe('attendance prompts', () => {
   it('today prompt and the guide write nothing when the preview names hours to come', async () => {
     routeFetch();
     const rule =
-      /If the preview says that records end after now, write nothing and report it: those hours were not worked yet\. Otherwise/;
+      /Write nothing, and report why, in each of these cases: .* it says that records end after now, because those hours were not worked yet\. Otherwise/;
     expect(
       text(await prompts.get('attendance_today')!.handler({ segments: '09:00-13:00' }))
     ).toMatch(rule);
@@ -524,7 +524,7 @@ describe('attendance prompts', () => {
     const out = text(await prompts.get('attendance_today')!.handler({ segments: '09:00-13:00' }));
     expect(out).toContain('Today 2026-12-28 for Placeholder Person (2): status short');
     expect(out).toMatch(
-      /5\. If the status is short \(some hours already tracked, not enough\), write nothing and report the partial day; a person decides how to complete it\./
+      /6\. If the status is short \(some hours already tracked, not enough\), or missing with a shift already on record for today, write nothing and report the partial day; a person decides how to complete it\./
     );
   });
 });

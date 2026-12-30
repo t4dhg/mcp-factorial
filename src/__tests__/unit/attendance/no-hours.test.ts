@@ -20,8 +20,11 @@ const OLD_CAUSE = /before the start|must not be trusted|without contract data/;
 /** The rows of worked_times and the leaves, unless a test sets others */
 let dayTypes: Array<string | undefined> = [];
 let leaves: object[] = [];
+let noContract = false;
 
-const ask = async (action: string, ...expected: Expected[]) => {
+const ask = async (action: string, ...given: Array<Expected | { skip_leave: boolean }>) => {
+  const expected = given.filter(day => 'expected_minutes' in day);
+  const more = given.find(argument => 'skip_leave' in argument);
   clearCache();
   const day = (date: string, i: number) => ({ id: String(i + 1), employee_id: '2', date });
   vi.stubGlobal(
@@ -37,6 +40,7 @@ const ask = async (action: string, ...expected: Expected[]) => {
         ...day(date, i),
         ...(expected[i] ?? expected[0]),
       })),
+      ...(noContract && { '/attendance/estimated_times': [] }),
       '/attendance/reviews': [],
       '/timeoff/leaves': leaves,
       '/attendance/shifts': [],
@@ -45,11 +49,13 @@ const ask = async (action: string, ...expected: Expected[]) => {
   const client = await connect(registerAttendanceTool);
   return callText(client, 'factorial_attendance', {
     ...{ action, employee_id: 2, start_on: DAYS[0], end_on: DAYS[2] },
+    ...more,
     ...(action === 'log_range' && { segments: [{ clock_in: '09:00', clock_out: '17:00' }] }),
   });
 };
 
 beforeEach(() => {
+  noContract = false;
   dayTypes = [];
   leaves = [];
   vi.stubEnv('FACTORIAL_API_KEY', 'test-key');
@@ -83,6 +89,19 @@ it.each([
       'schedule for it (not written: 2026-03-02, 2026-03-03, 2026-03-04)'
   );
   expect(range).not.toMatch(OLD_CAUSE);
+});
+
+it('gives leave as the reason only of a day that is counted in half days', async () => {
+  leaves = [
+    {
+      ...{ id: '1', employee_id: '2', start_on: DAYS[0], finish_on: DAYS[0], half_day: null },
+      ...{ leave_type_id: '1', approved: true, deleted_at: null, description: null },
+    },
+  ];
+  noContract = true;
+  const range = await ask('log_range', HOURS);
+  expect(range).not.toContain('approved leave');
+  expect(range).toContain('without contract data in Factorial');
 });
 
 it('judges the other days', async () => {
@@ -121,8 +140,16 @@ it('says nothing of days on which no hours are expected in any case', async () =
     },
   ];
   expect(await ask('gaps', HALF_DAYS)).toContain('0 expected minutes for 2026-03-04,');
+  const range = await ask('log_range', HALF_DAYS);
+  expect(range).toContain('2 approved leave (2026-03-02, 2026-03-03)');
+  expect(range).toContain('(not written: 2026-03-04)');
+  const kept = await ask('log_range', HALF_DAYS, { skip_leave: false });
+  expect(kept).toContain('(not written: 2026-03-02, 2026-03-03, 2026-03-04)');
   leaves = [{ ...leaves[0], half_day: 'end_of_day' }];
   expect(await ask('gaps', HALF_DAYS)).toContain('2026-03-02; 2026-03-03; 2026-03-04,');
+  const half = await ask('log_range', HALF_DAYS);
+  expect(half).toContain('(not written: 2026-03-02, 2026-03-03, 2026-03-04)');
+  expect(half).not.toContain('approved leave (');
   vi.setSystemTime(new Date('2026-03-03T09:00:00Z'));
   leaves = [];
   expect(await ask('gaps', HALF_DAYS)).toContain('0 expected minutes for 2026-03-02; 2026-03-03,');

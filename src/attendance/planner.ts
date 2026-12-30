@@ -681,6 +681,9 @@ function daySkipReason(date: string, request: PlanRequest, facts: PlanFacts): Sk
     // it gets its own reason: the planner must never present a gap in the
     // data as a day that was not workable.
     if (!day || day.expected_minutes === null) {
+      if (day?.hours_not_counted && request.skip_leave && facts.leaves.get(date) === 'full') {
+        return { date, reason: 'on_leave', detail: 'approved leave' };
+      }
       return {
         date,
         reason: 'no_contract_data',
