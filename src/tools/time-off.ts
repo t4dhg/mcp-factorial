@@ -272,12 +272,19 @@ function unusedReason(reason: string | undefined, override: object | undefined):
  */
 const EXTRA_READ_MS = 5_000;
 
+/** The answer to a write is not checked, and a name in another form must not make it fail */
+const textIn = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
+
 /** Whose leave it is, for the answer to a write, which must not fail for a name */
-async function personOf(employeeId: unknown, name?: string | null): Promise<string> {
+async function personOf(employeeId: unknown, name?: unknown): Promise<string> {
   const id = toId(employeeId as Id);
   if (!isPossibleId(id) || isRoundedId(id)) return 'an employee whom the answer does not name';
-  const known = name ?? (await inTime(resolveEmployeeName(id), EXTRA_READ_MS).catch(() => null));
-  return known ? `${quotedValue(known)} (employee ${id})` : `employee ${id}`;
+  const known =
+    textIn(name) || (await inTime(resolveEmployeeName(id), EXTRA_READ_MS).catch(() => null));
+  // Somebody without any name is called by the ID there
+  return known && known !== `employee ${id}`
+    ? `${quotedValue(known)} (employee ${id})`
+    : `employee ${id}`;
 }
 
 /** What looks wrong in the days of a leave that is written: a remark, the write goes on */
@@ -735,8 +742,12 @@ export function registerTimeOffTool(server: McpServer) {
               return textResponse((paged ? `${PAGES_NOT_USED} is here.\n\n` : '') + text);
             }
             if (args.employee_id !== undefined) {
-              const [balances, person] = await Promise.all([
-                listAllowanceBalances([args.employee_id]),
+              const reading = listAllowanceBalances([args.employee_id]);
+              const [balances, idNote, person] = await Promise.all([
+                reading,
+                reading.then(found =>
+                  found.length === 0 ? getUnknownIdNote(args.employee_id) : ''
+                ),
                 inTime(getEmployee(args.employee_id), EXTRA_READ_MS).catch(() => null),
               ]);
               const name = person && displayName(person);
@@ -753,7 +764,7 @@ export function registerTimeOffTool(server: McpServer) {
                 note +
                   (status && `${status}\n\n`) +
                   (balances.length === 0
-                    ? `Factorial returned no time-off balance for ${who}.${await getUnknownIdNote(args.employee_id)}`
+                    ? `Factorial returned no time-off balance for ${who}.${idNote}`
                     : `Time-off balances of ${who} today (${balances.length}). ${balanceNote(balances)}\n\n${asJson(balances)}`)
               );
             }
@@ -849,7 +860,7 @@ export function registerTimeOffTool(server: McpServer) {
             const [person, check] = await Promise.all([
               personOf(
                 employeeId,
-                leave.employee_full_name ?? (samePerson ? before?.employee_full_name : null)
+                textIn(leave.employee_full_name) || (samePerson ? before?.employee_full_name : null)
               ),
               args.start_on || args.finish_on || args.half_day
                 ? daysToCheck(employeeId, leave)

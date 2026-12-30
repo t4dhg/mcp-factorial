@@ -355,7 +355,7 @@ describe('time-off balances and half days', () => {
     const text = await report();
     expect(text).toMatch(/"id":"1",.*"leave_type_name":"Parental leave"/);
     expect(text).toMatch(/"id":"2",.*"leave_type_name":null/);
-    expect(text).toContain('leave_type_name when there is no type or it could not be read');
+    expect(text).toContain('leave_type_name is null when there is no type or it could not be read');
   });
 
   it('names a value it cannot read, and gives the other balances', async () => {
@@ -619,6 +619,51 @@ describe('time-off balances and half days', () => {
     expect(await call(move)).toContain('Leave 1 of "Person 2" (employee 2) updated');
     company['/timeoff/leaves'] = [];
     expect(await call(move)).toContain('Leave 1 of an employee whom the answer does not name');
+  });
+
+  it.each(['', ' ', 5, {}])(
+    'finds the name when the answer gives it as %j',
+    async employee_full_name => {
+      answerWrites({ ...leave(1, 2, '2026-06-15'), employee_full_name });
+      expect(await call(create)).toContain('Leave created for "Person 2" (employee 2)');
+      expect(await call(move)).toContain('Leave 1 of "Person 2" (employee 2) updated');
+    }
+  );
+
+  it('gives the ID once when the person has no name at all', async () => {
+    Object.assign(
+      company['/employees/employees'].find(({ id }) => id === '2')!,
+      {
+        full_name: null,
+      }
+    );
+    clearResolvedNames();
+    answerWrites({ ...leave(1, 2, '2026-06-15'), employee_full_name: '' });
+    expect(await call(create)).toContain('Leave created for employee 2');
+  });
+
+  it('takes the name from before when the answer has an empty one and nobody can be read', async () => {
+    Object.assign(company['/timeoff/leaves'][0], { employee_full_name: 'Known Name' });
+    company['/employees/employees'] = [];
+    answerWrites({ ...leave(1, 2, '2026-06-15'), employee_full_name: '' });
+    expect(await call(move)).toContain('Leave 1 of "Known Name" (employee 2) updated');
+  });
+
+  it('waits once for two reads of employees that never come', async () => {
+    company['/timeoff/allowance_stats'] = [];
+    const answer = globalThis.fetch;
+    vi.stubGlobal('fetch', (...args: Parameters<typeof fetch>) =>
+      String(args[0]).includes('/employees/') ? new Promise(() => {}) : answer(...args)
+    );
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    try {
+      let text = '';
+      void call({ action: 'list_allowances', employee_id: 2 }).then(came => (text = came));
+      await vi.advanceTimersByTimeAsync(6000);
+      expect(text).toBe('Factorial returned no time-off balance for employee 2.');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps the text of Factorial on its line', async () => {

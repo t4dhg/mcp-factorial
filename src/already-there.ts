@@ -20,6 +20,7 @@ import {
   type SameRecord,
 } from './api/same-records.js';
 import { HALF_DAYS, listLeavesInRange } from './api/time-off.js';
+import { displayName } from './time-off/approver.js';
 import type {
   CreateEditTimesheetRequestInput,
   CreateEmployeeInput,
@@ -287,8 +288,12 @@ export async function employeeAlreadyThere(
   } catch {
     return 'Whether this person was already there could not be read: search for the name.';
   }
+  const named = (person: Employee) => {
+    const name = displayName(person);
+    return name ? quotedValue(name) : 'without a name that can be read';
+  };
   const line = (person: Employee) =>
-    `employee ${person.id}, ${quotedValue(person.full_name ?? '')}` +
+    `employee ${person.id}, ${named(person)}` +
     (person.active === false ? ', not active' : leftUnsaid(person) ? `, ${goneWords(person)}` : '');
   const said = (people: Employee[], what: string, other = '') => {
     if (people.length === 0) return [];
@@ -310,6 +315,13 @@ export async function employeeAlreadyThere(
     parts.push(
       'If that is the same person, they may now be in Factorial more than once: tell the user.'
     );
+  if (found.unread.length > 0) {
+    const ids = found.unread.map(person => String(person.id));
+    parts.push(
+      `The email or the name of ${ids.length > 1 ? 'employees' : 'employee'} ${ids.slice(0, 5).join(', ')}${ids.length > 5 ? ` and ${ids.length - 5} more` : ''} ` +
+        `is in a form that could not be compared, so look whether ${ids.length > 1 ? 'one of them' : 'that'} is the same person.`
+    );
+  }
   if (found.missing.length > 0)
     parts.push(
       `Factorial sent no ${found.missing.join(' and no ')} of anybody, so whether somebody with this ${found.missing.join(' or ')} was already there is not known.`

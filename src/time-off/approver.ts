@@ -72,8 +72,11 @@ export function displayName(
   employee: Partial<Pick<Employee, 'full_name' | 'first_name' | 'last_name'>> | undefined
 ): string | null {
   if (!employee) return null;
-  const { full_name, first_name, last_name } = employee;
-  return plainLine(full_name ?? '') || plainLine(`${first_name ?? ''} ${last_name ?? ''}`) || null;
+  // Not checked in every record: one in another form is no name
+  const [full, first, last] = [employee.full_name, employee.first_name, employee.last_name].map(
+    (part: unknown) => (typeof part === 'string' ? part : '')
+  );
+  return plainLine(full) || plainLine(`${first} ${last}`) || null;
 }
 
 /** "Name (employee 5)", or "employee 5" when no name is known */

@@ -326,13 +326,15 @@ export async function searchEmployees(query: string): Promise<Employee[]> {
  * The people on record who have an email of a new employee, or their name.
  * Read from Factorial, not from the cache: somebody may just have been added.
  * `missing` names what Factorial sent of nobody, so that nobody can be found by it.
+ * `unread` holds who was not found, and has an email or a name in a form that cannot be compared.
  */
 export async function searchSamePerson(
   wanted: Pick<CreateEmployeeInput, 'first_name' | 'last_name' | 'email'>,
   options?: RequestOptions
-): Promise<{ byEmail: Employee[]; byName: Employee[]; missing: string[] }> {
-  const nameOf = (...parts: Array<string | null | undefined>) =>
-    parts.flatMap(part => wordsOf(part ?? '')).join(' ');
+): Promise<{ byEmail: Employee[]; byName: Employee[]; missing: string[]; unread: Employee[] }> {
+  // One record in another form must not end the search for all the others
+  const nameOf = (...parts: unknown[]) =>
+    parts.flatMap(part => (typeof part === 'string' ? wordsOf(part) : [])).join(' ');
   const email = wanted.email.trim().toLowerCase();
   const name = nameOf(wanted.first_name, wanted.last_name);
   const people = await fetchList<Employee>(ENDPOINTS.employees, options);
@@ -348,16 +350,29 @@ export async function searchSamePerson(
   const hasEmail = (person: Employee) =>
     email !== '' &&
     [person.email, person.login_email, person.personal_email, person.communications_email].some(
-      address => address?.trim().toLowerCase() === email
+      address => typeof address === 'string' && address.trim().toLowerCase() === email
     );
+  const hasName = (person: Employee) =>
+    name !== '' &&
+    [nameOf(person.first_name, person.last_name), nameOf(person.full_name)].includes(name);
+  const compared: Array<keyof Employee> = [
+    'email',
+    'login_email',
+    'personal_email',
+    'communications_email',
+    'full_name',
+    'first_name',
+    'last_name',
+  ];
   return {
     missing,
     byEmail: people.filter(hasEmail),
-    byName: people.filter(
+    byName: people.filter(person => !hasEmail(person) && hasName(person)),
+    unread: people.filter(
       person =>
         !hasEmail(person) &&
-        name !== '' &&
-        [nameOf(person.first_name, person.last_name), nameOf(person.full_name)].includes(name)
+        !hasName(person) &&
+        compared.some(field => person[field] != null && typeof person[field] !== 'string')
     ),
   };
 }

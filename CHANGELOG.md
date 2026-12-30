@@ -46,6 +46,9 @@ What may need a change in how you use the server. Each point is described furthe
 
 - A list that has nothing of somebody says when no employee has that ID, and when it is the `access_id` of a person. Before, "Found 0 documents for employee 999" read as a person without documents. The same holds for `download_payslips`, for the list of people under a manager, and for a list of shifts, contracts, teams, time-off balances, enrollments, project workers, time records, supplements, tax identifiers and family situations.
 - The number of participants of a training is read again after an enrollment is removed, and work areas after a location is deleted. Before, the old ones could be shown for up to 5 and 15 minutes.
+- `time_off_report` says that a leave with `approved: false` was not granted, so that it is not counted as time off.
+- The check for the same person before an employee is created goes on when a record has an email or a name that is not text, and says whose. It stopped, and nobody was named.
+- The answer to a new or changed leave names the person also when Factorial sends an empty name.
 - The list and search of employees say who may not have started yet, because their seniority counts from a day to come.
 - `clock_in` and `clock_out` given `clock_in` or `clock_out` instead of `date` and `time` record the present moment, as before. The answer now says that the given time did not choose it and how to correct the record, and the descriptions of the two parameters point to `time`.
 - The preview of `log_range` and `log_days` names the days that would not hold the hours that are expected of the person, more or less, such as a Friday with shorter hours or the days after a change of contract. Before, it showed only after the write, in `audit` and `gaps`.

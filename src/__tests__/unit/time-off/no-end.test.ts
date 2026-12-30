@@ -146,7 +146,10 @@ describe('a leave with no end', () => {
       name: 'time_off_report',
       arguments: { employee_id: '2' },
     });
-    expect(JSON.stringify(messages)).toContain('finish_on while a leave has no end');
+    expect(JSON.stringify(messages)).toContain(
+      'approved is null while a leave is pending and false when it was not granted, so do not count it as time off; ' +
+        'leave_type_name is null when there is no type or it could not be read, finish_on while a leave has no end)'
+    );
   });
 
   it('is named before another one on a later day, and checked against the last day', async () => {

@@ -64,7 +64,7 @@ export function registerTimeOffPrompts(server: McpServer) {
                     : `Balances today. ${[whoseBalance(employee), balanceNote(balances)].filter(Boolean).join(' ')}\n${asJson(balances)}\n\n`) +
                 (missing !== undefined
                   ? `The leaves could not be read, so say that they are missing, and not that there are none: ${plainLine(missing)}`
-                  : `Leaves, latest start first (${shown.length} of ${leaves.length}; approved is null while a leave is pending, leave_type_name when there is no type or it could not be read, finish_on while a leave has no end):\n${asJson(shown)}`),
+                  : `Leaves, latest start first (${shown.length} of ${leaves.length}; approved is null while a leave is pending and false when it was not granted, so do not count it as time off; leave_type_name is null when there is no type or it could not be read, finish_on while a leave has no end):\n${asJson(shown)}`),
             },
           },
         ],

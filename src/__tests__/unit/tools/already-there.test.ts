@@ -417,6 +417,49 @@ describe('a new employee', () => {
     expect(posted).toBe(2);
   });
 
+  it('is found also after a record whose email and name are no text', async () => {
+    records[PEOPLE].unshift({ id: '80', email: 5, full_name: {}, first_name: 7, last_name: [] });
+    const unread =
+      'The email or the name of employee 80 is in a form that could not be compared, so look whether that is the same person.';
+    expect(await create()).toBe(`Employee created. ${unread}`);
+    expect(await create()).toMatch(/with this email: employee 91, "Ana García"\. .*employee 80 is/);
+    // Who is found by the name is not said twice, and has the name that can be read
+    Object.assign(records[PEOPLE][0], { first_name: 'Ana', last_name: 'García' });
+    const text = await create({ email: 'other@example.com' });
+    expect(text).toContain('employee 80, "Ana García"');
+    expect(text).not.toContain('could not be compared');
+  });
+
+  it.each(['email', 'login_email', 'personal_email', 'communications_email'])(
+    'is said to be possible when only %s is no text',
+    async field => {
+      records[PEOPLE].unshift({ id: '80', full_name: 'Somebody Else', [field]: 5 });
+      expect(await create()).toContain('of employee 80 is in a form that could not be compared');
+    }
+  );
+
+  it.each(['full_name', 'first_name', 'last_name'])(
+    'is said to be possible when only %s is no text',
+    async field => {
+      records[PEOPLE].unshift({ id: '80', email: 'else@example.com', [field]: {} });
+      expect(await create()).toContain('of employee 80 is in a form that could not be compared');
+    }
+  );
+
+  it('names five of those who could not be compared, and counts the rest', async () => {
+    records[PEOPLE] = inventEmployees(7).map(person => ({ ...person, email: 5 }));
+    expect(await create()).toContain(
+      'The email or the name of employees 1, 2, 3, 4, 5 and 2 more is in a form that could not be compared, so look whether one of them is the same person.'
+    );
+  });
+
+  it('is said to have no name when Factorial gives none', async () => {
+    records[PEOPLE].unshift({ id: '81', email: given.email });
+    expect(await create()).toContain(
+      'with this email: employee 81, without a name that can be read.'
+    );
+  });
+
   it('is named also when nobody knows whether the new one was created', async () => {
     Object.assign(records[PEOPLE][1], { email: given.email });
     const answer = globalThis.fetch;
@@ -442,11 +485,11 @@ describe('a new employee', () => {
     Object.assign(records[PEOPLE][1], { full_name: 'ana  garcia', active: false });
     Object.assign(records[PEOPLE][2], { first_name: 'Ana', last_name: 'Garcia' });
     expect(await create()).toContain(
-      'There were already 2 employees with this name: employee 2, "ana  garcia", not active; employee 3, "Person 3".'
+      'There were already 2 employees with this name: employee 2, "ana garcia", not active; employee 3, "Person 3".'
     );
     Object.assign(records[PEOPLE][1], { active: true, terminated_on: '2020-01-31' });
     clearCache();
-    expect(await create()).toContain('"ana  garcia", left the company on 2020-01-31; employee 3,');
+    expect(await create()).toContain('"ana garcia", left the company on 2020-01-31; employee 3,');
     expect(await create({ last_name: 'Garcí', email: 'other@example.com' })).toBe(
       'Employee created:'
     );
