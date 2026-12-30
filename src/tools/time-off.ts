@@ -420,8 +420,7 @@ export function registerTimeOffTool(server: McpServer) {
         "make another approver's request yours. You are the employee who logged in, or under a " +
         'company API key the employee in FACTORIAL_EMPLOYEE_ID. ' +
         "list_leaves and get_leave show each leave's approver (timeoff_manager_id, " +
-        'timeoff_manager_name) and routed_to_me; list_leaves with pending_for_me: true returns ' +
-        'exactly the requests awaiting your decision. approve and reject refuse a leave routed to ' +
+        'timeoff_manager_name) and routed_to_me; pending_for_me: true lists those awaiting your decision. approve and reject refuse a leave routed to ' +
         'someone else, or any leave when the server does not know who you are. A decision is ' +
         'recorded in Factorial under whoever made it, so approve and reject are refused under a ' +
         'company API key unless the operator has set FACTORIAL_ALLOW_COMPANY_KEY_APPROVALS=true.',
@@ -448,24 +447,18 @@ export function registerTimeOffTool(server: McpServer) {
           ),
         employee_ids: inputArray(idParam)
           .optional()
-          .describe(
-            'list_leaves, list_allowances: several employees instead of one, such as the employee_ids of a team'
-          ),
+          .describe('list_leaves, list_allowances: several employees, such as those of a team'),
         leave_type_id: idParam
           .optional()
           .describe('Leave type ID. list_leaves shows only that type'),
         start_on: z
           .string()
           .optional()
-          .describe(
-            'Start date (YYYY-MM-DD). For list_leaves: leaves overlapping a window from this date'
-          ),
+          .describe('Start date (YYYY-MM-DD). list_leaves: those with a day from here on'),
         finish_on: z
           .string()
           .optional()
-          .describe(
-            'End date (YYYY-MM-DD). For list_leaves: leaves overlapping a window to this date'
-          ),
+          .describe('End date (YYYY-MM-DD). list_leaves: those with a day up to here'),
         half_day: z
           .enum(['all_day', 'start', 'finish'])
           .optional()
@@ -476,7 +469,7 @@ export function registerTimeOffTool(server: McpServer) {
           .optional()
           .default('full')
           .describe(
-            'list_leaves: "compact" leaves out what is empty, the type ID and, unless the leave is pending, the approver: about a quarter to a half fewer characters'
+            'list_leaves: "compact" leaves out what is empty, the type ID and, unless the leave is pending, the approver'
           ),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
@@ -485,16 +478,16 @@ export function registerTimeOffTool(server: McpServer) {
           .boolean()
           .optional()
           .describe(
-            'For list_leaves: only leaves still awaiting a decision whose time-off approver is ' +
-              'you (the logged-in user, or FACTORIAL_EMPLOYEE_ID). Reads every page, so page ' +
-              'and limit are ignored; ' +
+            'list_leaves: only leaves still awaiting a decision whose time-off approver is ' +
+              'you (the logged-in user, or FACTORIAL_EMPLOYEE_ID). page and limit are ' +
+              'ignored; ' +
               'start_on, finish_on, employee_id and leave_type_id still narrow it'
           ),
         override_approver: z
           .boolean()
           .optional()
           .describe(
-            'For approve/reject: decide a leave that is not routed to you. Only when you have ' +
+            'approve/reject: decide a leave that is not routed to you. Only when you have ' +
               "been asked to act on that approver's behalf, never because the leave is merely " +
               'pending. Needs override_reason. The first call writes nothing and returns a ' +
               'preview and a confirmation_token'

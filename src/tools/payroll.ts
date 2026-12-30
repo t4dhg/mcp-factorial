@@ -14,7 +14,7 @@ import {
   listFamilySituations,
   getFamilySituation,
 } from '../api/index.js';
-import { idParam } from '../schemas/shared.js';
+import { dateString, idParam } from '../schemas/shared.js';
 import { withPeople } from './with-people.js';
 
 export function registerPayrollTool(server: McpServer) {
@@ -42,6 +42,12 @@ export function registerPayrollTool(server: McpServer) {
           .enum(['pt', 'de', 'it'])
           .optional()
           .describe('Country of the tax identifiers (list_tax_ids; default: all three)'),
+        starts_on: dateString
+          .optional()
+          .describe('list_supplements: only with effective_on this day or later'),
+        ends_on: dateString
+          .optional()
+          .describe('list_supplements: only with effective_on up to this day'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
       },
@@ -50,13 +56,25 @@ export function registerPayrollTool(server: McpServer) {
       try {
         switch (args.action) {
           case 'list_supplements': {
-            const result = await listPayrollSupplements(args.employee_id, {
+            const { employee_id, starts_on, ends_on } = args;
+            if (starts_on && ends_on && starts_on > ends_on) {
+              return textResponse(
+                `Error: starts_on ${starts_on} is after ends_on ${ends_on}. Nothing was read.`
+              );
+            }
+            const result = await listPayrollSupplements(employee_id, {
+              starts_on,
+              ends_on,
               page: args.page,
               limit: args.limit,
             });
             const { rows, marks, note } = await withPeople(result.data);
+            const undated =
+              result.undated > 0
+                ? `Left out because Factorial gives them no day (effective_on): ${result.undated}.\n\n`
+                : '';
             return textResponse(
-              `Found ${result.data.length} payroll supplements${narrowedBy({ employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}`
+              `${undated}Found ${result.data.length} payroll supplements${narrowedBy({ employee_id, starts_on, ends_on })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}`
             );
           }
 

@@ -29,6 +29,7 @@ import {
   unenrollFromTraining,
 } from '../api/index.js';
 import { idParam } from '../schemas/shared.js';
+import { ENROLLMENT_STATUSES } from '../schemas/training.js';
 import { withPeople } from './with-people.js';
 
 const NO_ENROLMENT =
@@ -61,9 +62,11 @@ export function registerTrainingTool(server: McpServer) {
           .describe('Action'),
         id: idParam.optional().describe('Training/session/enrollment ID'),
         training_id: idParam.optional().describe('Training ID'),
-        employee_id: idParam
+        employee_id: idParam.optional().describe('Employee ID. list_enrollments: only that person'),
+        status: z
+          .enum(ENROLLMENT_STATUSES)
           .optional()
-          .describe('Employee ID. list_enrollments shows only that person'),
+          .describe('list_enrollments: only with this status'),
         name: z
           .string()
           .optional()
@@ -72,10 +75,7 @@ export function registerTrainingTool(server: McpServer) {
         starts_on: z.string().optional().describe('Start date (YYYY-MM-DD)'),
         ends_on: z.string().optional().describe('End date (YYYY-MM-DD)'),
         location: z.string().optional().describe('Location'),
-        max_attendees: z
-          .number()
-          .optional()
-          .describe('Max attendees. Factorial has no such field, so it is not saved'),
+        max_attendees: z.number().optional().describe('Not saved: Factorial has no such field'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
         confirm: z.boolean().optional().describe('Confirm delete'),
@@ -225,12 +225,17 @@ export function registerTrainingTool(server: McpServer) {
           case 'list_enrollments': {
             const result = await listTrainingEnrollments(args.training_id, {
               employee_id: args.employee_id,
+              status: args.status,
               page: args.page,
               limit: args.limit,
             });
             const { rows, marks, note } = await withPeople(result.data);
+            const unknown =
+              result.withoutStatus > 0
+                ? `Left out because Factorial gives them no status: ${result.withoutStatus}.\n\n`
+                : '';
             return textResponse(
-              `Found ${result.data.length} enrollments${narrowedBy({ training_id: args.training_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}`
+              `${unknown}Found ${result.data.length} enrollments${narrowedBy({ training_id: args.training_id, employee_id: args.employee_id, status: args.status })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}`
             );
           }
 

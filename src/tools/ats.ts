@@ -88,7 +88,7 @@ export function registerAtsTool(server: McpServer) {
     {
       title: 'FactorialHR ATS (Recruiting)',
       description:
-        'Applicant tracking: job postings, candidates, applications, hiring stages. update_application and advance_application do not work at present and answer with an error: Factorial moves an application between the phases of its own posting, not to a hiring stage.',
+        'Applicant tracking: job postings, candidates, applications, hiring stages. update_application and advance_application do not work at present and answer with an error: an application moves between the phases of its posting, not to a hiring stage.',
       inputSchema: {
         action: z
           .enum([
@@ -115,11 +115,11 @@ export function registerAtsTool(server: McpServer) {
         job_posting_id: idParam
           .optional()
           .describe(
-            'Job posting ID. list_applications shows only those to it, list_candidates who applied to it'
+            'Job posting ID. list_applications: only those to it; list_candidates: only who applied to it'
           ),
         candidate_id: idParam
           .optional()
-          .describe('Candidate ID. list_applications shows only those of that person'),
+          .describe('Candidate ID. list_applications: only those of that person'),
         hiring_stage_id: idParam.optional().describe('Hiring stage ID'),
         title: z.string().optional().describe('Job title'),
         description: z.string().optional().describe('Description'),
@@ -127,16 +127,14 @@ export function registerAtsTool(server: McpServer) {
           .enum(['archived', 'draft', 'published', 'unlisted', 'cancelled', 'closed'])
           .optional()
           .describe(
-            'Posting status (a new one is draft when not given); list_postings shows only those with it. The API has no closed, so Factorial may refuse or ignore it: use unlisted or archived'
+            'Posting status (a new one is draft when not given); list_postings: only that status. Factorial has no closed: use unlisted or archived'
           ),
         first_name: z.string().optional().describe('First name'),
         last_name: z.string().optional().describe('Last name'),
         email: z
           .string()
           .optional()
-          .describe(
-            'Email. list_candidates shows only those with this whole address, whatever its capitals'
-          ),
+          .describe('Email. list_candidates: only with this whole address'),
         phone: z.string().optional().describe('Phone'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),

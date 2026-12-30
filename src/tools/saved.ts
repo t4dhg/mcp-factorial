@@ -62,7 +62,7 @@ interface Save {
   note?: string;
   /** The record before the update, when it could be read */
   before?: object | null;
-  /** The names of people by ID, to say who is no longer in a list */
+  /** The names of people by ID, to say who left a list or is new in it */
   names?: ReadonlyMap<string, string>;
 }
 
@@ -128,8 +128,8 @@ const listed = (ids: unknown[]) => ids.map(id => plainLine(String(id))).join(', 
 export const SAME_BEFORE = 'It held these values before as well.';
 
 /**
- * What an update replaced, in words, so that it can be put back. Who is no
- * longer in a list comes from the answer, because Factorial may ignore a list.
+ * What an update replaced, in words, so that it can be put back. Who left a list
+ * and who is new in it comes from the answer, because Factorial may ignore a list.
  */
 export function replacedBy(
   before: object | null,
@@ -146,15 +146,24 @@ export function replacedBy(
       if (held === undefined) return `${param} not shown`;
       if (!Array.isArray(held)) return `${param} ${held === null ? 'empty' : heldText(held)}`;
       const left = now[field];
-      const kept = new Set(Array.isArray(left) ? left.map(String) : held.map(String));
-      const out = held.filter(id => !kept.has(String(id)));
-      const who = out.map(id => {
-        const name = names?.get(String(id));
-        return name ? `${listed([id])} ${quotedValue(name)}` : listed([id]);
-      });
+      const after: unknown[] = Array.isArray(left) ? left : held;
+      const without = (ids: unknown[], others: unknown[]) => {
+        const known = new Set(others.map(String));
+        return ids.filter(id => !known.has(String(id)));
+      };
+      const named = (ids: unknown[]) =>
+        ids.map(id => {
+          const name = names?.get(String(id));
+          return name ? `${listed([id])} ${quotedValue(name)}` : listed([id]);
+        });
+      const [out, joined] = [named(without(held, after)), named(without(after, held))];
+      const changes = [
+        out.length > 0 && `no longer there: ${out.join(', ')}`,
+        joined.length > 0 && `new: ${joined.join(', ')}`,
+      ].filter(change => change !== false);
       return (
         `${param} ${held.length > 0 ? listed(held) : 'empty'}` +
-        (who.length > 0 ? ` (no longer there: ${who.join(', ')})` : '')
+        (changes.length > 0 ? ` (${changes.join('; ')})` : '')
       );
     });
   return replaced.length > 0 ? `Before: ${replaced.join('; ')}.` : SAME_BEFORE;

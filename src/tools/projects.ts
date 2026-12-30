@@ -132,10 +132,10 @@ export function registerProjectsTool(server: McpServer) {
         id: idParam.optional().describe('Project/task/worker/time record ID'),
         project_id: idParam
           .optional()
-          .describe('Project ID. The lists of tasks, workers and time show only that project'),
+          .describe('Project ID. list_tasks, list_workers, list_time: only that project'),
         employee_id: idParam
           .optional()
-          .describe('Employee ID. list_workers and list_time show only that person'),
+          .describe('Employee ID. list_workers, list_time: only that person'),
         project_worker_id: idParam.optional().describe('Project worker ID'),
         name: z.string().optional().describe('Name'),
         description: z.string().optional().describe('Description'),
@@ -143,19 +143,19 @@ export function registerProjectsTool(server: McpServer) {
           .string()
           .optional()
           .describe(
-            'Project: active or closed for a new one, or also draft on update; list shows only those with the status given (active, closed, draft or processing). Task: todo, in_progress, done or discarded'
+            'Project: active or closed for a new one, or also draft on update; list: only that status, also processing. Task: todo, in_progress, done or discarded'
           ),
         starts_on: z
           .string()
           .optional()
           .describe(
-            'Start date (YYYY-MM-DD). For list_time the first day, which leaves out records without a day'
+            'Start date (YYYY-MM-DD). list_time: the first day, without records that have no day'
           ),
         ends_on: z
           .string()
           .optional()
           .describe(
-            'End date (YYYY-MM-DD). For list_time the last day, which leaves out records without a day'
+            'End date (YYYY-MM-DD). list_time: the last day, without records that have no day'
           ),
         attendance_shift_id: idParam
           .optional()
@@ -163,9 +163,7 @@ export function registerProjectsTool(server: McpServer) {
         minutes: z
           .number()
           .optional()
-          .describe(
-            'Time in minutes. Factorial takes the time from the shift and has no such field'
-          ),
+          .describe('Minutes. Not saved: Factorial takes the time from the shift'),
         date: z.string().optional().describe('Date (YYYY-MM-DD)'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),

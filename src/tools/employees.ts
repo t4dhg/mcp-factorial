@@ -46,7 +46,7 @@ export function registerEmployeesTool(server: McpServer) {
         team_id: idParam.optional().describe('Only this team (list, search)'),
         location_id: idParam
           .optional()
-          .describe('Location ID. list and search show only the people there'),
+          .describe('Location ID. list, search: only the people there'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page (max 100)'),
         first_name: z.string().optional().describe('First name'),
@@ -55,27 +55,29 @@ export function registerEmployeesTool(server: McpServer) {
         birthday_on: z.string().optional().describe('Birthday (YYYY-MM-DD)'),
         gender: z.enum(['male', 'female', 'other']).optional().describe('Gender'),
         nationality: z.string().optional().describe('Nationality'),
-        manager_id: idParam
-          .optional()
-          .describe('Manager ID. list and search show only the people of that manager'),
+        manager_id: idParam.optional().describe('Manager ID. list, search: only their people'),
         joined_from: dateString
           .optional()
           .describe(
-            'First day, YYYY-MM-DD. list and search show only the people who joined from then on, by the date that their seniority counts from, which can be earlier than the contract'
+            'list, search: only who joined on this day or later, by the date their seniority counts from, which can precede the contract'
           ),
-        joined_to: dateString
+        joined_to: dateString.optional().describe('list, search: only who joined up to this day'),
+        left_from: dateString
           .optional()
-          .describe('Last day, YYYY-MM-DD: only people who joined up to then'),
+          .describe('list, search: only whose last day (terminated_on) is this day or later'),
+        left_to: dateString
+          .optional()
+          .describe('list, search: only whose last day is up to this day'),
         birthday_month: z
           .number()
           .int()
           .min(1)
           .max(12)
           .optional()
-          .describe('Month, 1 to 12. list and search show only whose birthday is in it'),
-        terminated_on: z.string().optional().describe('Termination date (YYYY-MM-DD)'),
+          .describe('list, search: only whose birthday is in this month'),
+        terminated_on: z.string().optional().describe('Last day at the company (YYYY-MM-DD)'),
         termination_reason: z.string().optional().describe('Reason for termination'),
-        confirm: z.boolean().optional().describe('Confirm high-risk operation'),
+        confirm: z.boolean().optional().describe('Confirm terminate'),
       },
     },
     oneAtATime('factorial_employees', async args => {
@@ -86,15 +88,22 @@ export function registerEmployeesTool(server: McpServer) {
             if (args.action === 'search' && !args.query) {
               return textResponse('Error: query is required for search action');
             }
-            const { joined_from, joined_to, birthday_month } = args;
+            const { joined_from, joined_to, left_from, left_to, birthday_month } = args;
             if (joined_from && joined_to && joined_from > joined_to) {
               return textResponse(
                 `Error: joined_from ${joined_from} is after joined_to ${joined_to}. Nothing was read.`
               );
             }
+            if (left_from && left_to && left_from > left_to) {
+              return textResponse(
+                `Error: left_from ${left_from} is after left_to ${left_to}. Nothing was read.`
+              );
+            }
             const result = await listEmployees({
               joined_from,
               joined_to,
+              left_from,
+              left_to,
               birthday_month,
               query: args.query || undefined,
               team_id: args.team_id,
@@ -136,6 +145,9 @@ export function registerEmployeesTool(server: McpServer) {
               (result.undated > 0
                 ? `Factorial has no date that seniority counts from (seniority_calculation_date) for ${result.undated} of the people looked at, so they are not in this answer.\n\n`
                 : '') +
+              (result.withoutLastDay > 0
+                ? `Factorial gives no last day (terminated_on) for ${result.withoutLastDay} of the people looked at who are not active, so they are not in this answer.\n\n`
+                : '') +
               (result.withoutBirthday > 0
                 ? `Factorial gives no birthday that can be read for ${result.withoutBirthday} of the people looked at, so they are not in this answer.\n\n`
                 : '');
@@ -146,6 +158,8 @@ export function registerEmployeesTool(server: McpServer) {
               manager_id,
               joined_from,
               joined_to,
+              left_from,
+              left_to,
               birthday_month,
             });
             const matching = (args.query ? ` matching "${args.query}"` : '') + filters;

@@ -11,7 +11,7 @@ import {
 } from '../pagination.js';
 import type { PayrollSupplement, TaxIdentifier, FamilySituation } from '../schemas.js';
 import { validateId, type Id } from '../utils.js';
-import { fetchFilteredList, withField } from './filtered-list.js';
+import { fetchFilteredList, readFiltered, withField } from './filtered-list.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 
 /**
@@ -19,21 +19,29 @@ import { ENDPOINTS, endpointWithId } from '../endpoints.js';
  */
 export async function listPayrollSupplements(
   employeeId?: Id,
-  options?: PaginationInput
-): Promise<PaginatedResponse<PayrollSupplement>> {
-  return fetchFilteredList<PayrollSupplement>(
-    ENDPOINTS.payrollSupplements,
-    [
-      {
-        resource: 'employee',
-        id: employeeId,
-        param: 'employee_ids',
-        takes: 'many',
-        field: 'employee_id',
-      },
-    ],
-    options
-  );
+  options?: PaginationInput & { starts_on?: string; ends_on?: string }
+): Promise<PaginatedResponse<PayrollSupplement> & { undated: number }> {
+  const { starts_on: from, ends_on: to } = options ?? {};
+  const theirs = await readFiltered<PayrollSupplement>(ENDPOINTS.payrollSupplements, [
+    {
+      resource: 'employee',
+      id: employeeId,
+      param: 'employee_ids',
+      takes: 'many',
+      field: 'employee_id',
+    },
+  ]);
+  const page = buildPaginationParams(options);
+  if (from === undefined && to === undefined) {
+    return { ...sliceForPagination(theirs, page), undated: 0 };
+  }
+  // The reference does not say which day its `from` and `to` compare, so they are not sent
+  const dated = withField(theirs, 'effective_on').filter(one => one.effective_on);
+  const found = dated.filter(one => {
+    const day = (one.effective_on ?? '').slice(0, 10);
+    return (from === undefined || day >= from) && (to === undefined || day <= to);
+  });
+  return { ...sliceForPagination(found, page), undated: theirs.length - dated.length };
 }
 
 /**

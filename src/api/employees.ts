@@ -34,6 +34,8 @@ export interface EmployeePage extends PaginatedResponse<Employee> {
   activeUnknown: number;
   /** Of the people who match the other filters: how many have no date to compare with joined_from and joined_to */
   undated: number;
+  /** Of the people who match the other filters: how many are not active and have no last day to compare with left_from and left_to */
+  withoutLastDay: number;
   /** Of the people who match the other filters: how many have no birthday to compare with birthday_month */
   withoutBirthday: number;
 }
@@ -86,6 +88,16 @@ export async function listEmployees(options?: ListEmployeesOptions): Promise<Emp
       return (from === undefined || joined >= from) && (to === undefined || joined <= to);
     });
   }
+  const { left_from: leftFrom, left_to: leftTo } = options ?? {};
+  let withoutLastDay = 0;
+  if (leftFrom !== undefined || leftTo !== undefined) {
+    const all = withField(employees, 'terminated_on');
+    withoutLastDay = all.filter(e => e.active === false && !e.terminated_on).length;
+    employees = all.filter(e => {
+      const last = e.terminated_on?.slice(0, 10);
+      return last && (!leftFrom || last >= leftFrom) && (!leftTo || last <= leftTo);
+    });
+  }
   const month = options?.birthday_month;
   let withoutBirthday = 0;
   if (month !== undefined) {
@@ -104,6 +116,7 @@ export async function listEmployees(options?: ListEmployeesOptions): Promise<Emp
   return {
     ...sliceForPagination(employees, buildPaginationParams(options)),
     undated,
+    withoutLastDay,
     withoutBirthday,
     unlistedTeamMembers,
     notActive: employees.filter(e => e.active === false).length,

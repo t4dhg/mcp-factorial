@@ -31,7 +31,7 @@ import type {
 } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
 import { validateId, type Id } from '../utils.js';
-import { fetchFilteredList } from './filtered-list.js';
+import { fetchFilteredList, readFiltered, withField } from './filtered-list.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 
 // ============================================================================
@@ -101,28 +101,30 @@ export async function getTrainingSession(id: Id): Promise<TrainingSession> {
  */
 export async function listTrainingEnrollments(
   trainingId?: Id,
-  options?: PaginationInput & { employee_id?: Id }
-): Promise<PaginatedResponse<TrainingMembership>> {
-  return fetchFilteredList<TrainingMembership>(
-    ENDPOINTS.trainingMemberships,
-    [
-      {
-        resource: 'training',
-        id: trainingId,
-        param: 'training_id',
-        takes: 'one',
-        field: 'training_id',
-      },
-      {
-        resource: 'employee',
-        id: options?.employee_id,
-        param: 'employee_id',
-        takes: 'one',
-        field: 'employee_id',
-      },
-    ],
-    options
-  );
+  options?: PaginationInput & { employee_id?: Id; status?: string }
+): Promise<PaginatedResponse<TrainingMembership> & { withoutStatus: number }> {
+  const asked = await readFiltered<TrainingMembership>(ENDPOINTS.trainingMemberships, [
+    {
+      resource: 'training',
+      id: trainingId,
+      param: 'training_id',
+      takes: 'one',
+      field: 'training_id',
+    },
+    {
+      resource: 'employee',
+      id: options?.employee_id,
+      param: 'employee_id',
+      takes: 'one',
+      field: 'employee_id',
+    },
+  ]);
+  const status = options?.status;
+  const page = buildPaginationParams(options);
+  if (status === undefined) return { ...sliceForPagination(asked, page), withoutStatus: 0 };
+  const known = withField(asked, 'status').filter(one => one.status != null);
+  const found = known.filter(one => one.status === status);
+  return { ...sliceForPagination(found, page), withoutStatus: asked.length - known.length };
 }
 
 /**

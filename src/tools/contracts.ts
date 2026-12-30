@@ -96,16 +96,14 @@ export function registerContractsTool(server: McpServer) {
           .optional()
           .default('full')
           .describe(
-            'by_job_role/by_job_level: "compact" gives name, level, dates, pay and hours only, much shorter'
+            'by_job_role/by_job_level: "compact" gives name, level, dates, pay and hours only'
           ),
         ends_from: dateString
           .optional()
-          .describe(
-            'list: only contracts whose last day (ends_on) is this day or later, YYYY-MM-DD'
-          ),
+          .describe('list: only contracts whose last day (ends_on) is this day or later'),
         ends_to: dateString
           .optional()
-          .describe('list: only contracts whose last day is this day or earlier, YYYY-MM-DD'),
+          .describe('list: only contracts whose last day is up to this day'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
       },

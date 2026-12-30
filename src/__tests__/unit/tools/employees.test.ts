@@ -461,6 +461,51 @@ describe('who joined between two days', () => {
   });
 });
 
+describe('who left between two days', () => {
+  let people: ReturnType<typeof inventEmployees>;
+  beforeEach(() => {
+    clearCache();
+    vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
+    people = inventEmployees(6);
+    ['2026-01-01', '2026-03-31T10:00:00Z', '2026-04-01', null, '2025-12-31', null].forEach(
+      (date, i) => (people[i].terminated_on = date)
+    );
+    [0, 1, 4, 5].forEach(i => (people[i].active = false));
+    vi.stubGlobal('fetch', standInFetch({ '/employees/employees': people }));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+  const list = async (args: Record<string, unknown>) =>
+    callText(await connect(registerEmployeesTool), 'factorial_employees', {
+      action: 'list',
+      ...args,
+    });
+
+  it('shows them, both days counted, and says who is gone without a last day', async () => {
+    const text = await list({ left_from: '2026-01-01', left_to: '2026-03-31' });
+    expect(listedIds(text)).toEqual(['1', '2']);
+    expect(text).toContain('with left_from 2026-01-01 and left_to 2026-03-31');
+    expect(text).toContain('no last day (terminated_on) for 1 of the people looked at');
+    expect(listedIds(await list({ left_from: '2026-04-01' }))).toEqual(['3']);
+    expect(listedIds(await list({ left_to: '2025-12-31' }))).toEqual(['5']);
+    expect(await list({})).not.toContain('no last day');
+    const one = await list({ action: 'search', query: 'Person 3', left_from: '2026-01-01' });
+    expect(listedIds(one)).toEqual(['3']);
+    expect(one).not.toContain('no last day');
+  });
+
+  it('refuses days the wrong way round, and a field that is gone', async () => {
+    expect(await list({ left_from: '2026-04-01', left_to: '2026-03-01' })).toContain(
+      'left_from 2026-04-01 is after left_to 2026-03-01. Nothing was read.'
+    );
+    expect(await list({ left_to: '2026-02-30' })).toContain('This day does not exist');
+    people.forEach(person => delete person.terminated_on);
+    expect(await list({ left_from: '2026-04-01' })).toContain('without terminated_on');
+  });
+});
+
 describe('whose birthday is in a month', () => {
   let people: ReturnType<typeof inventEmployees>;
   beforeEach(() => {

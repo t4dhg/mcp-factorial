@@ -131,7 +131,7 @@ export function registerDocumentsTool(server: McpServer) {
           .string()
           .optional()
           .describe(
-            'Words of the name of the employee, or the email, whose part after the @ counts only with the @ (for search)'
+            'search: words of the name of the employee, or the email (its domain counts only with the @)'
           ),
         document_pattern: z
           .string()
@@ -155,7 +155,7 @@ export function registerDocumentsTool(server: McpServer) {
           .string()
           .optional()
           .describe(
-            'Folder to save downloads in: an absolute path, or one that starts with ~/ for the home directory of the computer the server runs on'
+            'Folder to save downloads in, on the computer the server runs on: an absolute path, or one that starts with ~/'
           ),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),

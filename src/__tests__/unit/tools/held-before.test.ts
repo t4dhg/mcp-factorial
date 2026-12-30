@@ -70,7 +70,7 @@ it('names who an update takes out of a team, and what it replaced', async () => 
     lead_ids: [4],
   });
   expect(text.split('\n')[0]).toBe(
-    'Team updated. Before: name "Old \\"team\\"\\nx"; description empty; lead_ids empty; employee_ids 1, 2, 3 (no longer there: 1, 2).'
+    'Team updated. Before: name "Old \\"team\\"\\nx"; description empty; lead_ids empty (new: 4); employee_ids 1, 2, 3 (no longer there: 1, 2; new: 4).'
   );
 });
 
@@ -83,6 +83,9 @@ it('gives the names of who is no longer in a team, when they can be read', async
   };
   expect((await teams({ employee_ids: [3] })).split('\n')[0]).toBe(
     'Team updated. Before: employee_ids 1, 2, 3 (no longer there: 1 "Ana \\"A\\" López", 2).'
+  );
+  expect((await teams({ employee_ids: [3, 4, 1] })).split('\n')[0]).toBe(
+    'Team updated. Before: employee_ids 3 (new: 4, 1 "Ana \\"A\\" López").'
   );
   log = [];
   await teams({ name: 'Only the name' });
@@ -154,7 +157,7 @@ it('says whose time record was changed, before what it replaced', async () => {
 
 it('says so when nobody left, when all was as asked, and when it was only in part', async () => {
   expect(await teams({ employee_ids: [1, 2, 3, 4] })).toMatch(
-    /^Team updated\. Before: employee_ids 1, 2, 3\.\n/
+    /^Team updated\. Before: employee_ids 1, 2, 3 \(new: 4\)\.\n/
   );
   expect(await teams({ employee_ids: [4, 3, 2, 1] })).toMatch(
     /^Team updated\. It held these values before as well\.\n/

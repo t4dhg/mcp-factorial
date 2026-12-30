@@ -129,6 +129,16 @@ export const UpdateTrainingSessionInputSchema = CreateTrainingSessionInputSchema
 
 export type UpdateTrainingSessionInput = z.infer<typeof UpdateTrainingSessionInputSchema>;
 
+/** How far somebody is with a training, in the words of the reference */
+export const ENROLLMENT_STATUSES = [
+  'notassigned',
+  'notstarted',
+  'missing',
+  'started',
+  'partiallycompleted',
+  'completed',
+] as const;
+
 /**
  * Training Membership (Enrollment) schema
  *
@@ -141,10 +151,7 @@ export const TrainingMembershipSchema = z.object({
   training_id: resourceId,
   employee_id: resourceId,
   access_id: resourceId.optional(),
-  status: z
-    .enum(['notassigned', 'notstarted', 'missing', 'started', 'partiallycompleted', 'completed'])
-    .nullable()
-    .optional(),
+  status: z.enum(ENROLLMENT_STATUSES).nullable().optional(),
   training_due_date: z.string().nullable().optional(),
   training_completed_at: z.string().nullable().optional(),
 });

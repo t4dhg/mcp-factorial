@@ -600,3 +600,95 @@ describe('filters applied here', () => {
     });
   });
 });
+
+describe('supplements between two days and enrolments with a status', () => {
+  let company: Record<string, Array<Record<string, unknown>>>;
+  let requests: StandInRequest[];
+  beforeEach(() => {
+    clearCache();
+    requests = [];
+    vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
+    company = {
+      '/employees/employees': inventEmployees(3),
+      '/payroll/supplements': [
+        '2026-01-01',
+        '2026-01-31T10:00:00Z',
+        '2026-02-01',
+        null,
+        '2025-12-31',
+      ].map((effective_on, i) => ({
+        id: String(i + 1),
+        employee_id: i === 1 ? '3' : '2',
+        effective_on,
+      })),
+      '/trainings/training_memberships': ['completed', 'missing', null, 'completed'].map(
+        (status, i) => ({
+          id: String(i + 1),
+          training_id: i === 3 ? '8' : '7',
+          employee_id: '2',
+          status,
+        })
+      ),
+    };
+    vi.stubGlobal('fetch', standInFetch(company, requests));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+  const supplements = async (args: object) =>
+    callText(await connect(registerPayrollTool), 'factorial_payroll', {
+      action: 'list_supplements',
+      ...args,
+    });
+  const enrolments = async (args: object) =>
+    callText(await connect(registerTrainingTool), 'factorial_training', {
+      action: 'list_enrollments',
+      ...args,
+    });
+
+  it('shows the supplements of the days, both counted, and says how many have no day', async () => {
+    const text = await supplements({ starts_on: '2026-01-01', ends_on: '2026-01-31' });
+    expect(listedIds(text)).toEqual(['1', '2']);
+    expect(text).toMatch(/^Left out because Factorial gives them no day \(effective_on\): 1\.\n\n/);
+    expect(text).toContain('with starts_on 2026-01-01 and ends_on 2026-01-31');
+    expect(listedIds(await supplements({ starts_on: '2026-02-01' }))).toEqual(['3']);
+    expect(listedIds(await supplements({ ends_on: '2025-12-31' }))).toEqual(['5']);
+    const third = await supplements({ employee_id: 3, starts_on: '2026-01-01' });
+    expect(listedIds(third)).toEqual(['2']);
+    expect(third).not.toContain('Left out');
+    const all = await supplements({});
+    expect(listedIds(all)).toHaveLength(5);
+    expect(all).not.toContain('Left out');
+  });
+
+  it('counts the pages of the supplements that match', async () => {
+    const text = await supplements({ starts_on: '2026-01-01', limit: 1, page: 2 });
+    expect(listedIds(text)).toEqual(['2']);
+    expect(text).toContain('Page 2 of 3 (3 total items)');
+  });
+
+  it('refuses days the wrong way round, and a day field that is gone', async () => {
+    expect(await supplements({ starts_on: '2026-02-01', ends_on: '2026-01-01' })).toContain(
+      'starts_on 2026-02-01 is after ends_on 2026-01-01. Nothing was read.'
+    );
+    expect(requests).toEqual([]);
+    company['/payroll/supplements'].forEach(one => delete one.effective_on);
+    expect(await supplements({ starts_on: '2026-01-01' })).toContain('without effective_on');
+  });
+
+  it('shows only the enrolments with the status', async () => {
+    const text = await enrolments({ status: 'completed' });
+    expect(listedIds(text)).toEqual(['1', '4']);
+    expect(text).toContain('with status completed (');
+    expect(listedIds(await enrolments({ status: 'completed', training_id: 7 }))).toEqual(['1']);
+    expect(listedIds(await enrolments({ status: 'started' }))).toEqual([]);
+    expect(await enrolments({ status: 'started' })).toMatch(
+      /^Left out because Factorial gives them no status: 1\.\n\nFound 0 /
+    );
+    expect(await enrolments({})).not.toContain('Left out');
+    expect(await enrolments({ status: 'completed', training_id: 8 })).not.toContain('Left out');
+    company['/trainings/training_memberships'].forEach(one => delete one.status);
+    expect(await enrolments({ status: 'completed' })).toContain('without status');
+  });
+});

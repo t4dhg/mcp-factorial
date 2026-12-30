@@ -418,7 +418,7 @@ export function registerAttendanceTool(server: McpServer) {
           .optional()
           .default(0)
           .describe(
-            'log_range/log_days: move each segment on its own by up to this many minutes, normally keeping its length (it is shortened only where it would run into its neighbour or past midnight). 5 to 10 suits approximate hours. The preview shows the exact times. To move whole days use variation_minutes'
+            'log_range/log_days: move each segment on its own by up to this many minutes, keeping its length unless it would run into its neighbour or past midnight. 5 to 10 suits approximate hours. The preview shows the exact times. To move whole days use variation_minutes'
           ),
         format: z
           .enum(['summary', 'table', 'json'])
@@ -485,7 +485,7 @@ export function registerAttendanceTool(server: McpServer) {
           .string()
           .optional()
           .describe(
-            'Token from the preview of this same call. If what would be written differs, or the other shifts of a day to write or an open shift of the day before changed, it is refused and a new preview is returned'
+            'Token from the preview of this same call. If what would be written or the shifts around it changed, it is refused and a new preview is returned'
           ),
         page: z
           .number()

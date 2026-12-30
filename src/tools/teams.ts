@@ -65,14 +65,10 @@ export function registerTeamsTool(server: McpServer) {
         description: z.string().optional().describe('Team description'),
         lead_ids: inputArray(idParam)
           .optional()
-          .describe(
-            'Team lead employee IDs. An update sends them as the whole list, so include who stays'
-          ),
+          .describe('Team lead employee IDs. An update replaces the whole list: include who stays'),
         employee_ids: inputArray(idParam)
           .optional()
-          .describe(
-            'Member employee IDs. An update sends them as the whole list, so include who stays'
-          ),
+          .describe('Member employee IDs. An update replaces the whole list: include who stays'),
         confirm: z.boolean().optional().describe('Confirm delete'),
       },
     },
