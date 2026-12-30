@@ -115,6 +115,8 @@ export interface FactsCoverage {
   not_over?: string;
   /** Set when "today" is the computer's day, not the day at the person's location */
   clock_fallback?: string;
+  /** Set when days are outside the time that the person worked there, see employmentNote */
+  employment?: string;
 }
 
 export interface PlanFacts {
@@ -200,7 +202,8 @@ export function formatCoverage(coverage: FactsCoverage): string {
   const open = coverage.still_open ? ` ${coverage.still_open}` : '';
   const notKnownHere = coverage.not_known ? ` ${coverage.not_known}` : '';
   const notOver = coverage.not_over ? ` ${coverage.not_over}` : '';
-  const warnings = `${notKnownHere}${reviewsWarning}${clockWarning}${notOver}${open}`;
+  const employment = coverage.employment ? ` ${coverage.employment}` : '';
+  const warnings = `${employment}${notKnownHere}${reviewsWarning}${clockWarning}${notOver}${open}`;
   if (coverage.first_uncovered === null) return `${base}${warnings}`;
   return (
     `${base} Days without contract data (${coverage.first_uncovered} to ${coverage.last_uncovered}) ` +

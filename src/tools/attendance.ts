@@ -53,6 +53,7 @@ import {
   type Shift,
 } from '../schemas.js';
 import { isCalendarDate, plainLine, quotedValue, toId, type Id } from '../utils.js';
+import { employmentNote } from '../attendance/employment.js';
 import { clockOf } from '../attendance/zone.js';
 import {
   declaredMoment,
@@ -607,12 +608,17 @@ export function registerAttendanceTool(server: McpServer) {
             };
             const refused = refusalOf(CreateShiftInputSchema.safeParse(input));
             if (refused) return textResponse(refused);
-            const [there, clock] = await Promise.all([
+            const [there, clock, employment] = await Promise.all([
               shiftAlreadyThere({ ...input, date: args.date }),
               clockOf(employeeId, arrived),
+              employmentNote(employeeId, args.date, args.date),
             ]);
             // Not in the fingerprint: it can only stop being true
-            const note = [notWorkedYet(clock, arrived, { ...input, date: args.date }), there]
+            const note = [
+              notWorkedYet(clock, arrived, { ...input, date: args.date }),
+              employment,
+              there,
+            ]
               .map(text => text && `\n\n${text}`)
               .join('');
             const gate = requireTargetConfirmation({
@@ -658,10 +664,14 @@ export function registerAttendanceTool(server: McpServer) {
               clock_in: clock_in ?? keptTime(existing.clock_in, existing.date, date),
               clock_out: clock_out ?? keptTime(existing.clock_out, existing.date, date),
             };
-            const [there, clock] = moved
-              ? await Promise.all([shiftAlreadyThere(then, args.id), clockOf(employeeId, arrived)])
+            const [there, clock, employment] = moved
+              ? await Promise.all([
+                  shiftAlreadyThere(then, args.id),
+                  clockOf(employeeId, arrived),
+                  date && employmentNote(employeeId, date, date),
+                ])
               : [];
-            const ahead = [clock && notWorkedYet(clock, arrived, then), there]
+            const ahead = [clock && notWorkedYet(clock, arrived, then), employment, there]
               .map(text => text && `\n\n${text}`)
               .join('');
             const counted = existing.reference_date ?? existing.date;

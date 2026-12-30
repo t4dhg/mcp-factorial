@@ -232,7 +232,7 @@ const TODAY_PROCEDURE = [
   'Decide as follows:',
   '1. Check status. If the employee is clocked in (an open shift), write nothing and report that a shift is open.',
   '2. If the status is complete, weekend, bank_holiday, on_leave, not_workable or future, write nothing and report in one line why.',
-  '3. If the status is no_contract_data, write nothing and report that Factorial has no contract data for today.',
+  '3. If the status is no_contract_data, write nothing and report that Factorial has no contract data for today. Also write nothing, and report that sentence, if the Data read line says that the last day of the person is past or that they are not active.',
   '4. If the status is half_day_leave, write nothing and report it; the worked half needs a person to say which half it was. Do the same if the day shows leave for some hours (as in leave:90min): a person says which hours were worked.',
   '5. If the status is short (some hours already tracked, not enough), write nothing and report the partial day; a person decides how to complete it.',
   '6. If the status is missing, no leave is shown and no shift is on record, preview the write with log_days. If the preview says that records end after now, write nothing and report it: those hours were not worked yet. Otherwise, in this same session, repeat the identical call adding the confirmation_token from the preview. This unattended confirmation is allowed only when the employee is the configured identity (FACTORIAL_EMPLOYEE_ID).',

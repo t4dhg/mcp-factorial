@@ -9,6 +9,7 @@
 
 import { cache } from '../cache.js';
 import { WriteOutcomeUnknownError } from '../errors.js';
+import { employmentNote } from './employment.js';
 import { clockOf } from './zone.js';
 import {
   createShift,
@@ -71,8 +72,9 @@ export async function gatherFacts(
   // log_range, log_days and all five prompts), not just the signed-off
   // signal it actually carries.
   const range = { employee_ids: [employeeId], start_on: startOn, end_on: endOn };
-  const [clock, worked, estimated, shifts, leaves, reviewsResult] = await Promise.all([
+  const [clock, employment, worked, estimated, shifts, leaves, reviewsResult] = await Promise.all([
     clockOf(employeeId, now),
+    employmentNote(employeeId, startOn, endOn),
     listWorkedTimes(range),
     listEstimatedTimes(range),
     // The day before as well: a shift that began then can end on the first day
@@ -148,6 +150,7 @@ export async function gatherFacts(
         reviewsError,
         clock.today
       ),
+      ...(employment && { employment }),
       ...(unknown && { not_known: unknown }),
       ...(open && { still_open: open }),
       ...(clock.today >= startOn &&

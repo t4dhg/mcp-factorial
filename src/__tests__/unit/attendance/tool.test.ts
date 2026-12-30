@@ -67,6 +67,7 @@ function routeFetch(routes: {
   openShifts?: unknown[];
   leaves?: unknown[];
   reviews?: unknown[];
+  person?: Record<string, unknown>;
   onPost?: (body: Record<string, unknown>) => unknown;
 }) {
   mockFetch.mockImplementation(async (input: string, init?: { method?: string; body?: string }) => {
@@ -86,7 +87,7 @@ function routeFetch(routes: {
       }
       return ok({ ...shiftsFixture.data[0], ...body, id: '999', minutes: 240 }, 201);
     }
-    if (path.endsWith('/employees/employees/2')) return ok(EMPLOYEE);
+    if (path.endsWith('/employees/employees/2')) return ok({ ...EMPLOYEE, ...routes.person });
     if (path.endsWith('/employees/employees/3'))
       return ok({ ...EMPLOYEE, id: '3', full_name: 'Other Colleague' });
     if (path.endsWith('/attendance/worked_times')) return ok({ data: workedFixture.data });
@@ -801,6 +802,118 @@ describe('factorial_attendance tool', () => {
     const text = result.content[0].text;
     expect(text).toContain('Configured identity: Placeholder Person (2)');
     expect(text).toContain('clocked in since 08:31 on 2027-01-15');
+  });
+
+  describe('days on which the person did not work there', () => {
+    const window = { start_on: '2026-12-28', end_on: '2026-12-31' };
+    const segments = [{ clock_in: '09:00', clock_out: '13:00' }];
+    const calls = [
+      { action: 'gaps', ...window },
+      { action: 'audit', ...window },
+      { action: 'log_range', ...window, segments },
+      { action: 'log_days', days: ['28', '31'].map(d => ({ date: `2026-12-${d}`, segments })) },
+    ];
+    const textOf = async (args: Record<string, unknown>, person: Record<string, unknown>) => {
+      clearCache();
+      routeFetch({ person });
+      return (await call({ employee_id: 2, ...args })).content[0].text;
+    };
+    const LAST = 'The last day of this person at the company is';
+    const FIRST = 'Factorial counts the seniority of this person from';
+
+    it.each(calls)('are named by $action', async args => {
+      const left = { active: false, terminated_on: '2026-12-30' };
+      const gone = await textOf(args, left);
+      expect(gone).toContain(`${LAST} 2026-12-30: ask whether hours on a day after it are right.`);
+      expect(gone).not.toContain('not active');
+      expect(await textOf(args, { seniority_calculation_date: '2026-12-29' })).toContain(
+        `${FIRST} 2026-12-29: they may not have worked there on the days before it.`
+      );
+      expect(await textOf(args, { active: false, terminated_on: null })).toContain(
+        'This person is not active in Factorial: ask whether'
+      );
+      const both = await textOf(args, {
+        active: null,
+        seniority_calculation_date: '2026-12-29T00:00:00Z',
+        terminated_on: '2026-12-30T00:00:00Z',
+      });
+      expect(both).toContain(`${FIRST} 2026-12-29`);
+      expect(both).toContain(`${LAST} 2026-12-30`);
+      expect(await textOf(args, { active: null })).not.toContain('not active');
+      expect(await textOf(args, { terminated_on: '30/12/2026' })).not.toContain(LAST);
+      const within = {
+        active: true,
+        seniority_calculation_date: '2026-12-28',
+        terminated_on: '2026-12-31',
+      };
+      const text = await textOf(args, within);
+      expect(text).toContain('Data read:');
+      for (const remark of [LAST, FIRST, 'not active', 'could not be read'])
+        expect(text).not.toContain(remark);
+    });
+
+    it('are named by create, before and after the write', async () => {
+      const shift = { action: 'create', date: '2026-12-31', clock_in: '09:00', clock_out: '13:00' };
+      const person = { active: false, terminated_on: '2026-12-30' };
+      const preview = await textOf(shift, person);
+      expect(preview).toContain(`${LAST} 2026-12-30`);
+      const confirmation_token = TOKEN.exec(preview)?.[1];
+      const text = await textOf({ ...shift, confirmation_token }, person);
+      expect(text).toContain('Shift created');
+      expect(text).toContain(`${LAST} 2026-12-30`);
+      expect(await textOf({ ...shift, date: '2026-12-30' }, person)).not.toContain(LAST);
+      // It is no part of what a token confirms
+      const token = TOKEN.exec(await textOf(shift, person))?.[1];
+      expect(await textOf({ ...shift, confirmation_token: token }, {})).toContain('Shift created');
+    });
+
+    it('are named by an update that moves a shift there', async () => {
+      const routed = { person: { terminated_on: '2026-12-30' } };
+      routeFetch(routed);
+      const others = mockFetch.getMockImplementation();
+      mockFetch.mockImplementation((url: string, init?: RequestInit) =>
+        new URL(url).pathname.endsWith('/attendance/shifts/101')
+          ? Promise.resolve(Response.json(shiftsFixture.data[0]))
+          : others?.(url, init)
+      );
+      const change = { action: 'update', id: 101 };
+      const moved = (await call({ ...change, date: '2026-12-31' })).content[0].text;
+      expect(moved).toContain(`${LAST} 2026-12-30`);
+      routed.person.terminated_on = '2027-12-30';
+      clearCache();
+      const confirmation_token = TOKEN.exec(moved)?.[1];
+      await call({ ...change, date: '2026-12-31', confirmation_token });
+      expect(mockFetch.mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(true);
+      const later = (await call({ ...change, clock_out: '18:00' })).content[0].text;
+      expect(later).toMatch(TOKEN);
+      expect(later).not.toContain(LAST);
+    });
+
+    it('do not hold up an answer when the person is slow to read', async () => {
+      const { employmentNote } = await import('../../../attendance/employment.js');
+      clearCache();
+      vi.useFakeTimers();
+      mockFetch.mockImplementation(() => new Promise(() => undefined));
+      const note = employmentNote(2, '2026-12-28', '2026-12-31');
+      await vi.advanceTimersByTimeAsync(5_001);
+      expect(await note).toContain('could not be read');
+    });
+
+    it('do not stop an answer when the person cannot be read', async () => {
+      await textOf(calls[0], {});
+      clearCache();
+      const routed = mockFetch.getMockImplementation();
+      mockFetch.mockImplementation((url: string, init?: RequestInit) =>
+        url.includes('/employees/employees')
+          ? Promise.resolve(Response.json({ errors: ['No'] }, { status: 403 }))
+          : routed?.(url, init)
+      );
+      const { text } = (await call({ employee_id: 2, ...calls[0] })).content[0];
+      expect(text).toContain('Data read:');
+      expect(text).toContain(
+        'Whether this person worked at the company on these days could not be read.'
+      );
+    });
   });
 
   it('gaps names the tolerance it was given', async () => {
