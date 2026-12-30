@@ -27,6 +27,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Security
 
+- When a refusal by Factorial holds a record with its ID, the error no longer repeats the `message` that somebody wrote in it. A key, token or secret is also taken out of an error and the debug log when it is written in hexadecimal.
 - `logout` removes the login from this machine before it asks Factorial to revoke it, and gives up after 5 seconds when Factorial does not answer. A server that refreshes the token at that moment now revokes the new one, which the logout could not know.
 - An error no longer repeats what Factorial says about a refused value in a field named `reason`, or whose name ends in it such as `termination_reason`, unless it reads as a reason for refusing it.
 - A login or logout that comes while the token of the old login is refreshed stands. The refresh wrote the old login back over it, and a request of the new person could be made as the old one. A request, and every write of one tool call, stays with the login that it began with, or without one; so do its reads and downloads that use the login. When the login changes, the rest of these is not carried out, and the answer says so.

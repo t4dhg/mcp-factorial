@@ -129,6 +129,8 @@ it('takes out a secret in every form it can come back in', () => {
     new URLSearchParams({ secret }).toString(),
     encodeURI(secret),
     encodeURIComponent(encodeURIComponent(secret)),
+    Buffer.from(secret).toString('hex'),
+    Buffer.from(secret).toString('hex').toUpperCase(),
     ...['', 'a', 'ab', 'abc', 'Bearer ', 'client:'].flatMap(before =>
       ['', 'a', 'ab'].flatMap(after => [
         base64(before + secret + after),
@@ -149,4 +151,72 @@ it('takes out the whole of a secret that holds another one', () => {
   neverQuote('inner-secret');
   neverQuote('outer-inner-secret-outer');
   expect(quote('outer-inner-secret-outer')).toBe('[credential]');
+});
+
+const written = 'Will be away for an operation';
+it.each([400, 401, 403, 404, 409, 410, 418, 422, 429, 500])(
+  'does not repeat the message of a record (HTTP %i)',
+  async status => {
+    for (const record of [
+      { id: 5, employee_id: 7, message: written },
+      { id: '5', created_at: '2026-01-01T00:00:00Z', error: written },
+      { id: 5, email: 'a@example.com', message: written },
+    ]) {
+      for (const body of [record, { errors: [record] }]) {
+        answer(JSON.stringify(body), status);
+        const said = await failure();
+        expect(said).not.toContain(written);
+        expect(said).toMatch(new RegExp(`${status}|key|Not found|Rate`));
+      }
+    }
+  }
+);
+
+it('does not repeat the message of a record among the refused fields', async () => {
+  answer(JSON.stringify({ errors: { leave: { id: 5, employee_id: 7, message: written } } }), 422);
+  expect(await failure()).toContain('leave: (a record, not repeated here, with id, employee_id');
+});
+
+it('repeats a reason that comes with an ID of its own', async () => {
+  for (const id of ['request-1', 5]) {
+    answer(JSON.stringify({ id, status: 409, message: 'Dates overlap' }), 409);
+    expect(await failure()).toContain('Factorial said: Dates overlap');
+  }
+  for (const field of ['request_id', 'trace_id']) {
+    answer(JSON.stringify({ id: 'e1', [field]: 'r-9', message: 'Dates overlap' }), 409);
+    expect(await failure()).toContain('Factorial said: Dates overlap');
+  }
+});
+
+it.each([200, 403, 409, 500])(
+  'repeats the errors that come with a record (HTTP %i)',
+  async status => {
+    for (const errors of [['Dates overlap'], { errors: ['Dates overlap'] }]) {
+      answer(JSON.stringify({ id: 5, employee_id: 7, message: written, errors }), status);
+      const said = await failure();
+      expect(said).toContain('Factorial said: Dates overlap');
+      expect(said).not.toContain(written);
+    }
+  }
+);
+
+it.each([400, 422])('is no other error when a message is no text (HTTP %i)', async status => {
+  for (const message of [5, { a: 1 }, ['a'], '']) {
+    answer(JSON.stringify({ message }), status);
+    expect(await failure()).toBe(
+      `Factorial refused this request (HTTP ${status}). Validation failed`
+    );
+  }
+});
+
+it('repeats the field of the first of several reasons, and takes an empty one', async () => {
+  answer('{"errors":[{"field":"start_on","message":"Dates overlap"}]}', 409);
+  expect(await failure()).toContain('Factorial said: start_on: Dates overlap');
+  answer('{"errors":[null]}', 409);
+  expect(await failure()).toMatch(/HTTP 409.*before you try again\.?$/);
+});
+
+it('takes a record that names a request for a record', async () => {
+  answer(JSON.stringify({ id: 5, leave_request_id: 3, message: written }), 409);
+  expect(await failure()).not.toContain(written);
 });

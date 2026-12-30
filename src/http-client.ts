@@ -44,6 +44,7 @@ import {
   FactorialError,
   isRetryableError,
   formatValidationErrors,
+  isRecord,
 } from './errors.js';
 import { type Id } from './utils.js';
 
@@ -175,18 +176,22 @@ function parseErrorBody(errorText: string): unknown {
  */
 export function extractApiMessage(body: unknown): string | undefined {
   if (body === null || typeof body !== 'object') return undefined;
-  const record = body as { errors?: unknown; message?: unknown; error?: unknown; detail?: unknown };
+  const said = body as { errors?: unknown; message?: unknown; error?: unknown; detail?: unknown };
+  // What a record itself says was written by somebody; its errors are Factorial's
+  const record: typeof said = isRecord(body) ? { errors: said.errors } : said;
   if (typeof record.message === 'string' && record.message !== '') return record.message;
   if (typeof record.error === 'string' && record.error !== '') return record.error;
   const errors = record.errors;
   if (Array.isArray(errors) && errors.length > 0) {
-    return typeof errors[0] === 'string' ? errors[0] : sentenceIn(errors[0]);
+    const [first] = errors as unknown[];
+    if (typeof first === 'string') return first;
+    return first && isRecord(first) ? undefined : sentenceIn(first);
   }
   if (errors !== null && typeof errors === 'object') {
     const nested = (errors as { errors?: unknown }).errors;
     if (Array.isArray(nested) && typeof nested[0] === 'string') return nested[0];
   }
-  return 'id' in record || 'uuid' in record ? undefined : sentenceIn(record);
+  return 'id' in body || 'uuid' in body ? undefined : sentenceIn(record);
 }
 
 /** The reason in the body of an error, which may be a short text and not JSON */

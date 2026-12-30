@@ -74,6 +74,7 @@ export function neverQuote(secret: string): void {
   if (secret.length < SHORTEST_SECRET || sent.has(secret)) return;
   const inAddress = encodeURIComponent(secret);
   const base64 = inBase64(secret);
+  const hex = Buffer.from(secret).toString('hex');
   const forms = [
     secret,
     JSON.stringify(secret).slice(1, -1),
@@ -82,6 +83,8 @@ export function neverQuote(secret: string): void {
     new URLSearchParams({ '': secret }).toString().slice(1),
     encodeURI(secret),
     encodeURIComponent(inAddress),
+    hex,
+    hex.toUpperCase(),
     ...base64,
     ...base64.map(text => text.replaceAll('+', '-').replaceAll('/', '_')),
   ];
@@ -560,13 +563,17 @@ const TELLS_WHO = /@|\d(?:[\s.-]?\d){4}/;
 
 const NOT_REPEATED = '(a value, not repeated here)';
 
-/** Whether an object is a record of Factorial, and not an error or the refused fields */
-const isRecord = (errors: object): boolean => {
+/**
+ * Whether an object is a record of Factorial, and not an error or the refused
+ * fields. A record can have a message of its own, which somebody wrote.
+ */
+export const isRecord = (errors: object): boolean => {
   const { id } = errors as { id?: unknown };
   return (
     (typeof id === 'number' || (typeof id === 'string' && /\d/.test(id))) &&
-    !sentenceIn(errors) &&
-    Object.keys(errors).some(field => /_id$|_at$/.test(field) || PERSONAL.test(field))
+    Object.keys(errors).some(
+      field => /(?<!^(?:request|trace))_id$|_at$/.test(field) || PERSONAL.test(field)
+    )
   );
 };
 
@@ -626,7 +633,9 @@ export function formatValidationErrors(
   const { errors } = errorData;
   if (errors) return `Validation failed: ${refusalsIn(errors)}`;
 
-  return errorData.message ? quote(errorData.message) : unnamed;
+  return typeof errorData.message === 'string' && errorData.message && !isRecord(errorData)
+    ? quote(errorData.message)
+    : unnamed;
 }
 
 /** No employee has the ID, neither when it is read alone nor in the whole list */
