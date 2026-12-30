@@ -775,6 +775,9 @@ describe('the days of a leave that is written', () => {
     const text = await createLeave();
     expect(text).toMatch(/^Leave created for /);
     expect(text).toContain(past);
+    person().terminated_on = '2026-03-04T00:00:00Z';
+    clearCache();
+    expect(await createLeave()).toContain(past);
     person().terminated_on = '2026-03-05';
     clearCache();
     expect(await createLeave()).not.toContain('check');

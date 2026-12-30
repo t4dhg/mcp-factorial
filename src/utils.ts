@@ -330,6 +330,12 @@ export function isCalendarDate(value: string): boolean {
   return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value;
 }
 
+/** The day of a date from Factorial, also when a time follows it; undefined when there is none that can be read */
+export function dayIn(value: string | null | undefined): string | undefined {
+  const day = value?.slice(0, 10);
+  return day && isCalendarDate(day) ? day : undefined;
+}
+
 /** The result of a read, or an error when it takes longer than `longest` milliseconds */
 export async function inTime<T>(read: Promise<T>, longest: number): Promise<T> {
   let timer: NodeJS.Timeout | undefined;

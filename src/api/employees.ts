@@ -20,7 +20,7 @@ import {
 } from '../pagination.js';
 import type { Employee, Team, CreateEmployeeInput, UpdateEmployeeInput } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
-import { inTime, validateId, withoutAccents, type Id, monthAndDay } from '../utils.js';
+import { inTime, dayIn, validateId, withoutAccents, type Id, monthAndDay } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import { NotFoundError, UnknownEmployeeError } from '../errors.js';
 import type { ListEmployeesOptions } from '../types.js';
@@ -36,7 +36,7 @@ export interface EmployeePage extends PaginatedResponse<Employee> {
   activeUnknown: number;
   /** Of the people who match the other filters: how many have no date to compare with joined_from and joined_to */
   undated: number;
-  /** Of the people who match the other filters: how many are not active and have no last day to compare with left_from and left_to */
+  /** Of the people who match the other filters: how many are not active, or have a last day, and none that can be compared with left_from and left_to */
   withoutLastDay: number;
   /** Of the people who match the other filters: how many have no birthday to compare with birthday_month */
   withoutBirthday: number;
@@ -88,12 +88,12 @@ export async function listEmployees(options?: ListEmployeesOptions): Promise<Emp
   const { joined_from: from, joined_to: to } = options ?? {};
   let undated = 0;
   if (from !== undefined || to !== undefined) {
-    const dated = withField(employees, 'seniority_calculation_date').filter(
-      e => e.seniority_calculation_date
+    const dated = withField(employees, 'seniority_calculation_date').filter(e =>
+      dayIn(e.seniority_calculation_date)
     );
     undated = employees.length - dated.length;
     employees = dated.filter(e => {
-      const joined = (e.seniority_calculation_date ?? '').slice(0, 10);
+      const joined = dayIn(e.seniority_calculation_date) ?? '';
       return (from === undefined || joined >= from) && (to === undefined || joined <= to);
     });
   }
@@ -101,9 +101,11 @@ export async function listEmployees(options?: ListEmployeesOptions): Promise<Emp
   let withoutLastDay = 0;
   if (leftFrom !== undefined || leftTo !== undefined) {
     const all = withField(employees, 'terminated_on');
-    withoutLastDay = all.filter(e => e.active === false && !e.terminated_on).length;
+    withoutLastDay = all.filter(
+      e => (e.active === false || e.terminated_on) && !dayIn(e.terminated_on)
+    ).length;
     employees = all.filter(e => {
-      const last = e.terminated_on?.slice(0, 10);
+      const last = dayIn(e.terminated_on);
       return last && (!leftFrom || last >= leftFrom) && (!leftTo || last <= leftTo);
     });
   }

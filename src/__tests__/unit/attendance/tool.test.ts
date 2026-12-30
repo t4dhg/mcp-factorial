@@ -845,6 +845,7 @@ describe('factorial_attendance tool', () => {
       expect(both).toContain(`${LAST} 2026-12-30`);
       expect(await textOf(args, { active: null })).not.toContain('not active');
       expect(await textOf(args, { terminated_on: '01/12/2026' })).not.toContain(LAST);
+      expect(await textOf(args, { seniority_calculation_date: '29/12/2026' })).not.toContain(FIRST);
       const within = {
         active: true,
         seniority_calculation_date: '2026-12-28',

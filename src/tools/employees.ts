@@ -123,7 +123,8 @@ export function registerEmployeesTool(server: McpServer) {
               // Somebody can be found by a name that the full one does not have
               ...(args.query && e.preferred_name && { preferred_name: e.preferred_name }),
               email: e.email,
-              identifier: e.identifier || null,
+              // Undefined, so that the answer says when Factorial no longer sends it
+              identifier: e.identifier === '' ? null : e.identifier,
               location_id: e.location_id,
               manager_id: e.manager_id,
               active: e.active,
@@ -150,10 +151,10 @@ export function registerEmployeesTool(server: McpServer) {
                   : `Factorial does not say of ${result.activeUnknown} of the ${total} found in all whether they are active.\n\n`
                 : '') +
               (result.undated > 0
-                ? `Factorial has no date that seniority counts from (seniority_calculation_date) for ${result.undated} of the people looked at, so they are not in this answer.\n\n`
+                ? `Factorial has no readable date that seniority counts from (seniority_calculation_date) for ${result.undated} of the people looked at, so they are not in this answer.\n\n`
                 : '') +
               (result.withoutLastDay > 0
-                ? `Factorial gives no last day (terminated_on) for ${result.withoutLastDay} of the people looked at who are not active, so they are not in this answer.\n\n`
+                ? `Factorial gives no last day (terminated_on) that can be read for ${result.withoutLastDay} of the people looked at who have left or may have, so they are not in this answer.\n\n`
                 : '') +
               (result.withoutBirthday > 0
                 ? `Factorial gives no birthday that can be read for ${result.withoutBirthday} of the people looked at, so they are not in this answer.\n\n`

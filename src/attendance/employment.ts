@@ -4,7 +4,7 @@
  */
 
 import { getEmployee } from '../api/employees.js';
-import { inTime, isCalendarDate, type Id } from '../utils.js';
+import { dayIn, inTime, type Id } from '../utils.js';
 
 /** How long an answer waits for the record of the person */
 const LONGEST_MS = 5_000;
@@ -16,11 +16,7 @@ const LONGEST_MS = 5_000;
 export async function employmentNote(employeeId: Id, first: string, last: string): Promise<string> {
   const person = await inTime(getEmployee(employeeId), LONGEST_MS).catch(() => null);
   if (!person) return 'Whether this person worked at the company on these days could not be read.';
-  const day = (value?: string | null) => {
-    const date = value?.slice(0, 10);
-    return date && isCalendarDate(date) ? date : undefined;
-  };
-  const [start, end] = [day(person.seniority_calculation_date), day(person.terminated_on)];
+  const [start, end] = [dayIn(person.seniority_calculation_date), dayIn(person.terminated_on)];
   const remarks: string[] = [];
   if (start && first < start)
     remarks.push(

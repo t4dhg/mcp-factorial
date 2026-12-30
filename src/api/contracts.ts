@@ -12,7 +12,7 @@ import {
   type PaginationInput,
 } from '../pagination.js';
 import type { Employee, Contract } from '../schemas.js';
-import { isCalendarDate, plainLine, validateId, type Id } from '../utils.js';
+import { dayIn, isCalendarDate, plainLine, validateId, type Id } from '../utils.js';
 import { ENDPOINTS } from '../endpoints.js';
 import { localToday } from './attendance.js';
 import { getEmployee, listAllEmployees } from './employees.js';
@@ -197,8 +197,8 @@ type Employment = Partial<Pick<Employee, 'active' | 'terminated_on'>>;
  * date cannot be compared, and counts as none.
  */
 export function hasLeft(employee: Employment, today = localToday()): boolean | 'not active' {
-  const last = employee.terminated_on?.slice(0, 10);
-  if (last && isCalendarDate(last)) return last < today;
+  const last = dayIn(employee.terminated_on);
+  if (last) return last < today;
   return employee.active === false && 'not active';
 }
 

@@ -17,6 +17,7 @@ import { aboutTarget, forgetQuestion, whatItWas } from './targets.js';
 import { nothingNew, notShown, notUpdated, ofRead, requireChange } from './saved.js';
 import {
   inTime,
+  dayIn,
   isCalendarDate,
   isPossibleId,
   isRoundedId,
@@ -282,7 +283,7 @@ async function daysToCheck(
     isPossibleId(id) && !isRoundedId(id)
       ? await inTime(getEmployee(id), EXTRA_READ_MS).catch(() => null)
       : null;
-  const last = day(person?.terminated_on);
+  const last = dayIn(person?.terminated_on);
   const until = [start, finish].filter(Boolean).sort().at(-1);
   if (last && until && until > last)
     remarks.push(
