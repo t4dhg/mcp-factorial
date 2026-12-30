@@ -19,7 +19,7 @@ import {
 } from '../pagination.js';
 import type { Employee, Team, CreateEmployeeInput, UpdateEmployeeInput } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
-import { validateId, withoutAccents, type Id } from '../utils.js';
+import { validateId, withoutAccents, type Id, monthAndDay } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import { NotFoundError, UnknownEmployeeError } from '../errors.js';
 import type { ListEmployeesOptions } from '../types.js';
@@ -34,6 +34,8 @@ export interface EmployeePage extends PaginatedResponse<Employee> {
   activeUnknown: number;
   /** Of the people who match the other filters: how many have no date to compare with joined_from and joined_to */
   undated: number;
+  /** Of the people who match the other filters: how many have no birthday to compare with birthday_month */
+  withoutBirthday: number;
 }
 
 /**
@@ -84,10 +86,25 @@ export async function listEmployees(options?: ListEmployeesOptions): Promise<Emp
       return (from === undefined || joined >= from) && (to === undefined || joined <= to);
     });
   }
+  const month = options?.birthday_month;
+  let withoutBirthday = 0;
+  if (month !== undefined) {
+    const known = withField(employees, 'birthday_on').flatMap(employee => {
+      const day = monthAndDay(employee.birthday_on);
+      return day ? [{ employee, day }] : [];
+    });
+    withoutBirthday = employees.length - known.length;
+    employees = known
+      .filter(({ day }) => Number(day.slice(0, 2)) === month)
+      // A search has the best match first
+      .sort((a, b) => (options?.query === undefined ? a.day.localeCompare(b.day) : 0))
+      .map(({ employee }) => employee);
+  }
 
   return {
     ...sliceForPagination(employees, buildPaginationParams(options)),
     undated,
+    withoutBirthday,
     unlistedTeamMembers,
     notActive: employees.filter(e => e.active === false).length,
     activeUnknown: employees.filter(e => typeof e.active !== 'boolean').length,

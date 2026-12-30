@@ -460,3 +460,65 @@ describe('who joined between two days', () => {
     );
   });
 });
+
+describe('whose birthday is in a month', () => {
+  let people: ReturnType<typeof inventEmployees>;
+  beforeEach(() => {
+    clearCache();
+    vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
+    people = inventEmployees(6);
+    ['1990-03-20', '1985-03-02', '1991-12-03', null, '03/04/1990', '1970-03-31'].forEach(
+      (date, i) => (people[i].birthday_on = date)
+    );
+    people[5].active = false;
+    vi.stubGlobal('fetch', standInFetch({ '/employees/employees': people }));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+  const list = async (args: Record<string, unknown>) =>
+    callText(await connect(registerEmployeesTool), 'factorial_employees', {
+      action: 'list',
+      ...args,
+    });
+
+  it('shows them by day, without the year, and says of how many it is not known', async () => {
+    const text = await list({ birthday_month: 3 });
+    expect(text.match(/"birthday":"[^"]*"/g)).toEqual([
+      '"birthday":"03-02"',
+      '"birthday":"03-20"',
+      '"birthday":"03-31"',
+    ]);
+    expect(listedIds(text)).toEqual(['2', '1', '6']);
+    expect(text).not.toMatch(/19[789]\d/);
+    expect(text).toContain('with birthday_month 3 (');
+    expect(text).toContain(
+      'Factorial gives no birthday that can be read for 2 of the people looked at'
+    );
+    expect(text).toContain('Not active, such as somebody who has left: 1 of the 3');
+    expect(listedIds(await list({ birthday_month: 12 }))).toEqual(['3']);
+  });
+
+  it('counts only the people of the other filters, and keeps the order of a search', async () => {
+    people[3].manager_id = people[0].manager_id = people[1].manager_id = '9';
+    const text = await list({ birthday_month: 3, manager_id: 9 });
+    expect(listedIds(text)).toEqual(['2', '1']);
+    expect(text).toContain('no birthday that can be read for 1 of');
+    people[0].full_name = 'Ana Ruiz';
+    people[1].full_name = 'Mariana Lopez';
+    clearCache();
+    const found = await list({ action: 'search', query: 'ana', birthday_month: 3 });
+    expect(listedIds(found)).toEqual(['1', '2']);
+  });
+
+  it('refuses a month that does not exist, and a field that is gone', async () => {
+    for (const birthday_month of [0, 13, 3.5]) {
+      expect(await list({ birthday_month })).not.toContain('Found');
+    }
+    expect(await list({})).not.toContain('birthday');
+    people.forEach(person => delete person.birthday_on);
+    clearCache();
+    expect(await list({ birthday_month: 3 })).toContain('without birthday_on');
+  });
+});

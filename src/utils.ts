@@ -358,3 +358,7 @@ export const sameText = (value: unknown): string =>
 /** The part of a day as Factorial writes it, also when it spells the first half right */
 export const halfDayIn = (half: string | null | undefined): string | null | undefined =>
   half === 'beginning_of_day' ? 'beggining_of_day' : half;
+
+/** The month and day of a date, MM-DD: of a birthday, without the year that says how old somebody is */
+export const monthAndDay = (date?: string | null): string | undefined =>
+  /^\d{4}-(\d{2}-\d{2})/.exec(date ?? '')?.[1];

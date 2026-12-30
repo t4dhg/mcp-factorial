@@ -22,7 +22,7 @@ Each category is one tool; the names below are values of its `action` parameter.
 
 ### Employees (`factorial_employees`, 6 actions)
 - list, get, search, create, update, terminate
-- list and search take joined_from and joined_to for who joined between two days
+- list and search take joined_from and joined_to for who joined between two days, and birthday_month for whose birthday is in a month
 
 ### Teams (`factorial_teams`, 5 actions)
 - list, get, create, update, delete

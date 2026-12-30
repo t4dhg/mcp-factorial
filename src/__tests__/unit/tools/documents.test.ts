@@ -922,6 +922,13 @@ describe('factorial_documents downloads', () => {
     expect(text).not.toContain('files.example.com');
   });
 
+  it('saves nothing when the file host sends only a part', async () => {
+    file = () => Promise.resolve(new Response('first half', { status: 206 }));
+    const text = await call({ action: 'download', id: 201 });
+    expect(text).toContain('The file of document 201 arrived only in part (HTTP 206).');
+    expect(saved()).toEqual([]);
+  });
+
   it('does not repeat the link when the file cannot be fetched', async () => {
     file = url => Promise.reject(new TypeError(`fetch failed for ${url}`));
     const text = await call({ action: 'download', id: 201 });

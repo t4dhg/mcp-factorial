@@ -141,6 +141,7 @@ const TABLE = {
   },
   factorial_employees: {
     list: [
+      'birthday_month',
       'joined_from',
       'joined_to',
       'limit',
@@ -152,6 +153,7 @@ const TABLE = {
     ],
     get: ['id'],
     search: [
+      'birthday_month',
       'joined_from',
       'joined_to',
       'limit',

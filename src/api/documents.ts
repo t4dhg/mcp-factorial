@@ -362,6 +362,11 @@ async function fetchSignedFile(link: string, id: string): Promise<Buffer> {
         next = URL.canParse(location, next) ? new URL(location, next).href : '';
         continue;
       }
+      // Never asked for in parts, so this is not the whole file
+      if (response.status === 206) {
+        failure = 'arrived only in part (HTTP 206). Nothing of it was saved';
+        break;
+      }
       if (response.ok) return Buffer.from(await response.arrayBuffer());
       failure = `could not be fetched: HTTP ${response.status}`;
     } catch {

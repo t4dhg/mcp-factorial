@@ -50,6 +50,8 @@ export interface ListEmployeesOptions {
   /** First and last day, YYYY-MM-DD, of the date that seniority counts from */
   joined_from?: string;
   joined_to?: string;
+  /** 1 to 12: whose birthday is in that month, the first day first */
+  birthday_month?: number;
 }
 
 /**

@@ -10,7 +10,7 @@ import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { createdResponse, noted, notShown, requireChange, updateNoted } from './saved.js';
 import { employeeAlreadyThere } from '../already-there.js';
-import { isCalendarDate, quotedValue } from '../utils.js';
+import { isCalendarDate, monthAndDay, quotedValue } from '../utils.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   listEmployees,
@@ -66,6 +66,13 @@ export function registerEmployeesTool(server: McpServer) {
         joined_to: dateString
           .optional()
           .describe('Last day, YYYY-MM-DD: only people who joined up to then'),
+        birthday_month: z
+          .number()
+          .int()
+          .min(1)
+          .max(12)
+          .optional()
+          .describe('Month, 1 to 12. list and search show only whose birthday is in it'),
         terminated_on: z.string().optional().describe('Termination date (YYYY-MM-DD)'),
         termination_reason: z.string().optional().describe('Reason for termination'),
         confirm: z.boolean().optional().describe('Confirm high-risk operation'),
@@ -79,7 +86,7 @@ export function registerEmployeesTool(server: McpServer) {
             if (args.action === 'search' && !args.query) {
               return textResponse('Error: query is required for search action');
             }
-            const { joined_from, joined_to } = args;
+            const { joined_from, joined_to, birthday_month } = args;
             if (joined_from && joined_to && joined_from > joined_to) {
               return textResponse(
                 `Error: joined_from ${joined_from} is after joined_to ${joined_to}. Nothing was read.`
@@ -88,6 +95,7 @@ export function registerEmployeesTool(server: McpServer) {
             const result = await listEmployees({
               joined_from,
               joined_to,
+              birthday_month,
               query: args.query || undefined,
               team_id: args.team_id,
               location_id: args.location_id,
@@ -108,6 +116,7 @@ export function registerEmployeesTool(server: McpServer) {
               ...((joined_from ?? joined_to) && {
                 seniority_calculation_date: e.seniority_calculation_date,
               }),
+              ...(birthday_month && { birthday: monthAndDay(e.birthday_on) }),
               ...(e.terminated_on && { terminated_on: e.terminated_on }),
             }));
             const hidden = result.unlistedTeamMembers;
@@ -126,6 +135,9 @@ export function registerEmployeesTool(server: McpServer) {
                 : '') +
               (result.undated > 0
                 ? `Factorial has no date that seniority counts from (seniority_calculation_date) for ${result.undated} of the people looked at, so they are not in this answer.\n\n`
+                : '') +
+              (result.withoutBirthday > 0
+                ? `Factorial gives no birthday that can be read for ${result.withoutBirthday} of the people looked at, so they are not in this answer.\n\n`
                 : '');
             const { team_id, location_id, manager_id } = args;
             const filters = narrowedBy({
@@ -134,6 +146,7 @@ export function registerEmployeesTool(server: McpServer) {
               manager_id,
               joined_from,
               joined_to,
+              birthday_month,
             });
             const matching = (args.query ? ` matching "${args.query}"` : '') + filters;
             if (args.query && result.meta.total === 0) {
