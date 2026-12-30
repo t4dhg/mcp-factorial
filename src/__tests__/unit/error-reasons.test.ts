@@ -213,6 +213,7 @@ it.each([400, 422])('%i does not repeat a record', async status => {
 it.each([
   [{ id: 'is invalid', email: 'is taken' }, 'id: is invalid; email: is taken'],
   [{ name: null, day: ['is closed'] }, 'name: null; day: is closed'],
+  [{ '@someone': ['is taken'] }, '(a name, not repeated here): is taken'],
   [
     { email: ['Taken'], city: ['is too long (at most 50)'] },
     'email: Taken; city: is too long (at most 50)',

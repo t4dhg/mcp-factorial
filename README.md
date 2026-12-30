@@ -34,22 +34,22 @@ A comprehensive Model Context Protocol (MCP) server that provides AI assistants 
 
 The MCP server uses a hierarchical tool structure for optimal context usage. Instead of one tool for each of its 112 actions, you get 13 category tools with an `action` parameter, and `factorial_discover` to list them.
 
-| Tool                    | Description                   | Actions                                            |
-| ----------------------- | ----------------------------- | -------------------------------------------------- |
-| `factorial_discover`    | Discover available categories | -                                                  |
-| `factorial_employees`   | Employee management           | list, get, search, create, update, terminate       |
-| `factorial_teams`       | Team management               | list, get, create, update, delete                  |
-| `factorial_locations`   | Location management           | list, get, create, update, delete                  |
-| `factorial_contracts`   | Contract/salary data          | list, get_with_employee, by_job_role, by_job_level |
-| `factorial_time_off`    | Leave management              | 10 actions                                         |
-| `factorial_attendance`  | Shifts and registro horario   | 14 actions incl. clock_in, audit, log_range        |
-| `factorial_documents`   | Document management           | 8 actions (downloads require OAuth2 - see below)   |
-| `factorial_job_catalog` | Job roles/levels              | list_roles, get_role, list_levels                  |
-| `factorial_projects`    | Project management            | 16 actions for projects, tasks, workers, time      |
-| `factorial_training`    | Training management           | 12 actions for trainings, sessions, enrollments    |
-| `factorial_work_areas`  | Work area management          | list, get, create, update, archive, unarchive      |
-| `factorial_ats`         | Applicant tracking            | 17 actions for recruiting                          |
-| `factorial_payroll`     | Payroll data (read-only)      | 6 actions                                          |
+| Tool                    | Description                   | Actions                                                 |
+| ----------------------- | ----------------------------- | ------------------------------------------------------- |
+| `factorial_discover`    | Discover available categories | -                                                       |
+| `factorial_employees`   | Employee management           | list, get, search, create, update, terminate            |
+| `factorial_teams`       | Team management               | list, get, create, update, delete                       |
+| `factorial_locations`   | Location management           | list, get, create, update, delete                       |
+| `factorial_contracts`   | Contract/salary data          | list, get_with_employee, by_job_role, by_job_level      |
+| `factorial_time_off`    | Leave management              | 10 actions                                              |
+| `factorial_attendance`  | Shifts and registro horario   | 14 actions incl. clock_in, audit, log_range             |
+| `factorial_documents`   | Document management           | 8 actions (downloads need a login or OAuth2, see below) |
+| `factorial_job_catalog` | Job roles/levels              | list_roles, get_role, list_levels                       |
+| `factorial_projects`    | Project management            | 16 actions for projects, tasks, workers, time           |
+| `factorial_training`    | Training management           | 12 actions for trainings, sessions, enrollments         |
+| `factorial_work_areas`  | Work area management          | list, get, create, update, archive, unarchive           |
+| `factorial_ats`         | Applicant tracking            | 17 actions for recruiting                               |
+| `factorial_payroll`     | Payroll data (read-only)      | 6 actions                                               |
 
 **Example Usage:**
 
@@ -693,7 +693,7 @@ If you see an error like:
 
 > "Document download requires OAuth2 authentication"
 
-You need to set up OAuth2 credentials. See [OAuth2 Setup](#oauth2-setup-required-for-document-downloads) above.
+Log in with the [user login](#acting-as-yourself-user-login), which is the simplest way, or set up OAuth2 credentials. See [OAuth2 Setup](#oauth2-setup-required-for-document-downloads) above.
 
 **Note**: With the older environment-variable route, a refresh token works once. If downloads stop working after a restart, re-authorize and get a new refresh token, or switch to the [user login](#acting-as-yourself-user-login).
 
@@ -758,7 +758,7 @@ The FactorialHR API has some design patterns that differ from typical REST APIs.
 | `GET /documents/{id}`          | May return 404 for employee-specific documents      | `download_payslips` saves payslips without it  |
 | `GET /contracts?employee_id=X` | Filtering unreliable                                | Server fetches all and filters client-side     |
 | Empty results                  | Returns `{"errors": null}` instead of `{"data": []} | Server handles both formats                    |
-| Document download URLs         | Requires OAuth2 (API key does not work)             | Configure OAuth2 credentials for downloads     |
+| Document download URLs         | Requires OAuth2 (API key does not work)             | Log in, or configure OAuth2 credentials        |
 
 ### Field Availability
 

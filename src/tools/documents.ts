@@ -113,7 +113,7 @@ export function registerDocumentsTool(server: McpServer) {
     {
       title: 'FactorialHR Documents',
       description:
-        'Document management: list folders, list/get documents, search, download (OAuth2 required for downloads). Lists give the day each document was added (created_on), not the month a payslip is for',
+        'Document management: list folders, list/get documents, search, download (needs a user login or OAuth2). Lists give the day each document was added (created_on), not the month a payslip is for',
       inputSchema: {
         action: z
           .enum([

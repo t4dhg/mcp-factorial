@@ -255,6 +255,6 @@ export function notDays(given: Record<string, string | undefined>, what: string)
   const unread = Object.keys(given).filter(name => given[name] && !isCalendarDate(given[name]));
   return unread.length === 0
     ? ''
-    : `Not a day that exists, YYYY-MM-DD: ${unread.join(', ')}. It was sent to Factorial as it is, ` +
+    : `Not a real day in the form YYYY-MM-DD: ${unread.join(', ')}. It was sent to Factorial as it is, ` +
         `and this list was not checked against it, so ${what} can be missing or outside it.\n\n`;
 }

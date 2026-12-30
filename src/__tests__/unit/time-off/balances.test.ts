@@ -376,6 +376,26 @@ describe('time-off balances and half days', () => {
     }
   });
 
+  it('says when no balance has the amount that is left', async () => {
+    const list = () => call({ action: 'list_allowances', employee_id: 2 });
+    const UNSENT = 'No balance here has available_days';
+    const stats = company['/timeoff/allowance_stats'];
+    const without = (stat: object) => ({ ...stat, available_days: undefined }) as never;
+    company['/timeoff/allowance_stats'] = stats.map(without);
+    for (const text of [await list(), await report(), (await several()).text]) {
+      expect(text).toContain(`${UNSENT}: Factorial did not send it`);
+    }
+    // One that is there, an empty one, and one that cannot be read are not a renamed field
+    company['/timeoff/allowance_stats'] = [stats[1], ...stats.slice(2).map(without)];
+    expect(await list()).not.toContain(UNSENT);
+    for (const available_days of [null, { days: 1 }]) {
+      company['/timeoff/allowance_stats'] = stats.map(stat => ({ ...stat, available_days }));
+      expect(await list()).not.toContain(UNSENT);
+    }
+    company['/timeoff/allowance_stats'] = [];
+    expect(await list()).not.toContain(UNSENT);
+  });
+
   it('refuses a balance that does not say whose it is', async () => {
     company['/timeoff/allowance_stats'].push({ ...stat(2, '12', '1.0'), employee_id: 2 } as never);
     const text = await call({ action: 'list_allowances', employee_id: 2 });

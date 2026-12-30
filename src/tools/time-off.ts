@@ -369,9 +369,15 @@ const BALANCE_NOTE =
 /** How to read balances, and which of them hold less than they should */
 export function balanceNote(balances: AllowanceBalance[]): string {
   const damaged = balances.filter(({ not_readable }) => not_readable).length;
+  const unsent = ({ available_days, not_readable }: AllowanceBalance) =>
+    available_days === undefined && !not_readable?.includes('available_days');
+  const note =
+    balances.length === 0 || !balances.every(unsent)
+      ? BALANCE_NOTE
+      : `${BALANCE_NOTE} No balance here has available_days: Factorial did not send it, and may have renamed it, so do not say how much is left.`;
   return damaged === 0
-    ? BALANCE_NOTE
-    : `${BALANCE_NOTE} ${damaged} of them came with a value that cannot be read, named in not_readable: it is unknown, not 0.`;
+    ? note
+    : `${note} ${damaged} of them came with a value that cannot be read, named in not_readable: it is unknown, not 0.`;
 }
 
 const NOT_TO_TAKE =

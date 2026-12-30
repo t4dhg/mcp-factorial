@@ -159,6 +159,14 @@ describe('leave for some hours of a day', () => {
     expect(coverOf(leave({ finish_on: '2026-12-29' }))).toBe('full');
   });
 
+  it.each([
+    ['beggining_of_day', 'beggining_of_day'],
+    ['beginning_of_day', 'beggining_of_day'],
+    ['end_of_day', 'end_of_day'],
+  ])('takes %s as the half %s', (half_day, cover) => {
+    expect(coverOf(leave({ half_day, hours_amount_in_cents: null }))).toBe(cover);
+  });
+
   it('adds up with the other leaves of the day, in any order', () => {
     const half = leave({ half_day: 'end_of_day', hours_amount_in_cents: null });
     const start = leave({ half_day: 'beggining_of_day', hours_amount_in_cents: null });

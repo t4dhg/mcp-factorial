@@ -477,6 +477,16 @@ describe('Config Module', () => {
       }
     );
 
+    it.each([
+      'http://127.0.0.1.evil.example/x',
+      'http://localhost.evil.example',
+      'http://127.0.0.10',
+      'http://evil.example/127.0.0.1',
+    ])('refuses plain http on %s, which only looks like a loopback address', url => {
+      process.env.FACTORIAL_BASE_URL = url;
+      expect(() => getBaseUrl()).toThrow(/^FACTORIAL_BASE_URL must be an https URL/);
+    });
+
     it.each(['person:hidden-word', ':hidden-word', 'hidden-word'])(
       'refuses an address with %s in it, without repeating it',
       part => {

@@ -181,7 +181,7 @@ describe('factorial_attendance tool', () => {
     for (const updated_at of ['2026-12-01T10:00:00Z', '2026-02-30', '1 December']) {
       const text = await list({ updated_at });
       expect(text).toMatch(
-        /^Not a day that exists, YYYY-MM-DD: updated_at\. .* so shifts can be missing or outside it\.\n\nFound 2 shifts/
+        /^Not a real day in the form YYYY-MM-DD: updated_at\. .* so shifts can be missing or outside it\.\n\nFound 2 shifts/
       );
       const sent = new URL(String(mockFetch.mock.calls.at(-1)?.[0]));
       expect(sent.searchParams.get('updated_at')).toBe(updated_at);
@@ -192,7 +192,7 @@ describe('factorial_attendance tool', () => {
     expect(await list({ updated_at: '2026-12-01' })).toContain('without updated_at');
     expect(await list({ updated_at: '1 December' })).toMatch(/Found 1 shift /);
     const half = await list({ start_on: '2026-02-30', end_on: '2026-12-31' });
-    expect(half).toMatch(/^Not a day that exists, YYYY-MM-DD: start_on\. .*\n\nFound 1 shift /);
+    expect(half).toMatch(/^Not a real day in the form YYYY-MM-DD: start_on\. .*\n\nFound 1 shift /);
   });
 
   it('list says that a range is the wrong way round, and nothing about one day', async () => {
@@ -203,7 +203,7 @@ describe('factorial_attendance tool', () => {
       /^start_on 2026-12-31 is after end_on 2026-12-01, so no day is between them: .*\n\nFound 0 shifts /
     );
     expect(await list('2026-12-01', '2026-12-01')).toMatch(/^Found 0 shifts /);
-    expect(await list('2026-12-31', '2026-02-30')).toMatch(/^Not a day .*\n\nFound 0 shifts /);
+    expect(await list('2026-12-31', '2026-02-30')).toMatch(/^Not a real day .*\n\nFound 0 shifts /);
   });
 
   it('says which part of a clock time counts wherever the raw one is shown', async () => {

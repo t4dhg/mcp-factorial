@@ -90,12 +90,12 @@ it.each([{}, { employee_id: 2 }, { pending: true }, { pending_for_me: true }])(
     for (const start_on of ['2026-3-1', '01/04/2026', ' 2026-04-01', '2026-02-30', '9']) {
       const text = await list({ ...args, start_on });
       expect(listedIds(text)).toHaveLength(6);
-      expect(text).toMatch(/^Not a day that exists, YYYY-MM-DD: start_on\. .* was not checked/);
+      expect(text).toMatch(/^Not a real day in the form YYYY-MM-DD: start_on\. .* was not checked/);
       expect(reads().at(-1)?.query.get('from')).toBe(start_on);
     }
     const last = await list({ ...args, finish_on: '1' });
     expect(listedIds(last)).toHaveLength(6);
-    expect(last).toMatch(/^Not a day that exists, YYYY-MM-DD: finish_on\. /);
+    expect(last).toMatch(/^Not a real day in the form YYYY-MM-DD: finish_on\. /);
     // The other end still counts
     const text = await list({ ...args, start_on: '2026-3-1', finish_on: '2026-02-27' });
     expect(listedIds(text)).toEqual(['1', '2', '6']);
