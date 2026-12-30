@@ -53,6 +53,8 @@ function inWindow(leaves: Leave[], from?: string, to?: string): Leave[] {
   );
 }
 
+const isPending = (leave: Leave): boolean => leave.approved === null && leave.deleted_at === null;
+
 /**
  * List leaves with optional filtering
  *
@@ -66,10 +68,10 @@ export async function listLeaves(
 ): Promise<PaginatedResponse<Leave>> {
   const params = buildPaginationParams(options);
 
-  const { employee_ids, from, to, leave_type_id } = options;
+  const { employee_ids, from, to, leave_type_id, pending } = options;
   if (leave_type_id !== undefined) validateId(leave_type_id, 'leave type');
 
-  const narrowed = [employee_ids?.length, from, to, leave_type_id].some(Boolean);
+  const narrowed = [employee_ids?.length, from, to, leave_type_id, pending].some(Boolean);
   if (narrowed) {
     // Every page, so that the filters can be applied here as well, and counted
     const leaves = await fetchList<unknown>(ENDPOINTS.leaves, {
@@ -78,6 +80,8 @@ export async function listLeaves(
         from,
         to,
         leave_type_id: leave_type_id === undefined ? undefined : [leave_type_id],
+        // On its own it gives only pending ones, for the whole company too (verified live on 2026-07-01)
+        include_pending: pending || undefined,
       },
     });
     return sliceForPagination(
@@ -86,7 +90,9 @@ export async function listLeaves(
         from,
         to
       ).filter(
-        leave => leave_type_id === undefined || leave.leave_type_id === String(leave_type_id)
+        leave =>
+          (leave_type_id === undefined || leave.leave_type_id === String(leave_type_id)) &&
+          (!pending || isPending(leave))
       ),
       params
     );
@@ -141,7 +147,7 @@ export async function listPendingLeaves(
     ofEmployees(parseArray('Leave', LeaveSchema, leaves), employeeIds),
     from,
     to
-  ).filter(leave => leave.approved === null && leave.deleted_at === null);
+  ).filter(isPending);
 }
 
 /**

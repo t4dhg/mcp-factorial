@@ -24,6 +24,7 @@ import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import { NotFoundError, UnknownEmployeeError } from '../errors.js';
 import type { ListEmployeesOptions } from '../types.js';
 import { getTeam } from './teams.js';
+import { hasLeft } from './contracts.js';
 
 /** A page of employees, and how much of a team filter could not be answered */
 export interface EmployeePage extends PaginatedResponse<Employee> {
@@ -76,6 +77,11 @@ export async function listEmployees(options?: ListEmployeesOptions): Promise<Emp
       e => String(e.location_id) === locationId
     );
   }
+  const activeUnknown = employees.filter(e => typeof e.active !== 'boolean').length;
+  if (options?.only_active) {
+    // Factorial can call somebody active after their last day
+    employees = withField(employees, 'active').filter(e => e.active && !hasLeft(e));
+  }
   const { joined_from: from, joined_to: to } = options ?? {};
   let undated = 0;
   if (from !== undefined || to !== undefined) {
@@ -120,7 +126,9 @@ export async function listEmployees(options?: ListEmployeesOptions): Promise<Emp
     withoutBirthday,
     unlistedTeamMembers,
     notActive: employees.filter(e => e.active === false).length,
-    activeUnknown: employees.filter(e => typeof e.active !== 'boolean').length,
+    activeUnknown: options?.only_active
+      ? activeUnknown
+      : employees.filter(e => typeof e.active !== 'boolean').length,
   };
 }
 

@@ -479,11 +479,15 @@ export function registerTimeOffTool(server: McpServer) {
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
         confirm: z.boolean().optional().describe('Confirm cancel/reject'),
+        pending: z
+          .boolean()
+          .optional()
+          .describe('list_leaves: only those awaiting a decision, whoever has to take it'),
         pending_for_me: z
           .boolean()
           .optional()
           .describe(
-            'list_leaves: only leaves still awaiting a decision whose time-off approver is ' +
+            'list_leaves: only those awaiting a decision whose time-off approver is ' +
               'you (the logged-in user, or FACTORIAL_EMPLOYEE_ID). page and limit are ' +
               'ignored; ' +
               'start_on, finish_on, employee_id and leave_type_id still narrow it'
@@ -534,6 +538,7 @@ export function registerTimeOffTool(server: McpServer) {
             const callerId = getCallerEmployeeId();
             const compact = args.fields === 'compact';
             const asked = {
+              pending: args.pending || undefined,
               employee_id: args.employee_id,
               employee_ids: several?.join(', '),
               leave_type_id: args.leave_type_id,
@@ -601,6 +606,7 @@ export function registerTimeOffTool(server: McpServer) {
             const result = await listLeaves({
               employee_ids: several ?? (args.employee_id ? [args.employee_id] : undefined),
               leave_type_id: args.leave_type_id,
+              pending: args.pending,
               from: args.start_on,
               to: args.finish_on,
               page: args.page,
@@ -628,7 +634,7 @@ export function registerTimeOffTool(server: McpServer) {
             const none = without.filter(id => directory.has(id));
             const nobody =
               (none.length > 0
-                ? `\n\nNo leave ${partial ? 'on this page' : 'here'} of ${none.join(', ')}.`
+                ? `\n\nNo ${args.pending ? 'pending ' : ''}leave ${partial ? 'on this page' : 'here'} of ${none.join(', ')}.`
                 : '') +
               (unknown.length > 0
                 ? `\n\nNot in the list of employees, so check the ID: ${unknown.join(', ')}.`

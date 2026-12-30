@@ -230,6 +230,13 @@ it.each<[string, Record<string, unknown>, string, object[], string]>([
     'timeoff_manager_id',
   ],
   [
+    'employees',
+    { action: 'list', only_active: true },
+    '/employees/employees',
+    without(people, 'active'),
+    'active',
+  ],
+  [
     'payroll',
     { action: 'list_tax_ids', employee_id: 1 },
     '/payroll_employees/identifiers',

@@ -258,6 +258,8 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Added
 
+- `factorial_time_off` `list_leaves` takes `pending: true` for the requests that nobody has decided yet, of the whole company too. Finding them meant reading every page of every leave.
+- `factorial_employees` `list` and `search` take `only_active: true`, which leaves out the people who have left.
 - `factorial_payroll` `list_supplements` takes `fields: "compact"` for rows without what is empty (but for a name that could not be read), `company_id`, `created_at` and `updated_at`. `factorial_projects` says that `limit` 1 of `list_time` is enough for the totals.
 - `factorial_documents` `get` says whose document it is, who added it and who was asked to sign it. `author_id` and `signees` hold the access ID of a person, which is not their employee ID.
 - `factorial_discover` marks the three actions whose address the reference of Factorial does not have: `create` of an employee, `update_time` and `get_family`.

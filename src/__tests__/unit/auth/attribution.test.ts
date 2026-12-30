@@ -212,6 +212,7 @@ describe('attribution of writes', () => {
       expect(description).toContain(ATTRIBUTION_RULE);
       expect(ATTRIBUTION_RULE).toContain('company API key');
       expect(ATTRIBUTION_RULE).toContain('not under you');
+      expect(ATTRIBUTION_RULE).toContain('tell the user');
     });
 
     it('leaves the read-only tools alone, and only those', () => {

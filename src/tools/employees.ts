@@ -68,6 +68,10 @@ export function registerEmployeesTool(server: McpServer) {
         left_to: dateString
           .optional()
           .describe('list, search: only whose last day is up to this day'),
+        only_active: z
+          .boolean()
+          .optional()
+          .describe('list, search: without those who are not active, such as who has left'),
         birthday_month: z
           .number()
           .int()
@@ -105,6 +109,7 @@ export function registerEmployeesTool(server: McpServer) {
               left_from,
               left_to,
               birthday_month,
+              only_active: args.only_active,
               query: args.query || undefined,
               team_id: args.team_id,
               location_id: args.location_id,
@@ -140,7 +145,9 @@ export function registerEmployeesTool(server: McpServer) {
                 ? `Not active, such as somebody who has left: ${result.notActive} of the ${total} found in all.\n\n`
                 : '') +
               (result.activeUnknown > 0
-                ? `Factorial does not say of ${result.activeUnknown} of the ${total} found in all whether they are active.\n\n`
+                ? args.only_active
+                  ? `Factorial does not say of ${result.activeUnknown} of the people looked at whether they are active, so they are not in this answer.\n\n`
+                  : `Factorial does not say of ${result.activeUnknown} of the ${total} found in all whether they are active.\n\n`
                 : '') +
               (result.undated > 0
                 ? `Factorial has no date that seniority counts from (seniority_calculation_date) for ${result.undated} of the people looked at, so they are not in this answer.\n\n`
@@ -161,6 +168,7 @@ export function registerEmployeesTool(server: McpServer) {
               left_from,
               left_to,
               birthday_month,
+              only_active: args.only_active || undefined,
             });
             const matching = (args.query ? ` matching "${args.query}"` : '') + filters;
             if (args.query && result.meta.total === 0) {

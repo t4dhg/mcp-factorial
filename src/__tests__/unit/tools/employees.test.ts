@@ -575,3 +575,52 @@ describe('whose birthday is in a month', () => {
     expect(await list({ birthday_month: 3 })).toContain('without birthday_on');
   });
 });
+
+describe('only who is active', () => {
+  let people: ReturnType<typeof inventEmployees>;
+  beforeEach(() => {
+    clearCache();
+    vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
+    people = inventEmployees(5);
+    people[1].active = false;
+    people[2].active = null as never;
+    people.forEach((one, i) => (one.seniority_calculation_date = i % 2 ? null : '2026-01-01'));
+    vi.stubGlobal('fetch', standInFetch({ '/employees/employees': people }));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+  const list = async (args: Record<string, unknown>) =>
+    callText(await connect(registerEmployeesTool), 'factorial_employees', {
+      action: 'list',
+      ...args,
+    });
+
+  it('leaves out the others and says of how many it is not known', async () => {
+    const text = await list({ only_active: true });
+    expect(listedIds(text)).toEqual(['1', '4', '5']);
+    expect(text).toContain('with only_active true (');
+    expect(text).toContain('3 total items');
+    expect(text).toContain('does not say of 1 of the people looked at whether they are active');
+    expect(text).not.toContain('Not active, such as');
+    const all = await list({ only_active: false });
+    expect(listedIds(all)).toHaveLength(5);
+    expect(all).not.toContain('only_active');
+    expect(all).toContain('Not active, such as somebody who has left: 1 of the 5');
+    expect(all).toContain('does not say of 1 of the 5 found in all');
+  });
+
+  it('leaves out who is called active after the last day, and keeps who has yet to leave', async () => {
+    people[0].terminated_on = '2020-01-01';
+    people[4].terminated_on = '2999-01-01';
+    expect(listedIds(await list({ only_active: true }))).toEqual(['4', '5']);
+  });
+
+  it('counts the remarks of the other filters among them, and works in a search', async () => {
+    const joined = await list({ only_active: true, joined_from: '2000-01-01' });
+    expect(joined).toContain('(seniority_calculation_date) for 1 of the people');
+    const found = await list({ action: 'search', query: 'person', only_active: true });
+    expect(listedIds(found)).toEqual(['1', '4', '5']);
+  });
+});

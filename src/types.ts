@@ -52,6 +52,8 @@ export interface ListEmployeesOptions {
   joined_to?: string;
   left_from?: string;
   left_to?: string;
+  /** Leave out who is not active, whose last day has passed, or of whom it is not known */
+  only_active?: boolean;
   /** 1 to 12: whose birthday is in that month, the first day first */
   birthday_month?: number;
 }
@@ -63,6 +65,8 @@ export interface ListLeavesOptions {
   leave_type_id?: Id;
   /** Filter by employee IDs (employee_ids[]) */
   employee_ids?: Id[];
+  /** Only requests that nobody has decided or cancelled */
+  pending?: boolean;
   /** Leaves overlapping the window starting on this date (YYYY-MM-DD) */
   from?: string;
   /** Leaves overlapping the window ending on this date (YYYY-MM-DD) */

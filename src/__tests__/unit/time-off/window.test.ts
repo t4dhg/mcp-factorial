@@ -45,17 +45,20 @@ const list = async (args: Record<string, unknown>) =>
   });
 const reads = () => requests.filter(({ path }) => path === '/timeoff/leaves');
 
-it.each([{}, { employee_id: 2 }, { leave_type_id: 1 }, { pending_for_me: true }])(
-  'holds only leaves with a day in the window, with %j',
-  async args => {
-    expect(listedIds(await list({ ...args, ...MARCH }))).toEqual(['2', '3', '4', '6']);
-    // And Factorial is asked for them, or it would send every leave there is
-    for (const { query } of reads()) {
-      expect([query.get('from'), query.get('to')]).toEqual([MARCH.start_on, MARCH.finish_on]);
-    }
-    expect(reads().length).toBeGreaterThan(0);
+it.each([
+  {},
+  { employee_id: 2 },
+  { leave_type_id: 1 },
+  { pending: true },
+  { pending_for_me: true },
+])('holds only leaves with a day in the window, with %j', async args => {
+  expect(listedIds(await list({ ...args, ...MARCH }))).toEqual(['2', '3', '4', '6']);
+  // And Factorial is asked for them, or it would send every leave there is
+  for (const { query } of reads()) {
+    expect([query.get('from'), query.get('to')]).toEqual([MARCH.start_on, MARCH.finish_on]);
   }
-);
+  expect(reads().length).toBeGreaterThan(0);
+});
 
 it('takes a window with one end', async () => {
   expect(listedIds(await list({ start_on: '2026-04-01' }))).toEqual(['4', '5', '6']);
@@ -81,7 +84,7 @@ it('reads the day of a date that comes with a time', async () => {
   expect(listedIds(await list(MARCH))).toEqual(['8']);
 });
 
-it.each([{}, { employee_id: 2 }, { pending_for_me: true }])(
+it.each([{}, { employee_id: 2 }, { pending: true }, { pending_for_me: true }])(
   'hides nothing for a date that is not one, and says it, with %j',
   async args => {
     for (const start_on of ['2026-3-1', '01/04/2026', ' 2026-04-01', '2026-02-30', '9']) {
@@ -111,4 +114,44 @@ it('leaves a cancelled request out of what is pending for me', async () => {
   const cancelled = { deleted_at: '2026-03-02T10:00:00Z' };
   records['/timeoff/leaves'] = [LEAVES[2], leave(7, '2026-03-11', '2026-03-11', cancelled)];
   expect(listedIds(await list({ pending_for_me: true }))).toEqual(['3']);
+});
+
+describe('what is pending for anybody', () => {
+  const day = '2026-03-11';
+  beforeEach(() => {
+    records['/timeoff/leaves'] = [
+      leave(1, day, day),
+      leave(2, day, day, { approved: true }),
+      leave(3, day, day, { approved: false }),
+      leave(4, day, day, { deleted_at: '2026-03-02T10:00:00Z' }),
+      leave(5, day, day, { employee_id: '3' }),
+    ];
+  });
+
+  it('is asked for and checked again, with nobody named and without a login', async () => {
+    vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '');
+    const text = await list({ pending: true });
+    expect(listedIds(text)).toEqual(['1', '5']);
+    expect(text).toMatch(/^Found 2 leaves with pending true \(/);
+    const asked = reads().map(({ query }) => query.get('include_pending'));
+    expect(asked).toEqual(['true']);
+  });
+
+  it('is narrowed by the other filters, and paged', async () => {
+    expect(listedIds(await list({ pending: true, employee_id: 3 }))).toEqual(['5']);
+    const several = await list({ pending: true, employee_ids: [1, 3] });
+    expect(several).toContain('No pending leave here of 1.');
+    const second = await list({ pending: true, page: 2, limit: 1 });
+    expect(listedIds(second)).toEqual(['5']);
+    expect(second).toContain('2 total items');
+  });
+
+  it('is not asked for otherwise', async () => {
+    for (const args of [{}, { pending: false }, { ...MARCH, pending: false }]) {
+      const text = await list(args);
+      expect(listedIds(text)).toHaveLength(5);
+      expect(text).not.toContain('with pending');
+    }
+    expect(reads().every(({ query }) => !query.has('include_pending'))).toBe(true);
+  });
 });
