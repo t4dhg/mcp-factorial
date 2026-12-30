@@ -301,6 +301,67 @@ describe('filters applied here', () => {
     expect(listedIds(await call('factorial_ats', args))).toEqual(mine);
   });
 
+  it('finds who applied to a posting, also with an address, each once', async () => {
+    serve({
+      '/ats/candidates': mixed('email', 'a@example.com', 'b@x.test'),
+      '/ats/applications': [
+        ['1', '4', '3'],
+        ['2', '4', '149'],
+        ['3', '4', '3'],
+        ['4', '5', '7'],
+      ].map(([id, ats_job_posting_id, ats_candidate_id]) => ({
+        id,
+        ats_job_posting_id,
+        ats_candidate_id,
+      })),
+    });
+    const args = { action: 'list_candidates', job_posting_id: 4 };
+    expect(listedIds(await call('factorial_ats', args))).toEqual(['3', '149']);
+    const both = await call('factorial_ats', { ...args, email: 'a@example.com' });
+    expect(listedIds(both)).toEqual(['3']);
+    expect(both).toContain('candidates with email a@example.com and job_posting_id 4 (');
+    expect(both).not.toContain('Not the whole answer');
+    expect(await call('factorial_ats', { ...args, job_posting_id: 9 })).toContain('Found 0');
+  });
+
+  it('says who applied and is not in the list of candidates', async () => {
+    const applications = ['3', '777', '778', '777', null].map((ats_candidate_id, i) => ({
+      id: String(i + 1),
+      ats_job_posting_id: '4',
+      ats_candidate_id,
+    }));
+    const lists = {
+      '/ats/candidates': mixed('email', 'a@example.com', 'b@x.test'),
+      '/ats/applications': applications as Array<Record<string, unknown>>,
+    };
+    serve(lists);
+    const args = { action: 'list_candidates', job_posting_id: 4 };
+    const text = await call('factorial_ats', args);
+    expect(listedIds(text)).toEqual(['3']);
+    expect(text).toContain(
+      'not in the list of candidates that this server can read: candidate 777, 778.'
+    );
+    expect(text).toContain('do not say whose they are: 1.');
+    expect(await call('factorial_ats', { ...args, page: 2 })).toContain('candidate 777, 778.');
+    clearCache();
+    serve({ ...lists, '/ats/candidates': [] });
+    const nobody = await call('factorial_ats', args);
+    expect(nobody).toContain('Found 0');
+    expect(nobody).toContain('candidate 3, 777, 778.');
+    clearCache();
+    serve(lists);
+    expect(await call('factorial_ats', { action: 'list_candidates' })).not.toContain(
+      'Not the whole'
+    );
+    // A field that is gone is an error, not nobody
+    clearCache();
+    lists['/ats/applications'] = applications.map(({ id }) => ({ id, ats_job_posting_id: '4' }));
+    serve(lists);
+    const gone = await call('factorial_ats', args);
+    expect(gone).toContain('without ats_candidate_id');
+    expect(gone).not.toContain('Found');
+  });
+
   it('says so when a value cannot be a filter, and lists everything', async () => {
     serve({
       '/project_management/projects': mixed('status', 'closed', 'active'),

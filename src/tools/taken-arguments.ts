@@ -13,7 +13,7 @@ const TABLE = {
     create_posting: ['confirm', 'description', 'status', 'title'],
     update_posting: ['confirm', 'description', 'id', 'status', 'title'],
     delete_posting: ['confirm', 'id'],
-    list_candidates: ['email', 'limit', 'page'],
+    list_candidates: ['email', 'job_posting_id', 'limit', 'page'],
     get_candidate: ['id'],
     create_candidate: ['email', 'first_name', 'last_name', 'phone'],
     update_candidate: ['email', 'first_name', 'id', 'last_name', 'phone'],

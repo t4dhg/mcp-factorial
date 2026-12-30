@@ -209,25 +209,21 @@ export function registerEmployeesTool(server: McpServer) {
                 'Error: terminated_on must be a date that exists, written YYYY-MM-DD'
               );
             }
+            const change =
+              `Asked: end the employment on ${args.terminated_on}` +
+              (args.termination_reason
+                ? `, with the reason ${quotedValue(args.termination_reason)}.`
+                : '.');
             const check = checkConfirmation('terminate_employee', args.confirm);
             if (check.needsConfirmation) {
               return textResponse(
-                await aboutTarget(
-                  'terminate_employee',
-                  args.id,
-                  check.message,
-                  `Asked: end the employment on ${args.terminated_on}` +
-                    (args.termination_reason
-                      ? `, with the reason ${quotedValue(args.termination_reason)}.`
-                      : '.')
-                )
+                await aboutTarget('terminate_employee', args.id, check.message, change)
               );
             }
-            const was = await whatItWas('terminate_employee', args.id);
-            const employee = await terminateEmployee(
-              args.id,
-              args.terminated_on,
-              args.termination_reason
+            const was = await whatItWas('terminate_employee', args.id, change);
+            const employee = await noted(
+              terminateEmployee(args.id, args.terminated_on, args.termination_reason),
+              () => was
             );
             const reason = args.termination_reason
               ? notShown({

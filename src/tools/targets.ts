@@ -289,7 +289,7 @@ function isOther(one: Fact, other: Fact): boolean {
 }
 
 /** What the last questions showed, to say it when the record was another by the time it was confirmed */
-const shown = new Map<string, { facts: Fact[]; at: number }>();
+const shown = new Map<string, { facts?: Fact[]; change: string; at: number }>();
 /** By who read it too: what one login was shown is not told to the next */
 const shownKey = (operation: OperationName, id: Id): string => `${readerKey()} ${operation} ${id}`;
 const MOST_SHOWN = 100;
@@ -327,11 +327,12 @@ export async function aboutTarget(
   if (!target) return question;
   const key = shownKey(operation, id);
   shown.delete(key);
+  shown.set(key, { change, at: Date.now() });
+  if (shown.size > MOST_SHOWN) shown.delete([...shown.keys()][0]);
   let line: string;
   try {
     const facts = await factsOf(operation, id, LONGEST_WAIT_MS);
-    shown.set(key, { facts, at: Date.now() });
-    if (shown.size > MOST_SHOWN) shown.delete([...shown.keys()][0]);
+    shown.set(key, { facts, change, at: Date.now() });
     line = `${target.what} ${id}: ${inWords(facts)}.`;
   } catch (error) {
     const reason = error instanceof Error ? error.message : String(error);
@@ -343,15 +344,21 @@ export async function aboutTarget(
 /**
  * What a record is, read just before it is changed or removed, for the answer
  * afterwards: a wrong ID shows there, also when nobody was asked. It says when
- * the last question had shown something else, also when an earlier try failed.
- * The change does not wait for it long.
+ * the last question had shown something else, also when an earlier try failed,
+ * and when it had asked for another change. The change does not wait for it long.
  */
-export async function whatItWas(operation: OperationName, id: Id): Promise<string> {
+export async function whatItWas(operation: OperationName, id: Id, change = ''): Promise<string> {
   const asked = shown.get(shownKey(operation, id));
   const now = await factsOf(operation, id, CHANGE_WAIT_MS).catch(() => null);
-  if (now === null) return 'What it was could not be read.';
-  const was = `It was: ${inWords(now)}.`;
+  const was = now ? `It was: ${inWords(now)}.` : 'What it was could not be read.';
   if (!asked || Date.now() - asked.at > SHOWN_FOR_MS) return was;
-  const changed = asked.facts.some((fact, i) => isOther(fact, now[i]));
-  return changed ? `${was} The question showed: ${inWords(asked.facts)}.` : was;
+  const { facts } = asked;
+  const other = now && facts?.some((fact, i) => isOther(fact, now[i]));
+  return (
+    was +
+    (other ? ` The question showed: ${inWords(facts ?? [])}.` : '') +
+    (asked.change === change
+      ? ''
+      : ` The last question was about something else. ${asked.change} ${change.replace('Asked:', 'Sent now:')} Tell the person.`)
+  );
 }

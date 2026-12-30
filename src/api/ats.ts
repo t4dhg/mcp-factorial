@@ -23,7 +23,7 @@ import type {
 } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
 import { validateId, type Id } from '../utils.js';
-import { fetchFilteredList, withField } from './filtered-list.js';
+import { fetchFilteredList, type ListFilter, readFiltered, withField } from './filtered-list.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import { getCompanyId } from './company.js';
 
@@ -70,24 +70,50 @@ export async function getJobPosting(id: Id, options?: { fresh?: boolean }): Prom
   );
 }
 
+const ofPosting = (id?: Id): ListFilter<Application> => ({
+  resource: 'job posting',
+  id,
+  param: 'ats_job_posting_id',
+  takes: 'one',
+  field: 'ats_job_posting_id',
+});
+
 /**
- * List all candidates
+ * List all candidates, or those with an application to a posting. Who applied is
+ * read from the applications, because a candidate does not say to which posting.
+ * `unlisted` are the IDs of those who applied and are not in the list of candidates,
+ * and `unnamed` counts the applications that do not say whose they are.
  */
 export async function listCandidates(
-  options?: PaginationInput & { email?: string }
-): Promise<PaginatedResponse<Candidate>> {
+  options?: PaginationInput & { email?: string; job_posting_id?: Id }
+): Promise<PaginatedResponse<Candidate> & { unlisted: string[]; unnamed: number }> {
   const params = buildPaginationParams(options);
   const email = options?.email?.trim().toLowerCase();
   // Not sent: whether Factorial compares capitals is not known
-  const candidates = await fetchList<Candidate>(ENDPOINTS.candidates);
-  return sliceForPagination(
-    email === undefined
-      ? candidates
-      : withField(candidates, 'email').filter(
-          candidate => candidate.email?.trim().toLowerCase() === email
-        ),
-    params
+  const [all, applications] = await Promise.all([
+    fetchList<Candidate>(ENDPOINTS.candidates),
+    options?.job_posting_id === undefined
+      ? undefined
+      : readFiltered<Application>(ENDPOINTS.applications, [ofPosting(options.job_posting_id)]),
+  ]);
+  const named = withField(applications ?? [], 'ats_candidate_id').flatMap(a =>
+    a.ats_candidate_id ? [String(a.ats_candidate_id)] : []
   );
+  const applied = new Set(named);
+  const candidates = applications ? all.filter(({ id }) => applied.has(String(id))) : all;
+  const listed = new Set(candidates.map(({ id }) => String(id)));
+  return {
+    ...sliceForPagination(
+      email === undefined
+        ? candidates
+        : withField(candidates, 'email').filter(
+            candidate => candidate.email?.trim().toLowerCase() === email
+          ),
+      params
+    ),
+    unlisted: [...applied].filter(id => !listed.has(id)),
+    unnamed: (applications?.length ?? 0) - named.length,
+  };
 }
 
 /**
@@ -108,13 +134,7 @@ export async function listApplications(
   return fetchFilteredList<Application>(
     ENDPOINTS.applications,
     [
-      {
-        resource: 'job posting',
-        id: jobPostingId,
-        param: 'ats_job_posting_id',
-        takes: 'one',
-        field: 'ats_job_posting_id',
-      },
+      ofPosting(jobPostingId),
       {
         resource: 'candidate',
         id: options?.candidate_id,

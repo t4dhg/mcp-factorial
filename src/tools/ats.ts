@@ -100,7 +100,9 @@ export function registerAtsTool(server: McpServer) {
         id: idParam.optional().describe('Posting/candidate/application ID'),
         job_posting_id: idParam
           .optional()
-          .describe('Job posting ID. list_applications shows only those to it'),
+          .describe(
+            'Job posting ID. list_applications shows only those to it, list_candidates who applied to it'
+          ),
         candidate_id: idParam
           .optional()
           .describe('Candidate ID. list_applications shows only those of that person'),
@@ -230,9 +232,18 @@ export function registerAtsTool(server: McpServer) {
                 : '';
             const result = await listCandidates({
               email,
+              job_posting_id: args.job_posting_id,
               page: args.page,
               limit: args.limit,
             });
+            const { unlisted, unnamed } = result;
+            const missing =
+              (unlisted.length > 0
+                ? `Not the whole answer: applied, but not in the list of candidates that this server can read: candidate ${unlisted.join(', ')}.\n\n`
+                : '') +
+              (unnamed > 0
+                ? `Not the whole answer: applications to this posting that do not say whose they are: ${unnamed}.\n\n`
+                : '');
             const summary = result.data.map(c => ({
               id: c.id,
               name:
@@ -242,7 +253,7 @@ export function registerAtsTool(server: McpServer) {
               ...(c.inactive_since && { inactive_since: c.inactive_since }),
             }));
             return textResponse(
-              `${note}Found ${result.data.length} candidates${narrowedBy({ email })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary, { of: result.data, fields: ['inactive_since'] })}`
+              `${note}${missing}Found ${result.data.length} candidates${narrowedBy({ email, job_posting_id: args.job_posting_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary, { of: result.data, fields: ['inactive_since'] })}`
             );
           }
 

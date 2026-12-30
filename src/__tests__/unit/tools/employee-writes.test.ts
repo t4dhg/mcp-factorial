@@ -1,3 +1,4 @@
+import { clearShown } from '../../../tools/targets.js';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { cache } from '../../../cache.js';
 import { callText, connect } from '../../helpers/stand-in.js';
@@ -20,6 +21,7 @@ let requests: Array<{ path: string; method?: string; body: unknown }>;
 let answer: unknown;
 
 beforeEach(() => {
+  clearShown();
   cache.clear();
   requests = [];
   vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
@@ -65,6 +67,34 @@ describe('factorial_employees terminate', () => {
       },
     ]);
   });
+
+  it.each([{ terminated_on: '2026-04-30' }, { termination_reason: 'Another reason' }])(
+    'says when it was confirmed with other values than the question showed: %o',
+    async other => {
+      const remark = 'The last question was about something else.';
+      const ask = { confirm: undefined, termination_reason: 'End of project' };
+      answer = person({ terminated_on: '2026-03-31', termination_reason: 'End of project' });
+      await terminate(ask);
+      expect(await terminate({ ...ask, confirm: true })).not.toContain(remark);
+      // The answer shows the old date, so in one of the two cases the outcome is unknown
+      const text = await terminate({ ...ask, confirm: true, ...other });
+      expect(text).toContain(
+        `${remark} Asked: end the employment on 2026-03-31, with the reason "End of project". ` +
+          `Sent now: end the employment on ${other.terminated_on ?? '2026-03-31'}, ` +
+          `with the reason "${other.termination_reason ?? 'End of project'}". Tell the person.`
+      );
+      expect(requests).toHaveLength(2);
+      // Also when the record could be read neither for the question nor now
+      const written = globalThis.fetch;
+      vi.stubGlobal('fetch', (url: string, init: RequestInit) =>
+        (init.method ?? 'GET') === 'GET'
+          ? Promise.resolve(new Response('{}', { status: 403 }))
+          : written(url, init)
+      );
+      await terminate(ask);
+      expect(await terminate({ ...ask, confirm: true, ...other })).toContain(remark);
+    }
+  );
 
   it('asks with the reason, and only when there is one', async () => {
     const asked = await terminate({ confirm: undefined, termination_reason: 'End\nof "project"' });
