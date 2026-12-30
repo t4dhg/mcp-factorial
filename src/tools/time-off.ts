@@ -452,7 +452,7 @@ export function registerTimeOffTool(server: McpServer) {
         employee_id: idParam
           .optional()
           .describe(
-            'Employee ID. If you leave it out, create and list_allowances say which is yours, if the server knows'
+            'Employee ID. With nobody named list_leaves shows everybody, create and list_allowances say which is yours, if known'
           ),
         employee_ids: inputArray(idParam)
           .optional()

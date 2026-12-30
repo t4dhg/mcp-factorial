@@ -43,6 +43,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 - `factorial_attendance` `audit` with `employee_ids` of three people or more reads the employees with one request for each 100 of them, instead of one for each.
 - The server ends when its client closes the connection without a signal. It went on running, because a timer that clears the cache kept it alive.
+- Several unknown employee IDs in one call are looked up in one read of the employee list, instead of one read for each.
 - `login` says so and fails when its input is closed before an answer is given. It waited for ever.
 - `factorial_time_off` `list_leaves` says so when Factorial sends no `days_taken` for any leave, as the other lists do, instead of giving `null` without a word.
 - `factorial_employees` `list` and `search` count somebody whose last day has passed among those who are not active, also when Factorial still calls them active.
@@ -264,6 +265,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Added
 
+- `factorial_time_off` says that `list_leaves` without an employee shows the leave of everybody.
 - Lists say more of each record: `factorial_ats` `list_candidates` and `list_applications` give `created_at`, `factorial_projects` `list` gives `start_date` and `due_date`, and `factorial_training` `list_enrollments` gives `training_name`.
 - `factorial_time_off` `list_leaves` takes `pending: true` for the requests that nobody has decided yet, of the whole company too. Finding them meant reading every page of every leave.
 - `factorial_employees` `list` and `search` take `only_active: true`, which leaves out the people who have left.

@@ -56,6 +56,9 @@ export function doubtLastWrite(): void {
   scope.unknownWrites += 1;
 }
 
+/** The login that the tool call being served began with */
+export const callLogin = (): string => callScope.getStore()?.login ?? '';
+
 /** Whether the client has ended the tool call that is being served */
 export function callHasEnded(): boolean {
   return callScope.getStore()?.signal?.aborted ?? false;

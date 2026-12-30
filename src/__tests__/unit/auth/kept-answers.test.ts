@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { getEmployee } from '../../../api/employees.js';
+import { getEmployee, listAllEmployees } from '../../../api/employees.js';
 import { clearResolvedNames, resolveEmployeeName } from '../../../attendance/identity.js';
 import {
   deleteStoredLogin,
@@ -118,6 +118,22 @@ describe('answers that are kept', () => {
     arrive(answer(seenBy('Bearer access-of-2')));
     await first;
     expect((await getEmployee(9)).full_name).toBe('Seen by Bearer access-of-3');
+  });
+
+  it('are not shared with the next person while the list is on its way', async () => {
+    sent.mockImplementation(async (_url: unknown, init?: RequestInit) => {
+      const body = answer([seenBy(authorization(init))]);
+      await new Promise(resolve => setTimeout(resolve, 100));
+      return body;
+    });
+    // The cache knows the first login already, as after any earlier read
+    cache.get('anything');
+    const names = async () => (await listAllEmployees()).map(one => one.full_name);
+    const first = names();
+    await vi.waitFor(() => expect(sent).toHaveBeenCalledTimes(1));
+    writeStoredLogin(loginOf('3'));
+    expect(await names()).toEqual(['Seen by Bearer access-of-3']);
+    expect(await first).toHaveLength(1);
   });
 
   it('stay when reads are made with the API key, whoever is logged in', async () => {
