@@ -12,7 +12,7 @@ import {
   type PaginationInput,
 } from '../pagination.js';
 import type { Employee, Contract } from '../schemas.js';
-import { dayIn, isCalendarDate, plainLine, validateId, type Id } from '../utils.js';
+import { dayIn, isCalendarDate, validateId, type Id } from '../utils.js';
 import { ENDPOINTS } from '../endpoints.js';
 import { localToday } from './attendance.js';
 import { getEmployee, listAllEmployees } from './employees.js';
@@ -212,9 +212,7 @@ export const leftUnsaid = (person: Employment | null | undefined): boolean =>
 /** What a sentence says of somebody who is not active or has left, else empty */
 export function goneWords(person: Employment | null | undefined): string {
   if (person?.active === false) return 'is not active';
-  return person && leftUnsaid(person)
-    ? `left the company on ${plainLine(person.terminated_on ?? '')}`
-    : '';
+  return person && leftUnsaid(person) ? `left the company on ${dayIn(person.terminated_on)}` : '';
 }
 
 /**

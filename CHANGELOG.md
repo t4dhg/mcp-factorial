@@ -47,6 +47,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- A change that names a person by ID says who that is, and when they are not active or have left: `manager_id` in `factorial_employees` `create` and `update`, `employee_id` in `factorial_projects` `assign_worker`, and the people of a team in `factorial_teams` `create` and `update`, where only the names of new members were given. An ID that no employee has is named too, when the employees could be read. Nothing is refused for it.
 - `factorial_projects` `list_time` says when the list of project workers could not be read. It said of each worker that the project and person "could not be found", which reads as if they had been removed.
 - `by_job_role` and `by_job_level` work when Factorial sends the IDs of the job catalog as numbers, `download_payslips` when a folder has no name, and `list_candidates` gives the full name when the first and last names are empty.
 - `factorial_discover` takes the name of a tool too, such as `factorial_teams`, as its own list gives it.

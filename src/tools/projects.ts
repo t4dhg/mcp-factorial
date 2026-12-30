@@ -6,6 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { recordAlreadyThere, taskAlreadyThere } from '../already-there.js';
 import * as z from 'zod';
 import { oneAtATime } from './one-at-a-time.js';
+import { whoIs } from './people-named.js';
 import { ownEmployeeHint } from '../attendance/identity.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas, whoseTime } from './targets.js';
@@ -451,7 +452,11 @@ export function registerProjectsTool(server: McpServer) {
               );
             }
             const wanted = { project_id: args.project_id, employee_id: args.employee_id };
-            const note = await recordAlreadyThere('project worker', wanted);
+            const notes = await Promise.all([
+              whoIs('employee_id', args.employee_id),
+              recordAlreadyThere('project worker', wanted),
+            ]);
+            const note = notes.filter(Boolean).join(' ');
             const worker = await noted(assignProjectWorker(wanted), () => note);
             const missing = notShown({ record: worker, asked: wanted });
             const other =

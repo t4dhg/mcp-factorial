@@ -6,6 +6,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { recordAlreadyThere } from '../already-there.js';
 import * as z from 'zod';
 import { oneAtATime } from './one-at-a-time.js';
+import { goneAmong, peopleAsNamed, unknownAmong } from './people-named.js';
 import { inputArray, idParam } from '../schemas/shared.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas } from './targets.js';
@@ -149,7 +150,12 @@ export function registerTeamsTool(server: McpServer) {
               lead_ids: args.lead_ids,
               employee_ids: args.employee_ids,
             };
-            const note = await recordAlreadyThere('team', asked);
+            const notes = await Promise.all([
+              recordAlreadyThere('team', asked),
+              goneAmong(args.lead_ids, args.employee_ids),
+              unknownAmong(args.lead_ids, args.employee_ids),
+            ]);
+            const note = notes.filter(Boolean).join(' ');
             const record = await noted(createTeam({ ...asked, name: args.name }), () => note);
             return createdResponse({ what: 'Team', record, asked, note });
           }
@@ -165,15 +171,14 @@ export function registerTeamsTool(server: McpServer) {
             requireChange(asked);
             const id = args.id;
             const lists = args.employee_ids ?? args.lead_ids;
-            const names = async () => {
-              const people = [...(await getPeople())];
-              return new Map(people.map(([one, who]) => [one, displayName(who) ?? '']));
-            };
             return await updateNoted(
               { what: 'Team', asked },
               getTeam(id, { fresh: true }),
               () => updateTeam(id, asked),
-              { names: lists && names() }
+              {
+                which: unknownAmong(args.lead_ids, args.employee_ids),
+                names: lists && peopleAsNamed(),
+              }
             );
           }
 

@@ -5,6 +5,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { oneAtATime } from './one-at-a-time.js';
+import { whoIs } from './people-named.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas } from './targets.js';
 import { displayName } from '../time-off/approver.js';
@@ -213,7 +214,11 @@ export function registerEmployeesTool(server: McpServer) {
               manager_id: args.manager_id,
               location_id: args.location_id,
             };
-            const note = await employeeAlreadyThere(required);
+            const notes = await Promise.all([
+              employeeAlreadyThere(required),
+              whoIs('manager_id', args.manager_id),
+            ]);
+            const note = notes.filter(Boolean).join(' ');
             const record = await noted(createEmployee({ ...required, ...optional }), () => note);
             return createdResponse({
               what: 'Employee',
@@ -240,7 +245,8 @@ export function registerEmployeesTool(server: McpServer) {
             return await updateNoted(
               { what: 'Employee', asked: changes },
               getEmployee(id, { fresh: true }),
-              () => updateEmployee(id, changes)
+              () => updateEmployee(id, changes),
+              { which: whoIs('manager_id', args.manager_id, id) }
             );
           }
 

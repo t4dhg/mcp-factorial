@@ -128,7 +128,7 @@ let client: Client;
 let records: Record<string, Stored[]>;
 let requests: StandInRequest[];
 /** What a read of the list answers instead, if anything */
-let reading: (() => Promise<Response>) | undefined;
+let reading: ((of: string) => Promise<Response>) | undefined;
 /** Whether the answer to a write gets lost */
 let lost: boolean;
 
@@ -142,7 +142,8 @@ beforeEach(async () => {
   vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) => {
     const answer = serve(input, init);
     const { method, path, body } = requests[requests.length - 1];
-    if (method === 'GET') return reading && path !== '/api_public/credentials' ? reading() : answer;
+    if (method === 'GET')
+      return reading && path !== '/api_public/credentials' ? reading(path) : answer;
     const made = { id: '900', ...(body as object) };
     (records[path] ??= []).push(made);
     return Promise.resolve(lost ? new Response('', { status: 502 }) : Response.json(made));
@@ -217,7 +218,7 @@ describe.each(CREATIONS)(
       );
       expect(writes()).toBe(1);
       // Once: trying again would only make the creation wait
-      reading = () => Promise.resolve(Response.json({}, { status: 503 }));
+      reading = of => Promise.resolve(Response.json({}, { status: of === path ? 503 : 403 }));
       vi.stubEnv('FACTORIAL_MAX_RETRIES', '3');
       requests.length = 0;
       await callText(client, tool, args);

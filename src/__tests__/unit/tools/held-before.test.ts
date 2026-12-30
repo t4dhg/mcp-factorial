@@ -85,7 +85,7 @@ it('gives the names of who is no longer in a team, when they can be read', async
     'Team updated. Before: employee_ids 1, 2, 3 (no longer there: 1 "Ana \\"A\\" López", 2).'
   );
   expect((await teams({ employee_ids: [3, 4, 1] })).split('\n')[0]).toBe(
-    'Team updated. Before: employee_ids 3 (new: 4, 1 "Ana \\"A\\" López").'
+    'Team updated. Not in the list of employees, so check the ID: 4. Before: employee_ids 3 (new: 4, 1 "Ana \\"A\\" López").'
   );
   log = [];
   await teams({ name: 'Only the name' });

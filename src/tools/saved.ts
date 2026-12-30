@@ -8,7 +8,7 @@
 
 import { formatJson, textResponse, type ToolResult } from '../tool-utils.js';
 import { NotFoundError, WriteOutcomeUnknownError } from '../errors.js';
-import { inTime, MISLEADING_CHARACTERS, plainLine, quotedValue } from '../utils.js';
+import { inTime, MISLEADING_CHARACTERS, plainLine } from '../utils.js';
 
 /** Fields where upper and lower case mean the same */
 const ANY_CASE = new Set(['gender', 'nationality', 'country', 'email']);
@@ -62,7 +62,7 @@ interface Save {
   note?: string;
   /** The record before the update, when it could be read */
   before?: object | null;
-  /** The names of people by ID, to say who left a list or is new in it */
+  /** People by ID as an answer names them, to say who left a list or is new in it */
   names?: ReadonlyMap<string, string>;
 }
 
@@ -154,7 +154,7 @@ export function replacedBy(
       const named = (ids: unknown[]) =>
         ids.map(id => {
           const name = names?.get(String(id));
-          return name ? `${listed([id])} ${quotedValue(name)}` : listed([id]);
+          return name ? `${listed([id])} ${name}` : listed([id]);
         });
       const [out, joined] = [named(without(held, after)), named(without(after, held))];
       const changes = [
