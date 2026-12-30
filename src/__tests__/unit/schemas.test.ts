@@ -602,4 +602,17 @@ describe('parseArray', () => {
     expect(() => parseArray('Thing', item, [{ id: '1' }, { id: 2 }])).toThrow(/Thing\[1\].*id: /s);
     expect(() => parseArray('Thing', item, { id: '1' })).toThrow(/Expected an array/);
   });
+
+  it('gives the ID of the record that stops the list, and says what to do', () => {
+    const named = z.object({ id: z.string(), name: z.string() });
+    const read = (record: unknown) => () => parseArray('Thing', named, [record]);
+    expect(read({ id: '57', name: 3 })).toThrow(
+      /Thing\[0\] \(id 57\): name: .*stops the whole list.*will not help: look at that record/s
+    );
+    expect(read({ id: '2_2026-03-02', name: 3 })).toThrow(/Thing\[0\] \(id 2_2026-03-02\): /);
+    for (const record of [{ id: 'Ann 2 Other', name: 3 }, { name: 3 }, null]) {
+      expect(read(record)).toThrow(/Thing\[0\]: /);
+      expect(read(record)).not.toThrow(/Ann|\(id/);
+    }
+  });
 });

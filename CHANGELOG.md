@@ -44,6 +44,9 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- A list that stops because of one record in a form this server does not know names the ID of that record and says what to do.
+- `list_leaves`, the list and search of employees and the search for documents give the first and last name of a person whose full name is empty.
+- A search for an employee by name works when Factorial gives an email that is not text; a search by address says why it cannot.
 - `audit` and `gaps` show the hours that are missing on a Saturday or a Sunday on which the contract expects hours. Before, every weekend day counted as free: the expected total held its hours, but no day was named. `log_range` still leaves weekends out, and its preview now names such days when hours are missing and says to write them with `log_days`. `attendance_today` still writes nothing on a weekend, and now reports the missing hours.
 - The balances of time off say when Factorial no longer sends `available_days`, so that nobody reads an amount that is not there.
 - A date that is not in the form YYYY-MM-DD, such as a full time in `updated_at`, is no longer only called a day that does not exist.

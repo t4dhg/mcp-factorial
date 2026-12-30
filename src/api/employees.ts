@@ -266,18 +266,29 @@ function matching(employees: Employee[], query: string): Employee[] {
   }
   // Not the preferred name: most people have none, and it is empty for all when the others are gone
   if (words.length > 0) withField(employees, 'full_name', 'first_name', 'last_name');
-  if (addresses.length > 0) withField(employees, 'email');
-  const partsOf = ({ full_name, preferred_name, first_name, last_name, email }: Employee) =>
-    [
+  if (addresses.length > 0) {
+    withField(employees, 'email');
+    const unreadable = employees.filter(e => e.email != null && typeof e.email !== 'string');
+    if (unreadable.length > 0) {
+      throw new Error(
+        `The email of ${unreadable.length} of ${employees.length} employees is not text in Factorial's answer, so a search by address could miss somebody. Search by name instead.`
+      );
+    }
+  }
+  const addressOf = ({ email }: Employee) => withoutAccents(typeof email === 'string' ? email : '');
+  const partsOf = (employee: Employee) => {
+    const { full_name, preferred_name, first_name, last_name } = employee;
+    return [
       full_name,
       preferred_name,
       first_name,
       last_name,
-      withoutAccents(email ?? '').split('@')[0],
+      addressOf(employee).split('@')[0],
     ].flatMap(part => wordsOf(part ?? ''));
+  };
   const found = employees.filter(employee => {
     const text = partsOf(employee).join(' ');
-    const address = withoutAccents(employee.email ?? '');
+    const address = addressOf(employee);
     return (
       words.every(word => text.includes(word)) && addresses.every(part => address.includes(part))
     );

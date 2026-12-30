@@ -17,6 +17,7 @@ import {
 import * as z from 'zod';
 import type { Document, Employee } from '../schemas.js';
 import { byAccess, whoIs } from './with-people.js';
+import { displayName } from '../time-off/approver.js';
 import { buildPaginationParams, formatPaginationInfo, sliceForPagination } from '../pagination.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import {
@@ -292,7 +293,7 @@ export function registerDocumentsTool(server: McpServer) {
             const summary = result.data.map(d => ({
               id: d.id,
               name: d.filename,
-              employee: found.get(String(d.employee_id))?.full_name,
+              employee: displayName(found.get(String(d.employee_id))),
               employee_id: d.employee_id,
               ...(found.get(String(d.employee_id))?.active === false && { employee_active: false }),
               ...(leftUnsaid(found.get(String(d.employee_id))) && { employee_has_left: true }),

@@ -243,6 +243,35 @@ describe('factorial_employees search', () => {
     expect(after).toContain('This page is past the last one, so it is empty although there are');
   });
 
+  it('finds people by name when an email is not text, and does not search by address then', async () => {
+    const people = inventEmployees(3);
+    Object.assign(people[1], { email: { address: 'x@example.test' } });
+    vi.stubGlobal('fetch', standInFetch({ '/employees/employees': people }, []));
+    clearCache();
+    expect(listedIds(await search('Person 2'))).toEqual(['2']);
+    expect(await search('object')).toContain('No employees found');
+    const refused = await search('person3@example.test');
+    expect(refused).toContain('The email of 1 of 3 employees is not text');
+    expect(refused).toContain('Search by name instead.');
+    Object.assign(people[1], { email: null });
+    clearCache();
+    expect(await search('person3@example.test')).not.toContain('is not text');
+  });
+
+  it('names a person without a full name by the first and the last one', async () => {
+    expect(await search('ann three')).toMatch(/"name": ?"Ann Three"/);
+    const people = inventEmployees(2).map(person => ({
+      ...person,
+      full_name: undefined,
+      first_name: null,
+      last_name: null,
+      preferred_name: 'Person',
+    }));
+    vi.stubGlobal('fetch', standInFetch({ '/employees/employees': people }, []));
+    clearCache();
+    expect(await search('person')).toMatch(/No record of this list has: name\b/);
+  });
+
   it('puts first the person with that very name, then those whose name begins so', async () => {
     const [base] = inventEmployees(1);
     const people = [

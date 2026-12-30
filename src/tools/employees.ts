@@ -7,6 +7,7 @@ import * as z from 'zod';
 import { oneAtATime } from './one-at-a-time.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas } from './targets.js';
+import { displayName } from '../time-off/approver.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { createdResponse, noted, notShown, requireChange, updateNoted } from './saved.js';
 import { employeeAlreadyThere } from '../already-there.js';
@@ -119,7 +120,7 @@ export function registerEmployeesTool(server: McpServer) {
             });
             const summary = result.data.map(e => ({
               id: e.id,
-              name: e.full_name,
+              name: e.full_name || (displayName(e) ?? e.full_name),
               // Somebody can be found by a name that the full one does not have
               ...(args.query && e.preferred_name && { preferred_name: e.preferred_name }),
               email: e.email,

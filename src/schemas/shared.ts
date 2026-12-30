@@ -104,6 +104,11 @@ export function safeParseData<T>(schema: z.ZodSchema<T>, data: unknown): T | und
   return result.success ? result.data : undefined;
 }
 
+/** What to do about a list that cannot be given because of one record */
+const ONE_STOPS_ALL =
+  'One record in a form that this server does not know stops the whole list, so that it is not given without it. ' +
+  'Asking for the same again will not help: look at that record in Factorial, or ask for a list that leaves it out.';
+
 /**
  * Parse an array of items against a schema
  */
@@ -115,7 +120,14 @@ export function parseArray<T>(schemaName: string, itemSchema: z.ZodSchema<T>, da
     const result = itemSchema.safeParse(item);
     if (!result.success) {
       const issues = result.error.issues.map(i => `${i.path.join('.')}: ${i.message}`).join(', ');
-      throw new SchemaValidationError(`${schemaName}[${index}]`, issues, { item });
+      // Hours of a day have an ID such as 2_2026-03-02
+      const id: unknown = (item as { id?: unknown } | null)?.id;
+      const which = /^\d+(_\d{4}-\d{2}-\d{2})?$/.test(String(id)) ? ` (id ${String(id)})` : '';
+      throw new SchemaValidationError(
+        `${schemaName}[${index}]${which}`,
+        `${issues}. ${ONE_STOPS_ALL}`,
+        { item }
+      );
     }
     return result.data;
   });

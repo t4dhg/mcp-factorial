@@ -84,7 +84,7 @@ function leaveRow(
     id: leave.id,
     employee_id: leave.employee_id,
     employee_name:
-      leave.employee_full_name ?? directory.get(String(leave.employee_id))?.full_name ?? null,
+      leave.employee_full_name || displayName(directory.get(String(leave.employee_id))),
     leave_type_id: leave.leave_type_id,
     leave_type_name: typeName,
     start_on: leave.start_on,

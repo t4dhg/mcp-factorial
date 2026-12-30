@@ -206,6 +206,26 @@ describe('list_leaves approver fields', () => {
     });
   });
 
+  it('names a person without a full name by the first and the last one', async () => {
+    clearCache();
+    const at = employees.findIndex(({ id }) => id === '3');
+    employees[at] = {
+      ...employees[at],
+      full_name: null,
+      first_name: 'Ann',
+      last_name: 'Other',
+    } as never;
+    const own = leaves.findIndex(({ id }) => id === '11');
+    for (const employee_full_name of [undefined, null, '']) {
+      leaves[own] = { ...leaves[own], employee_full_name } as never;
+      clearCache();
+      const text = (await capture().handler({ action: 'list_leaves' })).content[0].text;
+      expect(rows(text).find(({ id }) => id === '11')).toMatchObject({
+        employee_name: 'Ann Other',
+      });
+    }
+  });
+
   it('says when the approver is not active, in lists, records, refusals and previews', async () => {
     const { handler } = capture();
     const ask = async (args: Record<string, unknown>) => (await handler(args)).content[0].text;

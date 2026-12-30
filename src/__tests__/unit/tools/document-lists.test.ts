@@ -56,6 +56,20 @@ describe('factorial_documents lists', () => {
   const call = async (args: Record<string, unknown>) =>
     callText(await connect(registerDocumentsTool), 'factorial_documents', args);
 
+  it('search names a person without a full name by the first and the last one', async () => {
+    const people = inventEmployees(1);
+    Object.assign(people[0], { full_name: null, first_name: 'Ann', last_name: 'Other' });
+    const records = {
+      '/employees/employees': people,
+      '/documents/folders': [],
+      '/documents/documents': [document(1, 1, '10')],
+    };
+    vi.stubGlobal('fetch', standInFetch(records, []));
+    expect(await call({ action: 'search', employee_name: 'ann other' })).toMatch(
+      /"employee": ?"Ann Other"/
+    );
+  });
+
   it('get_by_employee says how many documents there are and returns the next page', async () => {
     const first = await call({ action: 'get_by_employee', employee_id: 1 });
     expect(listedIds(first)).toEqual(range(1, 100));
