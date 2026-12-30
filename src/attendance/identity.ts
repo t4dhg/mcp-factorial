@@ -11,11 +11,12 @@
  */
 
 import { getEmployee } from '../api/employees.js';
-import { getUserLogin } from '../auth/mode.js';
+import { getUserLogin, readerKey } from '../auth/mode.js';
 import { HttpError, UnknownEmployeeError } from '../errors.js';
 import { isPossibleId, plainLine, toId, type Id } from '../utils.js';
 
-let resolvedNames = new Map<Id, string>();
+/** By who read it and the ID: a name is not shown to somebody who may not read it */
+let resolvedNames = new Map<string, string>();
 
 /**
  * The caller's employee id: the logged-in user's, or else a validated
@@ -93,7 +94,8 @@ export function isConfiguredIdentity(employeeId: Id): boolean {
  * mistyped FACTORIAL_EMPLOYEE_ID cannot silently write onto a colleague.
  */
 export async function resolveEmployeeName(employeeId: Id): Promise<string> {
-  const cached = resolvedNames.get(employeeId);
+  const key = `${readerKey()} ${employeeId}`;
+  const cached = resolvedNames.get(key);
   if (cached) return cached;
   let name: string;
   try {
@@ -115,7 +117,7 @@ export async function resolveEmployeeName(employeeId: Id): Promise<string> {
     );
   }
   if (!name) name = `employee ${employeeId}`;
-  resolvedNames.set(employeeId, name);
+  resolvedNames.set(key, name);
   return name;
 }
 

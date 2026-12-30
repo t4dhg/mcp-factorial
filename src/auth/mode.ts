@@ -43,6 +43,31 @@ export function getUserLogin(): StoredLogin | undefined {
   return readStoredLogin();
 }
 
+/**
+ * The login that reads are made with; undefined when they use the API key,
+ * which sees the whole company where a user token sees only what that user may.
+ */
+export function readLogin(): StoredLogin | undefined {
+  return process.env.FACTORIAL_API_KEY ? undefined : getUserLogin();
+}
+
+/**
+ * Whose answers may be kept together: what one person was allowed to read may
+ * not answer the next. A new login of the same person counts as another one,
+ * because it can allow less.
+ */
+export function readerKey(): string {
+  try {
+    const login = readLogin();
+    return login
+      ? `login ${login.employee_id} of ${login.api_origin ?? ''} at ${login.obtained_at}`
+      : 'key';
+  } catch {
+    // The request says what is wrong with the settings or the login file
+    return 'unreadable';
+  }
+}
+
 export type WriteActor = { kind: 'user'; login: StoredLogin } | { kind: 'company' };
 
 /**

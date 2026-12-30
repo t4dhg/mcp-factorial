@@ -7,7 +7,7 @@
 import { isDeepStrictEqual } from 'node:util';
 import { credentialedFetch } from './credentialed-fetch.js';
 import { getRequestSettings, debug, getApiKey } from './config.js';
-import { getUserLogin, LOGIN_COMMAND, LoginRequiredError, writeActor } from './auth/mode.js';
+import { LOGIN_COMMAND, LoginRequiredError, readLogin, writeActor } from './auth/mode.js';
 import { getUserAccessToken } from './auth/user-token.js';
 import { unknownOutcome } from './cache.js';
 import {
@@ -218,7 +218,7 @@ async function credentialFor(method: HttpMethod, rejected?: string): Promise<Cre
     if (writeActor().kind === 'user') return userCredential();
     return { kind: 'company', headers: { 'x-api-key': getApiKey() } };
   }
-  if (!process.env.FACTORIAL_API_KEY && getUserLogin()) return userCredential();
+  if (readLogin()) return userCredential();
   return { kind: 'company', headers: { 'x-api-key': getApiKey() } };
 }
 

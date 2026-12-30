@@ -25,6 +25,7 @@ import {
   getTrainingSession,
   getLeaveTypeNames,
 } from '../api/index.js';
+import { readerKey } from '../auth/mode.js';
 import { cache } from '../cache.js';
 import { inTime, MISLEADING_CHARACTERS, quotedValue, type Id, toId } from '../utils.js';
 import type { OperationName } from '../write-safety.js';
@@ -292,13 +293,15 @@ function isOther(one: Fact, other: Fact): boolean {
 
 /** What the last questions showed, to say it when the record was another by the time it was confirmed */
 const shown = new Map<string, { facts: Fact[]; at: number }>();
+/** By who read it too: what one login was shown is not told to the next */
+const shownKey = (operation: OperationName, id: Id): string => `${readerKey()} ${operation} ${id}`;
 const MOST_SHOWN = 100;
 /** After this, a confirmation is hardly the answer to that question any more */
 const SHOWN_FOR_MS = 60 * 60_000;
 
 /** Forget what the question about a record showed, because a later preview showed it again */
 export const forgetQuestion = (operation: OperationName, id: Id): void => {
-  shown.delete(`${operation} ${id}`);
+  shown.delete(shownKey(operation, id));
 };
 
 /** Forget what the questions showed (tests) */
@@ -325,7 +328,7 @@ export async function aboutTarget(
 ): Promise<string> {
   const target = TARGETS[operation];
   if (!target) return question;
-  const key = `${operation} ${id}`;
+  const key = shownKey(operation, id);
   shown.delete(key);
   let line: string;
   try {
@@ -347,7 +350,7 @@ export async function aboutTarget(
  * The change does not wait for it long.
  */
 export async function whatItWas(operation: OperationName, id: Id): Promise<string> {
-  const asked = shown.get(`${operation} ${id}`);
+  const asked = shown.get(shownKey(operation, id));
   const now = await factsOf(operation, id, CHANGE_WAIT_MS).catch(() => null);
   if (now === null) return 'What it was could not be read.';
   const was = `It was: ${inWords(now)}.`;

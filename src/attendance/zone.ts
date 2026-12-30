@@ -36,14 +36,20 @@ const NO_ZONE = '';
 
 /** The IANA zone of the employee's location; undefined when it cannot be told */
 async function zoneOf(employeeId: Id): Promise<string | undefined> {
-  let key: string | undefined;
+  let keep = (_zone: string, _ttl: number): void => {};
   try {
     const { location_id } = await getEmployee(employeeId);
     if (!location_id) return undefined;
     // Under `locations`, so that a change of a location clears it
-    key = `locations:zone:${location_id}`;
+    const key = `locations:zone:${location_id}`;
     const known = cache.get<string>(key);
     if (known !== undefined) return known || undefined;
+    const { generation } = cache;
+    keep = (zone, ttl) => {
+      // As `cached()` does: not what another login read, or what a write overtook
+      cache.checkReader();
+      if (cache.generation === generation) cache.set(key, zone, ttl);
+    };
     const { timezone } = await fetchOne<Location>(
       endpointWithId(ENDPOINTS.locations, validateId(toId(location_id), 'location')),
       { timeout: ZONE_TIMEOUT_MS, noRetry: true }
@@ -51,7 +57,7 @@ async function zoneOf(employeeId: Id): Promise<string | undefined> {
     if (timezone) {
       // Throws a RangeError for a name that is not a zone
       new Intl.DateTimeFormat('en-GB', { timeZone: timezone });
-      cache.set(key, timezone, CACHE_TTL.locations);
+      keep(timezone, CACHE_TTL.locations);
       return timezone;
     }
   } catch (error) {
@@ -60,7 +66,7 @@ async function zoneOf(employeeId: Id): Promise<string | undefined> {
       error: error instanceof Error ? error.name : 'unknown',
     });
   }
-  if (key) cache.set(key, NO_ZONE, NO_ZONE_TTL_MS);
+  keep(NO_ZONE, NO_ZONE_TTL_MS);
   return undefined;
 }
 

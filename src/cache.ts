@@ -4,6 +4,7 @@
  * Reduces API calls by caching frequently accessed data.
  */
 
+import { readerKey } from './auth/mode.js';
 import { debug } from './config.js';
 import { WriteOutcomeUnknownError } from './errors.js';
 
@@ -41,6 +42,7 @@ export class CacheManager {
   private cleanupInterval: ReturnType<typeof setInterval> | null = null;
   /** Grows each time something is invalidated, so a read that began before is not kept */
   generation = 0;
+  private reader: string | undefined;
 
   constructor() {
     // Run cleanup every minute
@@ -64,11 +66,19 @@ export class CacheManager {
     return `${resource}:${sortedParams}`;
   }
 
+  /** Forget everything when the reads are made with another login than before */
+  checkReader(): void {
+    const reader = readerKey();
+    if (this.reader !== undefined && this.reader !== reader) this.clear();
+    this.reader = reader;
+  }
+
   /**
    * Get a value from the cache
    * @returns The cached value or undefined if not found/expired
    */
   get<T>(key: string): T | undefined {
+    this.checkReader();
     const entry = this.cache.get(key);
     if (!entry) {
       return undefined;
@@ -91,6 +101,7 @@ export class CacheManager {
    * @param ttlMs - Time to live in milliseconds
    */
   set<T>(key: string, data: T, ttlMs: number = CACHE_TTL.default): void {
+    this.checkReader();
     this.cache.set(key, {
       data,
       expiresAt: Date.now() + ttlMs,
@@ -208,7 +219,8 @@ export async function cached<T>(
 
   const { generation } = cache;
   const data = await fetcher();
-  // A write finished meanwhile: this answer may be from before it
+  cache.checkReader();
+  // A write finished meanwhile, or the login changed: this answer may be from before
   if (cache.generation === generation) cache.set(key, data, ttlMs);
   return data;
 }
