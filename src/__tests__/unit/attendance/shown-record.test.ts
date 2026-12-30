@@ -19,6 +19,7 @@ let leave: Record<string, unknown>;
 let shiftStatus: number;
 let approver: string;
 let gone: Record<string, Record<string, unknown>>;
+let personStatus = 200;
 let openStatus: number;
 let leaves: Record<string, unknown>[];
 let worked: Record<string, unknown>[];
@@ -32,6 +33,7 @@ beforeEach(() => {
   shiftStatus = 200;
   approver = '4';
   gone = {};
+  personStatus = 200;
   openStatus = 200;
   leaves = [];
   worked = [];
@@ -93,7 +95,7 @@ beforeEach(() => {
     if (path.startsWith('/employees/employees/')) {
       return Promise.resolve(
         Response.json(people.find(person => person.id === id) ?? {}, {
-          status: Number(id) > 4 ? 404 : 200,
+          status: Number(id) > 4 ? 404 : personStatus,
         })
       );
     }
@@ -334,6 +336,10 @@ it.each([
   ],
   ['create', { date: '2026-03-03', clock_in: '09:00', clock_out: '13:00' }],
   ['update', { id: 555, date: '2026-03-03' }],
+  ['clock_in', { date: '2026-03-03', time: '09:00' }],
+  ['clock_in', {}],
+  ['clock_out', {}],
+  ['create_edit_request', { date: '2026-03-03', clock_in: '09:00', reason: 'forgot' }],
 ])('%s: the token is refused when the person has left since', async (action, more) => {
   const { preview, answer } = await confirmed({ action, employee_id: 3, ...more }, () => {
     gone = { 3: { terminated_on: '2026-03-02' } };
@@ -342,6 +348,91 @@ it.each([
   expect(answer).toContain('The plan changed');
   expect(answer).toContain('The last day of this person at the company is 2026-03-02');
   expect(writes).toEqual([]);
+});
+
+it.each([
+  ['update', { id: 555, clock_out: '16:00' }],
+  ['update', { id: 555, reference_date: '2026-03-02' }],
+  ['clock_out', { date: '2026-03-02', time: '17:00' }],
+  [
+    'create_edit_request',
+    { request_type: 'delete_shift', attendance_shift_id: 555, reason: 'entered twice' },
+  ],
+])('%s: the day of the shift is compared with the last day of the person', async (action, more) => {
+  if (action === 'clock_out') {
+    shift.clock_out = null;
+    open = [{ ...shift, status: 'opened' }];
+  }
+  const args = { action, employee_id: 3, ...more };
+  const { preview, answer } = await confirmed(args, () => {
+    gone = { 3: { terminated_on: '2026-02-27' } };
+  });
+  expect(preview).toMatch(TOKEN);
+  expect(preview).not.toContain('The last day of this person');
+  expect(answer).toContain('The plan changed');
+  expect(answer).toContain('The last day of this person at the company is 2026-02-27');
+  expect(answer).toContain('could be read only one of the two times');
+  expect(writes).toEqual([]);
+});
+
+it('an edit request that was filed says that the day is after the last one', async () => {
+  gone = { 3: { terminated_on: '2026-02-27' } };
+  const args = { date: '2026-03-02', clock_in: '09:00', reason: 'forgot' };
+  const { answer } = await confirmed(
+    { action: 'create_edit_request', employee_id: 3, ...args },
+    () => {}
+  );
+  expect(answer).toContain('Edit request 9 filed');
+  expect(answer).toContain('The last day of this person at the company is 2026-02-27');
+});
+
+it('takes a shift that ends after midnight as one of the day on which it began', async () => {
+  gone = { 3: { terminated_on: '2026-03-02' } };
+  Object.assign(shift, { clock_in: '22:00', clock_out: null });
+  open = [{ ...shift, status: 'opened' }];
+  const args = { action: 'clock_out', employee_id: 3, date: '2026-03-03', time: '06:00' };
+  const { preview } = await confirmed(args, () => {});
+  expect(preview).toContain('closing shift 555');
+  expect(preview).not.toContain('The last day of this person');
+  expect(writes).toHaveLength(1);
+});
+
+it.each([
+  ['update', { id: 555 }],
+  ['create', { date: '2026-03-02', clock_in: '09:00', clock_out: '17:00' }],
+])('%s: the day that the shift counts for is compared too', async (action, more) => {
+  gone = { 3: { seniority_calculation_date: '2026-03-02', terminated_on: '2026-03-02' } };
+  const said = async (reference_date: string) =>
+    (await confirmed({ action, employee_id: 3, ...more, reference_date }, () => {})).preview;
+  const [before, same, after] = [
+    await said('2026-03-01'),
+    await said('2026-03-02'),
+    await said('2026-03-03'),
+  ];
+  expect(before).toContain('seniority of this person from 2026-03-02');
+  expect(before).not.toContain('The last day');
+  expect(same).not.toMatch(/seniority of|The last day/);
+  expect(after).toContain('The last day of this person at the company is 2026-03-02');
+  expect(after).not.toContain('seniority of');
+});
+
+it('refuses once, with the reason, when the person could be read only once', async () => {
+  const args = { action: 'clock_in', employee_id: 3 };
+  const { answer } = await confirmed(args, () => (personStatus = 403));
+  expect(writes).toEqual([]);
+  expect(answer).toContain('could not be read');
+  expect(answer).toContain('could be read only one of the two times');
+});
+
+it('says after the own entry of a past day that it is after the last day, and not when clocking in now', async () => {
+  gone = { 1: { terminated_on: '2026-02-27' } };
+  const client = await connect(registerAttendanceTool);
+  const own = { action: 'clock_in', employee_id: 1 };
+  const past = { ...own, date: '2026-03-02', time: '09:00' };
+  const words = 'The last day of this person at the company is 2026-02-27';
+  expect(await callText(client, 'factorial_attendance', past)).toContain(words);
+  expect(await callText(client, 'factorial_attendance', own)).not.toContain(words);
+  expect(writes).toHaveLength(2);
 });
 
 describe.each([

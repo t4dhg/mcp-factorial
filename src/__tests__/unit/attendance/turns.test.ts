@@ -346,11 +346,11 @@ describe('a record that is already there', () => {
     expect(await ask({ ...clockIn, action: 'clock_out' })).not.toContain('at that time');
   });
 
-  it('is not what a clock-in of now was refused for', async () => {
+  it('may be why a clock-in of now was refused, because its preview reads the person', async () => {
     const token = tokenOf(await ask({ action: 'clock_in' }));
     const text = await ask({ action: 'clock_in', observations: 'A', confirmation_token: token });
     expect(text).toContain('The plan changed');
-    expect(text).not.toContain('could be read only one of the two times');
+    expect(text).toContain('could be read only one of the two times');
   });
 
   it('is asked for once, and not for long', async () => {

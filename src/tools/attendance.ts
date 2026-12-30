@@ -626,10 +626,12 @@ export function registerAttendanceTool(server: McpServer) {
             };
             const refused = refusalOf(CreateShiftInputSchema.safeParse(input));
             if (refused) return textResponse(refused);
+            // The day that it counts for can be another one
+            const [first, last] = [args.date, input.reference_date ?? args.date].sort();
             const [there, clock, employment] = await Promise.all([
               shiftAlreadyThere({ ...input, date: args.date }),
               clockOf(employeeId, arrived),
-              employmentNote(employeeId, args.date, args.date, { fresh: true }),
+              employmentNote(employeeId, first, last, { fresh: true }),
             ]);
             const note = [
               notWorkedYet(clock, arrived, { ...input, date: args.date }),
@@ -681,13 +683,14 @@ export function registerAttendanceTool(server: McpServer) {
               clock_in: clock_in ?? keptTime(existing.clock_in, existing.date, date),
               clock_out: clock_out ?? keptTime(existing.clock_out, existing.date, date),
             };
-            const [there, clock, employment] = moved
-              ? await Promise.all([
-                  shiftAlreadyThere(then, args.id),
-                  clockOf(employeeId, arrived),
-                  date && employmentNote(employeeId, date, date, { fresh: true }),
-                ])
-              : [];
+            // The day that it counts for can be another one
+            const [first, last] = [then.date, input.reference_date ?? then.date].sort();
+            const [there, clock, employment] = await Promise.all([
+              moved && shiftAlreadyThere(then, args.id),
+              moved && clockOf(employeeId, arrived),
+              (moved ?? input.reference_date) &&
+                employmentNote(employeeId, first, last, { fresh: true }),
+            ]);
             const ahead = [clock && notWorkedYet(clock, arrived, then), employment, there]
               .map(text => text && `\n\n${text}`)
               .join('');
@@ -866,24 +869,35 @@ export function registerAttendanceTool(server: McpServer) {
             // Said, and not bound to the token: it never decides what is written
             const open =
               args.action === 'clock_in' && !declared ? await openAlready(employeeId) : '';
+            const isOwnNow =
+              !declared &&
+              isConfiguredIdentity(employeeId) &&
+              args.confirmation_token === undefined;
             // Somebody else's clock-out has a preview, so it says what is open
             const closesNow =
-              args.action === 'clock_out' &&
-              !declared &&
-              (!isConfiguredIdentity(employeeId) || args.confirmation_token !== undefined)
+              args.action === 'clock_out' && !declared && !isOwnNow
                 ? await openToClose(employeeId)
                 : '';
-            const note = (there || open) && `\n\n${there || open}`;
             // The clock at the person's location, which is the one Factorial shows
             let moment = `${args.date} ${args.time}`;
+            // A shift that ends after midnight is one of the day on which it began
+            let day = openShift?.date ?? args.date;
             if (!declared) {
               const clock = await clockOf(employeeId, now);
               moment = `${clock.today} ${clock.time} in ${clock.zone}`;
+              day = clock.today;
             }
+            // Not for one's own clocking now, which waits for as little as possible
+            const employment =
+              day && !isOwnNow ? await employmentNote(employeeId, day, day, { fresh: true }) : '';
+            const note = [there || open, employment]
+              .filter(Boolean)
+              .map(text => `\n\n${text}`)
+              .join('');
             const gate = requireTargetConfirmation({
               operation: args.action,
               employeeId,
-              readsWhatIsThere: declared === (args.action === 'clock_in'),
+              readsWhatIsThere: true,
               // Bound to the person, the payload and the declared moment (if any), not the second.
               fingerprint: payloadFingerprint({
                 action: args.action,
@@ -894,6 +908,7 @@ export function registerAttendanceTool(server: McpServer) {
                 ...(replaces && { shown: closing ? boundShift(closing) : null }),
                 there,
                 closesNow,
+                employment,
               }),
               preview:
                 `${verb} ${name} (${employeeId}) ${declared ? moment : `now (${moment}); what is recorded is the moment of the confirming call`}` +
@@ -1151,11 +1166,14 @@ export function registerAttendanceTool(server: McpServer) {
                       args.clock_out ?? keptTime(changed?.clock_out, changed?.date, args.date),
                   })
                 : '';
+            const employment = day
+              ? await employmentNote(employeeId, day, day, { fresh: true })
+              : '';
             const gate = requireTargetConfirmation({
               operation: 'create_edit_request',
               employeeId,
               readsWhatIsThere: true,
-              fingerprint: payloadFingerprint({ input, shift: shiftNow.bound, there }),
+              fingerprint: payloadFingerprint({ input, shift: shiftNow.bound, there, employment }),
               preview:
                 `File an edit timesheet request for ${name} (${employeeId}): ${requestType}` +
                 (args.date ? ` on ${args.date}` : '') +
@@ -1171,6 +1189,7 @@ export function registerAttendanceTool(server: McpServer) {
                   : `Observations: ${JSON.stringify(args.observations)}\n`) +
                 'A person approves this request in Factorial and is notified of it.' +
                 (early && `\n${early}`) +
+                (employment && `\n${employment}`) +
                 (there && `\n${there}`),
               token: args.confirmation_token,
               always: true,
@@ -1179,7 +1198,7 @@ export function registerAttendanceTool(server: McpServer) {
             const created = await createEditTimesheetRequest(input);
             return textResponse(
               `Edit request ${created.id} filed for ${name} (${employeeId}). ` +
-                `It takes effect only once someone approves it in Factorial.${unsavedNote(created, input)}${early && `\n\n${early}`}${there && `\n\n${there}`}\n\n` +
+                `It takes effect only once someone approves it in Factorial.${unsavedNote(created, input)}${early && `\n\n${early}`}${employment && `\n\n${employment}`}${there && `\n\n${there}`}\n\n` +
                 asJson(created)
             );
           }
