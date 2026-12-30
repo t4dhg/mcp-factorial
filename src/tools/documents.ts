@@ -63,6 +63,19 @@ function sizeNote(saved: DownloadedDocument[]): string {
   );
 }
 
+/** Files of documents that were deleted in Factorial, which goes on giving them */
+function deletedNote(saved: DownloadedDocument[]): string {
+  const deleted = saved
+    .filter(r => r.document.deleted_at)
+    .map(
+      r =>
+        `document ${r.document.id}, ${quoted(basename(r.path))}: deleted ${quoted(r.document.deleted_at)}`
+    );
+  return deleted.length > 0
+    ? `\n\nDeleted in Factorial, so perhaps replaced or wrong:\n${deleted.join('\n')}`
+    : '';
+}
+
 /** The folder a list was narrowed to, for its heading */
 const inFolder = (id: Id | undefined): string => (id === undefined ? '' : ` in folder ${id}`);
 
@@ -272,7 +285,7 @@ export function registerDocumentsTool(server: McpServer) {
                 ? `\n\n${failures.length} payslip(s) were not saved:\n${failures.join('\n')}`
                 : '';
             return textResponse(
-              `Downloaded ${downloaded.length} payslips${only && `${only}, of the ${found} there are`}:\n\n${paths}${renamedNote(downloaded)}${sizeNote(downloaded)}${failureNote}`
+              `Downloaded ${downloaded.length} payslips${only && `${only}, of the ${found} there are`}:\n\n${paths}${renamedNote(downloaded)}${sizeNote(downloaded)}${deletedNote(downloaded)}${failureNote}`
             );
           }
 
@@ -282,7 +295,7 @@ export function registerDocumentsTool(server: McpServer) {
               return textResponse('Error: output_dir is required for downloads');
             const saved = await downloadEmployeeDocument(args.id, args.output_dir);
             return textResponse(
-              `Downloaded document to: ${saved.path}${renamedNote([saved])}${sizeNote([saved])}`
+              `Downloaded document to: ${saved.path}${renamedNote([saved])}${sizeNote([saved])}${deletedNote([saved])}`
             );
           }
         }

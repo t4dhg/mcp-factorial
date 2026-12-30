@@ -1,5 +1,16 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, readFileSync, statSync, writeFileSync, rmSync } from 'node:fs';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import {
+  chmodSync,
+  mkdirSync,
+  renameSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+  rmSync,
+} from 'node:fs';
+import * as fsPromises from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import * as path from 'node:path';
 import {
@@ -347,6 +358,174 @@ describe('Utils', () => {
       const second = await writeWithoutOverwriting(target, Buffer.from('two'));
 
       expect(path.basename(second)).toBe('README (1)');
+    });
+
+    describe('when the disk fails in the middle', () => {
+      /** Every file takes three bytes and then fails, as on a full disk */
+      const handles = async () => {
+        const probe = await fsPromises.open(path.join(dir, 'probe'), 'w');
+        await probe.close();
+        rmSync(path.join(dir, 'probe'));
+        return Object.getPrototypeOf(probe) as fsPromises.FileHandle;
+      };
+      const fail = async (after?: (file: fsPromises.FileHandle) => void) => {
+        const handle = await handles();
+        vi.spyOn(handle, 'writeFile').mockImplementation(async function (
+          this: fsPromises.FileHandle
+        ) {
+          await this.write('cut');
+          after?.(this);
+          throw Object.assign(new Error('ENOSPC: no space left'), { code: 'ENOSPC' });
+        });
+      };
+
+      afterEach(() => {
+        vi.restoreAllMocks();
+      });
+
+      it('leaves no part of the file, and nothing else is touched', async () => {
+        const target = path.join(dir, 'payslip.pdf');
+        writeFileSync(target, 'an older one');
+        await fail();
+        await expect(writeWithoutOverwriting(target, Buffer.from('whole'))).rejects.toThrow(
+          'The file could not be written to the disk (ENOSPC). Nothing was saved.'
+        );
+        expect(readdirSync(dir)).toEqual(['payslip.pdf']);
+        expect(readFileSync(target, 'utf8')).toBe('an older one');
+      });
+
+      it('says that nothing is left when somebody else has taken the part away', async () => {
+        const target = path.join(dir, 'payslip.pdf');
+        await fail(() => rmSync(target));
+        await expect(writeWithoutOverwriting(target, Buffer.from('whole'))).rejects.toThrow(
+          'Nothing was saved.'
+        );
+      });
+
+      it('does not take away a file that another program put there', async () => {
+        const target = path.join(dir, 'payslip.pdf');
+        await fail(() => {
+          writeFileSync(path.join(dir, 'other'), 'of somebody else');
+          renameSync(path.join(dir, 'other'), target);
+        });
+        await expect(writeWithoutOverwriting(target, Buffer.from('whole'))).rejects.toThrow(
+          'A part of it may be left at'
+        );
+        expect(readFileSync(target, 'utf8')).toBe('of somebody else');
+      });
+
+      it('closes the file, and hides no error when that fails', async () => {
+        const closed = vi.fn();
+        await fail(file => {
+          const close = file.close.bind(file);
+          file.close = async () => {
+            closed();
+            await close();
+            throw Object.assign(new Error('EIO'), { code: 'EIO' });
+          };
+        });
+        const target = path.join(dir, 'payslip.pdf');
+        await expect(writeWithoutOverwriting(target, Buffer.from('whole'))).rejects.toThrow(
+          '(ENOSPC). Nothing was saved.'
+        );
+        expect(closed).toHaveBeenCalledTimes(1);
+        expect(readdirSync(dir)).toEqual([]);
+      });
+
+      it('removes nothing when it cannot tell whose file is there', async () => {
+        const target = path.join(dir, 'payslip.pdf');
+        await fail();
+        vi.spyOn(await handles(), 'stat').mockRejectedValue(new Error('EIO'));
+        await expect(writeWithoutOverwriting(target, Buffer.from('whole'))).rejects.toThrow(
+          `A part of it may be left at ${JSON.stringify(target)}: look at that file before you use it.`
+        );
+        expect(readdirSync(dir)).toEqual(['payslip.pdf']);
+      });
+
+      it('takes away a file that has another number once it holds something', async () => {
+        await fail();
+        const handle = await handles();
+        const stat = handle.stat as (options: object) => Promise<{ size: bigint; ino: bigint }>;
+        vi.spyOn(handle, 'stat').mockImplementation(async function (
+          this: fsPromises.FileHandle,
+          options?: object
+        ) {
+          const found = await stat.call(this, options ?? {});
+          if (Number(found.size) === 0) found.ino = -6n;
+          return found as never;
+        });
+        await expect(
+          writeWithoutOverwriting(path.join(dir, 'payslip.pdf'), Buffer.from('whole'))
+        ).rejects.toThrow('Nothing was saved.');
+        expect(readdirSync(dir)).toEqual([]);
+      });
+
+      it('does not say that nothing is left on a disk that is gone', async () => {
+        const target = path.join(dir, 'disk', 'payslip.pdf');
+        mkdirSync(path.join(dir, 'disk'));
+        await fail(() => renameSync(path.join(dir, 'disk'), path.join(dir, 'pulled')));
+        await expect(writeWithoutOverwriting(target, Buffer.from('whole'))).rejects.toThrow(
+          `A part of it may be left at ${JSON.stringify(target)}: `
+        );
+      });
+
+      it.each([true, false])('nor when another disk is in its place, empty: %s', async empty => {
+        await fail(file => {
+          const stat = file.stat.bind(file) as (options: object) => Promise<{ dev: bigint }>;
+          file.stat = (async (options: object) => {
+            const found = await stat(options);
+            found.dev += 1n;
+            return found;
+          }) as never;
+          if (empty) rmSync(path.join(dir, 'payslip.pdf'));
+        });
+        await expect(
+          writeWithoutOverwriting(path.join(dir, 'payslip.pdf'), Buffer.from('whole'))
+        ).rejects.toThrow('A part of it may be left at');
+        expect(readdirSync(dir)).toHaveLength(empty ? 0 : 1);
+      });
+
+      it('takes the file away when only its closing fails', async () => {
+        const handle = await handles();
+        vi.spyOn(handle, 'writeFile').mockImplementation(async function (
+          this: fsPromises.FileHandle
+        ) {
+          await this.write('whole');
+          const close = this.close.bind(this);
+          this.close = async () => {
+            await close();
+            throw Object.assign(new Error('EDQUOT'), { code: 'EDQUOT' });
+          };
+        });
+        await expect(
+          writeWithoutOverwriting(path.join(dir, 'payslip.pdf'), Buffer.from('whole'))
+        ).rejects.toThrow('(EDQUOT). Nothing was saved.');
+        expect(readdirSync(dir)).toEqual([]);
+      });
+
+      // A folder that takes no change does not stop the root user, nor Windows
+      const unstoppable = process.platform === 'win32' || process.getuid?.() === 0;
+      it.skipIf(unstoppable)('names the part that it cannot remove', async () => {
+        const target = path.join(dir, 'pay "slip".pdf');
+        await fail(() => chmodSync(dir, 0o500));
+        await expect(writeWithoutOverwriting(target, Buffer.from('whole'))).rejects.toThrow(
+          `(ENOSPC). A part of it is left at ${JSON.stringify(target)}: do not use it, and delete it.`
+        );
+        chmodSync(dir, 0o700);
+      });
+
+      it.skipIf(unstoppable)(
+        'does not say that nothing is left when the disk is silent',
+        async () => {
+          const target = path.join(dir, 'payslip.pdf');
+          await fail(() => chmodSync(dir, 0o000));
+          await expect(writeWithoutOverwriting(target, Buffer.from('whole'))).rejects.toThrow(
+            'A part of it may be left at'
+          );
+          chmodSync(dir, 0o700);
+          expect(readdirSync(dir)).toEqual(['payslip.pdf']);
+        }
+      );
     });
   });
 });

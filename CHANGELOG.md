@@ -217,6 +217,8 @@ What may need a change in how you use the server. Each point is described furthe
 - **`factorial_attendance` `audit` with `statuses` `missing` or `short` names the days it leaves out for a half day of leave.** Such a day has the status `half_day_leave` also when the other half was not worked, so the hours that `gaps` lists were not in the audit, and nothing said it. An audit narrowed to a status that no day has also no longer answers "nothing needs attention".
 - **`factorial_attendance` `list` says when a day it was given is not one.** Factorial takes a day in `updated_at`. A date with a time was sent and not checked, though the heading said that the list was narrowed to it. The same holds for `start_on` and `end_on`.
 - **A creation or another POST, such as an approval, that Factorial answers with 404 no longer says that the requested record may not exist.** What is missing is a record that the request names, or the request itself.
+- **A download that the disk cuts short leaves no file.** With a full disk the start of a payslip stayed in the folder under the name of the whole one. The part is removed and the answer says that nothing was saved, or where a part is or may be left when it cannot be removed.
+- **A downloaded document that was deleted in Factorial is named as deleted.** Factorial goes on giving such a document, and `download_payslips` saved it among the others without a word.
 
 ### Added
 

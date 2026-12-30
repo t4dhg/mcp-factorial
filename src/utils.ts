@@ -6,6 +6,7 @@
 
 import { homedir } from 'node:os';
 import * as path from 'node:path';
+import type { BigIntStats } from 'node:fs';
 
 /**
  * The ID of a record: a number when that holds it exactly, or else its digits.
@@ -200,6 +201,30 @@ export function resolveSafeOutputPath(
 }
 
 /**
+ * Take away the start of a file that a full disk cut short, unless another
+ * program has put a file of its own under the name, and say in a sentence what
+ * is there now.
+ */
+async function removePart(file: string, made: BigIntStats | null): Promise<string> {
+  const fs = await import('fs/promises');
+  const doubt = `A part of it may be left at ${quotedValue(file)}: look at that file before you use it.`;
+  if (!made) return doubt;
+  try {
+    const there = await fs.lstat(file, { bigint: true });
+    if (there.ino !== made.ino || there.dev !== made.dev) return doubt;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') return doubt;
+    // Of a disk that was pulled out nothing is there either, and the part is still on it
+    const folder = await fs.stat(path.dirname(file), { bigint: true }).catch(() => null);
+    return folder?.dev === made.dev ? 'Nothing was saved.' : doubt;
+  }
+  return fs.rm(file, { force: true }).then(
+    () => 'Nothing was saved.',
+    () => `A part of it is left at ${quotedValue(file)}: do not use it, and delete it.`
+  );
+}
+
+/**
  * Write a file, picking a free name rather than replacing an existing one
  *
  * Downloaded filenames come from tenant-controlled metadata, so a download can
@@ -210,7 +235,8 @@ export function resolveSafeOutputPath(
  * @param preferredPath - Where the file should go if nothing is there
  * @param buffer - File contents
  * @returns The path actually written
- * @throws Error if no free name is found, or on any non-EEXIST write failure
+ * @throws Error if no free name is found, or on any other failure. What was
+ *   written of the file by then is removed.
  */
 export async function writeWithoutOverwriting(
   preferredPath: string,
@@ -226,13 +252,38 @@ export async function writeWithoutOverwriting(
     const candidate =
       attempt === 0 ? preferredPath : path.join(directory, `${stem} (${attempt})${extension}`);
 
+    let file;
     try {
       // A payslip or a contract is for the person who asked for it, and not for
       // every account of the computer.
-      await fs.writeFile(candidate, buffer, { flag: 'wx', mode: 0o600 });
-      return candidate;
+      file = await fs.open(candidate, 'wx', 0o600);
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
+      continue;
+    }
+
+    // Which file it is. Asked again after each step, because some disks (exFAT)
+    // give a file another number once it holds something, and a closed one says nothing.
+    let made: BigIntStats | null = null;
+    const identify = async () => {
+      made = await file.stat({ bigint: true }).catch(() => made);
+    };
+    try {
+      await file.writeFile(buffer);
+      await identify();
+      await file.close();
+      return candidate;
+    } catch (error) {
+      // A full disk leaves the start of the file under the name of the whole one.
+      // It was made here, by this call, so it is this call that takes it away,
+      // unless another program has put a file of its own under the name.
+      await identify();
+      await file.close().catch(() => undefined);
+      const left = await removePart(candidate, made);
+      const { code = 'unknown error' } = error as NodeJS.ErrnoException;
+      throw new Error(`The file could not be written to the disk (${code}). ${left}`, {
+        cause: error,
+      });
     }
   }
 
