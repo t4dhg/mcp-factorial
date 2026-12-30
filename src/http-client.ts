@@ -856,7 +856,7 @@ export async function fetchPage<T>(
  * caller-supplied `limit` is kept. Every list compared on 2026-12-29 said whether
  * a page follows. One that does not is read on while its total is not reached, or
  * without a total while its pages are exactly full. When the same full page comes again,
- * it is the whole list only if nothing in the answer speaks of pages.
+ * it is the whole list only if no answer so far speaks of pages.
  *
  * A list of several pages is read with `page` on every request, the first page
  * included. Without `page`, leaves and contract versions come in another order
@@ -897,6 +897,8 @@ async function readAllPages<T>(
   // The first request goes out exactly as the caller built it, so an endpoint
   // that does not page never sees `page`.
   let numbered = params.page !== undefined;
+  // Whether any answer so far spoke of pages: a later one can leave it out
+  let hasPages = false;
   for (;;) {
     const response = listIn<T>(
       await factorialRequest<unknown>(
@@ -915,9 +917,11 @@ async function readAllPages<T>(
       said === undefined &&
       response.meta?.total === undefined &&
       isDeepStrictEqual(batch, records.slice(-batch.length));
+    hasPages ||=
+      said === true || response.meta?.total !== undefined || Number(response.meta?.limit) > 0;
     if (repeated) {
-      // One that names the size of its pages has pages, and this is only the first of them
-      return Number(response.meta?.limit) > 0
+      // A list that has pages has more than the first of them
+      return hasPages
         ? { records, problem: `page ${page} was the same as the page before it` }
         : { records };
     }

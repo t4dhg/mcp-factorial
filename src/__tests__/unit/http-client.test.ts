@@ -718,6 +718,19 @@ describe('HTTP Client', () => {
         );
       });
 
+      it.each([{ has_next_page: true }, { total: 150 }, { limit: 100 }])(
+        'nor when only an earlier page said that there are pages, by %j',
+        async first => {
+          mockFetch.mockImplementation(async (url: string) => {
+            const page = Number(new URL(url).searchParams.get('page') ?? 1);
+            return Response.json({ data: ids(1, 100), ...(page === 1 && { meta: first }) });
+          });
+          await expect(fetchList('/teams/teams')).rejects.toThrow(
+            'could not be read from /teams/teams: page 2 was the same as the page before it'
+          );
+        }
+      );
+
       it('does not take the limit of the caller for a sign that a list has pages', async () => {
         [all, meta, pages] = [ids(1, 100), undefined, false];
         expect(await fetchList('/teams/teams', { params: { limit: 100 } })).toHaveLength(100);
