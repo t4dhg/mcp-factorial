@@ -190,6 +190,13 @@ export const NOT_DOCUMENTED = new Set([
   'factorial_payroll get_family',
 ]);
 
+/** Parameters that an action sends and Factorial does not save, as their descriptions say */
+export const NOT_SAVED: Record<string, readonly string[]> = {
+  'factorial_projects create_time': ['date', 'description', 'minutes'],
+  'factorial_training create_session': ['max_attendees'],
+  'factorial_training update_session': ['max_attendees'],
+};
+
 /**
  * Render one category for factorial_discover.
  *
@@ -226,7 +233,9 @@ export function formatCategory(asked: string): string {
     const doubt = NOT_DOCUMENTED.has(`factorial_${category} ${action}`)
       ? ' (Factorial does not document this request, so it may stop working)'
       : '';
-    return (taken.length > 0 ? `: ${taken.join(', ')}` : '') + doubt;
+    const lost = NOT_SAVED[`${tool} ${action}`];
+    const unsaved = lost ? ` (Factorial does not save ${lost.join(', ')})` : '';
+    return (taken.length > 0 ? `: ${taken.join(', ')}` : '') + unsaved + doubt;
   };
   return (
     `## ${cat.name}\n\n${cat.description}\n\n**Available actions**, each with the parameters it takes (* always required; send \`confirm\` only after its preview):\n` +

@@ -501,3 +501,18 @@ describe('a number whose form says that it is about a person', () => {
       expect(quote(text)).toBe(text);
   });
 });
+
+it.each([400, 422])('%i repeats the reasons of an answer that is a list', async status => {
+  const refused = async (body: unknown) => {
+    answer = () => Response.json(body, { status });
+    return (await message()).split('Validation failed')[1];
+  };
+  expect(await refused([{ message: 'Signed period', field: 'date' }])).toBe(
+    ': date: Signed period'
+  );
+  expect(await refused(['Signed period', 'Not open'])).toBe(': Signed period, Not open');
+  // What it says about a person stays out, as in any other answer
+  const person = [{ id: '7', email: 'person@example.com', message: 'Private note' }];
+  expect(await refused(person)).not.toMatch(/person@example|Private note/);
+  expect(await refused([])).toBe('');
+});

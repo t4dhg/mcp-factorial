@@ -719,9 +719,11 @@ export function formatValidationErrors(
   const unnamed = reason ? `Validation failed: ${quote(reason)}` : 'Validation failed';
   if (!errorData) return unnamed;
 
-  const { errors } = errorData;
+  // The answer can be the list itself
+  const errors: unknown = Array.isArray(errorData) ? errorData : errorData.errors;
   const tell = withoutNumbersOf(errorData);
-  if (errors) return `Validation failed: ${refusalsIn(errors, tell)}`;
+  const said = errors ? refusalsIn(errors, tell) : '';
+  if (said) return `Validation failed: ${said}`;
 
   return typeof errorData.message === 'string' && errorData.message && !isRecord(errorData)
     ? quote(tell(errorData.message))

@@ -1,5 +1,6 @@
+import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
-import { formatCategory } from '../../tools/shared.js';
+import { formatCategory, NOT_SAVED } from '../../tools/shared.js';
 
 describe('formatCategory', () => {
   it('points a narrowed attendance call at the guide and the prompts', () => {
@@ -22,5 +23,30 @@ describe('formatCategory', () => {
 
   it('takes the name of the tool, which its own list gives', () => {
     expect(formatCategory('factorial_teams')).toBe(formatCategory('teams'));
+  });
+
+  it('marks the places of a training session, which Factorial does not save', () => {
+    const marked = formatCategory('training').match(/\(Factorial does not save max_attendees\)/g);
+    expect(marked).toHaveLength(2);
+    expect(readFileSync('src/tools/training.ts', 'utf-8')).toMatch(
+      /max_attendees: z[^;]*?Not saved: Factorial has no such field/
+    );
+  });
+
+  it('marks the parameters that Factorial does not save, as their descriptions do', () => {
+    const line = (action: string) =>
+      formatCategory('projects')
+        .split('\n')
+        .find(l => l.startsWith(`- ${action}:`));
+    expect(line('create_time')).toMatch(
+      / project_worker_id\* \(Factorial does not save date, description, minutes\)$/
+    );
+    expect(line('create')).not.toContain('does not save');
+    const tool = readFileSync('src/tools/projects.ts', 'utf-8');
+    for (const name of NOT_SAVED['factorial_projects create_time']) {
+      expect(tool).toMatch(
+        new RegExp(` ${name}: z[^;]*?(?:create_time does not save it|Not saved by create_time)`)
+      );
+    }
   });
 });
