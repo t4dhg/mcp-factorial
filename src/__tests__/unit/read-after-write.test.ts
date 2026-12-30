@@ -176,3 +176,20 @@ it.each([
   await ask(write);
   expect(await ask(read)).toContain(path);
 });
+
+it.each([404, 409, 422])('reads again after a write that was refused with %i', async status => {
+  const answer = globalThis.fetch;
+  let title = 'before';
+  vi.stubGlobal('fetch', async (input: string | URL, init?: RequestInit) => {
+    if ((init?.method ?? 'GET') !== 'GET') {
+      title = 'after';
+      return Response.json({ errors: ['refused'] }, { status });
+    }
+    await answer(input, init);
+    return Response.json({ ...RECORD, id: '7', name: title });
+  });
+  expect((await api.getTeam(7)).name).toBe('before');
+  expect((await api.getTeam(7)).name).toBe('before');
+  await expect(api.updateTeam(7, { name: 'x' })).rejects.toThrow();
+  expect((await api.getTeam(7)).name).toBe('after');
+});

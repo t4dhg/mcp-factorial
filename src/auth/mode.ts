@@ -8,7 +8,7 @@
  */
 
 import { ConfigurationError, FactorialError } from '../errors.js';
-import { readStoredLogin, type StoredLogin } from './token-store.js';
+import { LoginUnseenError, readStoredLogin, type StoredLogin } from './token-store.js';
 
 export type AuthMode = 'auto' | 'api_key' | 'oauth';
 
@@ -37,10 +37,19 @@ export function getAuthMode(): AuthMode {
   );
 }
 
-/** The stored login this process may use; undefined in api_key mode or when there is none */
+/**
+ * The stored login this process may use; undefined in api_key mode or when there
+ * is none. With an API key a read also goes on when nobody can see whether there
+ * is one; `writeActor` does not.
+ */
 export function getUserLogin(): StoredLogin | undefined {
   if (getAuthMode() === 'api_key') return undefined;
-  return readStoredLogin();
+  try {
+    return readStoredLogin();
+  } catch (error) {
+    if (error instanceof LoginUnseenError && process.env.FACTORIAL_API_KEY) return undefined;
+    throw error;
+  }
 }
 
 /**
@@ -84,11 +93,26 @@ export type WriteActor = { kind: 'user'; login: StoredLogin } | { kind: 'company
  * Who the next write will be recorded under.
  *
  * @throws LoginRequiredError in oauth mode when nobody has logged in
+ * @throws ConfigurationError when nobody can see whether there is a login: with
+ *   the API key the write would go out under the company
  */
 export function writeActor(): WriteActor {
-  const login = getUserLogin();
+  const mode = getAuthMode();
+  if (mode === 'api_key') return { kind: 'company' };
+  let login: StoredLogin | undefined;
+  try {
+    login = readStoredLogin();
+  } catch (error) {
+    if (!(error instanceof LoginUnseenError)) throw error;
+    throw new ConfigurationError(
+      `${error.message} Nothing was written, because it could be recorded under the wrong account.` +
+        (mode === 'auto'
+          ? ' To write with the API key and without a login, set FACTORIAL_AUTH_MODE=api_key.'
+          : '')
+    );
+  }
   if (login) return { kind: 'user', login };
-  if (getAuthMode() === 'oauth') {
+  if (mode === 'oauth') {
     throw new LoginRequiredError(
       'FACTORIAL_AUTH_MODE is oauth and nobody has logged in, so nothing can be written. ' +
         `Run \`${LOGIN_COMMAND}\` in a terminal, then try again. Nothing was written.`

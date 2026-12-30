@@ -18,7 +18,14 @@ import {
 import { cached, CACHE_TTL } from '../cache.js';
 import { debug, endpointUrl, getApiVersion, getRequestSettings } from '../config.js';
 import { assertCallLogin } from '../auth/attribution.js';
-import { getUserLogin, LOGIN_COMMAND, loginChanged, LoginRequiredError } from '../auth/mode.js';
+import {
+  getAuthMode,
+  getUserLogin,
+  LOGIN_COMMAND,
+  loginChanged,
+  LoginRequiredError,
+} from '../auth/mode.js';
+import { readStoredLogin } from '../auth/token-store.js';
 import { isOAuth2Configured, getOAuth2AccessToken, OAUTH_ENV_ORIGIN } from '../oauth.js';
 import {
   buildPaginationParams,
@@ -206,6 +213,8 @@ function assertCanDownload(): void {
   if (!isOAuth2Configured()) {
     // After a logout in the middle of a call, that is the reason
     assertCallLogin();
+    // Nor is it known that nobody has logged in, when the file cannot be looked at
+    if (getAuthMode() !== 'api_key') readStoredLogin();
     throw new Error(
       'Document download requires OAuth2 authentication.\n\n' +
         'The Factorial API does not support document downloads with API key authentication.\n' +

@@ -9,6 +9,7 @@ import {
   utimesSync,
   writeFileSync,
   readFileSync,
+  symlinkSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -190,6 +191,48 @@ describe('user access token', () => {
     expect(message).toContain('npx -y @t4dhg/mcp-factorial login');
     expect(message).not.toContain('refresh-old');
     expect(message).not.toContain('access-old');
+  });
+
+  it('names the client secret, not the login, when the application is refused', async () => {
+    writeStoredLogin(loginWith({ expires_at: NOW - 1 }));
+    mockFetch.mockResolvedValue(tokenResponse({ error: 'invalid_client' }, 401));
+    const error = await getUserAccessToken().catch((caught: unknown) => caught as Error);
+    expect(error).not.toBeInstanceOf(LoginRequiredError);
+    expect((error as Error).message).toContain('FACTORIAL_OAUTH_CLIENT_SECRET');
+    expect((error as Error).message).not.toContain('expired or was revoked');
+    expect(readStoredLogin()?.refresh_token).toBe('refresh-old');
+  });
+
+  it.each([
+    ['refreshed', { ...loginWith(), access_token: 'access-2', refresh_token: 'refresh-2' }],
+    ['changed to another person', { ...loginWith(), employee_id: '3', refresh_token: 'refresh-3' }],
+  ])('looks first whether the login was %s when the application is refused', async (how, now) => {
+    writeStoredLogin(loginWith({ expires_at: NOW - 1 }));
+    mockFetch.mockImplementation(async () => {
+      writeStoredLogin(now);
+      return tokenResponse({ error: 'invalid_client' }, 401);
+    });
+    if (how === 'refreshed') expect(await getUserAccessToken()).toBe('access-2');
+    else
+      await expect(getUserAccessToken()).rejects.toThrow(
+        'The Factorial login of this server changed'
+      );
+  });
+
+  it('does not revoke a login whose file cannot be seen when the new token comes', async () => {
+    process.env.FACTORIAL_API_KEY = 'test-api-key';
+    writeStoredLogin(loginWith({ expires_at: NOW - 1 }));
+    mockFetch.mockImplementation(async () => {
+      // A folder on the way that is a link to itself: an error that is not "not there"
+      const loop = join(dir, 'loop');
+      symlinkSync(loop, loop);
+      process.env.FACTORIAL_TOKEN_FILE = join(loop, 'login.json');
+      return tokenResponse({ access_token: 'access-new', refresh_token: 'refresh-new' });
+    });
+    const error = await getUserAccessToken().catch((caught: unknown) => caught as Error);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toBeInstanceOf(LoginRequiredError);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
   it('keeps what a refusal says short', () => {

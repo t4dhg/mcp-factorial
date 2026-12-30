@@ -1,7 +1,7 @@
 import { inspect } from 'node:util';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { createHash } from 'node:crypto';
-import { chmodSync, existsSync, mkdtempSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { get } from 'node:http';
 import { tmpdir } from 'node:os';
@@ -732,6 +732,75 @@ describe('login', () => {
       expect(formOf(REVOKE_URL).get('token')).toBe('refresh-1');
     });
 
+    it.skipIf(process.platform === 'win32')(
+      'revokes the token of a file that others could read',
+      async () => {
+        routeFetch();
+        writeStoredLogin(stored);
+        chmodSync(tokenFilePath(), 0o644);
+        const printed: string[] = [];
+        await runLogout({ print: line => printed.push(line) });
+        expect(formOf(REVOKE_URL).get('token')).toBe('refresh-1');
+        expect(printed.join()).toContain('the token was revoked');
+        expect(existsSync(tokenFilePath())).toBe(false);
+      }
+    );
+
+    it.skipIf(process.platform === 'win32')(
+      'says that a copy goes on working when others could read the file and nothing was revoked',
+      async () => {
+        mockFetch.mockRejectedValue(new Error('offline'));
+        const printed: string[] = [];
+        for (const mode of [0o600, 0o644]) {
+          writeStoredLogin(stored);
+          chmodSync(tokenFilePath(), mode);
+          await runLogout({ print: line => printed.push(line) });
+        }
+        expect(printed[0]).toContain('nothing on this machine can do any more');
+        expect(printed[1]).toContain('revoke the access of the application in Factorial');
+        expect(printed[1]).not.toContain('can do any more');
+      }
+    );
+
+    it('says that the token of a file that is no login was not revoked', async () => {
+      writeStoredLogin(stored);
+      writeFileSync(tokenFilePath(), '{', { mode: 0o600 });
+      const printed: string[] = [];
+      await runLogout({ print: line => printed.push(line) });
+      expect(printed.join()).toContain('it was not revoked at Factorial');
+      expect(existsSync(tokenFilePath())).toBe(false);
+      expect(mockFetch).not.toHaveBeenCalled();
+    });
+
+    it.skipIf(process.platform === 'win32')(
+      'does not say that there is no login when the folder cannot be looked into',
+      async () => {
+        writeStoredLogin(stored);
+        const folder = dirname(tokenFilePath());
+        const printed: string[] = [];
+        chmodSync(folder, 0o000);
+        try {
+          await expect(runLogout({ print: line => printed.push(line) })).rejects.toThrow(
+            'cannot be reached (EACCES)'
+          );
+          expect(() => describeLogin()).toThrow('cannot be reached (EACCES)');
+          vi.stubEnv('FACTORIAL_AUTH_MODE', 'api_key');
+          vi.stubEnv('FACTORIAL_API_KEY', 'test-api-key');
+          const status = describeLogin();
+          vi.unstubAllEnvs();
+          expect(status).toContain('cannot be reached (EACCES)');
+          expect(status).toContain("under the company API key's account");
+          expect(status).not.toContain('Not logged in');
+          expect(status).toContain('A login is not used while FACTORIAL_AUTH_MODE is api_key');
+          expect(status).not.toContain('to have them recorded under your own user');
+        } finally {
+          chmodSync(folder, 0o700);
+        }
+        expect(printed).toEqual([]);
+        expect(readStoredLogin()).toEqual(stored);
+      }
+    );
+
     it('still deletes the file when Factorial cannot be reached', async () => {
       mockFetch.mockRejectedValue(new Error('offline'));
       writeStoredLogin(stored);
@@ -791,6 +860,34 @@ describe('login', () => {
       expect(status).toContain(tokenFilePath());
       expect(status).not.toContain('access-1');
       expect(status).not.toContain('refresh-1');
+    });
+
+    it('says that nothing can be written when the address is not that of the login', () => {
+      writeStoredLogin({
+        version: 1,
+        client_id: 'client-1',
+        access_token: 'access-1',
+        refresh_token: 'refresh-1',
+        expires_at: Date.now() + 1000,
+        scope: null,
+        employee_id: '2',
+        employee_name: 'Test Person',
+        email: null,
+        obtained_at: '2026-01-01T00:00:00.000Z',
+      });
+      const usual = describeLogin();
+      expect(usual).toContain('Whether Factorial still accepts this login is not checked here');
+      expect(usual).not.toContain('Nothing can be');
+      expect(usual).toContain('Reads use the login too');
+      vi.stubEnv('FACTORIAL_BASE_URL', 'https://other.example.com/api/2026-07-01/resources');
+      const moved = describeLogin();
+      vi.unstubAllEnvs();
+      expect(moved).toContain('Nothing can be read or written at present');
+      expect(moved).not.toContain('Writes are recorded');
+      expect(moved).not.toContain('Reads use');
+      expect(moved).not.toContain('Whether Factorial still accepts');
+      expect(moved).toContain('the API is now https://other.example.com');
+      expect(moved).not.toContain('refresh-1');
     });
 
     it('says writes go under the company key when there is no login', () => {

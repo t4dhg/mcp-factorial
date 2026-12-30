@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -13,6 +13,8 @@ import { LoginRequiredError } from '../../../auth/mode.js';
 import { installAttribution } from '../../../auth/attribution.js';
 import { factorialRequest, postAction } from '../../../http-client.js';
 import { createShift } from '../../../api/attendance.js';
+import { getDocumentDownloadUrls } from '../../../api/documents.js';
+import { getConfiguredEmployeeId } from '../../../attendance/identity.js';
 import {
   AuthenticationError,
   AuthorizationError,
@@ -154,6 +156,37 @@ describe('which credential a request carries', () => {
       expect(call.method).toBe('POST');
       expect(call.headers.Authorization).toBe('Bearer access-old');
       expect('x-api-key' in call.headers).toBe(false);
+    });
+
+    it('writes nothing, also not with the key, when it cannot see whether there is a login', async () => {
+      // A folder on the way that is a link to itself: an error that is not "not there"
+      const loop = join(dir, 'loop');
+      symlinkSync(loop, loop);
+      process.env.FACTORIAL_TOKEN_FILE = join(loop, 'login.json');
+      const write = () => postAction('/timeoff/leaves/approve', { id: 1 });
+      await expect(write()).rejects.toThrow('cannot be reached (ELOOP)');
+      await expect(write()).rejects.toThrow('set FACTORIAL_AUTH_MODE=api_key');
+      process.env.FACTORIAL_AUTH_MODE = 'oauth';
+      await expect(write()).rejects.toThrow(/Nothing was written(?!.*api_key)/);
+      expect(mockFetch).not.toHaveBeenCalled();
+
+      // A read with the key is the same read, whoever has logged in
+      delete process.env.FACTORIAL_AUTH_MODE;
+      mockFetch.mockResolvedValue(json({ data: [] }));
+      await factorialRequest('/teams/teams');
+      expect(getConfiguredEmployeeId()).toBeUndefined();
+      expect(apiCalls()[0].headers['x-api-key']).toBe('test-api-key');
+      await expect(getDocumentDownloadUrls(['1'])).rejects.toThrow('cannot be reached (ELOOP)');
+      // Without one it would be made with a login, if there is any
+      delete process.env.FACTORIAL_API_KEY;
+      await expect(factorialRequest('/teams/teams')).rejects.toThrow('cannot be reached (ELOOP)');
+
+      process.env.FACTORIAL_API_KEY = 'test-api-key';
+      process.env.FACTORIAL_AUTH_MODE = 'api_key';
+      mockFetch.mockResolvedValue(json({ id: '1' }));
+      await write();
+      await expect(getDocumentDownloadUrls(['1'])).rejects.toThrow('requires OAuth2');
+      expect(apiCalls()).toHaveLength(2);
     });
 
     it.each(['PUT', 'PATCH', 'DELETE'] as const)('writes %s as the user', async method => {

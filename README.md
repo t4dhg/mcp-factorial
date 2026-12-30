@@ -280,7 +280,7 @@ This server can hold both. When you have logged in, **every write goes out as yo
 - every confirmation step and every result of a write says that Factorial records it under the company API key's account, not under you;
 - `approve` and `reject` on leave requests are refused, unless the operator sets `FACTORIAL_ALLOW_COMPANY_KEY_APPROVALS=true`.
 
-A write never falls back from the login to the API key. If the login has expired and cannot be refreshed, the write fails with a message telling you to log in again.
+A write never falls back from the login to the API key. If the login has expired and cannot be refreshed, the write fails with a message telling you to log in again. It also fails when the folder of the login file cannot be reached, because the server cannot see then whether there is a login; with `FACTORIAL_AUTH_MODE=api_key` it does not look.
 
 ### Step 1: Create an OAuth application
 
@@ -663,7 +663,9 @@ src/
 
 ### "Your Factorial login has expired or was revoked"
 
-The stored login could not be refreshed. Run `npx -y @t4dhg/mcp-factorial login` again. Until you do, nothing is written: the server does not fall back to the API key for a write. `npx -y @t4dhg/mcp-factorial whoami` shows the current state.
+The stored login could not be refreshed. Run `npx -y @t4dhg/mcp-factorial login` again. Until you do, nothing is written: the server does not fall back to the API key for a write. `npx -y @t4dhg/mcp-factorial whoami` shows which login is stored, without asking Factorial whether it still accepts it.
+
+When Factorial does not accept the OAuth application instead, the error says so: an application with a client secret needs `FACTORIAL_OAUTH_CLIENT_SECRET` in the settings of the server too, not only in the terminal of the login.
 
 ### "Refused: this server is using a company API key"
 

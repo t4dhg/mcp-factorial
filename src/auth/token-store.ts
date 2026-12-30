@@ -71,22 +71,37 @@ export function tokenFilePath(): string {
 let memo:
   { path: string; ino: number; mtimeMs: number; size: number; login: StoredLogin } | undefined;
 
+/** The file cannot be looked at, so nobody knows whether there is a login */
+export class LoginUnseenError extends ConfigurationError {
+  constructor(path: string, code = 'unknown error') {
+    super(
+      `Whether there is a login cannot be seen: the file ${path} cannot be reached (${code}). ` +
+        'Check the permissions of its folder.'
+    );
+    this.name = 'LoginUnseenError';
+  }
+}
+
 /**
  * The stored login, or undefined when nobody has logged in.
  *
+ * @param loggingOut - Read it also when other users can: its token is about to be revoked
+ * @throws LoginUnseenError when the file cannot be looked at
  * @throws ConfigurationError when the file is readable by other users or is
  *   not a login this version wrote
  */
-export function readStoredLogin(): StoredLogin | undefined {
+export function readStoredLogin(loggingOut = false): StoredLogin | undefined {
   const path = tokenFilePath();
   let stats;
   try {
     stats = statSync(path);
-  } catch {
+  } catch (error) {
     memo = undefined;
-    return undefined;
+    const { code } = error as NodeJS.ErrnoException;
+    if (code === 'ENOENT' || code === 'ENOTDIR') return undefined;
+    throw new LoginUnseenError(path, code);
   }
-  if (process.platform !== 'win32' && (stats.mode & 0o077) !== 0) {
+  if (!loggingOut && process.platform !== 'win32' && (stats.mode & 0o077) !== 0) {
     throw new ConfigurationError(
       `The login file ${path} can be read by other users of this machine. ` +
         `Run: chmod 600 "${path}" and try again, or run the login command again.`

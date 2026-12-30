@@ -17,8 +17,20 @@ import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { addressSetting, debug, getBaseUrl } from '../config.js';
 import { ConfigurationError, FactorialError, neverQuote, quote } from '../errors.js';
 import { assertCallLogin, callHasWritten } from './attribution.js';
-import { getUserLogin, LOGIN_COMMAND, loginChanged, loginKey, LoginRequiredError } from './mode.js';
-import { tokenFilePath, writeStoredLogin, type StoredLogin } from './token-store.js';
+import {
+  getAuthMode,
+  getUserLogin,
+  LOGIN_COMMAND,
+  loginChanged,
+  loginKey,
+  LoginRequiredError,
+} from './mode.js';
+import {
+  readStoredLogin,
+  tokenFilePath,
+  writeStoredLogin,
+  type StoredLogin,
+} from './token-store.js';
 
 const DEFAULT_ENDPOINTS = {
   authorize: 'https://id.factorialhr.com/oauth/authorize',
@@ -113,7 +125,12 @@ export class OAuthTokenError extends FactorialError {
 
   /** True when the grant itself is dead, as opposed to the request having failed */
   get grantIsDead(): boolean {
-    return this.code === 'invalid_grant' || this.code === 'invalid_client';
+    return this.code === 'invalid_grant';
+  }
+
+  /** True when Factorial did not accept the application, which says nothing of the login */
+  get refusesClient(): boolean {
+    return this.code === 'invalid_client';
   }
 }
 
@@ -309,10 +326,12 @@ const loginRequired = (): LoginRequiredError =>
 /**
  * The stored login, if it is still the one that a request began with. Somebody
  * can log in or out while a token is refreshed: the old login may then neither
- * come back into the store, nor may its request go out as the next person.
+ * come back into the store, nor may its request go out as the next person. A
+ * file that cannot be looked at is no logout, so this reads it without the
+ * leniency of `getUserLogin`.
  */
 function sameLogin(began: StoredLogin): StoredLogin {
-  const current = getUserLogin();
+  const current = getAuthMode() === 'api_key' ? undefined : readStoredLogin();
   if (!current) throw loginRequired();
   if (loginKey(current) !== loginKey(began)) {
     throw loginChanged();
@@ -394,13 +413,22 @@ async function renew(login: StoredLogin, began: StoredLogin, rejected?: string):
       client_id: login.client_id,
     });
   } catch (error) {
-    if (error instanceof OAuthTokenError && error.grantIsDead) {
+    if (error instanceof OAuthTokenError && (error.grantIsDead || error.refusesClient)) {
       // A refresh token is spent the moment it is used. If the store moved on
       // while this request was out, another process spent it first and its
       // result is the one to use.
       const current = sameLogin(began);
       if (current.refresh_token !== login.refresh_token && usable(current, rejected)) {
         return current.access_token;
+      }
+      if (error.refusesClient) {
+        throw new ConfigurationError(
+          'Factorial did not accept the OAuth application of your login, so the login could not be ' +
+            'renewed and the request was not carried out. If the application has a client secret, ' +
+            'FACTORIAL_OAUTH_CLIENT_SECRET has to hold it in the settings of this server too, not ' +
+            `only in the terminal of the login. If it was removed, run \`${LOGIN_COMMAND}\` with ` +
+            'the client id of another one.'
+        );
       }
       throw new LoginRequiredError(
         'Your Factorial login has expired or was revoked, so this server can no longer act ' +

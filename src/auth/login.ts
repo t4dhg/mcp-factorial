@@ -21,6 +21,7 @@ import { ConfigurationError, FactorialError, quote } from '../errors.js';
 import { isRoundedId } from '../utils.js';
 import { getAuthMode, LOGIN_COMMAND, loginKey } from './mode.js';
 import {
+  LoginUnseenError,
   deleteStoredLogin,
   readStoredLogin,
   tokenFilePath,
@@ -28,6 +29,7 @@ import {
   type StoredLogin,
 } from './token-store.js';
 import {
+  assertLoginDestinations,
   applyTokenResponse,
   configuredOrigins,
   FACTORIAL_ORIGINS,
@@ -419,7 +421,7 @@ export async function runLogin(io: LoginIo): Promise<StoredLogin> {
 
 const storedLogin = (): StoredLogin | undefined => {
   try {
-    return readStoredLogin();
+    return readStoredLogin(true);
   } catch {
     return undefined;
   }
@@ -430,8 +432,23 @@ export async function runLogout(io: Pick<LoginIo, 'print'>): Promise<void> {
   const login = storedLogin();
   // An unreadable login is still removed.
   if (!login) {
-    io.print(deleteStoredLogin() ? 'Removed an unreadable login.' : 'No login to remove.');
+    if (deleteStoredLogin()) {
+      io.print(
+        'Removed an unreadable login. Its token could not be read, so it was not revoked at Factorial.'
+      );
+      return;
+    }
+    // Says so when the file cannot be reached, instead of that there is none
+    readStoredLogin();
+    io.print('No login to remove.');
     return;
+  }
+  // Who could read the file may hold a copy of the token
+  let copied = false;
+  try {
+    readStoredLogin();
+  } catch {
+    copied = true;
   }
   // First, so that a server that refreshes the token meanwhile sees the logout.
   try {
@@ -450,8 +467,11 @@ export async function runLogout(io: Pick<LoginIo, 'print'>): Promise<void> {
     revoked
       ? 'Logged out: the token was revoked and the stored login removed.'
       : 'Logged out: the stored login was removed, but the token could not be revoked at ' +
-          'Factorial. It stops working within the hour unless it is refreshed, which nothing ' +
-          'on this machine can do any more.'
+          (copied
+            ? 'Factorial. Other users of this machine could read it: revoke the access of the ' +
+              'application in Factorial, because a copy can be refreshed and goes on working.'
+            : 'Factorial. It stops working within the hour unless it is refreshed, which nothing ' +
+              'on this machine can do any more.')
   );
 }
 
@@ -459,30 +479,51 @@ export async function runLogout(io: Pick<LoginIo, 'print'>): Promise<void> {
 export function describeLogin(): string {
   const lines: string[] = [];
   const mode = getAuthMode();
-  const login = readStoredLogin();
+  let login: StoredLogin | undefined;
+  let unseen: string | undefined;
+  try {
+    login = readStoredLogin();
+  } catch (error) {
+    // This mode asks for no login, so it works all the same
+    if (mode !== 'api_key' || !(error instanceof LoginUnseenError)) throw error;
+    unseen = error.message;
+  }
   const hasKey = Boolean(process.env.FACTORIAL_API_KEY);
 
   if (login && mode !== 'api_key') {
     lines.push(`Logged in as ${who(login)}.`);
-    lines.push('Writes are recorded in Factorial under this user.');
+    let refused: string | undefined;
+    try {
+      assertLoginDestinations(login);
+    } catch (error) {
+      if (!(error instanceof ConfigurationError)) throw error;
+      refused = error.message;
+    }
     lines.push(
-      hasKey
-        ? 'Reads use the company API key, which sees the whole company.'
-        : 'Reads use the login too, and see what this user may see.'
+      refused === undefined
+        ? 'Writes are recorded in Factorial under this user. Whether Factorial still accepts this login is not checked here.'
+        : `Nothing can be ${hasKey ? 'written' : 'read or written'} at present. ${refused}`
     );
+    if (hasKey) {
+      lines.push('Reads use the company API key, which sees the whole company.');
+    } else if (refused === undefined) {
+      lines.push('Reads use the login too, and see what this user may see.');
+    }
     if (login.scope) lines.push(`Scopes: ${login.scope}`);
   } else {
     if (login) {
       lines.push(`A login for ${who(login)} is stored but FACTORIAL_AUTH_MODE is api_key.`);
     } else {
-      lines.push('Not logged in.');
+      lines.push(unseen ? `${unseen} FACTORIAL_AUTH_MODE is api_key.` : 'Not logged in.');
     }
     if (mode === 'oauth') {
       lines.push(`Nothing can be written until you run \`${LOGIN_COMMAND}\`.`);
     } else if (hasKey) {
       lines.push(
         "Writes are recorded in Factorial under the company API key's account, not under " +
-          `you. Run \`${LOGIN_COMMAND}\` to have them recorded under your own user.`
+          (mode === 'api_key'
+            ? 'you. A login is not used while FACTORIAL_AUTH_MODE is api_key.'
+            : `you. Run \`${LOGIN_COMMAND}\` to have them recorded under your own user.`)
       );
     } else {
       lines.push(`No credential is configured. Set FACTORIAL_API_KEY or run \`${LOGIN_COMMAND}\`.`);

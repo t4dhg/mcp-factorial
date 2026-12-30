@@ -16,7 +16,7 @@ import {
   writeActor,
 } from './auth/mode.js';
 import { getUserAccessToken } from './auth/user-token.js';
-import { unknownOutcome } from './cache.js';
+import { cache, unknownOutcome } from './cache.js';
 import {
   assertCallLogin,
   callHasEnded,
@@ -564,6 +564,8 @@ export async function factorialRequest<T>(
     if (sentAs === 'company') noteUnknownCompanyKeyWrite();
     throw unknownOutcome(lastError);
   }
+  // The record can be another one than what was read before, or gone
+  if (method !== 'GET') cache.clear();
   throw lastError ?? new NetworkError('Request failed after all retries');
 }
 
