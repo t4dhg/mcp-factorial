@@ -267,7 +267,14 @@ export const CALLS: Record<string, () => Promise<unknown>> = {
   removeProjectWorker: () => api.removeProjectWorker(7),
   listTimeRecords: () => api.listTimeRecords(3, page),
   getTimeRecord: () => api.getTimeRecord(7),
-  createTimeRecord: () => api.createTimeRecord({ project_worker_id: 3, attendance_shift_id: 4 }),
+  createTimeRecord: () =>
+    api.createTimeRecord({
+      project_worker_id: 3,
+      attendance_shift_id: 4,
+      minutes: 60,
+      date: '2026-03-02',
+      description: 'A',
+    }),
   updateTimeRecord: () => api.updateTimeRecord(7, { attendance_shift_id: 4 }),
   deleteTimeRecord: () => api.deleteTimeRecord(7),
   listTeams: () => api.listTeams(page),

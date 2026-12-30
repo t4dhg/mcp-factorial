@@ -503,13 +503,16 @@ describe('login', () => {
 
     it('goes ahead once confirmed, and binds the login to those addresses', async () => {
       routeFetch();
-      process.env.FACTORIAL_BASE_URL = 'https://api.example.test/resources';
+      process.env.FACTORIAL_BASE_URL = 'https://api.example.test/resources/';
       const seen = { prompts: [] as string[], opened: [] as string[], printed: [] as string[] };
 
       const login = await runLogin(io(['yes', 'PASTE'], seen));
 
       expect(login.employee_id).toBe('2');
       expect(seen.prompts).toHaveLength(2);
+      expect(mockFetch.mock.calls.map(([url]) => String(url))).toContain(
+        'https://api.example.test/resources/api_public/credentials'
+      );
       expect(readStoredLogin()).toMatchObject({
         token_origin: 'https://id.factorialhr.com',
         api_origin: 'https://api.example.test',

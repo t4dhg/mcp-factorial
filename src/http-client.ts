@@ -6,7 +6,7 @@
 
 import { isDeepStrictEqual } from 'node:util';
 import { credentialedFetch } from './credentialed-fetch.js';
-import { getRequestSettings, debug, getApiKey } from './config.js';
+import { getRequestSettings, debug, endpointUrl, getApiKey } from './config.js';
 import {
   getUserLogin,
   LOGIN_COMMAND,
@@ -137,8 +137,7 @@ export function getRetryDelay(attempt: number, retryAfter?: number): number | un
  * Build URL with query parameters
  */
 function buildUrl(endpoint: string, params?: Record<string, QueryParamValue>): string {
-  const config = getRequestSettings();
-  const url = new URL(`${config.baseUrl}${endpoint}`);
+  const url = endpointUrl(endpoint);
 
   if (params) {
     Object.entries(params).forEach(([key, value]) => {

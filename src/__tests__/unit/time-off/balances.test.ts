@@ -318,7 +318,8 @@ describe('time-off balances and half days', () => {
     for (const active of [true, null, undefined]) {
       Object.assign(company['/employees/employees'][1], { active });
       clearCache();
-      expect(await report()).toMatch(/for Person 2 \(employee 2\):\n\nBalances today/);
+      const unsaid = active ? '' : ', not known whether active';
+      expect(await report()).toContain(`for Person 2 (employee 2${unsaid}):\n\nBalances today`);
     }
     clearCache();
     Object.assign(company['/employees/employees'][1], { active: false });

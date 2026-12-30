@@ -16,7 +16,7 @@ import { credentialedFetch } from '../credentialed-fetch.js';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { foundEnvSource, getBaseUrl, LOOPBACK_HOSTS } from '../config.js';
+import { endpointUrl, foundEnvSource, LOOPBACK_HOSTS } from '../config.js';
 import { ConfigurationError, FactorialError } from '../errors.js';
 import { isRoundedId } from '../utils.js';
 import { getAuthMode, LOGIN_COMMAND, loginKey } from './mode.js';
@@ -99,7 +99,7 @@ interface Identity {
 
 /** Who a token acts as, from /api_public/credentials */
 async function fetchIdentity(accessToken: string): Promise<Identity> {
-  const response = await credentialedFetch(`${getBaseUrl()}/api_public/credentials`, {
+  const response = await credentialedFetch(endpointUrl('/api_public/credentials').toString(), {
     headers: { Authorization: `Bearer ${accessToken}`, Accept: 'application/json' },
   });
   if (!response.ok) {

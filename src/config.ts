@@ -259,6 +259,15 @@ export function getBaseUrl(): string {
   return `https://api.factorialhr.com/api/${getApiVersion()}/resources`;
 }
 
+/** The address of an endpoint. The base may end with a slash or have a query of its own. */
+export function endpointUrl(endpoint: string): URL {
+  const url = new URL(getBaseUrl());
+  const [path, query] = endpoint.split('?', 2);
+  url.pathname = url.pathname.replace(/\/+$/, '') + path;
+  for (const [name, value] of new URLSearchParams(query)) url.searchParams.append(name, value);
+  return url;
+}
+
 /**
  * Get the complete configuration object
  */

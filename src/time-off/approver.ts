@@ -40,10 +40,10 @@ export interface LeaveRouting {
   /** The employee's time-off approver; null when their record names none, does not say it or could not be read */
   timeoff_manager_id: string | null;
   timeoff_manager_name: string | null;
-  /** Only when the person whose leave it is is not active, such as one who has left */
-  employee_active?: false;
-  /** Only when the approver is not active, such as one who has left */
-  timeoff_manager_active?: false;
+  /** Only when the person whose leave it is is not active, such as one who has left, or null when Factorial does not say it */
+  employee_active?: false | null;
+  /** The same of the approver */
+  timeoff_manager_active?: false | null;
   /** true or false when it can be told; null when the caller, the employee or the approver is unknown */
   routed_to_me: boolean | null;
 }
@@ -93,10 +93,11 @@ export function routeLeave(
   const approverId = employee.timeoff_manager_id ?? null;
   const approver = approverId ? directory.get(approverId) : undefined;
   return {
-    ...(employee.active === false && { employee_active: false }),
+    ...(employee.active !== true && { employee_active: employee.active ?? null }),
     timeoff_manager_id: approverId,
     timeoff_manager_name: displayName(approver),
-    ...(approver?.active === false && { timeoff_manager_active: false }),
+    ...(approver &&
+      approver.active !== true && { timeoff_manager_active: approver.active ?? null }),
     routed_to_me: routedTo(callerId, employee),
   };
 }
@@ -120,12 +121,12 @@ async function nameOrNull(employeeId: string): Promise<string | null> {
   }
 }
 
-/** Whether it is known that somebody is not active, such as one who has left */
-async function hasLeft(employeeId: string): Promise<boolean> {
+/** Whether somebody is active; null when Factorial does not say it, undefined when they cannot be read */
+async function isActive(employeeId: string): Promise<boolean | null | undefined> {
   try {
-    return (await getEmployee(toId(employeeId))).active === false;
+    return (await getEmployee(toId(employeeId))).active ?? null;
   } catch {
-    return false;
+    return undefined;
   }
 }
 
@@ -138,11 +139,12 @@ export async function routeSingleLeave(leave: Leave): Promise<LeaveRouting> {
     return { timeoff_manager_id: null, timeoff_manager_name: null, routed_to_me: null };
   }
   const approverId = employee.timeoff_manager_id ?? null;
+  const active = approverId ? await isActive(approverId) : undefined;
   return {
-    ...(employee.active === false && { employee_active: false }),
+    ...(employee.active !== true && { employee_active: employee.active ?? null }),
     timeoff_manager_id: approverId,
     timeoff_manager_name: approverId ? await nameOrNull(approverId) : null,
-    ...(approverId && (await hasLeft(approverId)) && { timeoff_manager_active: false }),
+    ...((active === false || active === null) && { timeoff_manager_active: active }),
     routed_to_me: routedTo(getCallerEmployeeId(), employee),
   };
 }
@@ -276,7 +278,7 @@ export async function checkLeaveApprover(
   const subject = `leave ${leave.id} of ${employeeLabel}, ${dates}`;
   const approverLabel = approverId
     ? label(approverId, await nameOrNull(approverId)) +
-      ((await hasLeft(approverId)) ? ', who is not active' : '')
+      ((await isActive(approverId)) === false ? ', who is not active' : '')
     : null;
   // An unidentified caller can neither be the approver nor override one: the
   // override records who took the decision, and there would be nobody to record.

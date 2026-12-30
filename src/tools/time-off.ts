@@ -121,7 +121,7 @@ function leaveRows(given: Array<ReturnType<typeof leaveRow>>, compact: boolean):
     id: row.id,
     employee_id: row.employee_id,
     employee_name: row.employee_name,
-    ...(row.employee_active === false && { employee_active: false }),
+    ...(row.employee_active !== undefined && { employee_active: row.employee_active }),
     ...(row.leave_type_name
       ? { leave_type_name: row.leave_type_name }
       : { leave_type_id: row.leave_type_id }),
@@ -138,7 +138,9 @@ function leaveRows(given: Array<ReturnType<typeof leaveRow>>, compact: boolean):
         ...(row.routed_to_me !== true && { timeoff_manager_name: row.timeoff_manager_name }),
         ...(row.timeoff_manager_id &&
           !row.timeoff_manager_name && { timeoff_manager_id: row.timeoff_manager_id }),
-        ...(row.timeoff_manager_active === false && { timeoff_manager_active: false }),
+        ...(row.timeoff_manager_active !== undefined && {
+          timeoff_manager_active: row.timeoff_manager_active,
+        }),
       }),
   }));
   return asJson(short);
@@ -286,6 +288,8 @@ async function daysToCheck(
   else if (!person) remarks.push('Whether this person still works there could not be read.');
   else if (person.active === false)
     remarks.push('This person is not active in Factorial: check whose leave it is.');
+  else if (person.active !== true && !last)
+    remarks.push('Whether this person still works there is not in the answer of Factorial.');
   return remarks.join(' ');
 }
 

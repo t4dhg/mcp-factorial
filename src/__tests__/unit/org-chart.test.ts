@@ -76,7 +76,7 @@ describe('buildOrgChart', () => {
   });
 
   it('keeps the manager Factorial has for the one at the top of a loop', () => {
-    expect(chart({ 1: '1' })).toEqual([
+    expect(chart({ 1: '1' })).toMatchObject([
       { id: '1', name: 'Person 1', email: 'person1@example.com', manager_id: '1', reports: [] },
     ]);
   });
@@ -93,13 +93,19 @@ describe('buildOrgChart', () => {
   });
 });
 
-it('says who is not active, and nothing of the others', () => {
+it('says who is not active and of whom that is not known, and nothing of the others', () => {
   const person = (id: string, active?: boolean | null) => ({
     ...{ id, full_name: `Person ${id}`, email: null, manager_id: id === '1' ? null : '1', active },
   });
-  const [one] = buildOrgChart([person('1', false), person('2', true), person('3', null)]);
+  const [one] = buildOrgChart([
+    person('1', false),
+    person('2', true),
+    person('3', null),
+    person('4'),
+  ]);
   expect(one.active).toBe(false);
-  expect(one.reports.map(node => 'active' in node)).toEqual([false, false]);
+  expect(one.reports.map(node => node.active)).toEqual([undefined, null, null]);
+  expect('active' in one.reports[0]).toBe(false);
   expect(chartAsJson([one])).toContain('"active":false');
 });
 

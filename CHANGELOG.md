@@ -42,6 +42,9 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- When Factorial does not say whether a person is active, the answers say that this is not known: `active`, `employee_active` or `timeoff_manager_active` is null in the organization chart and in leaves, and a sentence says it in the list of employee resources, in the time off report and when a leave is created. They read as if the person were active.
+- `FACTORIAL_BASE_URL` may end in a slash or have a query. The endpoint was written behind it as it was, which gave a double slash or an address that does not exist.
+- An attendance prompt that could not read its data first asks the model to read it, and to use that answer where the steps speak of what was read.
 - When Factorial renames or stops sending a field, more answers say so instead of giving a wrong value. An edit timesheet request without its state is "state not known", no longer "pending", and a new request no longer says that there are undecided ones about the same day. The search for documents no longer says "Found 0" when the employees come without an ID. The people with a job role or level, the contract of an employee, tasks, supplements, leaves and balances name the field that is missing.
 - A list of projects, job postings or enrollments by status says how many records have a status that this server does not know, instead of leaving them out without a word.
 - `list_candidates` shows the full name when Factorial does not send the first or the last name, instead of half a name.

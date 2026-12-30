@@ -141,7 +141,7 @@ describe('factorial_employees list, for a company of 300', () => {
     expect(resources.slice(1).map(r => r.description)).toEqual([
       'Employee: Person 1 (person1@example.com, not active)',
       'Employee: Person 2 (person2@example.com)',
-      'Employee: Person 3 (person3@example.com)',
+      'Employee: Person 3 (person3@example.com, not known whether active)',
     ]);
   });
 

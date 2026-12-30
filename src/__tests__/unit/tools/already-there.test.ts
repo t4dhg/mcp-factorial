@@ -760,8 +760,19 @@ describe('the days of a leave that is written', () => {
   });
 
   it('does not call a person inactive when Factorial does not say it', async () => {
-    Object.assign(person(), { active: null });
-    expect(await createLeave()).not.toContain('not active');
+    const unsaid = 'Whether this person still works there is not in the answer of Factorial.';
+    expect(await createLeave()).not.toContain(unsaid);
+    clearCache();
+    for (const active of [null, undefined]) {
+      Object.assign(person(), { active });
+      clearCache();
+      const text = await createLeave();
+      expect(text).not.toContain('not active');
+      expect(text).toContain(unsaid);
+    }
+    person().terminated_on = '2027-12-31';
+    clearCache();
+    expect(await createLeave()).not.toContain(unsaid);
   });
 
   it('goes by the start when only that is past the last day', async () => {

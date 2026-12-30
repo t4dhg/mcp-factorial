@@ -20,8 +20,8 @@ interface OrgNode {
   name: string | null;
   email: string | null;
   manager_id: string | null;
-  /** Only on somebody who is not active, such as one who has left */
-  active?: false;
+  /** Only on somebody who is not active, such as one who has left, or null when Factorial does not say it */
+  active?: false | null;
   reports: OrgNode[];
 }
 
@@ -39,7 +39,14 @@ export function buildOrgChart(
   const nodes = new Map<string, OrgNode>(
     employees.map(({ id, full_name: name, email, manager_id, active }) => [
       String(id),
-      { id, name, email, manager_id, ...(active === false && { active }), reports: [] },
+      {
+        id,
+        name,
+        email,
+        manager_id,
+        ...(active !== true && { active: active ?? null }),
+        reports: [],
+      },
     ])
   );
   const top = new Set<OrgNode>();
@@ -88,7 +95,7 @@ export function registerEmployeeResources(server: McpServer) {
     'factorial://org-chart',
     {
       description:
-        'View the organizational hierarchy of employees and their managers. Somebody who is not active, such as one who has left, has active: false. When the list of resources holds no employees, they may not have been readable: this one then gives the reason',
+        'View the organizational hierarchy of employees and their managers. Somebody who is not active, such as one who has left, has active: false, or null when that is not known. When the list of resources holds no employees, they may not have been readable: this one then gives the reason',
       mimeType: 'application/json',
     },
     async () => {
@@ -129,7 +136,7 @@ export function registerEmployeeResources(server: McpServer) {
             return {
               name,
               uri: `factorial://employees/${e.id}`,
-              description: `Employee: ${name} (${plainLine(e.email ?? '') || 'no email'}${e.active === false ? ', not active' : ''})`,
+              description: `Employee: ${name} (${plainLine(e.email ?? '') || 'no email'}${e.active === false ? ', not active' : e.active ? '' : ', not known whether active'})`,
               mimeType: 'application/json',
             };
           }),

@@ -42,6 +42,7 @@ const person = (id: string, full_name: string, timeoff_manager_id: string | null
   full_name,
   manager_id: null,
   timeoff_manager_id,
+  active: true,
 });
 
 const leave = (id: string, employee_id: string, approved: boolean | null) => ({
@@ -220,7 +221,17 @@ describe('list_leaves approver fields', () => {
     for (const active of [undefined, null, true]) {
       clearCache();
       employees[other] = { ...employees[other], active } as (typeof employees)[number];
-      expect((await all()).join()).not.toMatch(/timeoff_manager_active|not active/);
+      const [list, one, ...texts] = await all();
+      expect(texts.join()).not.toMatch(/timeoff_manager_active|not active/);
+      const marks = rows(list).filter(row => 'timeoff_manager_active' in row);
+      expect(marks.map(row => [row.id, row.timeoff_manager_active])).toEqual(
+        active ? [] : [['12', null]]
+      );
+      expect(one.includes('"timeoff_manager_active": null')).toBe(!active);
+      const short = await ask({ action: 'list_leaves', fields: 'compact' });
+      expect(rows(short).map(row => [row.id, row.timeoff_manager_active])).toEqual(
+        rows(list).map(row => [row.id, row.timeoff_manager_active])
+      );
     }
     clearCache();
     employees[other] = { ...employees[other], active: false } as (typeof employees)[number];
@@ -250,10 +261,16 @@ describe('list_leaves approver fields', () => {
         expect(marked.length).toBeGreaterThan(0);
         expect(marked.every(r => r.employee_id === of12 && r.employee_active === false)).toBe(true);
         expect(one).toMatch(/"employee_active": ?false/);
-      } else {
+      } else if (active) {
         expect(marked).toEqual([]);
         expect(one).not.toContain('employee_active');
+      } else {
+        expect(marked.length).toBeGreaterThan(0);
+        expect(marked.every(r => r.employee_id === of12 && r.employee_active === null)).toBe(true);
+        expect(one).toMatch(/"employee_active": ?null/);
       }
+      const short = await ask({ action: 'list_leaves', fields: 'compact' });
+      expect(rows(short).filter(r => 'employee_active' in r)).toHaveLength(marked.length);
     }
   });
 

@@ -182,7 +182,7 @@ async function preRead(label: string, intro: string, read: () => Promise<string>
     const message = error instanceof Error ? error.message : String(error);
     return (
       `The server could not pre-read ${label}: ${message}\n` +
-      'Run the corresponding factorial_attendance call yourself before continuing.'
+      'Run the corresponding factorial_attendance call yourself before continuing, and use its answer where the steps speak of what was read.'
     );
   }
 }

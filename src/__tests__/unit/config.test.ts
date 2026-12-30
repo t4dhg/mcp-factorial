@@ -27,6 +27,7 @@ const {
   loadEnv,
   getApiKey,
   getApiVersion,
+  endpointUrl,
   getBaseUrl,
   getConfig,
   isDebugEnabled,
@@ -444,6 +445,15 @@ describe('Config Module', () => {
       delete process.env.FACTORIAL_API_VERSION;
       expect(getApiVersion()).toBe('2026-07-01');
     });
+  });
+
+  it.each([
+    ['https://custom.api.com', '/a/b?x=1', 'https://custom.api.com/a/b?x=1'],
+    ['https://custom.api.com/v1//', '/a/b', 'https://custom.api.com/v1/a/b'],
+    ['https://custom.api.com/v1?k=2', '/a/b?x[]=1', 'https://custom.api.com/v1/a/b?k=2&x%5B%5D=1'],
+  ])('puts an endpoint behind the path of %s', (base, endpoint, address) => {
+    process.env.FACTORIAL_BASE_URL = base;
+    expect(endpointUrl(endpoint).toString()).toBe(address);
   });
 
   describe('getBaseUrl', () => {

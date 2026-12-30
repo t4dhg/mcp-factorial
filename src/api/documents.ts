@@ -15,7 +15,7 @@ import {
   sleep,
 } from '../http-client.js';
 import { cached, CACHE_TTL } from '../cache.js';
-import { debug, getApiVersion, getRequestSettings } from '../config.js';
+import { debug, endpointUrl, getApiVersion, getRequestSettings } from '../config.js';
 import { assertCallLogin } from '../auth/attribution.js';
 import { getUserLogin, LOGIN_COMMAND, loginChanged, LoginRequiredError } from '../auth/mode.js';
 import { getUserAccessToken } from '../auth/user-token.js';
@@ -240,16 +240,19 @@ export async function getDocumentDownloadUrls(
   // API key when there is no login. A login's token goes to the configured
   // address, which getOAuth2AccessToken checks against the one it was issued
   // for; a token of the older route goes only to the host that issued it.
-  const { baseUrl, timeout, maxRetries } = getRequestSettings();
+  const { timeout, maxRetries } = getRequestSettings();
   const hasLogin = getUserLogin() !== undefined;
-  const resources = hasLogin ? baseUrl : `${OAUTH_ENV_ORIGIN}/api/${getApiVersion()}/resources`;
+  const endpoint = ENDPOINTS.documentDownloadUrls;
+  const address = hasLogin
+    ? endpointUrl(endpoint).toString()
+    : `${OAUTH_ENV_ORIGIN}/api/${getApiVersion()}/resources${endpoint}`;
 
   debug('Requesting document download URLs with OAuth2', { documentIds });
 
   const request = async (accessToken: string): Promise<Response> => {
     const headers = { Authorization: `Bearer ${accessToken}` };
     assertSendable({ kind: 'user', headers });
-    return credentialedFetch(`${resources}${ENDPOINTS.documentDownloadUrls}`, {
+    return credentialedFetch(address, {
       method: 'POST',
       headers: { ...headers, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ ids: documentIds }),

@@ -100,7 +100,7 @@ Payroll, contracts and the job catalog are read-only. Downloading a document nee
 
 A leave request is decided by its own approver. In Factorial that is the time-off approver on the employee's record (`timeoff_manager_id`), and a company API key is permitted to approve or reject any request, so "pending" and "pending for me" are different sets that look the same from the API. The server keeps them apart:
 
-- `list_leaves` and `get_leave` add `timeoff_manager_id`, `timeoff_manager_name` and `routed_to_me` to every leave, and `timeoff_manager_active: false` when that approver is not active, such as one who has left, and `employee_active: false` when the person whose leave it is is not. `routed_to_me` is `true` or `false` when it can be told, and `null` when the server does not know who you are.
+- `list_leaves` and `get_leave` add `timeoff_manager_id`, `timeoff_manager_name` and `routed_to_me` to every leave, and `timeoff_manager_active: false` when that approver is not active, such as one who has left, and `employee_active: false` when the person whose leave it is is not. Either is `null` when Factorial does not say it. `routed_to_me` is `true` or `false` when it can be told, and `null` when the server does not know who you are.
 - `list_leaves` takes `employee_ids` for several people, such as those of a team, and says who of them has no leave in the answer. `list_allowances` takes them too, for the balance of each.
 - Each leave of `list_leaves` has `days_taken`, the days it takes as Factorial counts them, and the answer names the leaves that are partly outside the days you asked for.
 - `list_leaves` with `pending: true` returns every request that nobody has decided yet, of the whole company or of the people named.

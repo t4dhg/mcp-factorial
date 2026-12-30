@@ -417,6 +417,7 @@ describe('attendance prompts', () => {
     const out = text(await prompts.get('attendance_audit')!.handler({}));
     expect(out).toContain('The server could not pre-read the audit:');
     expect(out).toMatch(/Run the corresponding factorial_attendance call yourself/);
+    expect(out).toContain('use its answer where the steps speak of what was read.');
     expect(out).toMatch(/Write nothing/);
   });
 

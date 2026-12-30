@@ -138,6 +138,27 @@ describe('factorial_documents downloads', () => {
     expect(readFileSync(join(directory, 'document-201.pdf'), 'utf8')).toBe('contents of 201');
   });
 
+  it('asks at the right address when the base address ends in a slash or has a query', async () => {
+    const base = 'https://factorial.example.com/api/2026-07-01/resources';
+    const link = `${base}/documents/download_urls/bulk_create`;
+    for (const [end, query] of [
+      ['/', ''],
+      ['?k=2', 'k=2'],
+    ]) {
+      clearCache();
+      sent = [];
+      vi.stubEnv('FACTORIAL_BASE_URL', base + end);
+      await call({ action: 'download', id: 201 });
+      const asked = sent.map(s => s.url).filter(url => url.startsWith(base));
+      expect(asked.length).toBeGreaterThan(1);
+      for (const url of asked) {
+        expect(new URL(url).pathname).toMatch(/^\/api\/2026-07-01\/resources\/documents\/[^?]+$/);
+        expect(url).toContain(query);
+      }
+      expect(asked).toContain(link + (query && `?${query}`));
+    }
+  });
+
   it('says that a file cannot be the folder, and leaves the file alone', async () => {
     const taken = join(directory, 'taken');
     writeFileSync(taken, 'mine');

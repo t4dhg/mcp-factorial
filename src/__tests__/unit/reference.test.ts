@@ -53,6 +53,7 @@ const KNOWN: Record<string, string[]> = {
   createJobPosting: ['field department', 'field employment_type', 'field remote_status'],
   createShift: ['field workplace_id'],
   createTeam: ['field lead_ids', 'field employee_ids'],
+  createTimeRecord: ['field minutes', 'field date', 'field description'],
   createTraining: ['field category_id', 'field subsidized'],
   createTrainingSession: ['field max_attendees'],
   createWorkArea: ['field description'],
