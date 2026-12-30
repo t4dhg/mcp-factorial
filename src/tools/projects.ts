@@ -56,6 +56,7 @@ import {
   getTimeRecord,
   updateTimeRecord,
   deleteTimeRecord,
+  getUnknownIdNote,
 } from '../api/index.js';
 import { idParam } from '../schemas/shared.js';
 import { byAccess, withPeople } from './with-people.js';
@@ -436,7 +437,7 @@ export function registerProjectsTool(server: McpServer) {
             });
             const { rows, marks, note } = await withPeople(result.data);
             return textResponse(
-              `Found ${result.data.length} project workers${narrowedBy({ project_id: args.project_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}${notCalculated(result.data)}`
+              `Found ${result.data.length} project workers${narrowedBy({ project_id: args.project_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}${notCalculated(result.data)}${result.data.length === 0 ? await getUnknownIdNote(args.employee_id) : ''}`
             );
           }
 
@@ -510,7 +511,7 @@ export function registerProjectsTool(server: McpServer) {
                 employee_id: args.employee_id,
                 starts_on: from,
                 ends_on: to,
-              })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data)}`
+              })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data)}${result.data.length === 0 ? await getUnknownIdNote(args.employee_id) : ''}`
             );
           }
 

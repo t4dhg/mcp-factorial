@@ -64,7 +64,8 @@ beforeEach(() => {
     if (method !== 'GET') {
       // What a write has to show to be believed; one in doubt clears everything
       const archived_at = path.endsWith('/archive') ? '2026-03-02' : null;
-      return Promise.resolve(Response.json({ ...RECORD, archived_at, ...body, id: '7' }));
+      const record = { ...RECORD, archived_at, ...body, id: '7' };
+      return Promise.resolve(Response.json(path.endsWith('_destroy') ? [record] : record));
     }
     return Promise.resolve(
       Response.json(
@@ -145,6 +146,7 @@ it('is not answered from the cache', async () => {
     'getProject',
     'getTeam',
     'getTraining',
+    'getUnknownIdNote',
     'getWorkArea',
     'listAllEmployees',
     'listEmployees',
@@ -158,4 +160,19 @@ it('is not answered from the cache', async () => {
     'listWorkAreas',
     'searchEmployees',
   ]);
+});
+
+/** Records that hold something about the one that was changed, on another path */
+it.each([
+  ['unenrollFromTraining', 'getTraining', '/trainings/trainings/7'],
+  ['unenrollFromTraining', 'listTrainings', '/trainings/trainings'],
+  ['deleteLocation', 'listWorkAreas', '/locations/work_areas'],
+  ['deleteLocation', 'getWorkArea', '/locations/work_areas/7'],
+])('after %s, %s reads again', async (write, read, path) => {
+  api.clearCache();
+  const ask = async (name: string) => (await requestsOf(name)).map(one => one.path);
+  expect(await ask(read)).toContain(path);
+  expect(await ask(read)).not.toContain(path);
+  await ask(write);
+  expect(await ask(read)).toContain(path);
 });

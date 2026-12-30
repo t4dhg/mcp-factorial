@@ -44,6 +44,9 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- A list that has nothing of somebody says when no employee has that ID, and when it is the `access_id` of a person. Before, "Found 0 documents for employee 999" read as a person without documents. The same holds for `download_payslips`, for the list of people under a manager, and for a list of shifts, contracts, teams, time-off balances, enrollments, project workers, time records, supplements, tax identifiers and family situations.
+- The number of participants of a training is read again after an enrollment is removed, and work areas after a location is deleted. Before, the old ones could be shown for up to 5 and 15 minutes.
+- The list and search of employees say who may not have started yet, because their seniority counts from a day to come.
 - A list that stops because of one record in a form this server does not know names the ID of that record and says what to do.
 - `list_leaves`, the list and search of employees and the search for documents give the first and last name of a person whose full name is empty.
 - A search for an employee by name works when Factorial gives an email that is not text; a search by address says why it cannot.

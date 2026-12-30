@@ -272,6 +272,43 @@ describe('factorial_employees search', () => {
     expect(await search('person')).toMatch(/No record of this list has: name\b/);
   });
 
+  it('says who may not work here yet, also with only_active', async () => {
+    vi.useFakeTimers({ now: new Date('2026-03-04T09:00:00Z'), toFake: ['Date'] });
+    try {
+      const people = inventEmployees(30);
+      people[0].seniority_calculation_date = '2026-03-04';
+      people[1].seniority_calculation_date = '2026-03-05';
+      vi.stubGlobal('fetch', standInFetch({ '/employees/employees': people }, []));
+      const list = async (only_active = true) => {
+        clearCache();
+        return callText(await connect(registerEmployeesTool), 'factorial_employees', {
+          action: 'list',
+          only_active,
+          limit: 1,
+        });
+      };
+      expect(await list()).toContain(
+        'seniority counts from a day that has not come: 1 of the 30 found in all, employee 2.\n'
+      );
+      // Nobody who has left is still to come, and a date in another form stops no list
+      people[1].terminated_on = '2026-03-03';
+      expect(await list(false)).not.toContain('Perhaps not working here yet');
+      Object.assign(people[1], { terminated_on: '2026-05-01', active: false });
+      expect(await list(false)).not.toContain('Perhaps not working here yet');
+      Object.assign(people[1], { terminated_on: null, active: true });
+      (people[2] as Record<string, unknown>).seniority_calculation_date = 20200101;
+      expect(await list()).toContain('found in all, employee 2.\n');
+      for (const person of people) person.seniority_calculation_date = '2026-04-01';
+      expect(await list()).toMatch(
+        /: 30 of the 30 found in all, employee 1, 2, .*, 20 and others\./
+      );
+      for (const person of people) person.seniority_calculation_date = '2026-03-04';
+      expect(await list()).not.toContain('Perhaps not working here yet');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('puts first the person with that very name, then those whose name begins so', async () => {
     const [base] = inventEmployees(1);
     const people = [

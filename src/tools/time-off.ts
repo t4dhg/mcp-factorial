@@ -54,6 +54,7 @@ import {
   cancelLeave,
   approveLeave,
   rejectLeave,
+  getUnknownIdNote,
 } from '../api/index.js';
 import { leaveAlreadyThere } from '../already-there.js';
 import { resolveEmployeeName, ownEmployeeHint } from '../attendance/identity.js';
@@ -426,7 +427,6 @@ async function balancesOf(ids: Id[]): Promise<string> {
       id => !having.has(id),
       'Factorial returned no balance, which is not a balance of 0, for employee'
     ),
-    directory && about((_, person) => !person, 'Not in the list of employees, so check the ID'),
     !directory && 'The list of employees could not be read, so there are no names here.',
   ].filter(Boolean);
   const rows = balances.map(({ employee_id, ...balance }) => {
@@ -442,7 +442,7 @@ async function balancesOf(ids: Id[]): Promise<string> {
   });
   return (
     `Time-off balances today: ${rows.length}, employee IDs asked for: ${people.length}. ` +
-    `${rows.length > 0 ? balanceNote(balances) : ''}${notes.map(note => `\n\n${note}`).join('')}\n\n${asJson(rows)}`
+    `${rows.length > 0 ? balanceNote(balances) : ''}${notes.map(note => `\n\n${note}`).join('')}${directory ? await getUnknownIdNote(...people) : ''}\n\n${asJson(rows)}`
   );
 }
 
@@ -673,15 +673,12 @@ export function registerTimeOffTool(server: McpServer) {
             const without = [...new Set(several?.map(String))].filter(
               id => !result.data.some(l => String(l.employee_id) === id)
             );
-            const unknown = without.filter(id => !directory.has(id));
+            const alone = !several && result.data.length === 0 ? args.employee_id : undefined;
             const none = without.filter(id => directory.has(id));
             const nobody =
               (none.length > 0
                 ? `\n\nNo ${args.pending ? 'pending ' : ''}leave ${partial ? 'on this page' : 'here'} of ${none.join(', ')}.`
-                : '') +
-              (unknown.length > 0
-                ? `\n\nNot in the list of employees, so check the ID: ${unknown.join(', ')}.`
-                : '');
+                : '') + (await getUnknownIdNote(...without, alone));
             const pendingNote =
               counts.length > 0
                 ? `\n\n${partial ? 'On this page only, ' : ''}${counts.join(', ')}. None of these is leave that was granted: gaps, audit and ` +
@@ -756,7 +753,7 @@ export function registerTimeOffTool(server: McpServer) {
                 note +
                   (status && `${status}\n\n`) +
                   (balances.length === 0
-                    ? `Factorial returned no time-off balance for ${who}.`
+                    ? `Factorial returned no time-off balance for ${who}.${await getUnknownIdNote(args.employee_id)}`
                     : `Time-off balances of ${who} today (${balances.length}). ${balanceNote(balances)}\n\n${asJson(balances)}`)
               );
             }

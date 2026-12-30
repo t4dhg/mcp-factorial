@@ -43,6 +43,7 @@ import {
   clockOut,
   listEditTimesheetRequests,
   createEditTimesheetRequest,
+  getUnknownIdNote,
 } from '../api/index.js';
 import {
   hhmm,
@@ -602,7 +603,12 @@ export function registerAttendanceTool(server: McpServer) {
                 }
               )} (${formatPaginationInfo(result.meta)}; paging is ` +
                 `client-side, the API returned everything in range). ${CLOCK_NOTE}\n\n` +
-                asJson(summary)
+                asJson(summary) +
+                (await getUnknownIdNote(
+                  ...(employeeIds ?? []).filter(
+                    id => !result.data.some(shift => String(shift.employee_id) === String(id))
+                  )
+                ))
             );
           }
 
@@ -1098,7 +1104,9 @@ export function registerAttendanceTool(server: McpServer) {
             const requests = await listEditTimesheetRequests(employeeIds);
             const scope = whoseRecords(employeeIds, configured);
             if (requests.length === 0) {
-              return textResponse(`${both}No edit timesheet requests on record ${scope}.`);
+              return textResponse(
+                `${both}No edit timesheet requests on record ${scope}.${await getUnknownIdNote(...(employeeIds ?? []))}`
+              );
             }
             const lines = requests.map(
               r =>

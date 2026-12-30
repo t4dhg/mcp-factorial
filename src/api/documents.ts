@@ -3,6 +3,7 @@
  */
 
 import { withField } from './filtered-list.js';
+import { getUnknownIdNote } from './names.js';
 import { credentialedFetch } from '../credentialed-fetch.js';
 import {
   assertSendable,
@@ -622,13 +623,16 @@ export async function downloadEmployeePayslips(
     );
   }
   if (payslipDocs.length === 0 && ownerUnknown.length === 0) {
-    throw new Error(`No payslips found for employee ${employeeId}`);
+    throw new Error(
+      `No payslips found for employee ${employeeId}${await getUnknownIdNote(employeeId)}`
+    );
   }
   if (payslipDocs.length === 0) {
     throw new Error(
       `No payslips found for employee ${employeeId}. ${ownerUnknown.length} document(s) in the ` +
         'payslip folders name no employee, so they were not saved: ' +
-        ownerUnknown.map(d => d.id).join(', ')
+        ownerUnknown.map(d => d.id).join(', ') +
+        (await getUnknownIdNote(employeeId))
     );
   }
 

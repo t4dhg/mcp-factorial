@@ -23,6 +23,7 @@ import {
   deleteTeam,
   goneWords,
   leftUnsaid,
+  getUnknownIdNote,
 } from '../api/index.js';
 
 /** Who the members and leads of a team are, a line each */
@@ -130,7 +131,7 @@ export function registerTeamsTool(server: McpServer) {
                     : `whether employee ${args.employee_id} is in them is not known.`)
                 : '';
             return textResponse(
-              `Found ${result.data.length} teams${narrowedBy({ employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}${counted}${unsure}`
+              `Found ${result.data.length} teams${narrowedBy({ employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}${counted}${unsure}${result.data.length === 0 ? await getUnknownIdNote(args.employee_id) : ''}`
             );
           }
 

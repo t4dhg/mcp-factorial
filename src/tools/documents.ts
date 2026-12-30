@@ -32,6 +32,7 @@ import {
   downloadEmployeeDocument,
   searchEmployees,
   type DownloadedDocument,
+  getUnknownIdNote,
 } from '../api/index.js';
 import { idParam } from '../schemas/shared.js';
 
@@ -218,7 +219,7 @@ export function registerDocumentsTool(server: McpServer) {
               ...(d.deleted_at && { deleted_at: d.deleted_at }),
             }));
             return textResponse(
-              `Found ${result.data.length} documents${narrowedBy({ folder_id: args.folder_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary, { of: result.data, fields: ['deleted_at'] })}`
+              `Found ${result.data.length} documents${narrowedBy({ folder_id: args.folder_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary, { of: result.data, fields: ['deleted_at'] })}${result.data.length === 0 ? await getUnknownIdNote(args.employee_id) : ''}`
             );
           }
 
@@ -265,7 +266,7 @@ export function registerDocumentsTool(server: McpServer) {
               ...(d.deleted_at && { deleted_at: d.deleted_at }),
             }));
             return textResponse(
-              `Found ${result.data.length} documents for employee ${args.employee_id}${inFolder(args.folder_id)} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary, { of: result.data, fields: ['deleted_at'] })}`
+              `Found ${result.data.length} documents for employee ${args.employee_id}${inFolder(args.folder_id)} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary, { of: result.data, fields: ['deleted_at'] })}${result.data.length === 0 ? await getUnknownIdNote(args.employee_id) : ''}`
             );
           }
 

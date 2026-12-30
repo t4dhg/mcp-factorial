@@ -26,6 +26,7 @@ import { NotFoundError, UnknownEmployeeError } from '../errors.js';
 import type { ListEmployeesOptions } from '../types.js';
 import { getTeam } from './teams.js';
 import { hasLeft } from './contracts.js';
+import { localToday } from './attendance.js';
 
 /** A page of employees, and how much of a team filter could not be answered */
 export interface EmployeePage extends PaginatedResponse<Employee> {
@@ -34,6 +35,8 @@ export interface EmployeePage extends PaginatedResponse<Employee> {
   /** Of all who match, not only of this page: how many are not active, and of how many it is not said */
   notActive: number;
   activeUnknown: number;
+  /** Of all who match: whose seniority counts from a day that has not come yet */
+  notStarted: Array<Employee['id']>;
   /** Of the people who match the other filters: how many have no date to compare with joined_from and joined_to */
   undated: number;
   /** Of the people who match the other filters: how many are not active, or have a last day, and none that can be compared with left_from and left_to */
@@ -131,6 +134,14 @@ export async function listEmployees(options?: ListEmployeesOptions): Promise<Emp
     withoutBirthday,
     unlistedTeamMembers,
     notActive: employees.filter(e => e.active === false || hasLeft(e) === true).length,
+    notStarted: employees
+      .filter(
+        e =>
+          e.active !== false &&
+          !hasLeft(e) &&
+          (dayIn(e.seniority_calculation_date) ?? '') > localToday()
+      )
+      .map(e => e.id),
     activeUnknown: options?.only_active ? activeUnknown : employees.filter(unknown).length,
   };
 }

@@ -332,7 +332,8 @@ export function isCalendarDate(value: string): boolean {
 
 /** The day of a date from Factorial, also when a time follows it; undefined when there is none that can be read */
 export function dayIn(value: string | null | undefined): string | undefined {
-  const day = value?.slice(0, 10);
+  // Typed as text by the reference, and not checked in every record
+  const day = typeof value === 'string' ? value.slice(0, 10) : undefined;
   return day && isCalendarDate(day) ? day : undefined;
 }
 

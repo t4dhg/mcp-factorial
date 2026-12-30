@@ -34,6 +34,7 @@ import {
   enrollInTraining,
   unenrollFromTraining,
   getNames,
+  getUnknownIdNote,
 } from '../api/index.js';
 import { idParam } from '../schemas/shared.js';
 import { ENROLLMENT_STATUSES } from '../schemas/training.js';
@@ -255,7 +256,7 @@ export function registerTrainingTool(server: McpServer) {
                 ? `Left out because Factorial gives them no status: ${result.withoutStatus}.\n\n`
                 : '';
             return textResponse(
-              `${unknown}${otherStatusNote(result)}Found ${result.data.length} enrollments${narrowedBy({ training_id: args.training_id, employee_id: args.employee_id, status: args.status })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}${unnamed}`
+              `${unknown}${otherStatusNote(result)}Found ${result.data.length} enrollments${narrowedBy({ training_id: args.training_id, employee_id: args.employee_id, status: args.status })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}${unnamed}${result.data.length === 0 ? await getUnknownIdNote(args.employee_id) : ''}`
             );
           }
 

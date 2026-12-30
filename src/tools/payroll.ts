@@ -13,6 +13,7 @@ import {
   getTaxIdentifier,
   listFamilySituations,
   getFamilySituation,
+  getUnknownIdNote,
 } from '../api/index.js';
 import { dateString, idParam } from '../schemas/shared.js';
 import { withPeople } from './with-people.js';
@@ -80,7 +81,7 @@ export function registerPayrollTool(server: McpServer) {
                 ? `Left out because Factorial gives them no day (effective_on): ${result.undated}.\n\n`
                 : '';
             return textResponse(
-              `${undated}Found ${result.data.length} payroll supplements${narrowedBy({ employee_id, starts_on, ends_on })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks, args.fields === 'compact' ? SHORT : undefined)}${note}`
+              `${undated}Found ${result.data.length} payroll supplements${narrowedBy({ employee_id, starts_on, ends_on })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks, args.fields === 'compact' ? SHORT : undefined)}${note}${result.data.length === 0 ? await getUnknownIdNote(employee_id) : ''}`
             );
           }
 
@@ -101,7 +102,7 @@ export function registerPayrollTool(server: McpServer) {
             );
             const { rows, marks, note } = await withPeople(result.data);
             return textResponse(
-              `Found ${result.data.length} tax identifiers${narrowedBy({ employee_id: args.employee_id, country: args.country })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}`
+              `Found ${result.data.length} tax identifiers${narrowedBy({ employee_id: args.employee_id, country: args.country })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}${result.data.length === 0 ? await getUnknownIdNote(args.employee_id) : ''}`
             );
           }
 
@@ -118,7 +119,7 @@ export function registerPayrollTool(server: McpServer) {
             });
             const { rows, marks, note } = await withPeople(result.data);
             return textResponse(
-              `Found ${result.data.length} family situations${narrowedBy({ employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}`
+              `Found ${result.data.length} family situations${narrowedBy({ employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}${result.data.length === 0 ? await getUnknownIdNote(args.employee_id) : ''}`
             );
           }
 

@@ -20,6 +20,7 @@ import {
   localToday,
   type EmployeesByJob,
   type EmployeeWithContract,
+  getUnknownIdNote,
 } from '../api/index.js';
 import { dateString, idParam } from '../schemas/shared.js';
 import { displayName, loadEmployeeDirectory } from '../time-off/approver.js';
@@ -151,7 +152,7 @@ export function registerContractsTool(server: McpServer) {
               return textResponse(
                 `${names}Found ${rows.length} contracts${narrowedBy({ employee_id, ends_from, ends_to })} (${formatPaginationInfo(ending.meta)}), the first to end first. ` +
                   'A contract without a last day in Factorial is not here. replaced_by is a later contract of the same person that took effect by that day (of several from the same day, the one that ends last), so go by its ends_on, not by that of this row; null is no last day. followed_by is the contract of the same person that is in force on the day after.' +
-                  `\n\n${asJson(rows)}`
+                  `\n\n${asJson(rows)}${rows.length === 0 ? await getUnknownIdNote(employee_id) : ''}`
               );
             }
             const result = await listContracts(args.employee_id, {
@@ -166,7 +167,7 @@ export function registerContractsTool(server: McpServer) {
               ...(c.ends_on && { ends_on: c.ends_on }),
             }));
             return textResponse(
-              `Found ${result.data.length} contracts${narrowedBy({ employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary, { of: result.data, fields: ['ends_on'] })}`
+              `Found ${result.data.length} contracts${narrowedBy({ employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary, { of: result.data, fields: ['ends_on'] })}${result.data.length === 0 ? await getUnknownIdNote(args.employee_id) : ''}`
             );
           }
 

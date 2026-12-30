@@ -19,6 +19,7 @@ import {
   createEmployee,
   updateEmployee,
   terminateEmployee,
+  getUnknownIdNote,
 } from '../api/index.js';
 import { dateString, idParam } from '../schemas/shared.js';
 
@@ -151,6 +152,9 @@ export function registerEmployeesTool(server: McpServer) {
                   ? `Factorial does not say of ${result.activeUnknown} of the people looked at whether they are active, so they are not in this answer.\n\n`
                   : `Factorial does not say of ${result.activeUnknown} of the ${total} found in all whether they are active.\n\n`
                 : '') +
+              (result.notStarted.length > 0
+                ? `Perhaps not working here yet, because their seniority counts from a day that has not come: ${result.notStarted.length} of the ${total} found in all, employee ${result.notStarted.slice(0, 20).join(', ')}${result.notStarted.length > 20 ? ' and others' : ''}.\n\n`
+                : '') +
               (result.undated > 0
                 ? `Factorial has no readable date that seniority counts from (seniority_calculation_date) for ${result.undated} of the people looked at, so they are not in this answer.\n\n`
                 : '') +
@@ -176,10 +180,12 @@ export function registerEmployeesTool(server: McpServer) {
             if (args.query && result.meta.total === 0) {
               const elsewhere =
                 filters && `.${filters.replace(' with', ' Without')} there may be somebody.`;
-              return textResponse(`${note}${active}No employees found${matching}${elsewhere}`);
+              return textResponse(
+                `${note}${active}No employees found${matching}${elsewhere}${await getUnknownIdNote(manager_id)}`
+              );
             }
             return textResponse(
-              `${note}${active}Found ${result.data.length} employees${matching} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary, { of: result.data, fields: ['terminated_on'] })}`
+              `${note}${active}Found ${result.data.length} employees${matching} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary, { of: result.data, fields: ['terminated_on'] })}${result.data.length === 0 ? await getUnknownIdNote(manager_id) : ''}`
             );
           }
 

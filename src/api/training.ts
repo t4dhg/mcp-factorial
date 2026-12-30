@@ -264,5 +264,8 @@ export async function unenrollFromTraining(id: Id): Promise<void> {
         ),
       }
     );
+    // A training holds how many take part
+    cache.invalidatePrefix('training:');
+    cache.invalidatePrefix('trainings');
   });
 }

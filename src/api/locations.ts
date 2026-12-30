@@ -94,5 +94,7 @@ export async function deleteLocation(id: Id): Promise<void> {
     await deleteOne(endpointWithId(ENDPOINTS.locations, id));
     cache.invalidate(`location:${id}`);
     cache.invalidatePrefix('locations');
+    // Its work areas may be gone with it
+    cache.invalidatePrefix('work_area');
   });
 }

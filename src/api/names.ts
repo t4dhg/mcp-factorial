@@ -5,7 +5,7 @@
 import { ENDPOINTS } from '../endpoints.js';
 import { fetchPage } from '../http-client.js';
 import type { Employee } from '../schemas.js';
-import { inTime, plainLine } from '../utils.js';
+import { inTime, plainLine, type Id } from '../utils.js';
 import { listAllEmployees } from './employees.js';
 
 /** How long an answer waits for names, which it can do without */
@@ -49,4 +49,23 @@ export async function getNames(
 export async function getPeople(): Promise<Map<string, Employee>> {
   const everybody = await inTime(listAllEmployees(), NAMES_WAIT_MS).catch(() => []);
   return new Map(everybody.filter(Boolean).map(person => [String(person.id), person]));
+}
+
+/**
+ * Said under a list that has nothing of somebody: an ID that nobody has reads as
+ * "this person has none". Nothing when all are employees, or that cannot be read.
+ */
+export async function getUnknownIdNote(...ids: Array<Id | null | undefined>): Promise<string> {
+  const asked = [...new Set(ids.filter(id => id != null).map(String))];
+  const people = asked.length > 0 ? await getPeople() : new Map<string, Employee>();
+  const unknown = people.size > 0 ? asked.filter(id => !people.has(id)) : [];
+  if (unknown.length === 0) return '';
+  // The author of a document and the assignee of a task are given by another number
+  const access = unknown.flatMap(id => {
+    const person = [...people.values()].find(({ access_id }) => String(access_id) === id);
+    return person
+      ? [` ${id} is an access_id: the employee ID of that person is ${person.id}.`]
+      : [];
+  });
+  return `\n\nNot in the list of employees, so check the ID: ${unknown.join(', ')}.${access.join('')}`;
 }
