@@ -37,6 +37,8 @@ import {
   enumerateDates,
   expandLeaves,
   hoursOfLeave,
+  hoursNotCounted,
+  isDayOff,
   notKnown,
   stillOpen,
   unplacedShifts,
@@ -136,16 +138,18 @@ function factsFrom(
   }
   for (const day of estimated.filter(isAsked)) {
     const existing = days.get(day.date);
-    if (existing) {
-      existing.expected_minutes = day.expected_minutes;
-    } else {
+    const facts: DayFacts = existing ?? {
+      day_type: 'workday',
+      expected_minutes: null,
+      tracked_minutes: 0,
+    };
+    if (!existing) {
       types.push({ date: day.date, day_type: null });
-      days.set(day.date, {
-        day_type: 'workday',
-        expected_minutes: day.expected_minutes,
-        tracked_minutes: 0,
-      });
+      days.set(day.date, facts);
     }
+    // On a day off nothing is expected, whatever it is counted in
+    if (!isDayOff(facts) && hoursNotCounted(day)) facts.hours_not_counted = true;
+    else facts.expected_minutes = day.expected_minutes;
   }
 
   const onTheClock = shifts.map(s => ({
@@ -156,7 +160,13 @@ function factsFrom(
   }));
   const inWindow = onTheClock.filter(isAsked);
   const open = stillOpen(leaves, inWindow);
-  const unknown = notKnown(types, leaves);
+  const cover = expandLeaves(leaves, endOn);
+  const uncounted = [...days]
+    .filter(
+      ([date, day]) => day.hours_not_counted && date <= clock.today && cover.get(date) !== 'full'
+    )
+    .map(([date]) => date);
+  const unknown = notKnown(types, leaves, uncounted);
 
   return {
     today: clock.today,
@@ -165,7 +175,7 @@ function factsFrom(
     days,
     shifts: onTheClock.filter((s): s is typeof s & { clock_in: string } => s.clock_in !== null),
     unplaced: unplacedShifts(onTheClock),
-    leaves: expandLeaves(leaves, endOn),
+    leaves: cover,
     leaveHours: hoursOfLeave(leaves),
     reviews: new Set(reviews.map(review => review.date)),
     coverage: {

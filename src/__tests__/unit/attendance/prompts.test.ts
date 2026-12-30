@@ -235,6 +235,9 @@ describe('attendance prompts', () => {
     const contents = guide!.handler(new URL(GUIDE_URI)).contents[0];
     expect(contents.uri).toBe(GUIDE_URI);
     expect(contents.text).toContain('# Registro horario with factorial_attendance');
+    expect(REGISTRO_HORARIO_GUIDE).toContain(
+      'counts the day in half days or has no schedule for it'
+    );
     for (const status of ['no_contract_data', 'half_day_leave', 'not_workable']) {
       expect(contents.text).toContain(status);
     }

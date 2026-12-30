@@ -49,6 +49,8 @@ export interface DayFacts {
   expected_minutes: number | null;
   /** worked_times.tracked_minutes */
   tracked_minutes: number;
+  /** Set when Factorial has a schedule for the day but not in hours, see hoursNotCounted */
+  hours_not_counted?: true;
 }
 
 /** An existing shift as the API reports it; clock_out null means still open */
@@ -143,11 +145,15 @@ export interface PlanFacts {
   coverage?: FactsCoverage;
 }
 
+/** Why a day has no expected hours though Factorial sent a row for it, see hoursNotCounted */
+const NOT_IN_HOURS =
+  'whose expected hours are not known: Factorial counts the day in half days or has no schedule for it';
+
 /** The types of a day that this server knows, see DayFacts */
 const DAY_TYPES: ReadonlySet<string> = new Set(['workday', 'saturday', 'sunday', 'bank_holiday']);
 
 /** A day off for everyone, on which it does not matter whether hours are expected */
-const isDayOff = (day: DayFacts | undefined): boolean =>
+export const isDayOff = (day: DayFacts | undefined): boolean =>
   day?.day_type === 'saturday' || day?.day_type === 'sunday' || day?.day_type === 'bank_holiday';
 
 /** Measure how much of a date window the per-day facts cover */
@@ -160,7 +166,10 @@ export function measureCoverage(
   reviewsError: string | null = null,
   today?: string
 ): FactsCoverage {
-  const unknown = dates.filter(date => (days.get(date)?.expected_minutes ?? null) === null);
+  const unknown = dates.filter(date => {
+    const day = days.get(date);
+    return (day?.expected_minutes ?? null) === null && !day?.hours_not_counted;
+  });
   const worked = unknown.filter(date => !isDayOff(days.get(date)));
   const uncovered = worked.filter(date => today === undefined || date <= today);
   return {
@@ -530,13 +539,29 @@ const firstFew = (all: string[]): string =>
   all.slice(0, 5).join('; ') + (all.length > 5 ? `; and ${all.length - 5} more` : '');
 
 /**
+ * Whether 0 expected minutes of a day say nothing about its hours: Factorial counts it in half days,
+ * or has nothing to count from. 0 half days are a day without work.
+ */
+export function hoursNotCounted(day: {
+  expected_minutes: number;
+  estimated_half_days?: number | null;
+  source?: string | null;
+  time_unit?: string | null;
+}): boolean {
+  if (day.expected_minutes > 0) return false;
+  if (day.time_unit === 'half_day') return day.estimated_half_days !== 0;
+  return day.time_unit === 'none' || day.source === 'none';
+}
+
+/**
  * What was read and is not known here, so that it is not taken for a fact: a day
  * without a type or with a new one counts as a workday, and a leave for a part of
  * the day that is not known as the whole day. `types` is null for a day without one.
  */
 export function notKnown(
   types: Array<{ date: string; day_type: string | null }>,
-  leaves: Array<LeaveLike & { id: number | string }>
+  leaves: Array<LeaveLike & { id: number | string }>,
+  uncounted: string[] = []
 ): string | undefined {
   const byDate = [...types].sort((a, b) => a.date.localeCompare(b.date));
   const none = byDate.filter(day => day.day_type === null).map(day => day.date);
@@ -549,6 +574,10 @@ export function notKnown(
     .map(leave => plainLine(`${leaveDays(leave)} (leave ${leave.id}: ${leave.half_day})`))
     .sort();
   const sentences = [
+    uncounted.length > 0 &&
+      `Factorial gives 0 expected minutes for ${firstFew([...uncounted].sort())}, ` +
+        'but counts these days in half days or has no schedule for them. So the hours that are ' +
+        'expected there are not known, and whether any are missing cannot be told.',
     none.length > 0 &&
       `Factorial does not say whether these are workdays or bank holidays: ${firstFew(none)}. ` +
         'Here they count as workdays with no hours tracked. Check them before you write.',
@@ -655,7 +684,9 @@ function daySkipReason(date: string, request: PlanRequest, facts: PlanFacts): Sk
       return {
         date,
         reason: 'no_contract_data',
-        detail: 'Factorial gives no expected hours for this date',
+        detail: day?.hours_not_counted
+          ? NOT_IN_HOURS
+          : 'Factorial gives no expected hours for this date',
       };
     }
     if (day.expected_minutes <= 0) {
@@ -1341,7 +1372,6 @@ export function formatPlanPreview(
     lines.push(
       `  Skipping ${plan.skippedDays.length} day${plan.skippedDays.length === 1 ? '' : 's'}:`
     );
-    const byReason = countBy(plan.skippedDays);
     const labels: Record<SkipReason, string> = {
       future_date: 'in the future',
       weekend: 'weekend',
@@ -1356,8 +1386,15 @@ export function formatPlanPreview(
         'signed off in Factorial and closed for writing (ask the approver to reopen, or file an edit request)',
       excluded: 'excluded by the caller',
     };
-    for (const [reason, count] of byReason) {
-      const days = plan.skippedDays.filter(d => d.reason === reason);
+    const notInHours = ({ detail }: SkippedDay) => detail === NOT_IN_HOURS;
+    const uncounted = plan.skippedDays.filter(notInHours);
+    const others = plan.skippedDays.filter(day => !notInHours(day));
+    if (uncounted.length > 0) {
+      const dates = uncounted.map(day => day.date).join(', ');
+      lines.push(`    ${uncounted.length} ${NOT_IN_HOURS} (not written: ${dates})`);
+    }
+    for (const [reason, count] of countBy(others)) {
+      const days = others.filter(d => d.reason === reason);
       let suffix = reason === 'weekend' ? '' : ` (${days.map(d => d.date).join(', ')})`;
       // The person may be a day ahead of or behind the clock that decided
       if (reason === 'future_date') suffix += `: ${days[0].detail}`;
