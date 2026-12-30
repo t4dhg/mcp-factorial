@@ -307,7 +307,7 @@ describe('formatGaps', () => {
       judged,
     });
     expect(text).not.toContain('Use log_range');
-    expect(text).toContain('Use create_edit_request instead for those');
+    expect(text).toContain('Use create_edit_request instead for that one');
   });
 
   it('marks a signed-off gap in its row and never tells the reader log_range will take it', () => {
@@ -339,7 +339,7 @@ describe('formatGaps', () => {
     expect(text).toContain(
       'Use log_range with the same dates and your daily segments to fill the days not marked'
     );
-    expect(text).toContain('1 signed-off day (2026-03-03)');
-    expect(text).toContain('Use create_edit_request instead for those');
+    expect(text).toContain('The 1 signed-off day (2026-03-03) is closed for writing');
+    expect(text).toContain('will refuse it. Use create_edit_request instead for that one');
   });
 });

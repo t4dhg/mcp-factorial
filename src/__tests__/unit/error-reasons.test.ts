@@ -259,3 +259,31 @@ it.each([
     `Factorial refused this request (HTTP 422). Validation failed: ${said}`
   );
 });
+
+it('does not repeat why somebody left, and keeps why the value was refused', async () => {
+  const refused = async (said: string, field = 'termination_reason') => {
+    answer = () => Response.json({ errors: { [field]: [said] } }, { status: 422 });
+    return message();
+  };
+  expect(await refused('Left after a long illness')).toContain('termination_reason');
+  expect(await refused('Left after a long illness')).not.toContain('illness');
+  expect(await refused('Left after a long illness', 'reason')).not.toContain('illness');
+  answer = () =>
+    Response.json({ errors: { reason: 'Left after a long illness' } }, { status: 422 });
+  expect(await message()).not.toContain('illness');
+  answer = () =>
+    Response.json(
+      { errors: { termination: { reason: ['Left after a long illness'] } } },
+      { status: 422 }
+    );
+  expect(await message()).not.toContain('illness');
+  expect(await refused('is too long')).toContain('is too long');
+});
+
+it('says of a list that is not there which path it was, and nothing of a record', async () => {
+  answer = () => Response.json({}, { status: 404 });
+  const text = await message();
+  expect(text).toContain('/teams/teams');
+  expect(text).toContain('FACTORIAL_API_VERSION');
+  expect(text).not.toContain('may not exist');
+});

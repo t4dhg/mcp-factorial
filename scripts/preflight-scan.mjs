@@ -331,6 +331,35 @@ export function hasAnonymizationMarker(text) {
   return ANONYMIZATION_MARKERS.some(marker => lower.includes(marker));
 }
 
+/** Domains that nobody can own, so an address there is nobody's */
+const RESERVED_DOMAIN = /(?:^|\.)(?:example(?:\.(?:com|org|net))?|test|invalid|localhost)$/i;
+
+/**
+ * What in a fixture looks like it is of a real person: an email outside the
+ * reserved domains, or a Spanish identity number whose check letter is right.
+ * Returns kinds and never the value, because the report is printed.
+ */
+export function realLookingData(text) {
+  const found = new Set();
+  const emails = /[\p{L}\d._%+-]{1,64}@((?:[\p{L}\d-]{1,63}\.)+(\p{L}{2,}))/gu;
+  for (const [, domain, end] of text.matchAll(emails)) {
+    // logo@2x.png is a picture
+    if (/^(?:png|jpe?g|gif|svg|webp)$/i.test(end) || RESERVED_DOMAIN.test(domain)) continue;
+    found.add('an email address outside example.com');
+  }
+  const identities =
+    /(?<![a-z\d])(?:ES)?([XYZ]?)-?(\d{7,8}|\d{1,2}\.\d{3}\.\d{3})-?([A-Z])(?![a-z\d])/gi;
+  for (const [, first, written, letter] of text.matchAll(identities)) {
+    const digits = written.replaceAll('.', '');
+    if (digits.length !== (first ? 7 : 8)) continue;
+    const number = Number(`${{ X: 0, Y: 1, Z: 2 }[first.toUpperCase()] ?? ''}${digits}`);
+    if (number > 9 && 'TRWAGMYFPDXBNJZSQVHLCKE'[number % 23] === letter.toUpperCase()) {
+      found.add('an identity number with a valid check letter');
+    }
+  }
+  return [...found];
+}
+
 /** Paths npm always excludes from a published tarball, regardless of "files". */
 const NPM_ALWAYS_EXCLUDED_PREFIXES = ['node_modules/', '.git/'];
 
@@ -446,6 +475,7 @@ export function runScan({ stagedPaths, addedLines, filesList = [] }) {
     const trackFixture = isFixturePath(filePath);
     let fixtureHasContent = false;
     let fixtureHasMarker = false;
+    const lookReal = new Set();
 
     for (const { line, text } of addedFileLines) {
       for (const secretFinding of scanLineForSecrets(text)) {
@@ -464,7 +494,16 @@ export function runScan({ stagedPaths, addedLines, filesList = [] }) {
       if (trackFixture) {
         fixtureHasContent = true;
         if (hasAnonymizationMarker(text)) fixtureHasMarker = true;
+        for (const kind of realLookingData(text)) lookReal.add(kind);
       }
+    }
+
+    // Whatever placeholders stand beside it
+    if (lookReal.size > 0) {
+      findings.fixtureWarnings.push({
+        path: filePath,
+        reason: `holds ${[...lookReal].join(' and ')}; verify that it is not real`,
+      });
     }
 
     if (trackFixture && fixtureHasContent && !fixtureHasMarker) {

@@ -25,6 +25,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Security
 
+- An error no longer repeats what Factorial says about a refused value in a field named `reason`, or whose name ends in it such as `termination_reason`, unless it reads as a reason for refusing it.
 - When Factorial refuses a request (400 or 422), its answer can hold a record or the refused value. The error no longer repeats what is in a field whose name is one of a person's data, such as a name, an address, a salary or a bank number: it gives the name of the field, and the reason if it reads as one. It repeated the whole answer.
 - A name, description or reason that somebody typed in Factorial stays on its line in prompts, in the list of resources, in the texts of `factorial_attendance` and of leave decisions, and in an error that quotes Factorial, without line breaks, control characters or marks that turn the direction of the text. Records given as JSON keep it as it is, except `timeoff_manager_name`, which this server adds. In a prompt, an employee's name with a line break read as an instruction to the model.
 - The debug log also removes from each line the keys, tokens and secrets (of 8 characters or more) that the server has used or received by then.
@@ -40,6 +41,9 @@ What may need a change in how you use the server. Each point is described furthe
 - `factorial_attendance` `list` says when `start_on` is after `end_on`. It answered "Found 0 shifts".
 - The attendance prompts no longer say that the audit, the gaps or the day have already been read when that reading failed.
 - A write answered with 408 (Request Timeout) says that Factorial may have made the change all the same. It read as a refusal.
+- The error for a list that Factorial does not have (404) names the path and the settings to check. It said that "the requested record may not exist".
+- A 429 that gives the moment to wait for, and not a number of seconds, is waited for, or told in seconds when it is too long. It was read as no answer about the wait.
+- `factorial_ats`: the description of `status` says that Factorial may refuse or ignore `closed`. It said only "Status".
 - `factorial_documents` `list_folders` takes `folder_id` and gives only the folders directly inside it. It gave every folder.
 - `factorial_employees` `search`, and `factorial_documents` `search` by a person's name, stop with an error when Factorial no longer sends the names of people under the fields that this server knows. An empty preferred name was enough to say that nobody was found.
 - `factorial_time_off` `list_leaves` with `pending_for_me` says that `page` and `limit` do not apply.

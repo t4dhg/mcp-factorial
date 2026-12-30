@@ -10,6 +10,7 @@ import {
   scanLineForReferences,
   isFixturePath,
   hasAnonymizationMarker,
+  realLookingData,
   isShippingPath,
   parseUnifiedDiff,
   runScan,
@@ -420,6 +421,63 @@ describe('preflight-scan: end-to-end scan via runScan', () => {
     });
 
     expect(findings.fixtureWarnings).toHaveLength(0);
+  });
+
+  it('warns of what looks real beside a placeholder, and does not print it', () => {
+    const path = 'src/__tests__/fixtures/new-thing.json';
+    // Put together here, so that this file holds neither
+    const email = 'someone@' + 'company.es';
+    const findings = runScan({
+      stagedPaths: [path],
+      addedLines: new Map([
+        [
+          path,
+          [
+            { line: 1, text: '"name": "Example Company 1 SL"' },
+            { line: 2, text: `"email": "${email}", "identifier": "${'12345678' + 'Z'}"` },
+          ],
+        ],
+      ]),
+      filesList: [],
+    });
+    expect(findings.fixtureWarnings).toEqual([
+      {
+        path,
+        reason:
+          'holds an email address outside example.com and an identity number with a valid check letter; verify that it is not real',
+      },
+    ]);
+    expect(formatReport(findings)).not.toContain(email);
+    expect(hasBlockingFindings(findings)).toBe(false);
+  });
+
+  it.each([
+    'jane.doe@example.com',
+    'a@mail.example.org',
+    'a@b.test',
+    '00000000A',
+    '00000001A',
+    '00000000T',
+    '12345678A',
+    '2026-12-30T09:00:00Z',
+    'abc12345678Zdef',
+    'logo@2x.png',
+    'pkg@1.2.3',
+  ])('does not take %s for real data', text => {
+    expect(realLookingData(text)).toEqual([]);
+  });
+
+  it.each([
+    ['X1234567' + 'L', 'identity number'],
+    ['12345678-' + 'z', 'identity number'],
+    ['nomina_12345678' + 'Z.pdf', 'identity number'],
+    ['ES12345678' + 'Z', 'identity number'],
+    ['12.345.678-' + 'Z', 'identity number'],
+    ['josé@' + 'empresa.es', 'email'],
+    ['a@example.com.' + 'es', 'email'],
+    ['a@notexample.' + 'com', 'email'],
+  ])('takes %s for real data', (text, kind) => {
+    expect(realLookingData(text).join()).toContain(kind);
   });
 
   it('is blocking when a planning path itself is staged, and the report explains both overrides', () => {

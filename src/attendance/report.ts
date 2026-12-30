@@ -232,11 +232,13 @@ export function formatGaps(input: GapsReportInput): string {
         'all of them. Use create_edit_request instead, one per day, with a reason.'
     );
   } else if (signedOffGaps.length > 0) {
-    const signedOffDay = signedOffGaps.length === 1 ? 'day' : 'days';
+    const dates = signedOffGaps.map(g => g.date).join(', ');
     parts.push(
-      `The ${signedOffGaps.length} signed-off ${signedOffDay} (${signedOffGaps.map(g => g.date).join(', ')}) ` +
-        'are closed for writing; log_range and log_days will refuse them. Use create_edit_request ' +
-        'instead for those, one per day, with a reason.'
+      signedOffGaps.length === 1
+        ? `The 1 signed-off day (${dates}) is closed for writing; log_range and log_days will refuse it. ` +
+            'Use create_edit_request instead for that one, with a reason.'
+        : `The ${signedOffGaps.length} signed-off days (${dates}) are closed for writing; log_range and log_days will refuse them. ` +
+            'Use create_edit_request instead for those, one per day, with a reason.'
     );
   }
   const instruction = parts.join(' ');

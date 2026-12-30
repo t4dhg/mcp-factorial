@@ -105,6 +105,16 @@ describe('the documented tools', () => {
         expect(names.split(', '), tool).toEqual(actions.get(tool));
       }
     }
+    const [, section] = read('llms.txt').split(/^### Attendance .*\n/m);
+    const named = section
+      .split('\n')
+      .slice(0, 4)
+      .flatMap(line => {
+        const plain = line.replace(/^- /, '').replace(/\([^)]*\)/g, '');
+        return plain.split(/[.:]/)[0].split(',');
+      })
+      .map(name => name.trim());
+    expect(named.sort()).toEqual([...(actions.get('factorial_attendance') ?? [])].sort());
   });
 
   it.each(['README.md', 'llms.txt', 'package.json'])('add up to the total in %s', file => {

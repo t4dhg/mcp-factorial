@@ -206,7 +206,7 @@ describe('HTTP Client', () => {
           status: 404,
           text: async () => JSON.stringify({ message: 'No such shift' }),
         });
-        const error = await factorialRequest('/test', { method }).catch((e: unknown) => e);
+        const error = await factorialRequest('/test/7', { method }).catch((e: unknown) => e);
         expect(error).toBeInstanceOf(NotFoundError);
         return (error as Error).message;
       };
@@ -256,6 +256,28 @@ describe('HTTP Client', () => {
         'Please wait 31 seconds before trying again.'
       );
       expect(mockFetch).toHaveBeenCalledTimes(1);
+    });
+
+    it('reads the moment that a 429 gives to wait for', async () => {
+      vi.useFakeTimers({ now: new Date('2026-03-02T09:00:00.500Z'), toFake: ['Date'] });
+      try {
+        const headers = { 'Retry-After': 'Mon, 02 Mar 2026 09:02:00 GMT' };
+        mockFetch.mockImplementation(async () => new Response('{}', { status: 429, headers }));
+        await expect(factorialRequest('/teams/teams', { maxRetries: 3 })).rejects.toThrow(
+          'Please wait 120 seconds before trying again.'
+        );
+        expect(mockFetch).toHaveBeenCalledTimes(1);
+        headers['Retry-After'] = 'Mon, 02 Mar 2026 08:59:00 GMT';
+        await expect(factorialRequest('/teams/teams', { noRetry: true })).rejects.toThrow(
+          'Please wait a moment'
+        );
+        headers['Retry-After'] = '2026-03-02T09:02:00Z';
+        await expect(factorialRequest('/teams/teams', { noRetry: true })).rejects.toThrow(
+          'Please wait a moment'
+        );
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('should throw RateLimitError for 429', async () => {

@@ -195,7 +195,8 @@ export class NotFoundError extends HttpError {
     endpoint: string,
     context?: Record<string, unknown>,
     reason?: string,
-    posted = false
+    posted = false,
+    listed = false
   ) {
     super(
       404,
@@ -204,7 +205,9 @@ export class NotFoundError extends HttpError {
         // A POST creates or acts: what is missing can be any record that it names
         posted
           ? 'Not found. Factorial does not have a record that this request names, or does not take this request.'
-          : 'Resource not found. The requested record may not exist.',
+          : listed
+            ? `Not found. Factorial does not answer for ${endpoint.split('?')[0]}, which is a list and not one record. If FACTORIAL_API_VERSION or FACTORIAL_BASE_URL is set, check it.`
+            : 'Resource not found. The requested record may not exist.',
         reason
       ),
       {
@@ -521,7 +524,7 @@ const DEEPEST_FIELD = 5;
 
 /** Fields that hold something about a person, what somebody wrote about one, or the refused value */
 const PERSONAL =
-  /name|mail|phone|address|street|city|postal|zip|birth|gender|national|country|identifier|tax|social|security|bank|iban|swift|bic|salary|amount|contact|disab|description|observation|comment|note|born|value|input|given|medical|(?:^|_)(?:dni|nif|nie|nss|sex)(?:_|$)/i;
+  /name|mail|phone|address|street|city|postal|zip|birth|gender|national|country|identifier|tax|social|security|bank|iban|swift|bic|salary|amount|contact|disab|description|observation|comment|note|born|value|input|given|medical|(?:^|_)(?:dni|nif|nie|nss|sex)(?:_|$)|_reasons?$/i;
 
 const NEGATION = "(?:not|n't)";
 
@@ -598,7 +601,10 @@ function refusalsIn(errors: unknown, depth = 0, personal = false): string {
   const said = sentenceIn(errors) !== undefined;
   return named
     .map(([field, value]) => {
-      const below = PERSONAL.test(field) || (personal && !(said && SAYS.has(field)));
+      // `reason` is a field that somebody filled in, or, as a text in an entry of a
+      // list, why that entry was refused
+      const filledIn = field === 'reason' && (depth === 0 || Array.isArray(value));
+      const below = PERSONAL.test(field) || filledIn || (personal && !(said && SAYS.has(field)));
       return `${field}: ${refusalsIn(value, depth + 1, below)}`;
     })
     .join('; ');

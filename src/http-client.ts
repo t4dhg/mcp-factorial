@@ -104,9 +104,14 @@ function getBackoffDelay(attempt: number, baseDelay = 1000): number {
 /** The longest wait before another attempt. Many clients give a tool one minute. */
 const LONGEST_WAIT_MS = 30_000;
 
-/** The seconds a 429 asks to wait, when it says so as a number */
+/** The seconds a 429 asks to wait, said as a number or as the moment to wait for */
 export function retryAfterSeconds(response: Response): number | undefined {
-  const seconds = parseInt(response.headers.get('Retry-After') ?? '', 10);
+  const said = response.headers.get('Retry-After') ?? '';
+  const seconds = /^[a-z]{3}, /i.test(said)
+    ? Math.ceil((Date.parse(said) - Date.now()) / 1000)
+    : /^\d+$/.test(said)
+      ? Number(said)
+      : 0;
   return seconds > 0 ? seconds : undefined;
 }
 
@@ -292,7 +297,14 @@ async function handleResponse<T>(
     case 403:
       throw new AuthorizationError(endpoint, reason, { raw: errorData }, credential);
     case 404:
-      throw new NotFoundError(endpoint, undefined, reason, method === 'POST');
+      throw new NotFoundError(
+        endpoint,
+        undefined,
+        reason,
+        method === 'POST',
+        // The path of one record ends with its ID
+        method === 'GET' && !/\d/.test(endpoint.split('?')[0].split('/').pop() ?? '')
+      );
     case 409:
       throw new ConflictError(
         endpoint,

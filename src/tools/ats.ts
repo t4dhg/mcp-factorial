@@ -111,7 +111,7 @@ export function registerAtsTool(server: McpServer) {
           .enum(['archived', 'draft', 'published', 'unlisted', 'cancelled', 'closed'])
           .optional()
           .describe(
-            'Posting status (a new one is draft when not given); list_postings shows only those with it. Factorial has no closed: use unlisted or archived'
+            'Posting status (a new one is draft when not given); list_postings shows only those with it. The API has no closed, so Factorial may refuse or ignore it: use unlisted or archived'
           ),
         first_name: z.string().optional().describe('First name'),
         last_name: z.string().optional().describe('Last name'),
@@ -138,7 +138,7 @@ export function registerAtsTool(server: McpServer) {
           case 'list_postings': {
             const closed = args.status === 'closed';
             const note = closed
-              ? 'status was not applied, so postings of every status are listed: Factorial has no closed. Ask for unlisted, archived or cancelled.\n\n'
+              ? 'status was not applied, so postings of every status are listed: the API has no closed. Ask for unlisted, archived or cancelled.\n\n'
               : '';
             const status = closed ? undefined : args.status;
             const result = await listJobPostings({
