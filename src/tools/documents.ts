@@ -265,7 +265,7 @@ export function registerDocumentsTool(server: McpServer) {
             if (employees.length === 0) {
               return textResponse(`No employees found matching "${args.employee_name}"`);
             }
-            const found = new Map(employees.map(e => [String(e.id), e]));
+            const found = new Map(withField(employees, 'id').map(e => [String(e.id), e]));
             const pattern = withoutAccents(args.document_pattern ?? '');
             const documents = await listEmployeeDocuments([...found.keys()]);
             if (folder !== undefined) withField(documents, 'folder_id');

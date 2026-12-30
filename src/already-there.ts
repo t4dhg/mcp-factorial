@@ -10,6 +10,7 @@
 
 import { dayBefore } from './attendance/planner.js';
 import { listEditTimesheetRequests, listOpenShifts, listShiftsInRange } from './api/attendance.js';
+import { withField } from './api/filtered-list.js';
 import { searchSamePerson } from './api/employees.js';
 import {
   listSameRecords,
@@ -214,7 +215,12 @@ export async function requestAlreadyThere(
   let found: EditTimesheetRequest[];
   try {
     const all = await inTime(listEditTimesheetRequests([wanted.employee_id], ONCE), READ_LIMIT_MS);
+    // Without them one about this reads as about something else
+    withField(all, wanted.date ? 'date' : 'attendance_shift_id');
+    if (wanted.attendance_shift_id) withField(all, 'attendance_shift_id');
     found = all.filter(request => (request.approved ?? null) === null && about(request));
+    // A decided one would be called pending
+    if (found.some(({ approved }) => approved === undefined)) throw new Error('No state');
   } catch {
     return 'Whether there is already a request about this could not be read: look at list_edit_requests.';
   }

@@ -104,8 +104,8 @@ describe('the name of a task of a project', () => {
   it('says nothing of an unknown assignee when each one is known or there is none', async () => {
     company['/employees/employees'] = [{ ...inventEmployees(1)[0], id: '1', access_id: '51' }];
     company[TASKS] = [
-      { id: '21', name: 'Dig', assignee_ids: ['51'] },
-      { id: '20', name: 'Paint', assignee_ids: [] },
+      { id: '21', name: 'Dig', due_on: null, assignee_ids: ['51'] },
+      { id: '20', name: 'Paint', due_on: null, assignee_ids: [] },
     ];
     const text = await projects({ action: 'list_tasks' });
     expect(assigned(text)[1]).toEqual([null, []]);
@@ -113,7 +113,7 @@ describe('the name of a task of a project', () => {
   });
 
   it('gives the tasks when nobody can be read', async () => {
-    company[TASKS] = [{ id: '21', name: 'Dig', assignee_ids: ['51'] }];
+    company[TASKS] = [{ id: '21', name: 'Dig', due_on: null, assignee_ids: ['51'] }];
     const text = await projects({ action: 'list_tasks' });
     expect(assigned(text)[0]).toEqual([null, [{ access_id: '51', name: null }]]);
     expect(text).toContain('could not be found among the employees');

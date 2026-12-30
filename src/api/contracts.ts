@@ -231,6 +231,8 @@ export interface EmployeesByJob extends PaginatedResponse<EmployeeWithContract> 
   undetermined: number;
   /** People left out because they are not active, though they have no last day */
   notActive: number;
+  /** What Factorial did not send of anybody, and without which somebody who has left can be here */
+  unsent: Array<'terminated_on' | 'active'>;
 }
 
 /** Whether a contract matches, or undefined when it does not say */
@@ -263,7 +265,10 @@ async function listEmployeesWhere(
     if (answers.size !== 1 || answer === undefined) undetermined += 1;
     else if (answer) results.push({ employee, contract: inForce[0] });
   }
-  return { ...sliceForPagination(results, params), undetermined, notActive };
+  const unsent = (['terminated_on', 'active'] as const).filter(
+    field => employees.length > 0 && employees.every(employee => employee[field] === undefined)
+  );
+  return { ...sliceForPagination(results, params), undetermined, notActive, unsent };
 }
 
 const sameName = (a: string, b: string): boolean =>

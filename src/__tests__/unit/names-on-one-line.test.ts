@@ -131,7 +131,14 @@ it('takes the first and last name when the full one is only characters like thes
 });
 
 it('keeps the reason of an edit request, a kind of day and a refusal on their line', async () => {
-  const request = { id: '1', employee_id: '1', request_type: 'create_shift', reason: text('Late') };
+  const none = { approved: null, clock_in: null, clock_out: null, workable: null };
+  const request = {
+    ...none,
+    id: '1',
+    employee_id: '1',
+    request_type: 'create_shift',
+    reason: text('Late'),
+  };
   vi.stubGlobal(
     'fetch',
     standInFetch({ '/attendance/edit_timesheet_requests': [{ ...request, date: '2026-06-15' }] })

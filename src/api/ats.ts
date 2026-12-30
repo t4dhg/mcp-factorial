@@ -23,7 +23,16 @@ import type {
 } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
 import { validateId, type Id } from '../utils.js';
-import { fetchFilteredList, type ListFilter, readFiltered, withField } from './filtered-list.js';
+import {
+  fetchFilteredList,
+  type ListFilter,
+  NO_OTHER,
+  type OtherStatus,
+  readFiltered,
+  withField,
+  withStatus,
+} from './filtered-list.js';
+import { JobPostingSchema } from '../schemas/ats.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import { getCompanyId } from './company.js';
 
@@ -41,7 +50,7 @@ function candidateBody({ phone, ...candidate }: UpdateCandidateInput) {
  */
 export async function listJobPostings(
   options?: PaginationInput & { status?: string }
-): Promise<PaginatedResponse<JobPosting>> {
+): Promise<PaginatedResponse<JobPosting> & OtherStatus> {
   const params = buildPaginationParams(options);
   const postings = await cached(
     'job_postings:all',
@@ -49,12 +58,9 @@ export async function listJobPostings(
     CACHE_TTL.default
   );
   const { status } = options ?? {};
-  return sliceForPagination(
-    status === undefined
-      ? postings
-      : withField(postings, 'status').filter(posting => posting.status === status),
-    params
-  );
+  if (status === undefined) return { ...sliceForPagination(postings, params), ...NO_OTHER };
+  const { found, ...other } = withStatus(postings, status, JobPostingSchema.shape.status.options);
+  return { ...sliceForPagination(found, params), ...other };
 }
 
 /**

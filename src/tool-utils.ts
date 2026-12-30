@@ -4,6 +4,8 @@
  * Provides helper functions for consistent tool handler implementation.
  */
 
+import { quote } from './errors.js';
+
 /**
  * Text content item in a tool response
  */
@@ -116,6 +118,12 @@ function withoutEmpty(records: unknown[], drop: readonly string[], keep: readonl
   );
 }
 
+/** What a filter by status could not place, because Factorial has a status that this server does not know */
+export function otherStatusNote(result: { otherStatus: number; otherStatuses: string[] }): string {
+  if (result.otherStatus === 0) return '';
+  return `Not in this answer: ${result.otherStatus} with a status that this server does not know (${quote(result.otherStatuses.join(', '))}). Without the status filter they are listed too.\n\n`;
+}
+
 /** What a record without its mark would hide */
 const UNSAID: Record<string, string> = {
   active: 'are not active',
@@ -139,6 +147,17 @@ const SAME_MARK: Record<string, string> = {
   ats_rejection_reason_id: 'qualified',
   qualified: 'ats_rejection_reason_id',
 };
+
+const goneNote = (fields: string[]): string =>
+  `\n\nNo record of this list has: ${fields.map(field => SENT_AS[field] ?? field).join(', ')}. Factorial did not send it, and may have renamed it.`;
+
+/** The same sentence below a list that is not written as JSON, or nothing */
+export function notSent(records: readonly object[], fields: readonly string[]): string {
+  const gone = fields.filter(field =>
+    records.every(record => (record as Record<string, unknown>)[field] === undefined)
+  );
+  return records.length > 0 && gone.length > 0 ? goneNote(gone) : '';
+}
 
 /**
  * A value for an answer. Indented, a list takes up to twice the characters, so
@@ -172,7 +191,7 @@ export function asJson(
     .map(field => UNSAID[field] ?? `have ${field}`);
   const unsaid =
     hidden.length > 0 ? ` So nothing here says which records ${hidden.join(', or ')}.` : '';
-  return `${list}\n\nNo record of this list has: ${gone.map(field => SENT_AS[field] ?? field).join(', ')}. Factorial did not send it, and may have renamed it.${unsaid}`;
+  return `${list}${goneNote(gone)}${unsaid}`;
 }
 
 /**

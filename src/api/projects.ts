@@ -37,7 +37,16 @@ import type {
 } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
 import { inTime, validateId, type Id } from '../utils.js';
-import { fetchFilteredList, readFiltered, type ListFilter, withField } from './filtered-list.js';
+import {
+  fetchFilteredList,
+  NO_OTHER,
+  readFiltered,
+  type ListFilter,
+  type OtherStatus,
+  withField,
+  withStatus,
+} from './filtered-list.js';
+import { ProjectSchema } from '../schemas/projects.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 
 // ============================================================================
@@ -49,7 +58,7 @@ import { ENDPOINTS, endpointWithId } from '../endpoints.js';
  */
 export async function listProjects(
   options?: PaginationInput & { status?: string }
-): Promise<PaginatedResponse<Project>> {
+): Promise<PaginatedResponse<Project> & OtherStatus> {
   const params = buildPaginationParams(options);
   const projects = await cached(
     'projects:all',
@@ -57,12 +66,9 @@ export async function listProjects(
     CACHE_TTL.default
   );
   const { status } = options ?? {};
-  return sliceForPagination(
-    status === undefined
-      ? projects
-      : withField(projects, 'status').filter(project => project.status === status),
-    params
-  );
+  if (status === undefined) return { ...sliceForPagination(projects, params), ...NO_OTHER };
+  const { found, ...other } = withStatus(projects, status, ProjectSchema.shape.status.options);
+  return { ...sliceForPagination(found, params), ...other };
 }
 
 /**
@@ -120,13 +126,13 @@ export interface TaskValues {
   assignee_ids?: unknown;
 }
 
-/** Null for what Factorial does not say. Only `todo` and `done` were seen as a status */
+/** Null for what is empty, and undefined for a field that Factorial does not send. Only `todo` and `done` were seen as a status */
 export interface NamedTask {
-  name: string | null;
-  status: string | null;
-  due_on: string | null;
-  /** `access_id` of the people, not their employee ID. Undefined when Factorial does not say */
-  assignee_ids?: string[];
+  name?: string | null;
+  status?: string | null;
+  due_on?: string | null;
+  /** `access_id` of the people, not their employee ID. Null when it is no list */
+  assignee_ids?: string[] | null;
 }
 
 /** The tasks with these IDs that can be read in time. Not checked by a schema: another shape must not stop the answer */
@@ -159,6 +165,9 @@ export async function getTaskValues(
   return { name, content, due_on, status };
 }
 
+const textOf = (value: unknown): string | null | undefined =>
+  value === undefined ? undefined : typeof value === 'string' && value !== '' ? value : null;
+
 /**
  * What these tasks of projects are called and whether they are done, by
  * `task_id`. A project task holds only IDs, and the rest is in the task that it
@@ -175,10 +184,14 @@ export async function getTaskNames(
     found.map(({ id, name, status, due_on, assignee_ids }): [string, NamedTask] => [
       String(id),
       {
-        name: typeof name === 'string' && name !== '' ? name : null,
-        status: typeof status === 'string' ? status : null,
-        due_on: typeof due_on === 'string' && due_on !== '' ? due_on : null,
-        ...(Array.isArray(assignee_ids) && { assignee_ids: assignee_ids.map(String) }),
+        name: textOf(name),
+        status: textOf(status),
+        due_on: textOf(due_on),
+        assignee_ids: Array.isArray(assignee_ids)
+          ? assignee_ids.map(String)
+          : assignee_ids === undefined
+            ? undefined
+            : null,
       },
     ])
   );

@@ -65,9 +65,13 @@ function describeByJob(job: string, result: EmployeesByJob, compact: boolean): s
     result.notActive > 0
       ? `\n\nLeft out, whatever their job: ${result.notActive} who are not active, though Factorial gives no last day of theirs.`
       : '';
+  const unsent =
+    result.unsent.length > 0
+      ? `\n\nNot certain that everybody here is still in the company: Factorial did not send ${result.unsent.join(' or ')} of anybody, and may have renamed it.`
+      : '';
   return (
     `Found ${result.meta.total ?? result.data.length} present employees ${job} by their contract in force on ${localToday()} ` +
-    `(${formatPaginationInfo(result.meta)}). ${CENTS} ${HOURS}\n\n${list}${note}${inactive}`
+    `(${formatPaginationInfo(result.meta)}). ${CENTS} ${HOURS}\n\n${list}${note}${inactive}${unsent}`
   );
 }
 
@@ -198,7 +202,18 @@ export function registerContractsTool(server: McpServer) {
                 ? `\n\n${CENTS} Here it is ${(amount / 100).toFixed(2)}${FREQUENCIES.has(String(data.contract?.salary_frequency)) ? ` ${data.contract?.salary_frequency}` : ''}.`
                 : '';
             const time = typeof data.contract?.working_hours === 'number' ? `\n\n${HOURS}` : '';
-            return textResponse(`${left}${note}${heading}:${pay}${time}\n\n${asJson(data)}`);
+            // A number under another name can count in another unit
+            const contract = data.contract as Record<string, unknown> | undefined | null;
+            const lost = ['salary_amount', 'working_hours'].filter(
+              field => contract && contract[field] === undefined
+            );
+            const units =
+              lost.length > 0
+                ? `\n\nFactorial did not send ${lost.join(' or ')} of this contract, and may have renamed it. In which unit a number under another name counts is not known.`
+                : '';
+            return textResponse(
+              `${left}${note}${heading}:${pay}${time}${units}\n\n${asJson(data)}`
+            );
           }
 
           case 'by_job_role': {

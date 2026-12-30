@@ -22,6 +22,7 @@ import {
   refusalResponse,
   formatToolError,
   narrowedBy,
+  notSent,
 } from '../tool-utils.js';
 import { openAlready, requestAlreadyThere, shiftAlreadyThere } from '../already-there.js';
 import { inTurn, inTurnOfClock, waitsItsTurn } from '../attendance/turns.js';
@@ -285,6 +286,15 @@ function whoseRecords(ids: Id[] | undefined, configured: Id | undefined): string
   return configured
     ? 'company-wide (employee_ids: [] was passed)'
     : 'company-wide (no employee filter, nobody logged in and FACTORIAL_EMPLOYEE_ID is not set)';
+}
+
+/** What a line about an edit request is made of, so that a renamed field is not read as an empty one */
+const REQUEST_FIELDS = ['approved', 'date', 'clock_in', 'clock_out', 'workable', 'reason'];
+
+/** Factorial sends null while nobody has decided. Without the field, nobody knows whether somebody has */
+function stateOfRequest({ approved }: { approved?: boolean | null }): string {
+  if (approved === undefined) return 'state not known';
+  return approved === null ? 'pending' : approved ? 'approved' : 'rejected';
 }
 
 export function registerAttendanceTool(server: McpServer) {
@@ -1059,12 +1069,12 @@ export function registerAttendanceTool(server: McpServer) {
             }
             const lines = requests.map(
               r =>
-                `  ${r.id}  employee ${r.employee_id}  ${r.date ?? '-'}  ${quotedValue(r.request_type).slice(1, -1).padEnd(12)} ${
-                  r.approved === true ? 'approved' : r.approved === false ? 'rejected' : 'pending'
-                }  ${r.clock_in ? shownTime(r.clock_in) : '-'}-${r.clock_out ? shownTime(r.clock_out) : '-'}${r.workable === false ? ' (not counted as work)' : ''}  ${plainLine(r.reason ?? '').replace(/\s+/g, ' ')}`
+                `  ${r.id}  employee ${r.employee_id}  ${r.date ?? '-'}  ${quotedValue(r.request_type).slice(1, -1).padEnd(12)} ${stateOfRequest(
+                  r
+                )}  ${r.clock_in ? shownTime(r.clock_in) : '-'}-${r.clock_out ? shownTime(r.clock_out) : '-'}${r.workable === false ? ' (not counted as work)' : ''}  ${plainLine(r.reason ?? '').replace(/\s+/g, ' ')}`
             );
             return textResponse(
-              `${both}${requests.length} edit timesheet request${requests.length === 1 ? '' : 's'} ${scope} (request, employee, day, what, state, hours, reason):\n\n${lines.join('\n')}`
+              `${both}${requests.length} edit timesheet request${requests.length === 1 ? '' : 's'} ${scope} (request, employee, day, what, state, hours, reason):\n\n${lines.join('\n')}${notSent(requests, REQUEST_FIELDS)}`
             );
           }
 

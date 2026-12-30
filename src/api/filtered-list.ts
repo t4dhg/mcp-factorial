@@ -27,6 +27,39 @@ export function withField<T extends object>(records: T[], ...anyOf: Array<keyof 
   return records;
 }
 
+/** Records with a status that this server has no name for, so that a filter cannot find them */
+export interface OtherStatus {
+  /** How many of those looked at have such a status, or none */
+  otherStatus: number;
+  /** Which ones, as they came */
+  otherStatuses: string[];
+}
+
+const statusText = (status: unknown): string =>
+  typeof status === 'string' ? status : status == null ? 'no status' : JSON.stringify(status);
+
+/**
+ * The records with this status, and what the others say when it is a status
+ * outside `known`. When Factorial renames one, "Found 0" would be read as
+ * "there is none".
+ */
+export function withStatus<T extends { status?: string | null }>(
+  records: T[],
+  status: string,
+  known: readonly string[]
+): { found: T[] } & OtherStatus {
+  const others = withField(records, 'status').filter(
+    record => record.status !== status && !known.includes(String(record.status))
+  );
+  return {
+    found: records.filter(record => record.status === status),
+    otherStatus: others.length,
+    otherStatuses: [...new Set(others.map(({ status }) => statusText(status)))],
+  };
+}
+
+export const NO_OTHER: OtherStatus = { otherStatus: 0, otherStatuses: [] };
+
 export interface ListFilter<T> {
   /** What the id identifies, for the message when it is not valid */
   resource: string;

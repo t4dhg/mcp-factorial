@@ -180,11 +180,12 @@ const TYPE_NAMES_WAIT_MS = 5_000;
  * What the type of each of these leaves is called, or null when that cannot be
  * read. A leave has a field for it, which Factorial leaves empty (verified live
  * on 2026-07-01), so the name comes from the list of types. Leaves that are
- * still being read are waited for at the same time as the types.
+ * still being read are waited for at the same time as the types. Undefined when
+ * no type came with a name, so that a list says that it was not sent.
  */
 export async function getLeaveTypeNames(
   leaves: LeaveOfType[] | Promise<LeaveOfType[]>
-): Promise<Array<string | null>> {
+): Promise<Array<string | null | undefined>> {
   const [types, read] = await Promise.all([
     inTime(listLeaveTypes(), TYPE_NAMES_WAIT_MS).catch((): unknown[] => []),
     leaves,
@@ -193,8 +194,10 @@ export async function getLeaveTypeNames(
   const names = new Map(
     (types as Array<Partial<LeaveType> | null>).map(type => [String(type?.id), type?.name])
   );
+  const unnamed = names.size > 0 && [...names.values()].every(name => name === undefined);
   return read.map(leave => {
     const name: unknown = leave.leave_type_name || names.get(String(leave.leave_type_id));
+    if (!name && unnamed) return undefined;
     return typeof name === 'string' && name !== '' ? name : null;
   });
 }
@@ -231,8 +234,8 @@ export async function listAllowances(
  * An unlimited allowance has no meaningful amount available.
  */
 export type AllowanceBalance = {
-  allowance_name: string | null;
-  unit: string | null;
+  allowance_name?: string | null;
+  unit?: string | null;
   unlimited: boolean | null;
   /** The fields that came in a form that nobody can read as an amount or an ID */
   not_readable?: string[];
@@ -274,14 +277,17 @@ export async function listAllowanceBalances(employeeIds: Id[]): Promise<Allowanc
     fetchList<Allowance>(ENDPOINTS.allowances),
   ]);
   const definitions = new Map(allowances.map(a => [String(a.id), a]));
+  // Undefined when no definition came with it, so that the list says that it was not sent
+  const sent = (field: keyof Allowance) =>
+    allowances.length === 0 || allowances.some(allowance => allowance[field] !== undefined);
   return stats
     .map(readBalance)
     .filter(stat => wanted.has(String(stat.employee_id)))
     .map(stat => {
       const definition = definitions.get(String(stat.allowance_id));
       return {
-        allowance_name: definition?.name ?? null,
-        unit: definition?.allowance_type ?? null,
+        allowance_name: sent('name') ? (definition?.name ?? null) : undefined,
+        unit: sent('allowance_type') ? (definition?.allowance_type ?? null) : undefined,
         unlimited: unlimitedIn(definition),
         ...stat,
       };

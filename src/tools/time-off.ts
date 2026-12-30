@@ -72,7 +72,7 @@ import type { Employee, Leave } from '../schemas.js';
 /** One list row: the leave's own fields, then who decides it */
 function leaveRow(
   leave: Leave,
-  typeName: string | null,
+  typeName: string | null | undefined,
   routing: LeaveRouting,
   directory: Map<string, Employee>
 ) {
@@ -657,7 +657,7 @@ export function registerTimeOffTool(server: McpServer) {
             if (!args.id) return textResponse('Error: id is required');
             const leave = await getLeave(args.id);
             const routing = await routeSingleLeave(leave);
-            const [leave_type_name] = await getLeaveTypeNames([leave]);
+            const [leave_type_name = null] = await getLeaveTypeNames([leave]);
             return textResponse(
               `Leave details:\n\n${asJson({ ...leave, leave_type_name, ...routing })}`
             );

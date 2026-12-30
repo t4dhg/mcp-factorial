@@ -31,7 +31,15 @@ import type {
 } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
 import { validateId, type Id } from '../utils.js';
-import { fetchFilteredList, readFiltered, withField } from './filtered-list.js';
+import {
+  fetchFilteredList,
+  NO_OTHER,
+  type OtherStatus,
+  readFiltered,
+  withField,
+  withStatus,
+} from './filtered-list.js';
+import { ENROLLMENT_STATUSES } from '../schemas/training.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 
 // ============================================================================
@@ -102,7 +110,7 @@ export async function getTrainingSession(id: Id): Promise<TrainingSession> {
 export async function listTrainingEnrollments(
   trainingId?: Id,
   options?: PaginationInput & { employee_id?: Id; status?: string }
-): Promise<PaginatedResponse<TrainingMembership> & { withoutStatus: number }> {
+): Promise<PaginatedResponse<TrainingMembership> & OtherStatus & { withoutStatus: number }> {
   const asked = await readFiltered<TrainingMembership>(ENDPOINTS.trainingMemberships, [
     {
       resource: 'training',
@@ -121,10 +129,12 @@ export async function listTrainingEnrollments(
   ]);
   const status = options?.status;
   const page = buildPaginationParams(options);
-  if (status === undefined) return { ...sliceForPagination(asked, page), withoutStatus: 0 };
+  if (status === undefined)
+    return { ...sliceForPagination(asked, page), withoutStatus: 0, ...NO_OTHER };
   const known = withField(asked, 'status').filter(one => one.status != null);
-  const found = known.filter(one => one.status === status);
-  return { ...sliceForPagination(found, page), withoutStatus: asked.length - known.length };
+  const { found, ...other } = withStatus(known, status, ENROLLMENT_STATUSES);
+  const withoutStatus = asked.length - known.length;
+  return { ...sliceForPagination(found, page), withoutStatus, ...other };
 }
 
 /**

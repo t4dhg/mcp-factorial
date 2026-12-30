@@ -9,7 +9,13 @@ import { oneAtATime } from './one-at-a-time.js';
 import { ownEmployeeHint } from '../attendance/identity.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas, whoseTime } from './targets.js';
-import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
+import {
+  asJson,
+  textResponse,
+  formatToolError,
+  narrowedBy,
+  otherStatusNote,
+} from '../tool-utils.js';
 import { ProjectSchema, UpdateProjectTaskInputSchema, type Employee } from '../schemas.js';
 import { inTime, isCalendarDate, plainLine, quotedValue, type Id } from '../utils.js';
 import { displayName, loadEmployeeDirectory } from '../time-off/approver.js';
@@ -29,6 +35,7 @@ import {
   listProjectTasks,
   getPeople,
   getTaskNames,
+  type NamedTask,
   listProjectWorkers,
   getProjectWorker,
   getShift,
@@ -193,7 +200,7 @@ export function registerProjectsTool(server: McpServer) {
               due_date: p.due_date,
             }));
             return textResponse(
-              `${note}Found ${result.data.length} projects${narrowedBy({ status })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
+              `${note}${otherStatusNote(result)}Found ${result.data.length} projects${narrowedBy({ status })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
             );
           }
 
@@ -300,14 +307,20 @@ export function registerProjectsTool(server: McpServer) {
               result.data.some(task => task?.task_id) ? getPeople() : new Map<string, Employee>(),
             ]);
             const assignee = byAccess(people);
+            // Undefined when no task came with the field, which asJson says; null when it is only empty
+            const read = [...named.values()];
+            const shown = <T>(field: keyof NamedTask, value: T | null | undefined) =>
+              read.length > 0 && read.every(task => task[field] === undefined)
+                ? undefined
+                : (value ?? null);
             const rows = result.data.map(task => {
               const found = named.get(String(task?.task_id));
               return {
                 ...task,
-                name: found?.name ?? null,
-                status: found?.status ?? null,
-                due_on: found?.due_on ?? null,
-                assignees: found?.assignee_ids?.map(assignee) ?? null,
+                name: shown('name', found?.name),
+                status: shown('status', found?.status),
+                due_on: shown('due_on', found?.due_on),
+                assignees: shown('assignee_ids', found?.assignee_ids?.map(assignee)),
               };
             });
             const unread = rows.some(row => row.assignees?.some(one => 'access_id' in one));

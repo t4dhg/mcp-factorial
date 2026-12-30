@@ -41,6 +41,9 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- When Factorial renames or stops sending a field, more answers say so instead of giving a wrong value. An edit timesheet request without its state is "state not known", no longer "pending", and a new request no longer says that there are undecided ones about the same day. The search for documents no longer says "Found 0" when the employees come without an ID. The people with a job role or level, the contract of an employee, tasks, supplements, leaves and balances name the field that is missing.
+- A list of projects, job postings or enrollments by status says how many records have a status that this server does not know, instead of leaving them out without a word.
+- `list_candidates` shows the full name when Factorial does not send the first or the last name, instead of half a name.
 - `factorial_attendance` `audit` with `employee_ids` of three people or more reads the employees with one request for each 100 of them, instead of one for each.
 - The server ends when its client closes the connection without a signal. It went on running, because a timer that clears the cache kept it alive.
 - Several unknown employee IDs in one call are looked up in one read of the employee list, instead of one read for each.

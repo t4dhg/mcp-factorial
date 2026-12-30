@@ -14,7 +14,10 @@ export async function withPeople<T extends { employee_id?: unknown }>(records: T
     const person = people.get(String(record.employee_id));
     return person ? [{ employee_active: person.active }] : [];
   });
+  // Undefined, so that the answer says that Factorial no longer sends whose each one is
+  const unsent = records.every(record => record.employee_id === undefined);
   const rows = records.map(record => {
+    if (unsent) return { ...record, employee_id: undefined, employee_name: undefined };
     const person = people.get(String(record.employee_id));
     return {
       ...record,

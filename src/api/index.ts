@@ -112,6 +112,7 @@ export {
   listProjectTasks,
   getProjectTask,
   getTaskNames,
+  type NamedTask,
   getTaskValues,
   listProjectWorkers,
   getProjectWorker,

@@ -10,7 +10,13 @@ import { NotFoundError } from '../errors.js';
 import { ownEmployeeHint } from '../attendance/identity.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas } from './targets.js';
-import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
+import {
+  asJson,
+  textResponse,
+  formatToolError,
+  narrowedBy,
+  otherStatusNote,
+} from '../tool-utils.js';
 import { createdResponse, noted, requireChange, updateNoted } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
@@ -249,7 +255,7 @@ export function registerTrainingTool(server: McpServer) {
                 ? `Left out because Factorial gives them no status: ${result.withoutStatus}.\n\n`
                 : '';
             return textResponse(
-              `${unknown}Found ${result.data.length} enrollments${narrowedBy({ training_id: args.training_id, employee_id: args.employee_id, status: args.status })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}${unnamed}`
+              `${unknown}${otherStatusNote(result)}Found ${result.data.length} enrollments${narrowedBy({ training_id: args.training_id, employee_id: args.employee_id, status: args.status })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}${unnamed}`
             );
           }
 

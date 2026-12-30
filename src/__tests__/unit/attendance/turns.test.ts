@@ -53,6 +53,7 @@ beforeEach(async () => {
       ...more,
       ...none,
       time_settings_break_configuration_id: null,
+      ...(path === REQUESTS && { approved: null, attendance_shift_id: null }),
       ...body,
       id: String(90 + records[path].length),
       employee_id: String(body.employee_id),
@@ -302,7 +303,12 @@ describe('a record that is already there', () => {
   });
 
   it('is each request, with the times of the clock, whatever its type', async () => {
-    const there = { employee_id: '2', approved: null, date: DAY };
+    const there = {
+      employee_id: '2',
+      approved: null,
+      date: DAY,
+      attendance_shift_id: null,
+    };
     records[REQUESTS] = [
       {
         id: '1',

@@ -8,11 +8,17 @@ import * as z from 'zod';
 import { oneAtATime } from './one-at-a-time.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas, whatItWasIfOther } from './targets.js';
-import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
+import {
+  asJson,
+  textResponse,
+  formatToolError,
+  narrowedBy,
+  otherStatusNote,
+} from '../tool-utils.js';
 import { quotedValue } from '../utils.js';
 import { createdResponse, noted, requireChange, updateNoted } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
-import type { Application } from '../schemas.js';
+import type { Application, Candidate } from '../schemas.js';
 import {
   listJobPostings,
   getJobPosting,
@@ -81,6 +87,12 @@ async function withNames<
 /** Without it the ID of a phase could be taken for one of the stages */
 const PHASES =
   '\n\nA phase is a step of its own job posting: ats_application_phase_id is not the ID of a hiring stage of list_stages.';
+
+/** Half a name is another name, so the full one stands in when Factorial does not send a part */
+function candidateName({ first_name, last_name, full_name }: Partial<Candidate>) {
+  const parts = [first_name, last_name].filter(part => part !== undefined);
+  return (parts.length < 2 && full_name) || parts.join(' ') || undefined;
+}
 
 export function registerAtsTool(server: McpServer) {
   server.registerTool(
@@ -166,7 +178,7 @@ export function registerAtsTool(server: McpServer) {
               status: p.status,
             }));
             return textResponse(
-              `${note}Found ${result.data.length} job postings${narrowedBy({ status })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
+              `${note}${otherStatusNote(result)}Found ${result.data.length} job postings${narrowedBy({ status })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary)}`
             );
           }
 
@@ -258,9 +270,7 @@ export function registerAtsTool(server: McpServer) {
                 : '');
             const summary = result.data.map(c => ({
               id: c.id,
-              name:
-                [c.first_name, c.last_name].filter(part => part !== undefined).join(' ') ||
-                undefined,
+              name: candidateName(c),
               email: c.email,
               created_at: c.created_at,
               ...(c.inactive_since && { inactive_since: c.inactive_since }),
