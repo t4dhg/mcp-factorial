@@ -77,7 +77,7 @@ function describeByJob(job: string, result: EmployeesByJob, compact: boolean): s
       : '';
   return (
     `Found ${result.meta.total ?? result.data.length} present employees ${job} by their contract in force on ${localToday()} ` +
-    `(${formatPaginationInfo(result.meta)}). ${CENTS} ${HOURS}\n\n${list}${several}${note}${inactive}${unsent}`
+    `(${formatPaginationInfo(result.meta)}). ${CENTS} ${HOURS}${compact && result.data.length > 0 ? ' These are short rows: fields "full" gives everything about each employee and contract.' : ''}\n\n${list}${several}${note}${inactive}${unsent}`
   );
 }
 
@@ -104,10 +104,8 @@ export function registerContractsTool(server: McpServer) {
         fields: z
           .enum(['full', 'compact'])
           .optional()
-          .default('full')
-          .describe(
-            'by_job_role/by_job_level: "compact" gives name, level, dates, pay and hours only'
-          ),
+          .default('compact')
+          .describe('by_job_role/by_job_level: "compact" is name, level, dates, pay and hours'),
         ends_from: dateString
           .optional()
           .describe('list: only contracts whose last day (ends_on) is this day or later'),

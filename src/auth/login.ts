@@ -431,7 +431,8 @@ export async function runLogin(io: LoginIo): Promise<StoredLogin> {
   } catch (error) {
     if (!(error instanceof ConfigurationError)) throw error;
     const found = ['FACTORIAL_AUTH_MODE', 'FACTORIAL_API_KEY'].some(foundEnvSource);
-    if (found) refused = `This server does not write with it yet. ${error.message}`;
+    if (found)
+      refused = `This server does not write with it yet. ${error.message.replace(/ Nothing was sent\.$/, '')}`;
   }
   io.print(
     refused ??

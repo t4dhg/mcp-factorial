@@ -483,7 +483,7 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
             GUIDE_URI +
             ').',
           '',
-          `To see every day rather than only the exceptions: ${toolCall({ action: 'audit', employee_id: employeeId, start_on: window.start_on, end_on: window.end_on, format: 'table' })}`,
+          `To see also the days that need nothing: ${toolCall({ action: 'audit', employee_id: employeeId, start_on: window.start_on, end_on: window.end_on, format: 'table' })}`,
           STATUS_LEGEND,
         ].join('\n')
       );

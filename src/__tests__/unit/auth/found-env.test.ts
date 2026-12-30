@@ -209,8 +209,8 @@ it.each([
     readLine: async () => `https://example.test/cb?code=code-1&state=${state}`,
   });
   expect(printed.at(-2)).toMatch(/^This server does not write with it yet\. /);
-  expect(printed.at(-2)).toMatch(refusal(name));
-  expect(printed.join('\n')).not.toContain('are now recorded');
+  expect(printed.at(-2)).toContain(`${name} is set in `);
+  expect(printed.join('\n')).not.toMatch(/are now recorded|Nothing was sent/);
 });
 
 describe('approvals under the company key', () => {

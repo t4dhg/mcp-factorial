@@ -13,6 +13,7 @@ import { registerWorkAreasTool } from '../../../tools/work-areas.js';
 import { callAnswered, callText, connect } from '../../helpers/stand-in.js';
 
 let records: Record<string, Record<string, unknown>>;
+let people: object[];
 let log: string[];
 let unreadable: RegExp;
 let slow: RegExp;
@@ -21,6 +22,7 @@ beforeEach(() => {
   clearCache();
   vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
   log = [];
+  people = [];
   unreadable = /^$/;
   slow = /^$/;
   records = {
@@ -42,6 +44,8 @@ beforeEach(() => {
     if (method === 'GET') {
       if (slow.test(path)) await new Promise(() => {});
       if (unreadable.test(path)) return Response.json({}, { status: 403 });
+      if (path === '/employees/employees' && people.length > 0)
+        return Response.json({ data: people });
       if (path.endsWith('/time_records')) return Response.json({ data: [] });
       return Response.json(records[path] ?? {}, { status: records[path] ? 200 : 404 });
     }
@@ -252,7 +256,10 @@ it('says it also when nobody knows what became of the write', async () => {
   expect(text).toMatch(/Before: name "Old .*"; employee_ids 1, 2, 3\.$/);
   const time = { action: 'create_time', project_worker_id: 7, attendance_shift_id: 8 };
   const client = await connect(registerProjectsTool);
-  expect(await callText(client, 'factorial_projects', time)).toMatch(/Do not repeat.*CHECK THIS/s);
+  await callText(client, 'factorial_projects', time);
+  expect(await callText(client, 'factorial_projects', { ...time, confirm: true })).toMatch(
+    /Do not repeat.*As confirmed: project worker 7/s
+  );
   // One that was refused changed nothing
   vi.stubGlobal('fetch', async (address: string, init?: RequestInit) =>
     (init?.method ?? 'GET') === 'GET' ? real(address, init) : Response.json({}, { status: 403 })
@@ -289,17 +296,33 @@ it('does not wait longer to know whose time record it is', async () => {
   expect(sent).toBe('PATCH /project_management/time_records/5');
 });
 
-it('says when the project worker and the shift are of two people', async () => {
+it('asks when the project worker and the shift are of two people', async () => {
   const client = await connect(registerProjectsTool);
-  const create = () =>
+  const writes = () => log.filter(line => line.startsWith('POST')).length;
+  const create = (more = {}) =>
     callText(client, 'factorial_projects', {
+      ...more,
       action: 'create_time',
       project_worker_id: 7,
       attendance_shift_id: 8,
     });
-  expect(await create()).toContain(
-    'CHECK THIS: project worker 7 is employee 2, but shift 8 is of employee 3.'
-  );
+  const differ = 'project worker 7 is employee 2, but shift 8 is of employee 3.';
+  people = [
+    { id: '2', full_name: 'Person 2', active: true },
+    { id: '3', full_name: 'Person 3', active: false },
+  ];
+  // Not on the first call, also when it says so
+  for (const more of [{ confirm: true }, {}]) {
+    const question = await create(more);
+    expect(question).toContain(`CHECK THIS: ${differ}\nAsked: project_worker_id`);
+    expect(question).toContain('Employee 2 is "Person 2". Employee 3 is "Person 3", who');
+  }
+  // The answer is for the same values, once
+  expect(await create({ confirm: true, description: 'Other' })).toContain('CHECK THIS');
+  expect(writes()).toBe(0);
+  expect(await create({ confirm: true })).toContain(`As confirmed: ${differ} If that is not meant`);
+  expect(writes()).toBe(1);
+  expect(await create({ confirm: true })).toContain('CHECK THIS');
   unreadable = /shifts/;
   expect(await create()).toContain('are of the same person could not be read.');
   unreadable = /^$/;
@@ -307,12 +330,12 @@ it('says when the project worker and the shift are of two people', async () => {
   expect(await create()).toContain('are of the same person could not be read.');
   // An ID that comes as a number is read as well
   Object.assign(records['/project_management/project_workers/7'], { employee_id: 2 });
-  expect(await create()).toContain('worker 7 is employee 2, but shift 8 is of employee 3.');
+  expect(await create()).toContain(`CHECK THIS: ${differ}`);
   records['/project_management/project_workers/7'].employee_id = '2';
   records['/attendance/shifts/8'].employee_id = '2';
   const right = await create();
   expect(right).toMatch(/^Time record created:/);
-  expect(log.filter(line => line.startsWith('POST'))).toHaveLength(5);
+  expect(writes()).toBe(4);
 });
 
 const TOOLS = {

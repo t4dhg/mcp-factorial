@@ -295,7 +295,12 @@ describe('a question for a confirmation', () => {
 
   it('covers every operation that asks, so a new one needs its row', () => {
     // A backfill shows its plan, no tool deletes a document, and a new employee has no record yet
-    const elsewhere = new Set(['backfill_shifts', 'delete_document', 'repeat_employee']);
+    const elsewhere = new Set([
+      'backfill_shifts',
+      'delete_document',
+      'repeat_employee',
+      'create_time_of_two_people',
+    ]);
     const asking = Object.keys(OPERATION_POLICIES).filter(
       name => OPERATION_POLICIES[name].requiresConfirmation && !elsewhere.has(name)
     );

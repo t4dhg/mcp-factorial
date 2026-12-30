@@ -182,7 +182,7 @@ describe('a leave with no end', () => {
 
   it('is read when it has no leave type either, and says so before it is changed', async () => {
     company['/timeoff/leaves'][0].leave_type_id = null;
-    const whole = await timeOff({ action: 'list_leaves' });
+    const whole = await timeOff({ action: 'list_leaves', fields: 'full' });
     expect(whole).toContain('Found 2 leaves');
     expect(whole).toContain('"leave_type_id":null,"leave_type_name":null');
     expect(whole).not.toContain('No name was found');

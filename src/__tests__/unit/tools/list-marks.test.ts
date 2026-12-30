@@ -265,7 +265,9 @@ it('says it when Factorial does not say of a person whether they are active', as
     answer('factorial_teams', { action: 'get', id: 1 }, '/teams/teams/1', [
       { id: '1', name: 'A', employee_ids: [member], lead_ids: [] },
     ]);
-  expect(await team()).toMatch(/Its people:\n\[\n.*Invented Person"\}\n\]$/);
+  expect(await team()).toMatch(
+    /Its people \(a member, unless member is false; a lead where lead is true\):\n\[\n.*Invented Person"\}\n\]$/
+  );
   activeSent = false;
   clearCache();
   expect(await team()).toMatch(/ has: active\. .* which records are not active\.$/);
@@ -276,7 +278,7 @@ it('says it when Factorial does not say of a person whether they are active', as
   ]);
   expect(unlisted).toContain('Factorial sent no members for this team');
   expect(unlisted).toContain('Its leads:');
-  expect(unlisted).not.toContain('Its people:');
+  expect(unlisted).not.toContain('Its people');
   const withoutPeople = async (lead_ids: string[]) => {
     clearCache();
     const args = { action: 'get', id: 1 };

@@ -6,11 +6,11 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { recordAlreadyThere, taskAlreadyThere } from '../already-there.js';
 import * as z from 'zod';
 import { oneAtATime } from './one-at-a-time.js';
-import { whoIs } from './people-named.js';
+import { peopleAsNamed, whoIs } from './people-named.js';
 import { ownEmployeeHint } from '../attendance/identity.js';
 import { getBaseUrl } from '../config.js';
 import { checkConfirmation, refusalOf } from './shared.js';
-import { aboutTarget, whatItWas, whoseTime } from './targets.js';
+import { aboutTarget, askAboutNew, askedFor, whatItWas, whoseTime } from './targets.js';
 import {
   asJson,
   textResponse,
@@ -79,21 +79,29 @@ const versionInUse = () => /\/(\d{4}-\d{2}-\d{2})(?![^/?])/.exec(getBaseUrl())?.
 const PROJECT_STATUSES = ['active', 'closed', 'draft'];
 const TASK_STATUS_ERROR = 'Error: a task status is one of todo, in_progress, done, discarded';
 
-/** Factorial's reference does not say that it checks that the two go together */
-async function otherPersonNote(workerId: Id, shiftId: Id): Promise<string | undefined> {
+/**
+ * Whether the project worker and the shift are of two people, or that it is not known.
+ * Factorial's reference does not say that it checks that the two go together.
+ */
+async function twoPeople(
+  workerId: Id,
+  shiftId: Id
+): Promise<{ differ?: string; people?: string[]; note?: string }> {
   const [worker, shift] = await Promise.all([
     readBefore(getProjectWorker(workerId)),
     readBefore(getShift(shiftId)),
   ]);
   if (!worker?.employee_id || !shift) {
-    return 'Whether the project worker and the shift are of the same person could not be read.';
+    return {
+      note: 'Whether the project worker and the shift are of the same person could not be read.',
+    };
   }
   const [works, clocked] = [worker.employee_id, shift.employee_id].map(id => plainLine(String(id)));
-  if (works === clocked) return undefined;
-  return (
-    `CHECK THIS: project worker ${workerId} is employee ${works}, but shift ${shiftId} is of ` +
-    `employee ${clocked}. If that is not meant, remove the record with delete_time.`
-  );
+  if (works === clocked) return {};
+  return {
+    differ: `project worker ${workerId} is employee ${works}, but shift ${shiftId} is of employee ${clocked}.`,
+    people: [works, clocked],
+  };
 }
 
 /** Longest wait for what only helps the reader */
@@ -227,7 +235,10 @@ export function registerProjectsTool(server: McpServer) {
         date: z.string().optional().describe('YYYY-MM-DD'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
-        confirm: z.boolean().optional().describe('Confirm delete'),
+        confirm: z
+          .boolean()
+          .optional()
+          .describe('Confirm a delete, or a create_time of two people'),
       },
     },
     oneAtATime('factorial_projects', async args => {
@@ -592,16 +603,31 @@ export function registerProjectsTool(server: McpServer) {
                 `Error: version ${version} of the Factorial API, which FACTORIAL_API_VERSION or FACTORIAL_BASE_URL sets, does not take date and minutes. Give attendance_shift_id, or use version ${TIME_WITHOUT_SHIFT_SINCE} or later. Nothing was sent.`
               );
             }
-            const notes = await Promise.all([
-              args.attendance_shift_id &&
-                otherPersonNote(args.project_worker_id, args.attendance_shift_id),
-              // The shift tells the record apart, whatever day comes with it
-              recordAlreadyThere('time record', {
-                ...asked,
-                date: args.attendance_shift_id ? undefined : args.date,
-              }),
-            ]);
-            const note = notes.filter(Boolean).join(' ');
+            const two = args.attendance_shift_id
+              ? await twoPeople(args.project_worker_id, args.attendance_shift_id)
+              : {};
+            if (two.differ) {
+              const operation = 'create_time_of_two_people';
+              const change = `CHECK THIS: ${two.differ}\n${askedFor(asked)}`;
+              const check = checkConfirmation(operation, args.confirm, undefined, change);
+              if (check.needsConfirmation) {
+                const names = await peopleAsNamed();
+                const who = (two.people ?? [])
+                  .filter(id => names.get(id))
+                  .map(id => `Employee ${id} is ${names.get(id)}.`)
+                  .join(' ');
+                return textResponse(askAboutNew(operation, check.message, change, who));
+              }
+            }
+            // The shift tells the record apart, whatever day comes with it
+            const there = await recordAlreadyThere('time record', {
+              ...asked,
+              date: args.attendance_shift_id ? undefined : args.date,
+            });
+            const whose =
+              two.differ &&
+              `As confirmed: ${two.differ} If that is not meant, remove the record with delete_time.`;
+            const note = [whose, two.note, there].filter(Boolean).join(' ');
             const record = await noted(
               createTimeRecord({ ...asked, project_worker_id: args.project_worker_id }),
               () => note

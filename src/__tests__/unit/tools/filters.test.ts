@@ -806,10 +806,14 @@ describe('supplements between two days and enrolments with a status', () => {
       { id: '2', employee_id: '88', description: 'Bonus', effective_on: null },
     ];
     const list = /\[\n[\s\S]*\n\]/;
-    const [whole, short] = [await supplements({}), await supplements({ fields: 'compact' })];
+    const [whole, short] = [await supplements({ fields: 'full' }), await supplements({})];
     expect(whole).toContain('"minutes_in_cents":null');
-    expect(await supplements({ fields: 'full' })).toBe(whole);
-    expect(short.replace(list, '')).toBe(whole.replace(list, ''));
+    expect(await supplements({ fields: 'compact' })).toBe(short);
+    const said =
+      '\n\nThese are short rows, without what is empty, company_id, created_at and updated_at: fields "full" gives them.';
+    expect(whole).not.toContain(said);
+    expect(short.replace(list, '').replace(said, '')).toBe(whole.replace(list, ''));
+    expect(short).toContain(said);
     expect(short).toContain('An employee_name that is null');
     const [first, second] = JSON.parse(list.exec(short)?.[0] ?? '') as object[];
     expect(first).toEqual({

@@ -156,7 +156,7 @@ describe('what is pending for anybody', () => {
   });
 });
 
-it.each([undefined, 'compact'])(
+it.each([undefined, 'full'])(
   'says when no leave has its number of days, in the form %s',
   async fields => {
     const NOTE = 'No record of this list has: days_taken.';
@@ -168,7 +168,7 @@ it.each([undefined, 'compact'])(
     expect(await given(undefined)).toContain(NOTE);
     // Sent without a value, or sent: nothing is missing
     for (const days of [null, 0, 2]) expect(await given(days)).not.toContain('No record of this');
-    if (fields === undefined) expect(await given(null)).toContain('"days_taken":null');
+    if (fields === 'full') expect(await given(null)).toContain('"days_taken":null');
     expect(await given(0)).toContain('"days_taken":0');
   }
 );

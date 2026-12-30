@@ -28,8 +28,12 @@ import {
   getUnknownIdNote,
 } from '../api/index.js';
 
-/** Who the members and leads of a team are, a line each */
-async function peopleOf(team: Team): Promise<string> {
+/**
+ * A team with who its members and leads are, a line each. Their IDs are in those
+ * lines, so the lists of IDs are left out, unless the names could not be read.
+ */
+async function teamInFull(team: Team): Promise<string> {
+  const whole = asJson(team);
   // Undefined when Factorial did not send the field, so that nothing is said about it
   const [members, leads] = [team.employee_ids, team.lead_ids].map(ids =>
     Array.isArray(ids) ? ids.map(String) : undefined
@@ -38,9 +42,9 @@ async function peopleOf(team: Team): Promise<string> {
     (members ? '' : '\n\nFactorial sent no members for this team, so who is in it is not known.') +
     (leads ? '' : '\n\nFactorial sent no leads for this team, so who leads it is not known.');
   const ids = [...new Set([...(members ?? []), ...(leads ?? [])])];
-  if (ids.length === 0) return unsent;
+  if (ids.length === 0) return whole + unsent;
   const people = await getPeople();
-  if (people.size === 0) return `${unsent}\n\nThe names of its people could not be read.`;
+  if (people.size === 0) return `${whole}${unsent}\n\nThe names of its people could not be read.`;
   const rows = ids.map(id => {
     const person = people.get(id);
     return {
@@ -56,7 +60,13 @@ async function peopleOf(team: Team): Promise<string> {
   const unknown = unlisted ? `\n\nNot in the list of employees: ${unlisted}.` : '';
   const listed = ids.flatMap(id => people.get(id) ?? []);
   const marks = { of: listed, fields: listed.length > 0 ? ['active'] : [] };
-  return `${unsent}\n\n${members ? 'Its people' : 'Its leads'}:\n${asJson(rows, marks)}${unknown}`;
+  const rest = { ...team, employee_ids: undefined, lead_ids: undefined };
+  const which = !members
+    ? 'Its leads'
+    : !leads
+      ? 'Its members'
+      : 'Its people (a member, unless member is false; a lead where lead is true)';
+  return `${asJson(rest)}${unsent}\n\n${which}:\n${asJson(rows, marks)}${unknown}`;
 }
 
 /** How long a question waits for the team, so that it comes before the client gives up */
@@ -174,7 +184,7 @@ export function registerTeamsTool(server: McpServer) {
           case 'get': {
             if (!args.id) return textResponse('Error: id is required');
             const team = await getTeam(args.id);
-            return textResponse(`Team details:\n\n${asJson(team)}${await peopleOf(team)}`);
+            return textResponse(`Team details:\n\n${await teamInFull(team)}`);
           }
 
           case 'create': {

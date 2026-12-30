@@ -1151,7 +1151,7 @@ export function registerAttendanceTool(server: McpServer) {
             );
             return textResponse(
               (args.statuses?.length && args.format && args.format !== 'summary'
-                ? 'statuses narrows only the summary, so every day is listed here.\n\n'
+                ? 'statuses narrows only the summary, so the days here are of every status.\n\n'
                 : '') +
                 formatAudit({
                   employee: { id: employeeId, name },

@@ -15,7 +15,7 @@ import {
   narrowedBy,
   otherStatusNote,
 } from '../tool-utils.js';
-import { exactValue, plainLine, quotedValue, toId } from '../utils.js';
+import { exactValue, plainLine, quotedValue, toId, validateId } from '../utils.js';
 import { createdResponse, noted, requireChange, updateNoted } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import type { Application, Candidate } from '../schemas.js';
@@ -442,11 +442,12 @@ export function registerAtsTool(server: McpServer) {
             const now = from
               ? `It is in the phase ${phaseLine(from)}.`
               : current
-                ? `It is in the phase with ID ${current}, which Factorial does not list for its job posting.`
+                ? `It is in the phase with ID ${plainLine(String(current))}, which Factorial does not list for its job posting.`
                 : 'Factorial gives no phase that it is in.';
             if (!args.phase_id) {
               return textResponse(`Error: phase_id is required. ${now} ${choices}`);
             }
+            validateId(args.phase_id, 'application phase');
             const to = phaseOf(args.phase_id);
             if (!to) {
               return textResponse(
@@ -458,7 +459,8 @@ export function registerAtsTool(server: McpServer) {
                 `Error: application ${id} is in the phase ${phaseLine(to)} already. ${choices} Nothing was sent.`
               );
             }
-            const change = `Asked: move it to the phase ${phaseLine(to)}. ${now}`;
+            const out = application.qualified === false ? ' It is disqualified.' : '';
+            const change = `Asked: move it to the phase ${phaseLine(to)}. ${now}${out}`;
             const check = checkConfirmation('move_application', args.confirm, id, change);
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('move_application', id, check.message, change));

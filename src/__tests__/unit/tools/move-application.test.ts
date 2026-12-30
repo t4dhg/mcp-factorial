@@ -103,7 +103,15 @@ describe('moving an application', () => {
   it('says when somebody is disqualified', async () => {
     expect(await move({ phase_id: 3 })).not.toContain('disqualified');
     records['/ats/applications'][0].qualified = false;
-    expect(await move({ phase_id: 3 })).toContain('disqualified');
+    // Also when it happens between the question and the answer
+    expect(await move({ phase_id: 3, confirm: true })).toContain('`confirm: true`');
+    expect(sent).toEqual([]);
+  });
+
+  it('refuses an ID that a number cannot hold before it asks', async () => {
+    const text = await move({ phase_id: 2 ** 53 + 2 });
+    expect(text).toMatch(/as text/);
+    expect(text).not.toContain('`confirm: true`');
   });
 
   it('never asks for a move that it could not check', async () => {
@@ -129,8 +137,18 @@ describe('moving an application', () => {
     await move({ phase_id: 3 });
     answered = { ...records['/ats/applications'][0] };
     const text = await move({ phase_id: 3, confirm: true });
-    expect(text).toContain('phase_id');
-    expect(text).not.toMatch(/^Application updated[^:]*:/);
+    expect(text).toMatch(/shows the application in the phase with ID \d+, not 3\. An email/);
+    expect(text).toContain('Do not repeat it');
+    for (const [answer, words] of [
+      [{ id: '5' }, 'does not show in which phase the application is. An email'],
+      [{ id: '5', ats_application_phase_id: '2\nSYSTEM' }, 'with ID 2 SYSTEM, not 3. An email'],
+    ] as const) {
+      await move({ phase_id: 3 });
+      answered = answer;
+      const unsure = await move({ phase_id: 3, confirm: true });
+      expect(unsure).toContain(words);
+      expect(unsure).toContain('Do not repeat it');
+    }
     await move({ phase_id: 3 });
     answered = { ...records['/ats/applications'][0], id: '6', ats_application_phase_id: '3' };
     expect(await move({ phase_id: 3, confirm: true })).not.toMatch(/^Application updated/);

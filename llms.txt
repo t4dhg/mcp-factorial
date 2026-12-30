@@ -75,7 +75,7 @@ Each category is one tool; the names below are values of its `action` parameter.
 
 ### Payroll (`factorial_payroll`, 6 actions, read-only)
 - list_supplements, get_supplement, list_tax_ids, get_tax_id, list_family, get_family
-- list_supplements takes starts_on and ends_on, compared with effective_on, and fields "compact" for shorter rows
+- list_supplements takes starts_on and ends_on, compared with effective_on, and gives short rows unless fields is "full"
 
 ### Documents (`factorial_documents`, 8 actions, reads Factorial and saves files where asked)
 - list_folders, get_folder, list, get, get_by_employee, search, download_payslips, download

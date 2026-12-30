@@ -22,7 +22,7 @@ import type {
   CreateApplicationInput,
 } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
-import { validateId, type Id } from '../utils.js';
+import { plainLine, validateId, type Id } from '../utils.js';
 import {
   fetchFilteredList,
   type ListFilter,
@@ -315,10 +315,25 @@ export async function moveApplication(id: Id, phaseId: Id): Promise<Application>
     return postOne<Application>(
       ENDPOINTS.moveApplication,
       { id: String(id), ats_application_phase_id: String(phaseId) },
-      { doubt: unlessOther(id, 'application') }
+      { doubt: unlessMoved(id, phaseId) }
     );
   });
 }
+
+/**
+ * For `doubt`: an answer that does not show the phase leaves open whether the move,
+ * and what goes with it, was done: sent again, the candidate could get a second email
+ */
+const unlessMoved = (id: Id, phaseId: Id) => (answer: unknown) => {
+  const other = unlessOther(id, 'application')(answer);
+  if (other) return other;
+  const phase = (answer as Partial<Application> | null | undefined)?.ats_application_phase_id;
+  if (String(phase) === String(phaseId)) return false;
+  const shown = phase
+    ? `shows the application in the phase with ID ${plainLine(String(phase))}, not ${phaseId}`
+    : 'does not show in which phase the application is';
+  return `Factorial accepted the request, but its answer ${shown}. An email to the candidate may have gone out.`;
+};
 
 /**
  * Delete an application

@@ -163,8 +163,13 @@ describe('factorial_contracts by job', () => {
     });
     const list = /\[\n[\s\S]*\n\]/;
     const by = { action: 'by_job_role', job_role_id: PILOT };
-    const [whole, short] = [await call(by), await call({ ...by, fields: 'compact' })];
-    expect(short.replace(list, '')).toBe(whole.replace(list, ''));
+    const [whole, short] = [await call({ ...by, fields: 'full' }), await call(by)];
+    expect(await call({ ...by, fields: 'compact' })).toBe(short);
+    const said =
+      ' These are short rows: fields "full" gives everything about each employee and contract.';
+    expect(whole).not.toContain(said);
+    expect(short.replace(list, '').replace(said, '')).toBe(whole.replace(list, ''));
+    expect(short).toContain(said);
     const units =
       'salary_amount is in cents: divide it by 100. working_hours is in hundredths of an hour: 4000 is 40 hours.';
     expect(short).toContain(units);
@@ -202,7 +207,7 @@ describe('factorial_contracts by job', () => {
     expect(short.length).toBeLessThan(whole.length);
     const level = { action: 'by_job_level', job_level_id: Number(SENIOR_PILOT) };
     expect(await call({ ...level, fields: 'compact' })).toContain('"name":"Person 1"');
-    expect(await call(level)).not.toContain('"name":"Person 1"');
+    expect(await call({ ...level, fields: 'full' })).not.toContain('"name":"Person 1"');
   });
 
   it('says in a short row who is leaving, and a name that comes in two parts', async () => {

@@ -21,6 +21,9 @@ import { withPeople } from './with-people.js';
 /** The short form of a supplement. A name that is null is explained below the list. */
 const SHORT = { drop: ['company_id', 'created_at', 'updated_at'], keep: ['employee_name'] };
 
+const SHORT_ROWS =
+  '\n\nThese are short rows, without what is empty, company_id, created_at and updated_at: fields "full" gives them.';
+
 export function registerPayrollTool(server: McpServer) {
   server.registerTool(
     'factorial_payroll',
@@ -52,9 +55,8 @@ export function registerPayrollTool(server: McpServer) {
         fields: z
           .enum(['full', 'compact'])
           .optional()
-          .describe(
-            'list_supplements: "compact" leaves out what is empty, company_id, created_at and updated_at'
-          ),
+          .default('compact')
+          .describe('list_supplements: "compact" leaves out what is empty'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
       },
@@ -81,7 +83,7 @@ export function registerPayrollTool(server: McpServer) {
                 ? `Left out because Factorial gives them no day (effective_on): ${result.undated}.\n\n`
                 : '';
             return textResponse(
-              `${undated}Found ${result.data.length} payroll supplements${narrowedBy({ employee_id, starts_on, ends_on })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks, args.fields === 'compact' ? SHORT : undefined)}${note}${result.data.length === 0 ? await getUnknownIdNote(employee_id) : ''}`
+              `${undated}Found ${result.data.length} payroll supplements${narrowedBy({ employee_id, starts_on, ends_on })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks, args.fields === 'compact' ? SHORT : undefined)}${args.fields === 'compact' && rows.length > 0 ? SHORT_ROWS : ''}${note}${result.data.length === 0 ? await getUnknownIdNote(employee_id) : ''}`
             );
           }
 

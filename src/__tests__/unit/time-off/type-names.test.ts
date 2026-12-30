@@ -70,7 +70,7 @@ describe('the name of the type of a leave', () => {
   ];
 
   it('is on each row of a list, from one read of the types', async () => {
-    expect(rows(await timeOff({ action: 'list_leaves' }))).toEqual(expected);
+    expect(rows(await timeOff({ action: 'list_leaves', fields: 'full' }))).toEqual(expected);
     expect(requests.filter(({ path }) => path.endsWith(TYPES))).toHaveLength(1);
   });
 
@@ -85,9 +85,13 @@ describe('the name of the type of a leave', () => {
     const base = { employee_id: '2', employee_name: employee_full_name ?? 'Person 2' };
     const days = { start_on, finish_on, days_taken };
     const list = /\[\n[\s\S]*\n\]/;
-    const whole = await timeOff({ action: 'list_leaves' });
-    const short = await timeOff({ action: 'list_leaves', fields: 'compact' });
-    expect(short.replace(list, '')).toBe(whole.replace(list, ''));
+    const said =
+      '\n\nThese are short rows, without what is empty, the ID of a type that has a name and the approver of a decided leave: fields "full" gives them.';
+    const whole = await timeOff({ action: 'list_leaves', fields: 'full' });
+    const short = await timeOff({ action: 'list_leaves' });
+    expect(await timeOff({ action: 'list_leaves', fields: 'compact' })).toBe(short);
+    expect(short).toContain(said);
+    expect(short.replace(list, '').replace(said, '')).toBe(whole.replace(list, ''));
     const half = leavesFixture.data[0].half_day;
     const own = half ? { half_day: half } : {};
     const type = { leave_type_name: 'Holidays' };
@@ -130,7 +134,9 @@ describe('the name of the type of a leave', () => {
 
   it('is on each row of those pending for the caller', async () => {
     vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '1');
-    expect(rows(await timeOff({ action: 'list_leaves', pending_for_me: true }))).toEqual(expected);
+    expect(
+      rows(await timeOff({ action: 'list_leaves', pending_for_me: true, fields: 'full' }))
+    ).toEqual(expected);
   });
 
   it('is on one leave, in the question before a cancellation and in an approval for somebody else', async () => {
@@ -145,7 +151,7 @@ describe('the name of the type of a leave', () => {
 
   it('is left out, and nothing else is, when the types cannot be read', async () => {
     delete company[TYPES];
-    expect(rows(await timeOff({ action: 'list_leaves' }))).toEqual(
+    expect(rows(await timeOff({ action: 'list_leaves', fields: 'full' }))).toEqual(
       expected.map(([id, name]) => [id, name === 'Its own' ? name : null])
     );
     expect(await timeOff({ action: 'cancel', id: 8 })).toContain('leave type 3, ');
@@ -154,7 +160,7 @@ describe('the name of the type of a leave', () => {
   it('is said to be missing where it was not found, and nowhere else', async () => {
     vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '1');
     const missing = /No name was found for leave_type_id (.*)\. The action list_types/;
-    const lists = [{}, { fields: 'compact' }, { pending_for_me: true }];
+    const lists = [{}, { fields: 'full' }, { pending_for_me: true }];
     const said = async (more: object, action = 'list_leaves') =>
       missing.exec(await timeOff({ action, ...more }))?.[1];
     for (const more of lists) expect(await said(more)).toBe('99');
@@ -204,7 +210,7 @@ describe('the name of the type of a leave', () => {
         ? Response.json({ data: company[TYPES], meta: { has_next_page: false } })
         : standIn(address, init)
     );
-    expect(rows(await timeOff({ action: 'list_leaves' }))).toEqual(
+    expect(rows(await timeOff({ action: 'list_leaves', fields: 'full' }))).toEqual(
       expected.map(([id, name]) => [id, name === 'Its own' ? name : null])
     );
     expect(await timeOff({ action: 'cancel', id: 8 })).toContain('leave type 3, ');

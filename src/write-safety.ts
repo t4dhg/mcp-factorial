@@ -261,6 +261,12 @@ const POLICIES = {
     requiresPreview: true,
     impactDescription: 'Deletes the project task',
   },
+  create_time_of_two_people: {
+    risk: OperationRisk.MEDIUM,
+    requiresConfirmation: true,
+    requiresPreview: true,
+    impactDescription: 'Records the time of one person for the project work of another',
+  },
   delete_time: {
     risk: OperationRisk.MEDIUM,
     requiresConfirmation: true,

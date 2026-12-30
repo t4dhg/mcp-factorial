@@ -161,6 +161,10 @@ function daysOutside(leaves: Leave[], from?: string, to?: string): string {
     : endless;
 }
 
+/** Below a list of leaves in its short form */
+const SHORT_ROWS =
+  '\n\nThese are short rows, without what is empty, the ID of a type that has a name and the approver of a decided leave: fields "full" gives them.';
+
 /** The rows of a list, whole or without what a row says only by being empty */
 function leaveRows(given: Array<ReturnType<typeof leaveRow>>, compact: boolean): string {
   // When no leave has it, it stays undefined, and asJson says that it was not sent
@@ -197,7 +201,9 @@ function leaveRows(given: Array<ReturnType<typeof leaveRow>>, compact: boolean):
         ...(row.timeoff_manager_has_left && { timeoff_manager_has_left: true }),
       }),
   }));
-  return asJson(short);
+  // A short row does not show that one of these was not sent at all
+  const marks = { of: rows, fields: ['leave_type_name', 'half_day', 'deleted_at'] };
+  return asJson(short, marks) + (short.length > 0 ? SHORT_ROWS : '');
 }
 
 /**
@@ -565,10 +571,8 @@ export function registerTimeOffTool(server: McpServer) {
         fields: z
           .enum(['full', 'compact'])
           .optional()
-          .default('full')
-          .describe(
-            'list_leaves: "compact" leaves out what is empty, the type ID and the approver of a decided leave'
-          ),
+          .default('compact')
+          .describe('list_leaves: "compact" leaves out what is empty'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
         confirm: z.boolean().optional().describe('Confirm cancel/reject'),

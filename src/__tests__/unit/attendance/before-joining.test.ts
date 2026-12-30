@@ -139,6 +139,12 @@ it('leaves out a day of leave that was refused', async () => {
   const day = { start_on: FRIDAY, finish_on: FRIDAY };
   records['/timeoff/leaves'] = [{ ...leave, approved: false, ...day }];
   expect(await audit()).toContain(LEFT('3 days'));
+  // One that ends before it starts is on no day, and the audit still answers
+  records['/timeoff/leaves'] = [
+    { ...leave, approved: null, start_on: FRIDAY, finish_on: '2026-03-01' },
+  ];
+  clearCache();
+  expect(await audit()).toContain(LEFT('3 days'));
 });
 
 it('gives a weekend without data as the reason for skipping it', async () => {
