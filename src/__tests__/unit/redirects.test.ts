@@ -73,6 +73,9 @@ describe('a redirect', () => {
       answer = to(status, `${host}/elsewhere`);
       const error = (await createTeam({ name: 'A' }).catch((e: unknown) => e)) as Error;
       expect(error.message).toContain(`redirect (${status})`);
+      const own = host === here;
+      expect(error.message.includes('another address of its own, which a request that')).toBe(own);
+      expect(error.message.includes('credentials were not sent there')).toBe(!own);
       // Only 307 says that nothing was done
       expect(/may have made this change/.test(error.message)).toBe(unknown);
       expect(there.map(r => r.method)).toEqual(['POST']);
@@ -103,7 +106,7 @@ describe('a redirect', () => {
 
   it('without an end is given up', async () => {
     answer = to(302, '/again');
-    await expect(listTeams()).rejects.toThrow(/redirect \(302\)/);
+    await expect(listTeams()).rejects.toThrow(/redirect \(302\).*, after 5 others\./);
     expect(there).toHaveLength(6);
   });
 

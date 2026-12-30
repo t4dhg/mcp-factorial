@@ -960,19 +960,25 @@ describe('factorial_documents downloads', () => {
     expect(saved()).toEqual([]);
   });
 
-  it.each([[new TypeError('fetch failed')], [new DOMException('aborted', 'TimeoutError')]])(
-    'stops at the first payslip when the login cannot be renewed: %s',
-    async error => {
+  const NOT_RENEWED = 'The Factorial login could not be renewed';
+  it.each([
+    [new TypeError('fetch failed'), NOT_RENEWED],
+    [new DOMException('aborted', 'TimeoutError'), NOT_RENEWED],
+    [new Response('{}', { status: 503 }), 'Factorial refused the token request (503)'],
+    [new Response('{}', { status: 429 }), 'Factorial refused the token request (429)'],
+  ])(
+    'stops at the first payslip when the login cannot be renewed: %s, %s',
+    async (answer, reason) => {
       const respond = fetch;
       let asked = 0;
       links = () => new Response('{}', { status: 401 });
       vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
         if (!url.endsWith('/oauth/token')) return respond(url, init);
         asked += 1;
-        return Promise.reject(error);
+        return answer instanceof Response ? Promise.resolve(answer) : Promise.reject(answer);
       });
       const text = await call({ action: 'download_payslips', employee_id: 5 });
-      expect(text).toContain('document 201: The Factorial login could not be renewed');
+      expect(text).toContain(`document 201: ${reason}`);
       expect(text).toContain(
         'document 202: not asked for, because of the same problem with the login'
       );

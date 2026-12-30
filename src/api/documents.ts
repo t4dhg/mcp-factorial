@@ -46,7 +46,7 @@ import {
   writeWithoutOverwriting,
   type Id,
 } from '../utils.js';
-import { LoginNotRenewedError } from '../auth/user-token.js';
+import { LoginNotRenewedError, OAuthTokenError } from '../auth/user-token.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
 import {
   FactorialError,
@@ -705,7 +705,9 @@ export async function downloadEmployeePayslips(
       const refusal =
         error instanceof RateLimitError
           ? 'limit'
-          : error instanceof LoginRequiredError || error instanceof LoginNotRenewedError
+          : error instanceof LoginRequiredError ||
+              error instanceof LoginNotRenewedError ||
+              error instanceof OAuthTokenError
             ? 'problem with the login'
             : error instanceof NetworkError
               ? 'problem with the connection'

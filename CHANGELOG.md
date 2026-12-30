@@ -47,6 +47,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- A request that changes something and is answered with a redirect to the same host says so. It said that the credentials "were not sent there", which reads as if another host had been named. `download_payslips` also stops at the first payslip when Factorial answers the renewal of the login with an error such as 429 or 503.
 - `factorial_time_off` `update` says when it moved a leave that was already approved that the approval was for the days before, and that its approver should know of the new ones.
 - An error whose answer is a list gives the reason in its first entry, also for 401, 403, 404, 409 and 500, and an error with an OAuth code (`invalid_token`) also gives the description beside it.
 - `download_payslips` and `download` stop when the client ends the call. The remaining payslips were still asked for and saved, by a call that nobody waited for any more.

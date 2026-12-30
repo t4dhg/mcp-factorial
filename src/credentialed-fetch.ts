@@ -44,6 +44,16 @@ export async function credentialedFetch(
     const next = URL.canParse(location, url) ? new URL(location, url) : undefined;
     const same = (init.method ?? 'GET') === 'GET' || [307, 308].includes(response.status);
     if (!same || next?.origin !== from.origin || redirects === MAX_REDIRECTS) {
+      if (next?.origin === from.origin) {
+        throw new RedirectError(
+          response.status,
+          `${from.origin} answered with a redirect (${response.status}) to another address of its own, ` +
+            (same
+              ? `after ${MAX_REDIRECTS} others`
+              : 'which a request that changes something cannot follow') +
+            '. Check the address settings (FACTORIAL_BASE_URL and FACTORIAL_OAUTH_*_URL).'
+        );
+      }
       throw new RedirectError(
         response.status,
         `${from.origin} answered with a redirect (${response.status}) to ` +
