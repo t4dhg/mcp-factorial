@@ -165,7 +165,7 @@ function factsFrom(
     days,
     shifts: onTheClock.filter((s): s is typeof s & { clock_in: string } => s.clock_in !== null),
     unplaced: unplacedShifts(onTheClock),
-    leaves: expandLeaves(leaves),
+    leaves: expandLeaves(leaves, endOn),
     leaveHours: hoursOfLeave(leaves),
     reviews: new Set(reviews.map(review => review.date)),
     coverage: {

@@ -31,7 +31,7 @@ import { shiftLine } from '../attendance/planner.js';
 import { readerKey } from '../auth/mode.js';
 import { cache } from '../cache.js';
 import { isOver } from '../clock.js';
-import { inTime, MISLEADING_CHARACTERS, quotedValue, type Id, toId } from '../utils.js';
+import { inTime, leaveDays, MISLEADING_CHARACTERS, quotedValue, type Id, toId } from '../utils.js';
 import type { OperationName } from '../write-safety.js';
 
 /**
@@ -116,10 +116,9 @@ async function leave(id: Id): Promise<Fact[]> {
   const reading = getLeave(id);
   const [typeName] = await getLeaveTypeNames(reading.then(record => [record]));
   const record = await reading;
-  const { start_on, finish_on } = record;
   return [
     await employee(record.employee_id, record.employee_full_name),
-    start_on === finish_on ? start_on : `${start_on} to ${finish_on}`,
+    leaveDays(record),
     {
       text: quoted(typeName) ?? `leave type ${record.leave_type_id}`,
       is: String(record.leave_type_id),

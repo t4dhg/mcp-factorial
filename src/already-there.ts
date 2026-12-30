@@ -28,7 +28,7 @@ import type {
   Leave,
   Shift,
 } from './schemas.js';
-import { halfDayIn, inTime, plainLine, quotedValue, toId, type Id } from './utils.js';
+import { halfDayIn, inTime, leaveDays, plainLine, quotedValue, toId, type Id } from './utils.js';
 
 const DAY = 24 * 60;
 
@@ -127,7 +127,8 @@ export function leavesOnTop(leaves: Leave[], wanted: NewLeave): Leave[] {
   return leaves.filter(leave => {
     if (String(leave.employee_id) !== String(wanted.employee_id)) return false;
     if (leave.approved === false || leave.deleted_at) return false;
-    if (leave.start_on > wanted.finish_on || leave.finish_on < wanted.start_on) return false;
+    if (leave.start_on > wanted.finish_on) return false;
+    if (leave.finish_on !== null && leave.finish_on < wanted.start_on) return false;
     // The morning and the afternoon of one day do not meet
     return !(leave.half_day && half && halfDayIn(leave.half_day) !== half);
   });
@@ -255,7 +256,7 @@ export const leaveAlreadyThere = (wanted: NewLeave): Promise<string> =>
       return { sure: leavesOnTop(leaves, wanted), unsure: [] };
     },
     leave =>
-      `leave ${leave.id}, ${leave.start_on} to ${leave.finish_on}` +
+      `leave ${leave.id}, ${leaveDays(leave)}` +
       `${leave.half_day ? `, half a day (${leave.half_day})` : ''}, ${leave.approved ? 'approved' : 'pending'}`
   );
 

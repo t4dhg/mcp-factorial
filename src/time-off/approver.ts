@@ -34,7 +34,7 @@ import {
   writeActor,
 } from '../auth/mode.js';
 import type { Employee, Leave } from '../schemas.js';
-import { plainLine, quotedValue, type Id, toId } from '../utils.js';
+import { leaveDays, plainLine, quotedValue, type Id, toId } from '../utils.js';
 
 /** The approver fields added to a leave in list_leaves and get_leave */
 export interface LeaveRouting {
@@ -282,9 +282,7 @@ export async function checkLeaveApprover(
   if (callerId !== null && approverId === callerId) return { allowed: true, before };
 
   const employeeLabel = employeeName + (gone && `, who ${gone}`);
-  const dates =
-    leave.finish_on === leave.start_on ? leave.start_on : `${leave.start_on} to ${leave.finish_on}`;
-  const subject = `leave ${leave.id} of ${employeeLabel}, ${dates}`;
+  const subject = `leave ${leave.id} of ${employeeLabel}, ${leaveDays(leave)}`;
   const approverGone = approverId ? goneWords(await employeeIfRead(approverId)) : '';
   const approverLabel = approverId
     ? label(approverId, await nameOrNull(approverId)) + (approverGone && `, who ${approverGone}`)

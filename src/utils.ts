@@ -407,3 +407,10 @@ export const halfDayIn = (half: string | null | undefined): string | null | unde
 /** The month and day of a date, MM-DD: of a birthday, without the year that says how old somebody is */
 export const monthAndDay = (date?: string | null): string | undefined =>
   /^\d{4}-((?:0[1-9]|1[0-2])-\d{2})/.exec(date ?? '')?.[1];
+
+/** The days of a leave in words. One of a type that allows it can have no end. */
+export function leaveDays(leave: { start_on: string; finish_on: string | null }): string {
+  const { start_on, finish_on } = leave;
+  if (finish_on === null) return `from ${start_on} with no end date`;
+  return start_on === finish_on ? start_on : `${start_on} to ${finish_on}`;
+}

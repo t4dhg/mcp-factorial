@@ -57,7 +57,7 @@ export function registerTimeOffPrompts(server: McpServer) {
                   : balances.length === 0
                     ? 'Factorial gives no balance of this person, which is not a balance of 0.\n\n'
                     : `Balances today. ${[whoseBalance(employee), balanceNote(balances)].filter(Boolean).join(' ')}\n${asJson(balances)}\n\n`) +
-                `Leaves, latest start first (${shown.length} of ${leaves.length}; approved is null while a leave is pending, leave_type_name when the type could not be read):\n${asJson(shown)}`,
+                `Leaves, latest start first (${shown.length} of ${leaves.length}; approved is null while a leave is pending, leave_type_name when the type could not be read, finish_on while a leave has no end):\n${asJson(shown)}`,
             },
           },
         ],

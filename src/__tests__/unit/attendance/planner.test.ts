@@ -135,10 +135,10 @@ describe('leave for some hours of a day', () => {
     ...over,
   });
   const coverOf = (...leaves: Array<ReturnType<typeof leave>>) =>
-    expandLeaves(leaves).get('2026-12-28');
+    expandLeaves(leaves, '2026-12-31').get('2026-12-28');
   const day = (tracked: number, ...leaves: Array<ReturnType<typeof leave>>) => {
     const facts = decemberFacts({
-      leaves: expandLeaves(leaves),
+      leaves: expandLeaves(leaves, '2026-12-31'),
       leaveHours: hoursOfLeave(leaves),
     });
     facts.days.clear();
@@ -304,43 +304,46 @@ describe('the difference on a day that asks for no hours', () => {
 
 describe('expandLeaves', () => {
   it('expands approved, undeleted leaves into a per-date cover map and ignores the rest', () => {
-    const cover = expandLeaves([
-      {
-        start_on: '2026-08-24',
-        finish_on: '2026-08-26',
-        half_day: null,
-        approved: true,
-        deleted_at: null,
-      },
-      {
-        start_on: '2026-08-27',
-        finish_on: '2026-08-27',
-        half_day: 'beggining_of_day',
-        approved: true,
-        deleted_at: null,
-      },
-      {
-        start_on: '2026-08-28',
-        finish_on: '2026-08-28',
-        half_day: null,
-        approved: false,
-        deleted_at: null,
-      },
-      {
-        start_on: '2026-08-29',
-        finish_on: '2026-08-29',
-        half_day: null,
-        approved: true,
-        deleted_at: '2026-08-01T00:00:00Z',
-      },
-      {
-        start_on: '2026-08-30',
-        finish_on: '2026-08-30',
-        half_day: null,
-        approved: null,
-        deleted_at: null,
-      },
-    ]);
+    const cover = expandLeaves(
+      [
+        {
+          start_on: '2026-08-24',
+          finish_on: '2026-08-26',
+          half_day: null,
+          approved: true,
+          deleted_at: null,
+        },
+        {
+          start_on: '2026-08-27',
+          finish_on: '2026-08-27',
+          half_day: 'beggining_of_day',
+          approved: true,
+          deleted_at: null,
+        },
+        {
+          start_on: '2026-08-28',
+          finish_on: '2026-08-28',
+          half_day: null,
+          approved: false,
+          deleted_at: null,
+        },
+        {
+          start_on: '2026-08-29',
+          finish_on: '2026-08-29',
+          half_day: null,
+          approved: true,
+          deleted_at: '2026-08-01T00:00:00Z',
+        },
+        {
+          start_on: '2026-08-30',
+          finish_on: '2026-08-30',
+          half_day: null,
+          approved: null,
+          deleted_at: null,
+        },
+      ],
+      '2026-12-31'
+    );
     expect([...cover.entries()]).toEqual([
       ['2026-08-24', 'full'],
       ['2026-08-25', 'full'],

@@ -49,7 +49,8 @@ function inWindow(leaves: Leave[], from?: string, to?: string): Leave[] {
   const [first, last] = [from, to].map(day => (day && isCalendarDate(day) ? day : undefined));
   return leaves.filter(
     ({ start_on, finish_on }) =>
-      (!first || finish_on.slice(0, 10) >= first) && (!last || start_on.slice(0, 10) <= last)
+      (!first || finish_on === null || finish_on.slice(0, 10) >= first) &&
+      (!last || start_on.slice(0, 10) <= last)
   );
 }
 

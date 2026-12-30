@@ -8,7 +8,7 @@
  * a unit test in src/__tests__/unit/attendance/planner.test.ts.
  */
 
-import { plainLine, quotedValue, type Id } from '../utils.js';
+import { leaveDays, plainLine, quotedValue, type Id } from '../utils.js';
 import { createHash } from 'node:crypto';
 
 /**
@@ -73,7 +73,8 @@ export type LeaveCover = 'full' | HalfDay | `${number}min` | `${HalfDay}+${numbe
 /** The subset of a leave record the planner needs */
 export interface LeaveLike {
   start_on: string;
-  finish_on: string;
+  /** Null while the leave has no end */
+  finish_on: string | null;
   half_day: string | null;
   start_time?: string | null;
   hours_amount_in_cents?: number | null;
@@ -507,14 +508,16 @@ function together(one: LeaveCover, other: LeaveCover): LeaveCover {
 /**
  * Turn leave records into a per-date cover map. Only approved, undeleted
  * leaves count; a pending (approved: null) or rejected leave does not block
- * anything.
+ * anything. A leave with no end covers every day to `until`, the last one that
+ * was asked for.
  */
-export function expandLeaves(leaves: LeaveLike[]): Map<string, LeaveCover> {
+export function expandLeaves(leaves: LeaveLike[], until: string): Map<string, LeaveCover> {
   const cover = new Map<string, LeaveCover>();
   for (const leave of leaves) {
     if (leave.approved !== true || leave.deleted_at !== null) continue;
+    const last = leave.finish_on ?? (leave.start_on > until ? leave.start_on : until);
     const kind = coverOf(leave);
-    for (const date of enumerateDates(leave.start_on, leave.finish_on)) {
+    for (const date of enumerateDates(leave.start_on, last)) {
       const existing = cover.get(date);
       cover.set(date, existing === undefined ? kind : together(existing, kind));
     }
@@ -525,9 +528,6 @@ export function expandLeaves(leaves: LeaveLike[]): Map<string, LeaveCover> {
 /** The first few of a list, and how many more there are */
 const firstFew = (all: string[]): string =>
   all.slice(0, 5).join('; ') + (all.length > 5 ? `; and ${all.length - 5} more` : '');
-
-const daysOf = ({ start_on, finish_on }: LeaveLike): string =>
-  start_on === finish_on ? start_on : `${start_on} to ${finish_on}`;
 
 /**
  * What was read and is not known here, so that it is not taken for a fact: a day
@@ -546,7 +546,7 @@ export function notKnown(
   const parts = leaves
     .filter(leave => leave.approved === true && leave.deleted_at === null)
     .filter(leave => leave.half_day && !halfOf(leave) && coverOf(leave) === 'full')
-    .map(leave => plainLine(`${daysOf(leave)} (leave ${leave.id}: ${leave.half_day})`))
+    .map(leave => plainLine(`${leaveDays(leave)} (leave ${leave.id}: ${leave.half_day})`))
     .sort();
   const sentences = [
     none.length > 0 &&
@@ -562,20 +562,23 @@ export function notKnown(
   return sentences.length > 0 ? sentences.join(' ') : undefined;
 }
 
-/** Leave that nobody decided yet and shifts that nobody closed, neither of which the days show */
+/** Leave that nobody decided yet or that has no end, and shifts that nobody closed: the days do not show it */
 export function stillOpen(
   leaves: Array<LeaveLike & { id: number | string }>,
   shifts: Array<UnplacedShift & Pick<ExistingShift, 'workable'>>
 ): string | undefined {
-  const asked = leaves
-    .filter(leave => leave.approved === null && leave.deleted_at === null)
-    .sort((a, b) => a.start_on.localeCompare(b.start_on))
-    .map(leave => {
-      const cover = coverOf(leave);
-      return plainLine(
-        `${daysOf(leave)}${cover === 'full' ? '' : `, ${leaveText(cover)}`} (leave ${leave.id})`
-      );
-    });
+  const named = (some: typeof leaves) =>
+    some
+      .filter(leave => leave.deleted_at === null)
+      .sort((a, b) => a.start_on.localeCompare(b.start_on))
+      .map(leave => {
+        const cover = coverOf(leave);
+        return plainLine(
+          `${leaveDays(leave)}${cover === 'full' ? '' : `, ${leaveText(cover)}`} (leave ${leave.id})`
+        );
+      });
+  const asked = named(leaves.filter(leave => leave.approved === null));
+  const endless = named(leaves.filter(leave => leave.approved && leave.finish_on === null));
   const open = shifts.filter(shift => shift.clock_in !== null && shift.clock_out === null);
   const starts = (some: typeof open) =>
     some.map(shift => plainLine(`${shift.date} from ${shift.clock_in}`)).sort();
@@ -584,6 +587,8 @@ export function stillOpen(
   const parts = [
     asked.length > 0 &&
       `Leave asked for and not decided yet: ${firstFew(asked)}. Here it does not count as leave.`,
+    endless.length > 0 &&
+      `Approved leave without an end date: ${firstFew(endless)}. Each counts on every day from its start, so check that it still goes on.`,
     unclosed.length > 0 &&
       `Shifts without a clock-out: ${firstFew(unclosed)}. Their hours may be missing from the tracked time.`,
     breaks.length > 0 &&

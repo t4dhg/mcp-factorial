@@ -23,7 +23,8 @@ export const LeaveSchema = z
     leave_type_id: resourceId,
     leave_type_name: z.string().nullable().optional(),
     start_on: z.string(),
-    finish_on: z.string(),
+    // Null for a leave with no end yet: some types allow one (`allow_endless`)
+    finish_on: z.string().nullable(),
     half_day: z.string().nullable(),
     approved: z.boolean().nullable(),
     description: z.string().nullable(),

@@ -175,7 +175,7 @@ it('names the leaves that share a day with a new one', async () => {
   expect((await createLeave()).split('\n\n')[0]).toBe(
     'Leave created for "Person 2" (employee 2). There are already 2 leaves at that time: ' +
       'leave 1, 2026-02-20 to 2026-03-03, approved; ' +
-      'leave 2, 2026-03-05 to 2026-03-05, half a day (end_of_day), pending. ' +
+      'leave 2, 2026-03-05, half a day (end_of_day), pending. ' +
       'The new one does not replace them.'
   );
 });

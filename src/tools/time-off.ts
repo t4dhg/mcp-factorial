@@ -21,6 +21,7 @@ import {
   isCalendarDate,
   isPossibleId,
   isRoundedId,
+  leaveDays,
   plainLine,
   quotedValue,
   toId,
@@ -106,19 +107,28 @@ function typesNotNamed(leaves: Leave[], names: Array<string | null | undefined>)
     : '';
 }
 
-/** Adding up the rows for the days asked for would count days outside them */
+/** What an empty last day means, when a leave has none */
+const withoutEnd = (leaves: Leave[]): string =>
+  leaves.some(leave => leave.finish_on === null)
+    ? 'finish_on is null for a leave without an end date: while it is approved and not cancelled, it counts on every day from its start until somebody sets one.\n\n'
+    : '';
+
+/** What the days of the rows do not say: adding up would count days outside those asked for */
 function daysOutside(leaves: Leave[], from?: string, to?: string): string {
   // A bound that is no real day was not compared with anything
   const day = (value?: string) => (value && isCalendarDate(value) ? value : undefined);
   const [first, last] = [day(from), day(to)];
+  const endless = withoutEnd(leaves);
   const some = leaves
     .filter(
-      l => (first && l.start_on.slice(0, 10) < first) || (last && l.finish_on.slice(0, 10) > last)
+      l =>
+        (first && l.start_on.slice(0, 10) < first) ||
+        (last && (l.finish_on === null || l.finish_on.slice(0, 10) > last))
     )
     .map(l => l.id);
   return some.length > 0
-    ? `days_taken counts the whole leave, and part of it is outside the days asked for in: ${some.join(', ')}.\n\n`
-    : '';
+    ? `${endless}days_taken counts the whole leave, and part of it is outside the days asked for in: ${some.join(', ')}.\n\n`
+    : endless;
 }
 
 /** The rows of a list, whole or without what a row says only by being empty */
@@ -283,9 +293,14 @@ async function daysToCheck(
   const [start, finish] = [day(start_on), day(finish_on)];
   if (start && finish && finish < start)
     remarks.push(`It ends on ${finish}, before it starts on ${start}: check the dates.`);
-  if (half_day && half_day !== 'all_day' && start && finish && start < finish)
+  if (
+    half_day &&
+    half_day !== 'all_day' &&
+    start &&
+    (finish_on === null || (finish && start < finish))
+  )
     remarks.push(
-      `half_day was given or is set, and the leave is of several days, ${start} to ${finish}: check that half a day is meant.`
+      `half_day was given or is set, and the leave is of several days, ${leaveDays({ start_on: start, finish_on: finish ?? null })}: check that half a day is meant.`
     );
   const id = toId(employeeId as Id);
   const person =
@@ -294,7 +309,7 @@ async function daysToCheck(
       : null;
   const last = dayIn(person?.terminated_on);
   const until = [start, finish].filter(Boolean).sort().at(-1);
-  if (last && until && until > last)
+  if (last && until && (until > last || finish_on === null))
     remarks.push(
       `The last day of this person at the company is ${last}, and the leave goes past it: check whose leave it is and its dates.`
     );
@@ -676,7 +691,7 @@ export function registerTimeOffTool(server: McpServer) {
             const routing = await routeSingleLeave(leave);
             const [leave_type_name = null] = await getLeaveTypeNames([leave]);
             return textResponse(
-              `Leave details:${typesNotNamed([leave], [leave_type_name])}\n\n${asJson({ ...leave, leave_type_name, ...routing })}`
+              `Leave details:${typesNotNamed([leave], [leave_type_name])}\n\n${withoutEnd([leave])}${asJson({ ...leave, leave_type_name, ...routing })}`
             );
           }
 
