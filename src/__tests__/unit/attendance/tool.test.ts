@@ -791,7 +791,7 @@ describe('factorial_attendance tool', () => {
           employee_id: '2',
           date: '2027-01-15',
           reference_date: '2027-01-15',
-          clock_in: '2000-01-01T08:31:00.000Z',
+          clock_in: '2000-01-01T08:30:00.000Z',
           clock_out: null,
           status: 'opened',
           workable: true,
@@ -805,7 +805,7 @@ describe('factorial_attendance tool', () => {
     const result = await call({ action: 'status' });
     const text = result.content[0].text;
     expect(text).toContain('Configured identity: Placeholder Person (2)');
-    expect(text).toContain('clocked in since 08:31 on 2027-01-15');
+    expect(text).toContain('clocked in since 08:30 on 2027-01-15');
   });
 
   describe('days on which the person did not work there', () => {
@@ -947,9 +947,9 @@ describe('factorial_attendance tool', () => {
     {
       ...shiftsFixture.data[0],
       date: '2026-12-28',
-      clock_in: '09:02',
-      clock_out: '13:05',
-      minutes: 243,
+      clock_in: '09:00',
+      clock_out: '13:00',
+      minutes: 240,
     },
   ];
   const audit = { action: 'audit', employee_id: 2, start_on: '2026-12-24', end_on: '2026-12-31' };
@@ -969,7 +969,7 @@ describe('factorial_attendance tool', () => {
     expect(text).toContain(
       'Data read: contract data for 8 of 8 days, 0 leave records, 1 shift record, 0 signed-off days.'
     );
-    expect(text).toMatch(/2026-12-28\s+workday\s+missing.*09:02-13:05/);
+    expect(text).toMatch(/2026-12-28\s+workday\s+missing.*09:00-13:00/);
     // Weekends, complete days, and bank holidays are counted in the summary
     // line, not listed
     expect(text).not.toMatch(/2026-12-26\s+saturday/);
@@ -984,7 +984,7 @@ describe('factorial_attendance tool', () => {
     routeFetch({ shifts: auditShifts });
     const table = (await call({ ...audit, format: 'table' })).content[0].text;
     expect(table).toMatch(/2026-12-26\s+saturday\s+weekend/);
-    expect(table).toMatch(/2026-12-28\s+workday\s+missing.*09:02-13:05/);
+    expect(table).toMatch(/2026-12-28\s+workday\s+missing.*09:00-13:00/);
     expect(table).not.toContain('Machine-readable ledger');
 
     const jsonText = (await call({ ...audit, format: 'json' })).content[0].text;
@@ -994,7 +994,7 @@ describe('factorial_attendance tool', () => {
       )
     );
     expect(json).toHaveLength(8);
-    expect(json.find((d: { date: string }) => d.date === '2026-12-28').shifts[0].minutes).toBe(243);
+    expect(json.find((d: { date: string }) => d.date === '2026-12-28').shifts[0].minutes).toBe(240);
   });
 
   // Regression for the 10.1.0 bug: estimated_times and worked_times page at 100

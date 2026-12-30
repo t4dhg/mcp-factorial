@@ -77,11 +77,11 @@ afterAll(async () => {
 
 /** Values that Factorial or the tool takes only in one form */
 const GIVEN: Record<string, unknown> = {
-  clock_in: '08:11',
-  clock_out: '16:22',
+  clock_in: '08:00',
+  clock_out: '16:00',
   email: 'person@example.com',
   confirm: true,
-  time: '08:33',
+  time: '08:30',
   override_approver: true,
 };
 

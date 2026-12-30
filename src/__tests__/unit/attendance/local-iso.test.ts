@@ -19,15 +19,15 @@ describe('formatLocalIso', () => {
   afterEach(() => vi.restoreAllMocks());
 
   it('renders the offset with its sign, including half-hour and negative zones', () => {
-    expect(formatLocalIso(fakeDate('2026-09-05T07:12:00Z', 120))).toBe('2026-09-05T09:12:00+02:00');
-    expect(formatLocalIso(fakeDate('2026-09-05T07:12:00Z', -300))).toBe(
-      '2026-09-05T02:12:00-05:00'
+    expect(formatLocalIso(fakeDate('2026-09-05T07:10:00Z', 120))).toBe('2026-09-05T09:10:00+02:00');
+    expect(formatLocalIso(fakeDate('2026-09-05T07:10:00Z', -300))).toBe(
+      '2026-09-05T02:10:00-05:00'
     );
-    expect(formatLocalIso(fakeDate('2026-09-05T07:12:00Z', 330))).toBe('2026-09-05T12:42:00+05:30');
-    expect(formatLocalIso(fakeDate('2026-09-05T07:12:00Z', -210))).toBe(
-      '2026-09-05T03:42:00-03:30'
+    expect(formatLocalIso(fakeDate('2026-09-05T07:10:00Z', 330))).toBe('2026-09-05T12:40:00+05:30');
+    expect(formatLocalIso(fakeDate('2026-09-05T07:10:00Z', -210))).toBe(
+      '2026-09-05T03:40:00-03:30'
     );
-    expect(formatLocalIso(fakeDate('2026-09-05T07:12:00Z', 0))).toBe('2026-09-05T07:12:00+00:00');
+    expect(formatLocalIso(fakeDate('2026-09-05T07:10:00Z', 0))).toBe('2026-09-05T07:10:00+00:00');
   });
 
   it('localToday follows the local date across midnight', () => {

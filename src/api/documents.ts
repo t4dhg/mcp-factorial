@@ -349,6 +349,21 @@ const isOtherPage = ({ content_type }: Document, file: Buffer): boolean =>
   NO_PAGE.test(content_type ?? '') &&
   /^\ufeff?\s*<(?:!doctype\s+html|html)\b/i.test(file.toString('utf8', 0, 512));
 
+/** Kinds of document that can begin as a web page or an error does */
+const CAN_BE_TEXT = /html|[/+]xml|json|markdown/i;
+const TEXT_ENDING = /\.(?:html?|xhtml|xml|xsig|svg|json|md|mht(?:ml)?)$/i;
+
+/**
+ * Whether a file begins as a web page, or an error in XML or JSON, though its
+ * document is not listed as one. One of the size that Factorial lists is the
+ * document. This proves nothing, so it is for a remark, not for a refusal.
+ */
+const maybeOtherPage = ({ content_type, file_size, filename }: Document, file: Buffer): boolean =>
+  file_size !== file.length &&
+  !CAN_BE_TEXT.test(content_type ?? '') &&
+  !TEXT_ENDING.test(filename ?? '') &&
+  /^\ufeff?\s*(?:<[!?a-z]|\{\s*["}]|\[\s*[[{"\]])/i.test(file.toString('utf8', 0, 512));
+
 /**
  * Fetch the contents behind a signed link
  *
@@ -395,6 +410,8 @@ export interface DownloadedDocument {
   document: Document;
   /** The size of the file as it arrived */
   bytes: number;
+  /** It begins as a web page or an error does, and is not listed as one */
+  maybeOtherPage: boolean;
 }
 
 /**
@@ -470,7 +487,12 @@ export async function downloadDocument(
     mime: document.content_type,
   });
 
-  return { path: writtenPath, document, bytes: buffer.length };
+  return {
+    path: writtenPath,
+    document,
+    bytes: buffer.length,
+    maybeOtherPage: maybeOtherPage(document, buffer),
+  };
 }
 
 /**

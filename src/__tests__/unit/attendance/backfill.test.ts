@@ -7,6 +7,7 @@ vi.stubGlobal('fetch', mockFetch);
 const { gatherFacts, executeBackfill, CONSECUTIVE_FAILURE_ABORT } =
   await import('../../../attendance/backfill.js');
 const { clearCache } = await import('../../../api.js');
+const { AuthorizationError } = await import('../../../errors.js');
 
 /** Serve one workday, with whatever review records the test wants */
 function route(reviews: unknown[]) {
@@ -105,6 +106,21 @@ describe('gatherFacts', () => {
     expect(facts.coverage?.review_records).toBe(0);
     expect(facts.coverage?.reviews_error).toBeTruthy();
     expect(facts.days.get('2025-02-03')).toBeDefined();
+  });
+
+  it.each([
+    '/attendance/worked_times',
+    '/attendance/estimated_times',
+    '/attendance/shifts',
+    '/timeoff/leaves',
+  ])('plans nothing when %s is refused', async refused => {
+    // Without the leaves, for one, hours would be planned over an approved holiday
+    mockFetch.mockImplementation(async (input: string) =>
+      new URL(input).pathname.endsWith(refused)
+        ? { ok: false, status: 403, text: async () => 'Forbidden', json: async () => ({}) }
+        : { ok: true, status: 200, json: async () => ({ data: [] }) }
+    );
+    await expect(gatherFacts(7, '2025-02-03', '2025-02-03')).rejects.toThrow(AuthorizationError);
   });
 });
 

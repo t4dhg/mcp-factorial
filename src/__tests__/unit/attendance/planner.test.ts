@@ -1179,7 +1179,7 @@ describe('jitterSegments', () => {
     const facts = decemberFacts({
       today: '2026-12-30',
       shifts: [
-        { date: '2026-12-28', clock_in: '09:03', clock_out: '13:07' },
+        { date: '2026-12-28', clock_in: '09:00', clock_out: '13:05' },
         { date: '2026-12-29', clock_in: '08:00', clock_out: '13:30' },
       ],
       leaves: new Map([['2026-12-30', 'end_of_day' as const]]),
@@ -1187,7 +1187,7 @@ describe('jitterSegments', () => {
     facts.days.set('2026-12-28', {
       day_type: 'workday',
       expected_minutes: 240,
-      tracked_minutes: 244,
+      tracked_minutes: 245,
     });
     facts.days.set('2026-12-29', {
       day_type: 'workday',
@@ -1204,8 +1204,8 @@ describe('jitterSegments', () => {
       '2026-12-30:half_day_leave',
       '2026-12-31:future',
     ]);
-    expect(ledger[3].shifts).toEqual([{ clock_in: '09:03', clock_out: '13:07', minutes: 244 }]);
-    expect(ledger[3].delta_minutes).toBe(4);
+    expect(ledger[3].shifts).toEqual([{ clock_in: '09:00', clock_out: '13:05', minutes: 245 }]);
+    expect(ledger[3].delta_minutes).toBe(5);
     expect(computeLedger(['2026-12-28'], facts, 0)[0].status).toBe('over');
   });
 

@@ -274,6 +274,61 @@ describe('factorial_documents downloads', () => {
       }
     );
 
+    const REMARK = 'Perhaps not the document: begins as a web page or an error message does.';
+
+    it.each([
+      [null, 'file', PAGE],
+      ['application/msword', 'file.doc', '<html>'],
+      ['application/octet-stream', 'file.bin', '{"error": "expired"}'],
+      ['application/pdf', 'file.pdf', '<!-- a remark --><html></html>'],
+      ['application/pdf', 'file.pdf', '<?xml version="1.0"?><Error><Code>AccessDenied</Code>'],
+      ['application/pdf', 'file.pdf', '[{"message": "expired"}]'],
+      ['text/csv', 'file.csv', PAGE],
+      [
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+        'file.docx',
+        '{"error": "expired"}',
+      ],
+    ])('remarks on a file as %s, %s, that begins with %j', async (content_type, filename, body) => {
+      list(null);
+      Object.assign(company['/documents/documents'][0], { content_type, filename });
+      file = url => Promise.resolve(new Response(url.endsWith('201') ? body : '%PDF-1.7'));
+      const text = await call({ action: 'download', id: 201 });
+      expect(text).toContain('Downloaded document to');
+      expect(text).toContain(`${REMARK} Open to check:\ndocument 201, `);
+      const all = await call({ action: 'download_payslips', employee_id: 5 });
+      expect(all).toContain(`${REMARK} Open to check:\ndocument 201, `);
+      expect(all.split(REMARK)[1]).not.toContain('document 202');
+    });
+
+    it.each([
+      ['text/html', 'file', PAGE],
+      ['image/svg+xml', 'file', '<svg>'],
+      ['application/json', 'file', '{"a": 1}'],
+      [null, 'file.HTML', PAGE],
+      ['application/octet-stream', 'file.xsig', '<?xml version="1.0"?>'],
+      ['application/xhtml+xml; charset=utf-8', 'file', PAGE],
+      ['application/pdf', 'file.pdf', '%PDF-1.7 <html>'],
+      ['application/rtf', 'file.rtf', '{\\rtf1 "a"}'],
+      ['application/octet-stream', 'file.bin', '<3 and [1]'],
+    ])('has no remark on a file as %s, %s, with %j', async (content_type, filename, body) => {
+      list(null);
+      Object.assign(company['/documents/documents'][0], { content_type, filename });
+      file = () => Promise.resolve(new Response(body));
+      const text = await call({ action: 'download', id: 201 });
+      expect(text).toContain('Downloaded document to');
+      expect(text).not.toContain('Perhaps not the document');
+    });
+
+    it('has no remark on a file of the size that Factorial lists', async () => {
+      list('<html>'.length);
+      Object.assign(company['/documents/documents'][0], { content_type: null });
+      file = () => Promise.resolve(new Response('<html>'));
+      const text = await call({ action: 'download', id: 201 });
+      expect(text).not.toContain('Perhaps not the document');
+      expect(text).not.toContain('another size');
+    });
+
     it.each([0, null])('lets an empty file through when it lists %s', async size => {
       list(size);
       const text = await call({ action: 'download', id: 201 });

@@ -327,8 +327,8 @@ describe('declared time versus entry time', () => {
     action: 'create',
     employee_id: 2,
     date: '2024-01-02',
-    clock_in: '09:59',
-    clock_out: '14:29',
+    clock_in: '09:50',
+    clock_out: '14:30',
   };
 
   it('names the declared day and times in a create result', async () => {
@@ -336,8 +336,8 @@ describe('declared time versus entry time', () => {
     const result = await call(createArgs);
     const text = result.content[0].text;
     expect(text).toContain('2024-01-02');
-    expect(text).toContain('09:59');
-    expect(text).toContain('14:29');
+    expect(text).toContain('09:50');
+    expect(text).toContain('14:30');
   });
 
   it('ends a create result with the entry-time note exactly once', async () => {

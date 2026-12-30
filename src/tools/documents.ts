@@ -81,6 +81,16 @@ function sizeNote(saved: DownloadedDocument[]): string {
   );
 }
 
+/** Files that begin as a web page or an error does. They are kept, because that is no proof */
+function otherPageNote(saved: DownloadedDocument[]): string {
+  const other = saved
+    .filter(r => r.maybeOtherPage)
+    .map(r => `document ${r.document.id}, ${quoted(basename(r.path))}`);
+  return other.length > 0
+    ? `\n\nPerhaps not the document: begins as a web page or an error message does. Open to check:\n${other.join('\n')}`
+    : '';
+}
+
 /** Files of documents that were deleted in Factorial, which goes on giving them */
 function deletedNote(saved: DownloadedDocument[]): string {
   const deleted = saved
@@ -325,7 +335,7 @@ export function registerDocumentsTool(server: McpServer) {
                 ? `\n\n${failures.length} payslip(s) were not saved:\n${failures.join('\n')}`
                 : '';
             return textResponse(
-              `Downloaded ${downloaded.length} payslips${only && `${only}, of the ${found} there are`}:\n\n${paths}${renamedNote(downloaded)}${sizeNote(downloaded)}${deletedNote(downloaded)}${folderNote(args.output_dir)}${failureNote}`
+              `Downloaded ${downloaded.length} payslips${only && `${only}, of the ${found} there are`}:\n\n${paths}${renamedNote(downloaded)}${sizeNote(downloaded)}${otherPageNote(downloaded)}${deletedNote(downloaded)}${folderNote(args.output_dir)}${failureNote}`
             );
           }
 
@@ -335,7 +345,7 @@ export function registerDocumentsTool(server: McpServer) {
               return textResponse('Error: output_dir is required for downloads');
             const saved = await downloadEmployeeDocument(args.id, args.output_dir);
             return textResponse(
-              `Downloaded document to: ${saved.path}${renamedNote([saved])}${sizeNote([saved])}${deletedNote([saved])}${folderNote(args.output_dir)}`
+              `Downloaded document to: ${saved.path}${renamedNote([saved])}${sizeNote([saved])}${otherPageNote([saved])}${deletedNote([saved])}${folderNote(args.output_dir)}`
             );
           }
         }
