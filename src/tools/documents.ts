@@ -4,9 +4,16 @@
 
 import { withField } from '../api/filtered-list.js';
 import { ownEmployeeHint } from '../attendance/identity.js';
-import { basename } from 'node:path';
+import { basename, isAbsolute, resolve } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { dayAdded, MISLEADING_CHARACTERS, validateId, withoutAccents, type Id } from '../utils.js';
+import {
+  dayAdded,
+  MISLEADING_CHARACTERS,
+  resolveOutputDir,
+  validateId,
+  withoutAccents,
+  type Id,
+} from '../utils.js';
 import * as z from 'zod';
 import type { Document } from '../schemas.js';
 import { buildPaginationParams, formatPaginationInfo, sliceForPagination } from '../pagination.js';
@@ -37,6 +44,14 @@ function renamedNote(saved: { path: string; document: Document }[]): string {
     );
   if (renamed.length === 0) return '';
   return `\n\nSaved under another name than in Factorial:\n${renamed.join('\n')}`;
+}
+
+/** A folder that is not named from the root is one of the server's own, which the caller cannot know */
+function folderNote(outputDir: string): string {
+  const folder = resolveOutputDir(outputDir);
+  // One in the home directory resolves to another place than its text does
+  if (isAbsolute(outputDir) || folder !== resolve(outputDir)) return '';
+  return `\n\noutput_dir ${quoted(outputDir)} is not an absolute path. It was taken as relative to the folder that the server runs in, and became ${quoted(folder)}.`;
 }
 
 /**
@@ -285,7 +300,7 @@ export function registerDocumentsTool(server: McpServer) {
                 ? `\n\n${failures.length} payslip(s) were not saved:\n${failures.join('\n')}`
                 : '';
             return textResponse(
-              `Downloaded ${downloaded.length} payslips${only && `${only}, of the ${found} there are`}:\n\n${paths}${renamedNote(downloaded)}${sizeNote(downloaded)}${deletedNote(downloaded)}${failureNote}`
+              `Downloaded ${downloaded.length} payslips${only && `${only}, of the ${found} there are`}:\n\n${paths}${renamedNote(downloaded)}${sizeNote(downloaded)}${deletedNote(downloaded)}${folderNote(args.output_dir)}${failureNote}`
             );
           }
 
@@ -295,7 +310,7 @@ export function registerDocumentsTool(server: McpServer) {
               return textResponse('Error: output_dir is required for downloads');
             const saved = await downloadEmployeeDocument(args.id, args.output_dir);
             return textResponse(
-              `Downloaded document to: ${saved.path}${renamedNote([saved])}${sizeNote([saved])}${deletedNote([saved])}`
+              `Downloaded document to: ${saved.path}${renamedNote([saved])}${sizeNote([saved])}${deletedNote([saved])}${folderNote(args.output_dir)}`
             );
           }
         }

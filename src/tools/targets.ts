@@ -85,6 +85,20 @@ const training = (id: string | null | undefined) =>
 const minutes = (n: number | null | undefined): Fact =>
   n ? `${plural(n, 'minute')} recorded` : null;
 
+/** The person and the project that a project worker stands for */
+async function whose(projectWorker: string | number): Promise<Fact[]> {
+  const is = String(projectWorker);
+  const reading = getProjectWorker(toId(projectWorker));
+  const worker = await inTime(reading, NAME_WAIT_MS).catch(() => null);
+  if (!worker) {
+    return [{ text: `project worker ID ${is}, who could not be read`, is }, NOT_KNOWN, NOT_KNOWN];
+  }
+  return [
+    { text: '', is },
+    ...(await Promise.all([employee(worker.employee_id), project(worker.project_id)])),
+  ];
+}
+
 async function leave(id: Id): Promise<Fact[]> {
   const reading = getLeave(id);
   const [typeName] = await getLeaveTypeNames(reading.then(record => [record]));
@@ -194,19 +208,8 @@ const TARGETS: Partial<
     what: 'Time record',
     facts: async id => {
       const record = await getTimeRecord(id);
-      const worker = await inTime(
-        getProjectWorker(toId(record.project_worker_id)),
-        NAME_WAIT_MS
-      ).catch(() => null);
-      const workerId = String(record.project_worker_id);
       return [
-        {
-          text: worker ? '' : `project worker ID ${workerId}, who could not be read`,
-          is: workerId,
-        },
-        ...(worker
-          ? await Promise.all([employee(worker.employee_id), project(worker.project_id)])
-          : [NOT_KNOWN, NOT_KNOWN]),
+        ...(await whose(record.project_worker_id)),
         record.date,
         minutes(record.imputed_minutes),
         quoted(record.observations),
@@ -300,6 +303,18 @@ export const forgetQuestion = (operation: OperationName, id: Id): void => {
 
 /** Forget what the questions showed (tests) */
 export const clearShown = (): void => shown.clear();
+
+/**
+ * Whose time a record is, for the answer to its update. Its own values hold only
+ * the ID of a project worker. The update does not wait for it longer than for the record.
+ */
+export async function whoseTime(
+  reading: Promise<{ project_worker_id?: string | number | null }>
+): Promise<string> {
+  const facts = reading.then(({ project_worker_id: id }) => (id == null ? null : whose(id)));
+  const known = await inTime(facts, NAME_WAIT_MS).catch(() => null);
+  return known ? `It is of ${inWords(known)}.` : 'Whose it is could not be read.';
+}
 
 /** The question for a confirmation, with the record it is about in front */
 export async function aboutTarget(

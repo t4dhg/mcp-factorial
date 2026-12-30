@@ -8,7 +8,7 @@ import * as z from 'zod';
 import { oneAtATime } from './one-at-a-time.js';
 import { ownEmployeeHint } from '../attendance/identity.js';
 import { checkConfirmation } from './shared.js';
-import { aboutTarget, whatItWas } from './targets.js';
+import { aboutTarget, whatItWas, whoseTime } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
 import { ProjectSchema, UpdateProjectTaskInputSchema } from '../schemas.js';
 import { isCalendarDate, plainLine, type Id } from '../utils.js';
@@ -449,14 +449,17 @@ export function registerProjectsTool(server: McpServer) {
             const asked = { minutes: args.minutes, date: args.date, description: args.description };
             requireChange(asked);
             const id = args.id;
+            const reading = getTimeRecord(id);
             return await updateNoted(
               {
                 what: 'Time record',
                 asked,
                 recordField: { minutes: 'imputed_minutes', description: 'observations' },
               },
-              getTimeRecord(id),
-              () => updateTimeRecord(id, asked)
+              reading,
+              () => updateTimeRecord(id, asked),
+              // Its own values hold no person, only the ID of a project worker
+              { which: whoseTime(reading) }
             );
           }
 

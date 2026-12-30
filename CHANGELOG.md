@@ -221,6 +221,9 @@ What may need a change in how you use the server. Each point is described furthe
 - **A download that the disk cuts short leaves no file.** With a full disk the start of a payslip stayed in the folder under the name of the whole one. The part is removed and the answer says that nothing was saved, or where a part is or may be left when it cannot be removed.
 - **A downloaded document that was deleted in Factorial is named as deleted.** Factorial goes on giving such a document, and `download_payslips` saved it among the others without a word.
 - **SECURITY.md says what a found `.env` file can decide.** It can set who the caller is when there is no login, have a stored login ignored and allow approvals under a company key; the text named these only as "other `FACTORIAL_*` settings".
+- **`factorial_projects` `update_time` says whose time record it changed.** Its answer held only the ID of a project worker, so a wrong ID did not show. It now names the person and the project when they can be read, as `delete_time` does.
+- **`factorial_teams` `update` gives the names of the people who are no longer in the team or among its leads.** They stand beside the IDs; somebody whose name cannot be read has only the ID.
+- **A download into a folder that is not named from the root says which folder that became.** `output_dir` is described as an absolute path or one that starts with `~/`; any other was taken from the folder the server runs in, which the caller does not know.
 
 ### Added
 

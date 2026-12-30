@@ -1,5 +1,6 @@
 /** What an update replaced, and a time record that joins two people */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import employeesFixture from '../../fixtures/employees.json' with { type: 'json' };
 import shiftsFixture from '../../fixtures/shifts.json' with { type: 'json' };
 import { clearCache, getEmployee, getTeam } from '../../../api/index.js';
 import { registerAtsTool } from '../../../tools/ats.js';
@@ -70,6 +71,84 @@ it('names who an update takes out of a team, and what it replaced', async () => 
   });
   expect(text.split('\n')[0]).toBe(
     'Team updated. Before: name "Old \\"team\\"\\nx"; description empty; lead_ids empty; employee_ids 1, 2, 3 (no longer there: 1, 2).'
+  );
+});
+
+it('gives the names of who is no longer in a team, when they can be read', async () => {
+  records['/employees/employees'] = {
+    data: [
+      { ...employeesFixture.data[0], id: '1', full_name: 'Ana "A"\nLópez' },
+      { ...employeesFixture.data[0], id: '3', full_name: 'Bo Three' },
+    ],
+  };
+  expect((await teams({ employee_ids: [3] })).split('\n')[0]).toBe(
+    'Team updated. Before: employee_ids 1, 2, 3 (no longer there: 1 "Ana \\"A\\" López", 2).'
+  );
+  log = [];
+  await teams({ name: 'Only the name' });
+  expect(log).not.toContain('GET /employees/employees');
+});
+
+it('reads the names while it reads the team', async () => {
+  const real = globalThis.fetch;
+  let go = () => {};
+  const held = new Promise<void>(done => (go = done));
+  vi.stubGlobal('fetch', async (address: string, init?: RequestInit) => {
+    const answer = await real(address, init);
+    await held;
+    return answer;
+  });
+  const update = teams({ lead_ids: [3] });
+  try {
+    await vi.waitFor(() =>
+      expect(log).toEqual(
+        expect.arrayContaining(['GET /teams/teams/1', 'GET /employees/employees'])
+      )
+    );
+  } finally {
+    go();
+    await update;
+  }
+});
+
+it('says whose time record was changed, before what it replaced', async () => {
+  records['/project_management/time_records/5'] = {
+    id: '5',
+    project_worker_id: '7',
+    imputed_minutes: 45,
+    date: '2026-01-01',
+  };
+  records['/project_management/project_workers/7'] = { id: '7', employee_id: '2', project_id: '4' };
+  records['/employees/employees/2'] = { id: '2', full_name: 'Bo Two' };
+  records['/project_management/projects/4'] = { id: '4', name: 'Bridge' };
+  const client = await connect(registerProjectsTool);
+  const update = async () =>
+    (
+      await callText(client, 'factorial_projects', {
+        action: 'update_time',
+        id: 5,
+        date: '2026-01-02',
+      })
+    ).split('\n')[0];
+  expect(await update()).toMatch(
+    /^Time record updated\. It is of employee "Bo Two" \(ID 2\), project "Bridge" \(ID 4\)\. Before: date "2026-01-01"\.$/
+  );
+  // A question about its removal says nothing about an update
+  await callText(client, 'factorial_projects', { action: 'delete_time', id: 5 });
+  records['/project_management/time_records/5'].date = '2026-01-03';
+  clearCache();
+  expect(await update()).not.toContain('question');
+  clearCache();
+  const real = globalThis.fetch;
+  vi.stubGlobal('fetch', async (address: string, init?: RequestInit) =>
+    init?.method === 'PATCH' ? new Response('', { status: 502 }) : real(address, init)
+  );
+  expect(await update()).toMatch(/^Error: .* It is of employee "Bo Two" /);
+  vi.stubGlobal('fetch', real);
+  clearCache();
+  unreadable = /time_records/;
+  expect(await update()).toMatch(
+    /^Time record updated\. Whose it is could not be read\. What it held before could not be read\.$/
   );
 });
 
@@ -188,6 +267,22 @@ it('waits five seconds for what was there, and then writes', async () => {
   expect(await call).toContain('What it held before could not be read.');
   expect(log).toEqual(['GET /teams/teams/1', 'PATCH /teams/teams/1']);
   vi.useRealTimers();
+});
+
+it('does not wait longer to know whose time record it is', async () => {
+  records['/project_management/time_records/5'] = { id: '5', project_worker_id: '7' };
+  const client = await connect(registerProjectsTool);
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  slow = /employees/;
+  const change = { action: 'update_time', id: 5, minutes: 30 };
+  const call = callText(client, 'factorial_projects', change);
+  await vi.waitFor(() => expect(log).toContain('GET /employees/employees/2'));
+  await vi.advanceTimersByTimeAsync(5_100);
+  const sent = log.at(-1);
+  await vi.advanceTimersByTimeAsync(60_000);
+  vi.useRealTimers();
+  expect(await call).toContain('Whose it is could not be read.');
+  expect(sent).toBe('PATCH /project_management/time_records/5');
 });
 
 it('says when the project worker and the shift are of two people', async () => {

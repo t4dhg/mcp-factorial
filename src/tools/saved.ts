@@ -8,7 +8,7 @@
 
 import { formatJson, textResponse, type ToolResult } from '../tool-utils.js';
 import { WriteOutcomeUnknownError } from '../errors.js';
-import { inTime, MISLEADING_CHARACTERS, plainLine } from '../utils.js';
+import { inTime, MISLEADING_CHARACTERS, plainLine, quotedValue } from '../utils.js';
 
 /** Fields where upper and lower case mean the same */
 const ANY_CASE = new Set(['gender', 'nationality', 'country', 'email']);
@@ -62,6 +62,8 @@ interface Save {
   note?: string;
   /** The record before the update, when it could be read */
   before?: object | null;
+  /** The names of people by ID, to say who is no longer in a list */
+  names?: ReadonlyMap<string, string>;
 }
 
 /** The parameters whose value the record does not show */
@@ -131,7 +133,7 @@ export const SAME_BEFORE = 'It held these values before as well.';
  */
 export function replacedBy(
   before: object | null,
-  { asked, recordField = {} }: Pick<Save, 'asked' | 'recordField'>,
+  { asked, recordField = {}, names }: Pick<Save, 'asked' | 'recordField' | 'names'>,
   answer?: unknown
 ): string {
   if (!before) return 'What it held before could not be read.';
@@ -146,9 +148,13 @@ export function replacedBy(
       const left = now[field];
       const kept = new Set(Array.isArray(left) ? left.map(String) : held.map(String));
       const out = held.filter(id => !kept.has(String(id)));
+      const who = out.map(id => {
+        const name = names?.get(String(id));
+        return name ? `${listed([id])} ${quotedValue(name)}` : listed([id]);
+      });
       return (
         `${param} ${held.length > 0 ? listed(held) : 'empty'}` +
-        (out.length > 0 ? ` (no longer there: ${listed(out)})` : '')
+        (who.length > 0 ? ` (no longer there: ${who.join(', ')})` : '')
       );
     });
   return replaced.length > 0 ? `Before: ${replaced.join('; ')}.` : SAME_BEFORE;
@@ -167,17 +173,21 @@ export async function noted<T>(write: Promise<T>, note: () => string | undefined
 
 /**
  * An update whose answer says what it replaced. `write` gets that sentence too,
- * for an error of its own.
+ * for an error of its own. `which` says what record it is, for one whose own
+ * values do not show it, and `names` who is in its lists. Both must not fail.
  */
 export async function updateNoted(
-  save: Omit<Save, 'record' | 'note'>,
+  save: Omit<Save, 'record' | 'note' | 'before' | 'names'>,
   read: Promise<object>,
-  write: (replaced: string) => Promise<unknown>
+  write: (replaced: string) => Promise<unknown>,
+  more: { which?: Promise<string>; names?: Promise<Save['names']> } = {}
 ): Promise<ToolResult> {
-  const before = await readBefore(read);
-  const replaced = replacedBy(before, save);
+  const [before, about, names] = await Promise.all([readBefore(read), more.which, more.names]);
+  const say = (replaced: string) => (about ? `${about} ${replaced}` : replaced);
+  const replaced = say(replacedBy(before, save));
   const record = await noted(write(replaced), () => replaced);
-  return updatedResponse({ ...save, before, record, note: replacedBy(before, save, record) });
+  const note = say(replacedBy(before, { ...save, names }, record));
+  return updatedResponse({ ...save, before, record, note });
 }
 
 /**

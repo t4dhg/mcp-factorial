@@ -150,8 +150,16 @@ export function registerTeamsTool(server: McpServer) {
             };
             requireChange(asked);
             const id = args.id;
-            return await updateNoted({ what: 'Team', asked }, getTeam(id, { fresh: true }), () =>
-              updateTeam(id, asked)
+            const lists = args.employee_ids ?? args.lead_ids;
+            const names = async () => {
+              const people = [...(await getPeople())];
+              return new Map(people.map(([one, who]) => [one, displayName(who) ?? '']));
+            };
+            return await updateNoted(
+              { what: 'Team', asked },
+              getTeam(id, { fresh: true }),
+              () => updateTeam(id, asked),
+              { names: lists && names() }
             );
           }
 

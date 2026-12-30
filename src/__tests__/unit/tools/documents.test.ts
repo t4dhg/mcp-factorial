@@ -9,7 +9,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative } from 'node:path';
 import { callText, connect, standInFetch, type StandInRequest } from '../../helpers/stand-in.js';
 
 import { writeStoredLogin } from '../../../auth/token-store.js';
@@ -591,6 +591,20 @@ describe('factorial_documents downloads', () => {
       );
     }
   );
+
+  it('names the folder that a path without a root became', async () => {
+    const said = (output_dir: string) =>
+      `output_dir ${JSON.stringify(output_dir)} is not an absolute path. It was taken as relative to the folder that the server runs in, and became "${join(process.cwd(), output_dir)}".`;
+    const near = relative(process.cwd(), directory);
+    const one = await call({ action: 'download', id: 201, output_dir: near });
+    expect(one).toContain(`\n\n${said(near)}`);
+    const all = await call({ action: 'download_payslips', employee_id: 5, output_dir: near });
+    expect(all).toContain(`\n\n${said(near)}`);
+    expect(await call({ action: 'download', id: 201 })).not.toContain('not an absolute path');
+    const odd = await call({ action: 'download', id: 201, output_dir: `${near}/a\n\nb\u202e` });
+    const note = odd.split('\n').find(line => line.startsWith('output_dir'));
+    expect(note).toBe(said(`${near}/a  b `));
+  });
 
   it('writes nothing when Factorial returns a link for another document', async () => {
     links = () => Response.json([{ id: '999', url: 'https://files.example.com/signed/999' }]);
