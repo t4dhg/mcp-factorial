@@ -721,6 +721,16 @@ describe('the days of a leave that is written', () => {
     expect(text).not.toMatch(/before it starts|last day of this person/);
   });
 
+  it('does not call a person inactive when Factorial does not say it', async () => {
+    Object.assign(person(), { active: null });
+    expect(await createLeave()).not.toContain('not active');
+  });
+
+  it('goes by the start when only that is past the last day', async () => {
+    person().terminated_on = '2026-03-04';
+    expect(await createLeave({ start_on: '2026-03-09', finish_on: 'later' })).toContain(past);
+  });
+
   it('says nothing of a leave that is right', async () => {
     expect(await createLeave()).not.toContain('check');
     expect(await createLeave()).not.toContain('not active');
