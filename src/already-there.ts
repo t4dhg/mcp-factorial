@@ -139,7 +139,8 @@ const ONCE = { timeout: READ_LIMIT_MS, noRetry: true };
 async function described<T>(
   what: string,
   read: () => Promise<OnTop<T>>,
-  line: (record: T) => string
+  line: (record: T) => string,
+  which = 'new'
 ): Promise<string> {
   let found: OnTop<T>;
   try {
@@ -153,7 +154,7 @@ async function described<T>(
     const one = sure.length === 1;
     parts.push(
       `There ${one ? `is already a ${what}` : `are already ${sure.length} ${what}s`} at that time: ` +
-        `${sure.map(line).join('; ')}. The new one does not replace ${one ? 'it' : 'them'}.`
+        `${sure.map(line).join('; ')}. The ${which} one does not replace ${one ? 'it' : 'them'}.`
     );
   }
   if (unsure.length > 0)
@@ -163,24 +164,23 @@ async function described<T>(
   return parts.join(' ');
 }
 
-/** One line on the shifts that a new shift would overlap, or nothing */
-export const shiftAlreadyThere = (wanted: NewShift): Promise<string> =>
+/** One line on the other shifts that a new or a changed shift would overlap, or nothing */
+export const shiftAlreadyThere = (wanted: NewShift, changed?: Id): Promise<string> =>
   described(
     'shift',
-    async () =>
-      shiftsOnTop(
-        await listShiftsInRange(
-          [wanted.employee_id],
-          dayBefore(wanted.date),
-          dayAfter(wanted.date),
-          ONCE
-        ),
+    async () => {
+      const [from, to] = [dayBefore(wanted.date), dayAfter(wanted.date)];
+      const shifts = await listShiftsInRange([wanted.employee_id], from, to, ONCE);
+      return shiftsOnTop(
+        shifts.filter(shift => changed === undefined || toId(shift.id) !== toId(changed)),
         wanted
-      ),
+      );
+    },
     shift =>
       plainLine(
         `shift ${shift.id}, ${shift.date} ${clockTime(shift.clock_in) ?? '?'}-${clockTime(shift.clock_out) ?? 'open'}${shift.workable === false ? ' (a break)' : ''}`
-      )
+      ),
+    changed === undefined ? 'new' : 'changed'
   );
 
 /** One line on the shifts that somebody has not clocked out of, or nothing */

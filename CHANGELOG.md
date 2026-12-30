@@ -39,6 +39,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- `factorial_attendance` `update`: names the other shifts that the changed one would run into, as `create` does, and says when a shift that is moved to another day still counts for the old one (`reference_date`). The preview says both before the change, and the token is bound to the shifts that are there.
 - `factorial_attendance`: the questions and answers about a shift that is updated, closed or deleted, the preview of an edit request and `list_edit_requests` give the times as 09:00. They repeated Factorial's `2000-01-01T09:00:00Z`.
 - `factorial_attendance` `list` and `get`, and the answer after a shift is created, updated or clocked, say that of a time such as `2000-01-01T09:00:00Z` only 09:00 counts, as the clock time at the person's location. `list` said that times are HH:MM, which reads as if the Z were true.
 - `factorial_attendance` `list` says when `start_on` is after `end_on`. It answered "Found 0 shifts".

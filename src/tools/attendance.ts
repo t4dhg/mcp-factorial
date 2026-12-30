@@ -652,20 +652,39 @@ export function registerAttendanceTool(server: McpServer) {
             if (refused) return textResponse(refused);
             const { date, clock_in, clock_out } = input;
             const moved = date ?? clock_in ?? clock_out;
-            const early =
-              moved &&
-              notWorkedYet(await clockOf(employeeId, arrived), arrived, {
-                date: date ?? existing.date,
-                clock_in: clock_in ?? keptTime(existing.clock_in, existing.date, date),
-                clock_out: clock_out ?? keptTime(existing.clock_out, existing.date, date),
-              });
-            const ahead = early ? `\n\n${early}` : '';
+            const then = {
+              employee_id: employeeId,
+              date: date ?? existing.date,
+              clock_in: clock_in ?? keptTime(existing.clock_in, existing.date, date),
+              clock_out: clock_out ?? keptTime(existing.clock_out, existing.date, date),
+            };
+            const [there, clock] = moved
+              ? await Promise.all([shiftAlreadyThere(then, args.id), clockOf(employeeId, arrived)])
+              : [];
+            const ahead = [clock && notWorkedYet(clock, arrived, then), there]
+              .map(text => text && `\n\n${text}`)
+              .join('');
+            const counted = existing.reference_date ?? existing.date;
+            const stays =
+              date !== undefined &&
+              date !== existing.date &&
+              date !== counted &&
+              !input.reference_date
+                ? `\n\nThe day that this shift counts for (reference_date) is ${plainLine(counted)}, and this does not change it. ` +
+                  `Whether Factorial moves it by itself is not known: give reference_date ${date} too if it should count for that day.`
+                : '';
             const gate = requireTargetConfirmation({
               operation: 'update_shift',
               employeeId,
               // With the shift as the preview showed it: one that changed since is shown first
-              fingerprint: payloadFingerprint({ id: args.id, input, shown: boundShift(existing) }),
-              preview: `Update shift ${args.id} of ${name} (${employeeId}), currently ${shiftRecord(existing)}: ${changes}${ahead}`,
+              fingerprint: payloadFingerprint({
+                id: args.id,
+                input,
+                shown: boundShift(existing),
+                there,
+              }),
+              readsWhatIsThere: true,
+              preview: `Update shift ${args.id} of ${name} (${employeeId}), currently ${shiftRecord(existing)}: ${changes}${ahead}${stays}`,
               token: args.confirmation_token,
             });
             if (!gate.proceed) return textResponse(gate.message);
@@ -678,8 +697,13 @@ export function registerAttendanceTool(server: McpServer) {
               const now = `The answer has: ${shiftRecord(shift)}.`;
               throw notUpdated(`shift ${args.id}`, missing, `${before} ${now}`);
             }
+            const still =
+              stays && shift.reference_date && shift.reference_date !== date
+                ? `\n\nIt still counts for ${plainLine(shift.reference_date)} (reference_date), not for ${date}: ` +
+                  `update it with reference_date ${date} if that is wrong.`
+                : '';
             return textResponse(
-              `Shift updated: ${shiftLine(shift)}.${unsavedNote(shift, input)} ${before}${ahead}\n\n` +
+              `Shift updated: ${shiftLine(shift)}.${unsavedNote(shift, input)} ${before}${ahead}${still}\n\n` +
                 `${asJson(shift)}\n\n${CLOCK_NOTE}\n\n${ENTRY_TIME_NOTE}`
             );
           }
