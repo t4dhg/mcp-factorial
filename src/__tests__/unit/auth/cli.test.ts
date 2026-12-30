@@ -2,7 +2,8 @@ import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { isCliCommand, runCli } from '../../../cli.js';
+import { PassThrough } from 'node:stream';
+import { isCliCommand, readLine, runCli } from '../../../cli.js';
 
 describe('command line', () => {
   let dir: string;
@@ -24,6 +25,21 @@ describe('command line', () => {
   afterEach(() => {
     rmSync(dir, { recursive: true, force: true });
     process.env = { ...saved };
+  });
+
+  it('takes a line, and refuses an input that ends before one', async () => {
+    const ask = (...sent: string[]) => {
+      const input = new PassThrough();
+      const answer = readLine('Address: ', input, new PassThrough());
+      sent.forEach(text => input.write(text));
+      input.end();
+      return { input, answer };
+    };
+    expect(await ask('https://example.com/?code=1\n').answer).toBe('https://example.com/?code=1');
+    const closed = ask();
+    await expect(closed.answer).rejects.toThrow('closed before an answer');
+    // Asked again of the same input
+    await expect(readLine('Again: ', closed.input, new PassThrough())).rejects.toThrow('closed');
   });
 
   it('recognises its commands and nothing else', () => {

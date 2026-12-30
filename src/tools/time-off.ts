@@ -87,7 +87,7 @@ function leaveRow(
     finish_on: leave.finish_on,
     half_day: leave.half_day,
     // As Factorial counts them, without the days that are no workdays
-    days_taken: leave.days_taken ?? null,
+    days_taken: leave.days_taken,
     // null while the request is pending
     approved: leave.approved,
     deleted_at: leave.deleted_at,
@@ -111,7 +111,11 @@ function daysOutside(leaves: Leave[], from?: string, to?: string): string {
 }
 
 /** The rows of a list, whole or without what a row says only by being empty */
-function leaveRows(rows: Array<ReturnType<typeof leaveRow>>, compact: boolean): string {
+function leaveRows(given: Array<ReturnType<typeof leaveRow>>, compact: boolean): string {
+  // When no leave has it, it stays undefined, and asJson says that it was not sent
+  const rows = given.some(row => row.days_taken !== undefined)
+    ? given.map(row => ({ ...row, days_taken: row.days_taken ?? null }))
+    : given;
   if (!compact) return asJson(rows);
   const short = rows.map(row => ({
     id: row.id,

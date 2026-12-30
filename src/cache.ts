@@ -47,6 +47,8 @@ export class CacheManager {
   constructor() {
     // Run cleanup every minute
     this.cleanupInterval = setInterval(() => this.cleanup(), 60000);
+    // Else it alone would keep the server running after its client has gone
+    this.cleanupInterval.unref();
   }
 
   /**

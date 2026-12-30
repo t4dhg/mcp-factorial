@@ -325,6 +325,27 @@ describe('factorial_employees search', () => {
     expect(narrowed).not.toMatch(/not active|whether they are active/i);
   });
 
+  it('counts who is called active after the last day among them', async () => {
+    const people = inventEmployees(3);
+    Object.assign(people[0], { active: true, terminated_on: '2020-01-01' });
+    Object.assign(people[1], { active: true, terminated_on: '2999-01-01' });
+    Object.assign(people[2], { active: false, terminated_on: '2020-01-01' });
+    vi.stubGlobal('fetch', standInFetch({ '/employees/employees': people }));
+    clearCache();
+    const text = await search('', { action: 'list' });
+    expect(text).toContain('Not active, such as somebody who has left: 2 of the 3 found in all.');
+    // One without a word about it, but with a last day that has passed, has left
+    delete people[0].active;
+    clearCache();
+    const unsaid = await search('', { action: 'list' });
+    expect(unsaid).toContain('has left: 2 of the 3 found in all.');
+    expect(unsaid).not.toContain('whether they are active');
+    clearCache();
+    const active = await search('', { action: 'list', only_active: true });
+    expect(listedIds(active)).toEqual(['2']);
+    expect(active).not.toMatch(/whether they are active|Not active/);
+  });
+
   it('says of how many it is not known whether they are active', async () => {
     const people = inventEmployees(5);
     Object.assign(people[0], { active: false });

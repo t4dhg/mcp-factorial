@@ -7,6 +7,7 @@
  */
 
 import { createInterface } from 'node:readline/promises';
+import type { Readable, Writable } from 'node:stream';
 import { describeLogin, openInBrowser, runLogin, runLogout, type LoginIo } from './auth/login.js';
 
 const COMMANDS = ['login', 'logout', 'whoami', 'help', '--help', '-h'];
@@ -34,15 +35,27 @@ const terminalIo: LoginIo = {
     process.stdout.write(`${line}\n`);
   },
   openBrowser: openInBrowser,
-  readLine: async prompt => {
-    const reader = createInterface({ input: process.stdin, output: process.stdout });
-    try {
-      return await reader.question(prompt);
-    } finally {
-      reader.close();
-    }
-  },
+  readLine: prompt => readLine(prompt),
 };
+
+/** Ask for one line. An input that ends before it is an error, or the wait would never end */
+export async function readLine(
+  prompt: string,
+  input: Readable = process.stdin,
+  output: Writable = process.stdout
+): Promise<string> {
+  const ended = () => new Error('The input was closed before an answer was given.');
+  if (input.readableEnded) throw ended();
+  const reader = createInterface({ input, output });
+  try {
+    return await Promise.race([
+      reader.question(prompt),
+      new Promise<never>((_resolve, reject) => reader.once('close', () => reject(ended()))),
+    ]);
+  } finally {
+    reader.close();
+  }
+}
 
 /** Run one command; the return value is the process exit code */
 export async function runCli(args: string[], io: LoginIo = terminalIo): Promise<number> {

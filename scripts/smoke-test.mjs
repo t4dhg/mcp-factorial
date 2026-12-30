@@ -118,8 +118,38 @@ try {
   assert.equal(whoami.status, 0, `whoami did not exit cleanly: ${whoami.stderr}`);
   assert.match(whoami.stdout, /Not logged in/);
   assert.match(whoami.stdout, /under the company API key's account/);
+  // A client that goes away without a signal closes only the pipe
+  const abandoned = spawnSync(process.execPath, [entry], {
+    cwd: directory,
+    env,
+    encoding: 'utf8',
+    input: '',
+    timeout: 10000,
+    // The server ends well on SIGTERM, which would hide that it went on
+    killSignal: 'SIGKILL',
+  });
+  assert.equal(abandoned.status, 0, 'The server went on after its client had closed the pipe');
+  // It asks about the loopback address first, before a browser would open
+  const unanswered = spawnSync(process.execPath, [entry, 'login'], {
+    cwd: directory,
+    env: {
+      ...env,
+      // Should it get past the question, there is no browser to find and no real address
+      PATH: directory,
+      FACTORIAL_OAUTH_AUTHORIZE_URL: 'http://127.0.0.1:1/authorize',
+      FACTORIAL_OAUTH_CLIENT_ID: 'test-id',
+      FACTORIAL_OAUTH_CLIENT_SECRET: 'test',
+    },
+    encoding: 'utf8',
+    input: '',
+    timeout: 10000,
+    killSignal: 'SIGKILL',
+  });
+  assert.equal(unanswered.status, 1, 'A login without an answer did not fail');
+  assert.match(unanswered.stdout, /input was closed before an answer/);
+  assert.doesNotMatch(unanswered.stdout, /Open this address|Opening Factorial/);
   console.log(
-    `MCP smoke test passed on ${process.version}: initialize, 14 tools, bounded validation, discovery, shutdown, whoami`
+    `MCP smoke test passed on ${process.version}: initialize, 14 tools, bounded validation, discovery, shutdown, closed pipe, whoami`
   );
 } finally {
   server.kill();

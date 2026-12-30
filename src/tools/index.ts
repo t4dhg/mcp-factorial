@@ -141,8 +141,10 @@ async function main() {
   // `mcp-factorial login` and its siblings are run by a person in a terminal;
   // anything else, including no argument at all, serves MCP on stdio.
   if (isCliCommand(process.argv[2])) {
+    // Should nothing be left to wait for before the command ends, it has failed
+    process.exitCode = 1;
     const code = await runCli(process.argv.slice(2));
-    // The cache's cleanup timer would hold the process open: flush, then leave.
+    // Flush, then leave, whatever is still open
     process.stdout.write('', () => process.exit(code));
     return;
   }

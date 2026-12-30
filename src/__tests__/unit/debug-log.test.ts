@@ -352,7 +352,7 @@ describe('the debug log', () => {
         .map(line => `${file.replaceAll(path.sep, '/')}: ${line.trim()}`)
     );
     expect(prints.sort()).toEqual([
-      'cli.ts: const reader = createInterface({ input: process.stdin, output: process.stdout });',
+      'cli.ts: output: Writable = process.stdout',
       'cli.ts: process.stdout.write(`${line}\\n`);',
       'config.ts: console.error(...parts.map(withoutCredentials));',
       'tools/index.ts: console.error(`Fatal error: ${withoutCredentials(reason)}`);',

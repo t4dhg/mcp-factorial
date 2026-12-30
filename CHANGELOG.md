@@ -42,6 +42,10 @@ What may need a change in how you use the server. Each point is described furthe
 ### Fixed
 
 - `factorial_attendance` `audit` with `employee_ids` of three people or more reads the employees with one request for each 100 of them, instead of one for each.
+- The server ends when its client closes the connection without a signal. It went on running, because a timer that clears the cache kept it alive.
+- `login` says so and fails when its input is closed before an answer is given. It waited for ever.
+- `factorial_time_off` `list_leaves` says so when Factorial sends no `days_taken` for any leave, as the other lists do, instead of giving `null` without a word.
+- `factorial_employees` `list` and `search` count somebody whose last day has passed among those who are not active, also when Factorial still calls them active.
 - A read of attendance that Factorial refuses (HTTP 403) no longer names a signed-off period as a likely cause. Only a write is refused for that.
 - `factorial_ats` `update_posting` to `unlisted` says so when it is confirmed within an hour with another title or description than the question showed, or for a posting whose title or status changed since.
 - `factorial_time_off` `list_allowances` with `employee_ids` marks each balance of somebody whose last day has passed while Factorial still calls them active with `has_left: true`. Only a sentence above the list said it.

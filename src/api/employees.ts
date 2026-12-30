@@ -78,7 +78,9 @@ export async function listEmployees(options?: ListEmployeesOptions): Promise<Emp
       e => String(e.location_id) === locationId
     );
   }
-  const activeUnknown = employees.filter(e => typeof e.active !== 'boolean').length;
+  // Who has left is not active, whatever the record says or leaves out
+  const unknown = (e: Employee) => typeof e.active !== 'boolean' && hasLeft(e) !== true;
+  const activeUnknown = employees.filter(unknown).length;
   if (options?.only_active) {
     // Factorial can call somebody active after their last day
     employees = withField(employees, 'active').filter(e => e.active && !hasLeft(e));
@@ -126,10 +128,8 @@ export async function listEmployees(options?: ListEmployeesOptions): Promise<Emp
     withoutLastDay,
     withoutBirthday,
     unlistedTeamMembers,
-    notActive: employees.filter(e => e.active === false).length,
-    activeUnknown: options?.only_active
-      ? activeUnknown
-      : employees.filter(e => typeof e.active !== 'boolean').length,
+    notActive: employees.filter(e => e.active === false || hasLeft(e) === true).length,
+    activeUnknown: options?.only_active ? activeUnknown : employees.filter(unknown).length,
   };
 }
 

@@ -257,10 +257,9 @@ export async function listItems(options?: {
   page?: number;
   limit?: number;
 }): Promise<PaginatedResponse<Item>> {
-  return factorialRequest<Item>('/items', {
-    page: options?.page || 1,
-    limit: Math.min(options?.limit || 100, 100),
-  });
+  const params = buildPaginationParams(options);
+  const { data, meta } = await fetchPage<Item>(ENDPOINTS.items, { params });
+  return paginateResponse(data, params.page, params.limit, meta?.total, meta?.has_next_page);
 }
 ```
 
