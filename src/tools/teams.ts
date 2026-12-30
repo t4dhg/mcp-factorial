@@ -22,10 +22,13 @@ async function peopleOf(team: Team): Promise<string> {
   const [members, leads] = [team.employee_ids, team.lead_ids].map(ids =>
     Array.isArray(ids) ? ids.map(String) : undefined
   );
+  const unsent = members
+    ? ''
+    : '\n\nFactorial sent no members for this team, so who is in it is not known.';
   const ids = [...new Set([...(members ?? []), ...(leads ?? [])])];
-  if (ids.length === 0) return '';
+  if (ids.length === 0) return unsent;
   const people = await getPeople();
-  if (people.size === 0) return '\n\nThe names of its people could not be read.';
+  if (people.size === 0) return `${unsent}\n\nThe names of its people could not be read.`;
   const rows = ids.map(id => {
     const person = people.get(id);
     return {
@@ -40,7 +43,7 @@ async function peopleOf(team: Team): Promise<string> {
   const unknown = unlisted ? `\n\nNot in the list of employees: ${unlisted}.` : '';
   const listed = ids.flatMap(id => people.get(id) ?? []);
   const marks = { of: listed, fields: listed.length > 0 ? ['active'] : [] };
-  return `\n\nIts people:\n${asJson(rows, marks)}${unknown}`;
+  return `${unsent}\n\n${members ? 'Its people' : 'Its leads'}:\n${asJson(rows, marks)}${unknown}`;
 }
 
 export function registerTeamsTool(server: McpServer) {

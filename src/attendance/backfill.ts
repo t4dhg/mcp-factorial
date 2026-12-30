@@ -8,7 +8,7 @@
  */
 
 import { cache } from '../cache.js';
-import { WriteOutcomeUnknownError } from '../errors.js';
+import { AuthorizationError, WriteOutcomeUnknownError } from '../errors.js';
 import { employmentNote } from './employment.js';
 import { clockOf } from './zone.js';
 import {
@@ -65,8 +65,8 @@ export async function gatherFacts(
   // after day 100 and report the rest as not workable.
   // listReviews is the only read this function isolates: it is a newer,
   // less-verified signal (verified against one tenant on one day) than the
-  // others, and it fails closed for writing (daySkipReason treats a date not
-  // in facts.reviews as not signed off). Letting it reject the whole
+  // others. When it fails no date is known as signed off, so a write to such
+  // a day is planned, and Factorial refuses it; the preview says so. Letting it reject the whole
   // Promise.all would turn one tenant's 403 or schema mismatch on this one
   // endpoint into a hard outage of every attendance read (audit, gaps,
   // log_range, log_days and all five prompts), not just the signed-off
@@ -224,7 +224,7 @@ export interface BackfillResult {
   /** What Factorial answered for each of `written`, in the same order */
   saved: Shift[];
   /** Refused, or without a usable answer: such a record may be in Factorial all the same */
-  failed: Array<PlannedWrite & { error: string; unknown: boolean }>;
+  failed: Array<PlannedWrite & { error: string; unknown: boolean; forbidden: boolean }>;
   /** Records left unattempted because the run aborted */
   notAttempted: PlannedWrite[];
   abortedEarly: boolean;
@@ -288,6 +288,8 @@ export async function executeBackfill(
           ...write,
           error: unknown ? error.reason : error instanceof Error ? error.message : String(error),
           unknown,
+          // A 403, which is also how a day that is signed off is refused
+          forbidden: error instanceof AuthorizationError,
         });
         consecutiveFailures += 1;
       }

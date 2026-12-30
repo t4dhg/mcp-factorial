@@ -1229,6 +1229,12 @@ export function registerAttendanceTool(server: McpServer) {
               if (refused.length > 0) {
                 lines.push('', `${countOf(refused.length, 'record')} failed:`);
                 lines.push(...describeFailures(refused));
+                if (facts.coverage?.reviews_error && refused.some(f => f.forbidden)) {
+                  lines.push(
+                    'Which days are signed off could not be read. Factorial refuses a write to such a day, ' +
+                      'so that may be the reason of a 403.'
+                  );
+                }
               }
               if (unknown.length > 0) {
                 lines.push(

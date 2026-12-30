@@ -269,6 +269,22 @@ it('says it when Factorial does not say of a person whether they are active', as
   activeSent = false;
   clearCache();
   expect(await team()).toMatch(/ has: active\. .* which records are not active\.$/);
+  // Without the list of members the leads alone would look like the whole team
+  clearCache();
+  const unlisted = await answer('factorial_teams', { action: 'get', id: 1 }, '/teams/teams/1', [
+    { id: '1', name: 'A', lead_ids: ['5'] },
+  ]);
+  expect(unlisted).toContain('Factorial sent no members for this team');
+  expect(unlisted).toContain('Its leads:');
+  expect(unlisted).not.toContain('Its people:');
+  const withoutPeople = async (lead_ids: string[]) => {
+    clearCache();
+    const args = { action: 'get', id: 1 };
+    return answer('factorial_teams', args, '/teams/teams/1', [{ id: '1', name: 'A', lead_ids }]);
+  };
+  expect(await withoutPeople([])).toMatch(
+    /Factorial sent no members for this team, .* not known\.$/
+  );
   // Nobody of the team was read, so nothing is known of any field
   member = '6';
   clearCache();

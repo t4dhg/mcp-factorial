@@ -915,6 +915,13 @@ describe('factorial_documents downloads', () => {
     expect(saved()).toEqual([]);
   });
 
+  it.each([404, 500])('does not repeat the link when the file host answers %i', async status => {
+    file = url => Promise.resolve(new Response(`No file at ${url}`, { status }));
+    const text = await call({ action: 'download', id: 201 });
+    expect(text).toContain(`The file of document 201 could not be fetched: HTTP ${status}.`);
+    expect(text).not.toContain('files.example.com');
+  });
+
   it('does not repeat the link when the file cannot be fetched', async () => {
     file = url => Promise.reject(new TypeError(`fetch failed for ${url}`));
     const text = await call({ action: 'download', id: 201 });

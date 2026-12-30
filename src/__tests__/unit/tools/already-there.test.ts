@@ -417,6 +417,19 @@ describe('a new employee', () => {
     expect(posted).toBe(2);
   });
 
+  it('is named also when nobody knows whether the new one was created', async () => {
+    Object.assign(records[PEOPLE][1], { email: given.email });
+    const answer = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? Promise.resolve(new Response('{}', { status: 502 }))
+        : answer(input, init)
+    );
+    expect(await callText(people, 'factorial_employees', { action: 'create', ...given })).toContain(
+      'There was already an employee with this email: employee 2, "Person 2".'
+    );
+  });
+
   it.each(['email', 'login_email', 'personal_email', 'communications_email'])(
     'is found by any address: %s',
     async field => {

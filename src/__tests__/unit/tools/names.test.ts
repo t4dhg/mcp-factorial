@@ -196,6 +196,11 @@ describe('a team', () => {
     records['/teams/teams'] = [{ id: '1', name: 'Crew', lead_ids: ['1'] }];
     const text = await team(1);
     expect(rowsOf(text)).toEqual([{ id: '1', name: 'Person 1', lead: true }]);
+    clearCache();
+    unreadable = '/employees/employees';
+    expect(await team(1)).toMatch(
+      /Factorial sent no members for this team, [^]*The names of its people could not be read\.$/
+    );
   });
 
   it('keeps a name on one line, and does not call somebody without a name unlisted', async () => {

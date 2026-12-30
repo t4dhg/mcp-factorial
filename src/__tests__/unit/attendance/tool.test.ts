@@ -840,7 +840,7 @@ describe('factorial_attendance tool', () => {
       expect(both).toContain(`${FIRST} 2026-12-29`);
       expect(both).toContain(`${LAST} 2026-12-30`);
       expect(await textOf(args, { active: null })).not.toContain('not active');
-      expect(await textOf(args, { terminated_on: '30/12/2026' })).not.toContain(LAST);
+      expect(await textOf(args, { terminated_on: '01/12/2026' })).not.toContain(LAST);
       const within = {
         active: true,
         seniority_calculation_date: '2026-12-28',
@@ -1316,6 +1316,39 @@ describe('factorial_attendance tool', () => {
     expect(text).toContain('Wait a minute before running this again');
   });
 
+  it('names an unread sign-off as a possible reason only for a refused record', async () => {
+    const args = {
+      action: 'log_days',
+      employee_id: 2,
+      days: [{ date: '2026-12-01', segments: [{ clock_in: '09:00', clock_out: '17:00' }] }],
+    };
+    const reason = 'Which days are signed off could not be read. Factorial refuses a write';
+    const written = async (unread: boolean, status: number) => {
+      clearCache();
+      routeFetch({
+        shifts: [],
+        ...(status !== 201 && { onPost: () => Response.json({ errors: ['No'] }, { status }) }),
+      });
+      const stand = mockFetch.getMockImplementation() as typeof fetch;
+      mockFetch.mockImplementation(async (input: string, init?: RequestInit) =>
+        unread && input.includes('/attendance/reviews')
+          ? Response.json({ errors: ['No'] }, { status: 403 })
+          : await stand(input, init)
+      );
+      const token = TOKEN.exec((await call(args)).content[0].text)?.[1];
+      return (await call({ ...args, confirmation_token: token })).content[0].text;
+    };
+    expect(await written(true, 403)).toContain(reason);
+    expect(await written(false, 403)).not.toContain(reason);
+    // Written, or perhaps written: neither was refused
+    expect(await written(true, 201)).toMatch(/^Wrote 1 of 1/);
+    expect(await written(true, 201)).not.toContain(reason);
+    expect(await written(true, 502)).not.toContain(reason);
+    // Refused for a reason that a signed-off day does not have
+    expect(await written(true, 422)).toContain('1 record failed');
+    expect(await written(true, 422)).not.toContain(reason);
+  });
+
   it('says to wait a minute also when a run without answers stops early', async () => {
     const days = Array.from({ length: 15 }, (_, i) => ({
       date: `2026-12-${String(i + 1).padStart(2, '0')}`,
@@ -1477,6 +1510,35 @@ describe('create_edit_request and list_edit_requests', () => {
     expect(result.content[0].text).toContain(error);
     expect(result.content[0].text).not.toMatch(TOKEN);
   });
+
+  it.each([{ reason: 'Another reason' }, { clock_out: '20:00' }, { observations: 'Other' }])(
+    'files nothing with the token of another request: %o',
+    async other => {
+      routeFetch({});
+      const args = {
+        action: 'create_edit_request',
+        employee_id: 2,
+        date: '2027-01-12',
+        clock_in: '09:00',
+        clock_out: '17:00',
+        reason: 'Forgot to clock in',
+      };
+      const stand = mockFetch.getMockImplementation() as typeof fetch;
+      mockFetch.mockImplementation(async (input: string, init?: RequestInit) =>
+        input.includes('/attendance/edit_timesheet_requests')
+          ? jsonResponse(init?.method === 'POST' ? { id: '7', employee_id: '2' } : { data: [] })
+          : await stand(input, init)
+      );
+      const token = TOKEN.exec((await call(args)).content[0].text)?.[1];
+      expect(token).toBeDefined();
+      await call({ ...args, ...other, confirmation_token: token });
+      expect(posts()).toHaveLength(0);
+      await call(args).then(async ({ content }) =>
+        call({ ...args, confirmation_token: TOKEN.exec(content[0].text)?.[1] })
+      );
+      expect(posts()).toHaveLength(1);
+    }
+  );
 
   it('refuses to file an update_shift edit request with no attendance_shift_id', async () => {
     const text = (

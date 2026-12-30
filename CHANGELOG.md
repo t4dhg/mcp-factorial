@@ -39,6 +39,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- `factorial_employees` `create` whose answer never came names an employee who already had that email or name, as the answer of a creation does. When `log_range` or `log_days` had a record refused with a 403 and the signed-off days could not be read, the answer names that as a possible reason. `factorial_teams` `get` says when Factorial sent no members, and no longer lists the leads as its people.
 - `factorial_attendance` `gaps`, `audit`, `log_range`, `log_days`, `create`, an `update` that moves a shift, and the attendance prompts say when a day is after the last day of the person at the company, or before the day from which Factorial counts their seniority. They wrote such a day without a word, and `attendance_today` now tells the model to write nothing after the last day.
 - `factorial_attendance` `update`: names the other shifts that the changed one would run into, as `create` does, and says when a shift that is moved to another day still counts for the old one (`reference_date`). The preview says both before the change, and the token is bound to the shifts that are there.
 - A 404 on the update of an employee, team, location, work area, project, time record, training, training session, job posting, candidate, shift or leave that was read just before no longer says that the record may not exist: it says that the ID is right and that nothing was changed.

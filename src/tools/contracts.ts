@@ -92,7 +92,7 @@ export function registerContractsTool(server: McpServer) {
           .optional()
           .default('full')
           .describe(
-            'by_job_role/by_job_level: "compact" gives name, level, dates, pay and hours only, under a tenth of the characters'
+            'by_job_role/by_job_level: "compact" gives name, level, dates, pay and hours only, much shorter'
           ),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),

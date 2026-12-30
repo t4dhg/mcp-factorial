@@ -8,7 +8,7 @@ import { oneAtATime } from './one-at-a-time.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
-import { createdResponse, notShown, requireChange, updateNoted } from './saved.js';
+import { createdResponse, noted, notShown, requireChange, updateNoted } from './saved.js';
 import { employeeAlreadyThere } from '../already-there.js';
 import { isCalendarDate, quotedValue } from '../utils.js';
 import { formatPaginationInfo } from '../pagination.js';
@@ -171,7 +171,7 @@ export function registerEmployeesTool(server: McpServer) {
               location_id: args.location_id,
             };
             const note = await employeeAlreadyThere(required);
-            const record = await createEmployee({ ...required, ...optional });
+            const record = await noted(createEmployee({ ...required, ...optional }), () => note);
             return createdResponse({
               what: 'Employee',
               record,
