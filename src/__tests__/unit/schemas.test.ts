@@ -36,10 +36,9 @@ import {
 } from '../../schemas.js';
 
 describe('Zod Schemas', () => {
-  // The fixtures are captured from live API 2026-07-01 responses (personal
-  // data replaced by placeholders), so parsing them is the schema-vs-reality
-  // check.
-  describe('fixtures captured from API 2026-07-01', () => {
+  // The fixtures have the fields and types of API 2026-07-01 with example
+  // values, so parsing them is the schema-vs-reality check.
+  describe('fixtures in the form of API 2026-07-01', () => {
     const cases: Array<[string, z.ZodTypeAny, unknown[]]> = [
       ['EmployeeSchema', EmployeeSchema, employeesFixture.data],
       ['TeamSchema', TeamSchema, teamsFixture.data],
@@ -302,9 +301,9 @@ describe('Zod Schemas', () => {
   describe('JobRoleSchema and JobLevelSchema', () => {
     it('should validate a job role', () => {
       const role = {
-        id: '425573',
+        id: '21',
         company_id: '1',
-        name: 'Customer Success Specialist',
+        name: 'Example Role',
         description: '',
         archived: false,
         legal_entities_ids: ['1'],
@@ -316,10 +315,10 @@ describe('Zod Schemas', () => {
 
     it('should validate a job level', () => {
       const level = {
-        id: '795352',
-        role_id: '425573',
+        id: '31',
+        role_id: '21',
         name: '__default__',
-        role_name: 'Customer Success Specialist',
+        role_name: 'Example Role',
         order: 0,
         archived: false,
         is_default: true,

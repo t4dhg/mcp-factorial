@@ -22,8 +22,7 @@ import {
   stillOpen,
 } from '../../../attendance/planner.js';
 
-// Facts mirror what the live API returned for December 2026 on one employee:
-// bank holidays 21-25 and 31, a weekend on 26-27, workdays 28-30.
+// An example end of a year: bank holidays 21-25 and 31, a weekend on 26-27, workdays 28-30.
 // estimated_times reports full expected minutes on every bank holiday, so a
 // planner that trusted it alone would write hours onto Christmas Day.
 function decemberFacts(overrides: Partial<PlanFacts> = {}): PlanFacts {

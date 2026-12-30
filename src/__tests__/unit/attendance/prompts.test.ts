@@ -205,7 +205,7 @@ describe('the guide', () => {
     const missing = need(/(\d+) days? missing entirely/);
     const short = need(/(\d+) days? short, tracked but under expected/);
     const over = need(/(\d+) days? over by more than the tolerance/);
-    expect(complete + bankHolidays + weekend + onLeave + missing + short + over).toBe(249);
+    expect(complete + bankHolidays + weekend + onLeave + missing + short + over).toBe(181);
   });
 });
 

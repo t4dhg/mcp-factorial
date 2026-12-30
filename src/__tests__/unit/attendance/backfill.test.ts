@@ -48,7 +48,7 @@ describe('gatherFacts', () => {
         id: '9',
         employee_id: '7',
         date: '2025-02-03',
-        reviewed_at: '2025-08-07T09:58:39.000Z',
+        reviewed_at: '2025-03-03T09:00:00.000Z',
         author_id: '1',
       },
     ]);

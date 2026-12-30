@@ -296,11 +296,11 @@ This guide is for the model driving the tool. Every step below is a call to the 
 
 Example report, which is the shape to copy:
 
-> 1 January to 6 September 2026, 249 days. Expected 1416h, of which 1272h on workdays; tracked 1243h15.
-> 143 days complete, 14 bank holidays, 72 weekend days, 4 on leave.
-> 3 days missing entirely: 12 March, 3 June, 14 August (24h).
-> 6 days short, tracked but under expected by more than the tolerance: 15 March, 2 April, 9 April, 20 May, 4 July, 11 August (10h short across them).
-> 7 days over by more than the tolerance, 5h15 in excess in total: 6 February, 13 February, ... A forgotten clock-out or a duplicated shift are the likely causes; ask before treating them as settled.
+> 1 January to 30 June 2026, 181 days. Expected 1032h, of which 928h on workdays; tracked 900h30.
+> 102 days complete, 8 bank holidays, 52 weekend days, 5 on leave.
+> 3 days missing entirely: 22 January, 17 April, 9 June (24h).
+> 5 days short, tracked but under expected by more than the tolerance: 27 January, 3 March, 23 March, 6 May, 18 June (8h short across them).
+> 6 days over by more than the tolerance, 4h30 in excess in total: 5 February, 19 February, ... A forgotten clock-out or a duplicated shift are the likely causes; ask before treating them as settled.
 > Nothing is signed off, so any of the above can still be corrected.
 
 3. Write nothing. An audit is read-only.
