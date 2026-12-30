@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -51,9 +51,19 @@ try {
   ]) {
     assert(paths.has(entry.replace(/^\.\//, '')), `Missing package entry: ${entry}`);
   }
+  // A list of what may be there: a folder added to `files` by mistake is not on
+  // it, nor is a file in dist that no source file was compiled to.
+  const documents = ['LICENSE', 'README.md', 'llms.txt', 'package.json'];
+  for (const document of documents) {
+    assert(paths.has(document), `Missing from package: ${document}`);
+  }
   for (const path of paths) {
+    const compiled = /^dist\/(.+?)(?:\.js|\.d\.ts)(?:\.map)?$/.exec(path)?.[1];
+    assert(
+      documents.includes(path) || (compiled && existsSync(`src/${compiled}.ts`)),
+      `Not meant to be in the package: ${path}`
+    );
     assert(!path.includes('__tests__/'), `Test material in package: ${path}`);
-    assert(!path.endsWith('.tgz'), `Nested package archive: ${path}`);
   }
   console.log(
     `Package verified: ${packed.name}@${packed.version}, ${paths.size} files, no install lifecycle scripts`

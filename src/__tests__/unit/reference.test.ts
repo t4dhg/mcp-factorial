@@ -9,9 +9,11 @@
  * `fixtures/reference.json` is written by `scripts/reference.mjs`.
  */
 import { readFileSync } from 'node:fs';
+import type * as z from 'zod';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { getApiVersion } from '../../config.js';
 import { api, CALLS } from '../helpers/api-calls.js';
+import * as schemas from '../../schemas.js';
 import { standInFetch, type StandInRequest } from '../helpers/stand-in.js';
 
 interface Operation {
@@ -203,5 +205,42 @@ describe('requests and the published reference', () => {
       .filter(([, requests]) => requests.every(({ method }) => method === 'GET'))
       .map(([name]) => name);
     expect(reads.filter(name => !/^(list|get|search|count|download)/.test(name))).toEqual([]);
+  });
+});
+
+/**
+ * A list with a value that its schema does not know is an error, for every
+ * record of it. So each value that the reference gives has to be known.
+ */
+describe('the values of the published reference', () => {
+  const of: Array<[string, { shape: object }, number]> = [
+    ['POST /ats/job_postings', schemas.JobPostingSchema, 12],
+    ['POST /contracts/contract_versions', schemas.ContractSchema, 2],
+    ['POST /payroll/family_situations', schemas.FamilySituationSchema, 1],
+    ['POST /payroll_employees/identifiers', schemas.TaxIdentifierSchema, 1],
+    ['POST /timeoff/allowances', schemas.AllowanceSchema, 12],
+    ['POST /trainings/sessions', schemas.TrainingSessionSchema, 2],
+  ];
+
+  it.each(of)('are accepted in an answer: %s', (operation, { shape }, fields) => {
+    const known = shape as Record<string, z.ZodType | undefined>;
+    const { body } = reference.operations[operation];
+    const listed = Object.entries(body)
+      .map(([field, type]) => [known[field], /\((.+)\)/.exec(type)?.[1]?.split('|')] as const)
+      .filter(([schema, values]) => schema && values);
+    expect(listed).toHaveLength(fields);
+    for (const [schema, values] of listed) {
+      const refused = values?.filter(value => !schema?.safeParse(value).success);
+      expect(refused).toEqual([]);
+    }
+  });
+
+  it('are the statuses that a job posting is given, but for the two that are known', () => {
+    const type = reference.operations['POST /ats/job_postings'].body.status;
+    const documented = /\((.+)\)/.exec(type)?.[1].split('|') ?? [];
+    const given = schemas.CreateJobPostingInputSchema.shape.status.unwrap().options;
+    expect(given.filter(value => !documented.includes(value))).toEqual(['closed']);
+    // A posting is deleted with its own action
+    expect(documented.filter(value => !given.some(one => one === value))).toEqual(['deleted']);
   });
 });

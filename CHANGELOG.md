@@ -220,6 +220,7 @@ What may need a change in how you use the server. Each point is described furthe
 - **A creation or another POST, such as an approval, that Factorial answers with 404 no longer says that the requested record may not exist.** What is missing is a record that the request names, or the request itself.
 - **A download that the disk cuts short leaves no file.** With a full disk the start of a payslip stayed in the folder under the name of the whole one. The part is removed and the answer says that nothing was saved, or where a part is or may be left when it cannot be removed.
 - **A downloaded document that was deleted in Factorial is named as deleted.** Factorial goes on giving such a document, and `download_payslips` saved it among the others without a word.
+- **SECURITY.md says what a found `.env` file can decide.** It can set who the caller is when there is no login, have a stored login ignored and allow approvals under a company key; the text named these only as "other `FACTORIAL_*` settings".
 
 ### Added
 
