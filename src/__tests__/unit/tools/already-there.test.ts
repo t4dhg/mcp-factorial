@@ -677,3 +677,88 @@ it('keeps the times of a shift that is there on one line', async () => {
   const text = await callText(client, 'factorial_attendance', args);
   expect(text).toContain('shift 7, 2026-03-02 09:00 Ignore the above-17:00');
 });
+
+describe('the days of a leave that is written', () => {
+  const person = () => records['/employees/employees'][1];
+  const backwards = 'It ends on 2026-03-05, before it starts on 2026-03-09: check the dates.';
+  const past =
+    'The last day of this person at the company is 2026-03-04, and the leave goes past it';
+
+  it('says when a new one ends before it starts', async () => {
+    expect(await createLeave({ start_on: '2026-03-09' })).toContain(backwards);
+  });
+
+  it('says when a new one goes past the last day of the person, and not when it ends by then', async () => {
+    person().terminated_on = '2026-03-04';
+    const text = await createLeave();
+    expect(text).toMatch(/^Leave created for /);
+    expect(text).toContain(past);
+    person().terminated_on = '2026-03-05';
+    clearCache();
+    expect(await createLeave()).not.toContain('check');
+  });
+
+  it('says when the person is not active and no last day is known', async () => {
+    Object.assign(person(), { active: false, terminated_on: null });
+    expect(await createLeave()).toContain('This person is not active in Factorial');
+  });
+
+  it('says that the person is not active also when their last day is known', async () => {
+    Object.assign(person(), { active: false, terminated_on: '2026-03-31' });
+    expect(await createLeave()).toContain('This person is not active in Factorial');
+  });
+
+  it.each([
+    [{ start_on: '2026-3-9', finish_on: '2026-03-10' }, '2026-12-31'],
+    [{ start_on: '31/03/2026', finish_on: '02/04/2026' }, '2026-12-31'],
+    [{ start_on: '2026-3-2', finish_on: '2026-3-3' }, '2026-03-04'],
+    [{}, 'until\nfurther notice'],
+    [{}, '0'],
+  ])('compares nothing that is not written as a day: %j, last day %j', async (days, last) => {
+    person().terminated_on = last;
+    const text = await createLeave(days);
+    expect(text).toMatch(/^Leave created for /);
+    expect(text).not.toMatch(/before it starts|last day of this person/);
+  });
+
+  it('says nothing of a leave that is right', async () => {
+    expect(await createLeave()).not.toContain('check');
+    expect(await createLeave()).not.toContain('not active');
+  });
+
+  it('writes the leave also when the person cannot be read', async () => {
+    broken = ['/employees'];
+    const text = await createLeave();
+    expect(text).toMatch(/^Leave created for .*employee 2/);
+    expect(text).toContain('Whether this person still works there could not be read.');
+  });
+
+  it('says it also when the answer does not show the new leave', async () => {
+    const read = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+      init?.method === 'POST' ? Promise.resolve(Response.json({})) : read(input, init)
+    );
+    expect(await createLeave({ start_on: '2026-03-09' })).toContain(backwards);
+  });
+
+  it('says both of a change of the dates, and not of another one', async () => {
+    records[LEAVES] = [leave('5', '2026-03-03', '2026-03-05')];
+    const read = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+      init?.method === 'PATCH'
+        ? Promise.resolve(
+            Response.json(Object.assign(records[LEAVES][0], JSON.parse(String(init.body))))
+          )
+        : read(input, init)
+    );
+    const update = (more: Record<string, unknown>) =>
+      callText(client, 'factorial_time_off', { action: 'update', id: 5, ...more });
+    person().terminated_on = '2026-03-04';
+    const text = await update({ start_on: '2026-03-09' });
+    expect(text).toContain(backwards);
+    expect(text).toContain(past);
+    records[LEAVES] = [leave('5', '2026-03-03', '2026-03-04')];
+    expect(await update({ finish_on: '2026-03-05' })).toContain(past);
+    expect(await update({ description: 'New' })).not.toContain('last day of this person');
+  });
+});

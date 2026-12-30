@@ -17,6 +17,7 @@ import { aboutTarget, forgetQuestion, whatItWas } from './targets.js';
 import { nothingNew, notShown, notUpdated, requireChange } from './saved.js';
 import {
   inTime,
+  isCalendarDate,
   isPossibleId,
   isRoundedId,
   plainLine,
@@ -228,6 +229,34 @@ async function personOf(employeeId: unknown, name?: string | null): Promise<stri
   if (!isPossibleId(id) || isRoundedId(id)) return 'an employee whom the answer does not name';
   const known = name ?? (await inTime(resolveEmployeeName(id), EXTRA_READ_MS).catch(() => null));
   return known ? `${quotedValue(known)} (employee ${id})` : `employee ${id}`;
+}
+
+/** What looks wrong in the days of a leave that is written: a remark, the write goes on */
+async function daysToCheck(
+  employeeId: unknown,
+  { start_on, finish_on }: { start_on?: string | null; finish_on?: string | null }
+): Promise<string> {
+  const remarks: string[] = [];
+  // Another way to write a day cannot be compared as text
+  const day = (value?: string | null) => (value && isCalendarDate(value) ? value : undefined);
+  const [start, finish] = [day(start_on), day(finish_on)];
+  if (start && finish && finish < start)
+    remarks.push(`It ends on ${finish}, before it starts on ${start}: check the dates.`);
+  const id = toId(employeeId as Id);
+  const person =
+    isPossibleId(id) && !isRoundedId(id)
+      ? await inTime(getEmployee(id), EXTRA_READ_MS).catch(() => null)
+      : null;
+  const last = day(person?.terminated_on);
+  const until = [start, finish].filter(Boolean).sort().at(-1);
+  if (last && until && until > last)
+    remarks.push(
+      `The last day of this person at the company is ${last}, and the leave goes past it: check whose leave it is and its dates.`
+    );
+  else if (!person) remarks.push('Whether this person still works there could not be read.');
+  else if (person.active === false)
+    remarks.push('This person is not active in Factorial: check whose leave it is.');
+  return remarks.join(' ');
 }
 
 type LeaveValues = Pick<
@@ -615,12 +644,19 @@ export function registerTimeOffTool(server: McpServer) {
                 `Error: employee_id, leave_type_id, start_on, and finish_on are required.${ownEmployeeHint(args.employee_id)}`
               );
             }
-            const there = await leaveAlreadyThere({
-              employee_id: args.employee_id,
-              start_on: args.start_on,
-              finish_on: args.finish_on,
-              half_day: args.half_day,
-            });
+            const found = await Promise.all([
+              leaveAlreadyThere({
+                employee_id: args.employee_id,
+                start_on: args.start_on,
+                finish_on: args.finish_on,
+                half_day: args.half_day,
+              }),
+              daysToCheck(args.employee_id, {
+                start_on: args.start_on,
+                finish_on: args.finish_on,
+              }),
+            ]);
+            const there = found.filter(Boolean).join(' ');
             const leave = await createLeave({
               employee_id: args.employee_id,
               leave_type_id: args.leave_type_id,
@@ -679,10 +715,13 @@ export function registerTimeOffTool(server: McpServer) {
             const employeeId = leave.employee_id ?? before?.employee_id;
             // The name from before belongs to the employee from before
             const samePerson = String(employeeId) === String(before?.employee_id);
-            const person = await personOf(
-              employeeId,
-              leave.employee_full_name ?? (samePerson ? before?.employee_full_name : null)
-            );
+            const [person, check] = await Promise.all([
+              personOf(
+                employeeId,
+                leave.employee_full_name ?? (samePerson ? before?.employee_full_name : null)
+              ),
+              args.start_on || args.finish_on ? daysToCheck(employeeId, leave) : '',
+            ]);
             const missing = unsaved(leave, changes);
             // The text of half_day goes on with what the record has
             const names = (list: string[]) => list.map(text => text.split(' ')[0]);
@@ -696,7 +735,7 @@ export function registerTimeOffTool(server: McpServer) {
               throw notUpdated(`leave ${args.id} of ${person}`, missing, since);
             }
             return textResponse(
-              `Leave ${args.id} of ${person} updated${unsavedNote(leave, changes)}. ${changesSince(before, leave)}${state ? ` ${state}` : ''}\n\n${asJson(leave)}`
+              `Leave ${args.id} of ${person} updated${unsavedNote(leave, changes)}. ${changesSince(before, leave)}${state ? ` ${state}` : ''}${check && ` ${check}`}\n\n${asJson(leave)}`
             );
           }
 
