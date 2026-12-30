@@ -31,6 +31,8 @@ export function inventEmployees(count: number): Records[string] {
     location_id: (i + 1) % 2 === 0 ? '2' : '1',
     manager_id: i === 0 ? null : '1',
     active: true,
+    seniority_calculation_date: null,
+    terminated_on: null,
   }));
 }
 

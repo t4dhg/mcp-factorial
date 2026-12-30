@@ -199,7 +199,7 @@ export function registerContractsTool(server: McpServer) {
             const amount = data.contract?.salary_amount;
             const pay =
               typeof amount === 'number'
-                ? `\n\n${CENTS} Here it is ${(amount / 100).toFixed(2)}${FREQUENCIES.has(String(data.contract?.salary_frequency)) ? ` ${data.contract?.salary_frequency}` : ''}.`
+                ? `\n\n${CENTS} Here it is ${(amount / 100).toFixed(2)}${FREQUENCIES.has(String(data.contract?.salary_frequency)) ? ` ${data.contract?.salary_frequency}.` : `.${data.contract?.salary_frequency === undefined ? ' Factorial did not send how often it is paid (salary_frequency).' : ''}`}`
                 : '';
             const time = typeof data.contract?.working_hours === 'number' ? `\n\n${HOURS}` : '';
             // A number under another name can count in another unit

@@ -57,6 +57,7 @@ import {
 } from '../api/index.js';
 import { leaveAlreadyThere } from '../already-there.js';
 import { resolveEmployeeName, ownEmployeeHint } from '../attendance/identity.js';
+import { hoursUnsaid } from '../attendance/planner.js';
 import { requireTargetConfirmation } from '../attendance/gate.js';
 import {
   checkLeaveApprover,
@@ -691,7 +692,7 @@ export function registerTimeOffTool(server: McpServer) {
             const routing = await routeSingleLeave(leave);
             const [leave_type_name = null] = await getLeaveTypeNames([leave]);
             return textResponse(
-              `Leave details:${typesNotNamed([leave], [leave_type_name])}\n\n${withoutEnd([leave])}${asJson({ ...leave, leave_type_name, ...routing })}`
+              `Leave details:${typesNotNamed([leave], [leave_type_name])}${hoursUnsaid(leave) ? ' Factorial did not send whether this leave is for some hours only.' : ''}\n\n${withoutEnd([leave])}${asJson({ ...leave, leave_type_name, ...routing })}`
             );
           }
 

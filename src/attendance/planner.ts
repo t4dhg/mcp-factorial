@@ -505,6 +505,23 @@ function coverOf(leave: LeaveLike): LeaveCover {
     : 'full';
 }
 
+/**
+ * Whether a leave of one day may be for some hours only, because Factorial did
+ * not send what tells. It sends both fields with every leave, null when empty.
+ */
+export const hoursUnsaid = (
+  leave: Pick<
+    LeaveLike,
+    'start_on' | 'finish_on' | 'half_day' | 'start_time' | 'hours_amount_in_cents'
+  >
+): boolean =>
+  leave.start_on === leave.finish_on &&
+  !leave.half_day &&
+  (leave.start_time === undefined || leave.hours_amount_in_cents === undefined);
+
+/** What a question about a leave says then */
+export const HOURS_UNSAID = "whether it is for some hours only is not in Factorial's answer";
+
 /** Two leaves on one day: the hours add up, and two different halves are the whole day */
 function together(one: LeaveCover, other: LeaveCover): LeaveCover {
   if (one === 'full' || other === 'full') return 'full';
@@ -575,6 +592,11 @@ export function notKnown(
     .filter(leave => leave.half_day && !halfOf(leave) && coverOf(leave) === 'full')
     .map(leave => plainLine(`${leaveDays(leave)} (leave ${leave.id}: ${leave.half_day})`))
     .sort();
+  const unsized = leaves
+    .filter(leave => leave.approved === true && leave.deleted_at === null)
+    .filter(hoursUnsaid)
+    .map(leave => plainLine(`${leaveDays(leave)} (leave ${leave.id})`))
+    .sort();
   const sentences = [
     uncounted.length > 0 &&
       `Factorial gives 0 expected minutes for ${firstFew([...uncounted].sort())}, ` +
@@ -589,6 +611,9 @@ export function notKnown(
     parts.length > 0 &&
       `Leave for a part of the day that is not known here: ${firstFew(parts)}. Each of ` +
         'those days counts as a whole day of leave.',
+    unsized.length > 0 &&
+      `Factorial did not send whether leave is for some hours only: ${firstFew(unsized)}. It ` +
+        'counts as whole days of leave here. Look at it in Factorial before you call a day free or complete.',
   ].filter(Boolean);
   return sentences.length > 0 ? sentences.join(' ') : undefined;
 }

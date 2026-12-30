@@ -38,22 +38,24 @@ interface OrgNode {
 export function buildOrgChart(
   employees: Array<
     Pick<Employee, 'id' | 'full_name' | 'email' | 'manager_id' | 'active'> &
-      Partial<Pick<Employee, 'terminated_on'>>
+      Partial<Pick<Employee, 'terminated_on' | 'first_name' | 'last_name'>>
   >
 ): OrgNode[] {
   const nodes = new Map<string, OrgNode>(
-    employees.map(({ id, full_name: name, email, manager_id, active, terminated_on }) => [
-      String(id),
-      {
-        id,
-        name,
-        email,
-        manager_id,
-        ...(active !== true && { active: active ?? null }),
-        ...(leftUnsaid({ active, terminated_on }) && { has_left: true as const }),
-        reports: [],
-      },
-    ])
+    employees.map(
+      ({ id, full_name, first_name, last_name, email, manager_id, active, terminated_on }) => [
+        String(id),
+        {
+          id,
+          name: full_name || displayName({ first_name, last_name }),
+          email,
+          manager_id,
+          ...(active !== true && { active: active ?? null }),
+          ...(leftUnsaid({ active, terminated_on }) && { has_left: true as const }),
+          reports: [],
+        },
+      ]
+    )
   );
   const top = new Set<OrgNode>();
   /** Everybody whose chain of managers is known to end at a root */

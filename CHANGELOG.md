@@ -44,6 +44,8 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- Answers say so when Factorial stops sending a field that they rely on, as after a change of name: what tells a leave for some hours from one for a whole day, the first and last day of a person, how often a salary is paid, and the description and emails of a team. Without the IDs of employees, the organization chart and the other answers that read the whole list of employees are an error. The chart showed one person.
+- The organization chart, and the questions before a change, give the first and last name of a person whose full name is empty.
 - The preview of a `clock_out` now for another person names the shift or the break that is open. It named only the person. The token is refused when something else is open by then.
 - The token of `create`, of an `update` with a date, of `log_range` and `log_days`, and of a decision for another approver, is refused when Factorial says since the preview that the person had left before the days written, or that one of the two in a decision has left. For `log_range` and `log_days` it is refused also when a leave was asked for since. Before, the write was made.
 - The answer to a project that was created or updated, and to a worker who was assigned, says that minutes or costs shown as null were not calculated, so that they are not read as zero.

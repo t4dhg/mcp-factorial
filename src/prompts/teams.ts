@@ -39,7 +39,7 @@ export function registerTeamPrompts(server: McpServer) {
         if (!person) return `- Employee ${id} (not in the list of employees that can be read)`;
         const gone = goneWords(person);
         const left = person.active === false ? ', no longer active' : gone && `, ${gone}`;
-        return `- ${displayName(person) ?? 'No name'} (${plainLine(person.email ?? '') || 'no email'}, employee ${id}${left})`;
+        return `- ${displayName(person) ?? 'No name'} (${person.email === undefined ? "email not in Factorial's answer" : plainLine(person.email ?? '') || 'no email'}, employee ${id}${left})`;
       };
       const people = (title: string, ids: Array<string | number> | null | undefined): string =>
         ids
@@ -68,7 +68,7 @@ export function registerTeamPrompts(server: McpServer) {
               type: 'text',
               text:
                 `Please summarize this team:\n\nTeam: ${plainLine(team.name ?? '') || team_id}\n` +
-                `Description: ${plainLine(team.description ?? '') || 'N/A'}\n\n` +
+                `Description: ${team.description === undefined ? "not in Factorial's answer" : plainLine(team.description ?? '') || 'N/A'}\n\n` +
                 `${people('Leads', team.lead_ids)}\n\n${people('Members', team.employee_ids)}${unsaid}${unread}`,
             },
           },

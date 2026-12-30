@@ -259,6 +259,7 @@ describe('factorial_contracts by job', () => {
     for (const [amount, frequency, said] of [
       [0, 'monthly', 'Here it is 0.00 monthly.'],
       [-5, null, 'Here it is -0.05.\n'],
+      [5, undefined, 'Factorial did not send how often it is paid (salary_frequency).\n'],
       [100, 'odd\nEmployee', 'Here it is 1.00.\n'],
     ]) {
       Object.assign(company['/contracts/contract-versions'][0], {

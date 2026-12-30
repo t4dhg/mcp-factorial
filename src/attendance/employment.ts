@@ -24,6 +24,14 @@ export async function employmentNote(
   if (!person) return 'Whether this person worked at the company on these days could not be read.';
   const [start, end] = [dayIn(person.seniority_calculation_date), dayIn(person.terminated_on)];
   const remarks: string[] = [];
+  if (person.seniority_calculation_date === undefined)
+    remarks.push(
+      'Factorial did not send since when this person works at the company (seniority_calculation_date), so days before that would not be named here.'
+    );
+  if (person.terminated_on === undefined)
+    remarks.push(
+      'Factorial did not send the last day of this person at the company (terminated_on), so days after one would not be named here.'
+    );
   if (start && first < start)
     remarks.push(
       `Factorial counts the seniority of this person from ${start}: they may not have worked there on the days before it.`

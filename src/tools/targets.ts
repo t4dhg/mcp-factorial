@@ -27,7 +27,8 @@ import {
   getLeaveTypeNames,
   goneWords,
 } from '../api/index.js';
-import { shiftLine } from '../attendance/planner.js';
+import { HOURS_UNSAID, hoursUnsaid, shiftLine } from '../attendance/planner.js';
+import { displayName } from '../time-off/approver.js';
 import { readerKey } from '../auth/mode.js';
 import { cache } from '../cache.js';
 import { isOver } from '../clock.js';
@@ -78,7 +79,7 @@ async function employee(id: string | null | undefined, known?: string | null): P
   if (!id) return null;
   const reading = getEmployee(toId(id), { fresh: true });
   const person = await inTime(reading, NAME_WAIT_MS).catch(() => null);
-  const name = quoted(known || person?.full_name);
+  const name = quoted(known || displayName(person ?? undefined));
   const who = name ? `employee ${name} (ID ${id})` : `employee ID ${id} (name not read)`;
   const gone = goneWords(person);
   return { text: gone ? `${who}, who ${gone}` : who, is: String(id) };
@@ -130,6 +131,7 @@ async function leave(id: Id): Promise<Fact[]> {
     record.half_day && `half day (${record.half_day})`,
     record.start_time && `from ${record.start_time}`,
     record.hours_amount_in_cents ? `${record.hours_amount_in_cents / 100} hours` : null,
+    !record.hours_amount_in_cents && hoursUnsaid(record) && HOURS_UNSAID,
     record.approved === null ? 'pending' : record.approved ? 'approved' : 'rejected',
     record.deleted_at && 'already cancelled',
   ];

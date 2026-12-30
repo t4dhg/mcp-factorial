@@ -1,3 +1,4 @@
+import { inventEmployees } from '../../helpers/stand-in.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 
@@ -42,8 +43,11 @@ describe('audit of several people', () => {
     vi.stubEnv('TZ', 'UTC');
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-05T18:00:00Z') });
     people = {
-      2: { id: '2', full_name: 'Person\nTwo', active: true },
-      3: { id: '3', full_name: 'Person Three', active: false, terminated_on: '2026-03-03' },
+      2: { ...inventEmployees(1)[0], id: '2', full_name: 'Person\nTwo' },
+      3: {
+        ...inventEmployees(1)[0],
+        ...{ id: '3', full_name: 'Person Three', active: false, terminated_on: '2026-03-03' },
+      },
     };
     company = {
       '/attendance/worked_times': [

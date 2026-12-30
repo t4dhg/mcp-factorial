@@ -233,7 +233,8 @@ export async function getEmployeesTogether(ids: Id[]): Promise<void> {
 export async function listAllEmployees(): Promise<Employee[]> {
   return cached(
     'employees:all',
-    () => fetchList<Employee>(ENDPOINTS.employees),
+    // Without it nobody can be told from anybody else
+    async () => withField(await fetchList<Employee>(ENDPOINTS.employees), 'id'),
     CACHE_TTL.employees
   );
 }

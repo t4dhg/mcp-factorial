@@ -57,6 +57,8 @@ beforeEach(() => {
     leave_type_name: 'Holidays',
     start_on: '2026-04-01',
     finish_on: '2026-04-01',
+    start_time: null,
+    hours_amount_in_cents: null,
     half_day: 'beggining_of_day',
     approved: null,
     description: null,
