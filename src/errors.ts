@@ -98,9 +98,15 @@ export function withoutCredentials(text: string): string {
   return longestFirst.reduce((told, secret) => told.replaceAll(secret, '[credential]'), text);
 }
 
-/** What Factorial said, short enough to quote, without a credential it repeated */
+/** An address, up to what cannot be in one */
+const ADDRESS = /(?<![^\s"'<>()[\]{},;])[^\s"'<>()[\]{},;@]+@[^\s"'<>()[\]{},;]*/g;
+
+/** What Factorial said, short enough to quote, without a credential or an address it repeated */
 export function quote(reason: string, longest = LONGEST_REASON): string {
-  const line = plainLine(withoutCredentials(reason)).replace(/\s+/g, ' ').replace(/\.$/, '');
+  const line = plainLine(withoutCredentials(reason))
+    .replace(ADDRESS, '(an address, not repeated here)')
+    .replace(/\s+/g, ' ')
+    .replace(/\.$/, '');
   return line.length > longest ? `${line.slice(0, longest)}...` : line;
 }
 
@@ -567,6 +573,60 @@ const TELLS_WHO = /@|\d(?:[\s.-]?\d){4}/;
 
 const NOT_REPEATED = '(a value, not repeated here)';
 
+/** Fields of a person whose value is a number or a day, also as a Spanish sentence names them */
+const NUMBER_OF_A_PERSON =
+  /phone|tel[eé]fono|mobile|m[oó]vil|birth|(?<![a-z])born|nacimiento|salary|salario|bank(?![ _]?holiday)|iban|identifier|(?:account|contact)[ _]?number|social[ _]?security|postal[ _]?code|(?:^|[^a-z])(?:dni|nif|nie|nss|ssn|tax|zip)(?:[^a-z]|$)/i;
+
+/** A calendar day as an API or a person writes it, or five digits or more in one number */
+const DAY = String.raw`\d{4}-\d\d-\d\d(?!\d)(?:T\d\d:\d\d(?::\d\d(?:\.\d+)?)?)?|(?<!\d)\d\d?/\d\d?/\d{4}(?!\d)`;
+const DAY_OR_NUMBER = new RegExp(String.raw`${DAY}|\d(?:(?:[\s()./_–-]|,(?!\s)){0,3}\d){4,}`, 'g');
+const ONLY_A_DAY = new RegExp(`^(?:${DAY})$`);
+
+const kindsOf = (names: string) => ({
+  isPersonal: NUMBER_OF_A_PERSON.test(names),
+  isBirth: /birth|(?<![a-z])born|nacimiento/i.test(names),
+});
+
+/** Past this many values nobody looks further, and a number is left out */
+const MOST_VALUES = 10_000;
+
+/** The names of the fields in an answer, and the words that can name one */
+function fieldsNamedIn(body: unknown): string {
+  const names: string[] = [];
+  const waiting = [body];
+  for (let seen = 0; waiting.length > 0; seen++) {
+    if (seen === MOST_VALUES) return 'birth';
+    const value = waiting.pop();
+    if (typeof value === 'string' && !/\s/.test(value)) names.push(value);
+    if (value === null || typeof value !== 'object') continue;
+    if (!Array.isArray(value)) names.push(Object.keys(value).join(' '));
+    for (const below of Object.values(value) as unknown[]) waiting.push(below);
+  }
+  return names.join(' ').replace(/([a-z])([A-Z])/g, '$1_$2');
+}
+
+/**
+ * For the sentences of one answer: leaves a long number out when the answer
+ * names a field of a person that is one, in whatever way. The rest of the
+ * sentence stays, because it says what to do. An address goes in quote().
+ */
+export function withoutNumbersOf(body: unknown): (text: string) => string {
+  let ofFields: { isPersonal: boolean; isBirth: boolean } | undefined;
+  return text => {
+    // Most sentences hold none, and then the answer is not looked through
+    if (text.search(DAY_OR_NUMBER) < 0) return text;
+    ofFields ??= kindsOf(fieldsNamedIn(body));
+    // In a sentence an identifier can be that of any record
+    const ofText = kindsOf(text.replace(/identifier/gi, ''));
+    const isPersonal = ofFields.isPersonal || ofText.isPersonal;
+    // A day says little about anybody, unless it is that of a birth
+    const isBirth = ofFields.isBirth || ofText.isBirth;
+    return text.replace(DAY_OR_NUMBER, found =>
+      (ONLY_A_DAY.test(found) ? isBirth : isPersonal) ? '(a number, not repeated here)' : found
+    );
+  };
+}
+
 /**
  * Whether an object is a record of Factorial, and not an error or the refused
  * fields. A record can have a message of its own, which somebody wrote.
@@ -586,21 +646,26 @@ export const isRecord = (errors: object): boolean => {
  * text. An answer can hold the refused values too, or a whole record, so below
  * a personal field only a reason is repeated.
  */
-function refusalsIn(errors: unknown, depth = 0, personal = false): string {
+function refusalsIn(
+  errors: unknown,
+  tell = (text: string) => text,
+  depth = 0,
+  personal = false
+): string {
   if (errors === null || typeof errors !== 'object') {
     const text = typeof errors === 'string' ? errors : JSON.stringify(errors);
     const told =
       !personal ||
       errors === null ||
       (REASON.test(text.trim().replace(/’/g, "'")) && !TELLS_WHO.test(text));
-    return told ? quote(text) : NOT_REPEATED;
+    return told ? quote(tell(text)) : NOT_REPEATED;
   }
   if (depth === DEEPEST_FIELD) return '(more, not repeated here)';
   if (Array.isArray(errors)) {
     return errors
       .map(error => {
         const sentence = wholeSentenceIn(error);
-        return sentence ? quote(sentence) : refusalsIn(error, depth + 1, personal);
+        return sentence ? quote(tell(sentence)) : refusalsIn(error, tell, depth + 1, personal);
       })
       .join(', ');
   }
@@ -618,7 +683,7 @@ function refusalsIn(errors: unknown, depth = 0, personal = false): string {
       // list, why that entry was refused
       const filledIn = field === 'reason' && (depth === 0 || Array.isArray(value));
       const below = PERSONAL.test(field) || filledIn || (personal && !(said && SAYS.has(field)));
-      return `${field}: ${refusalsIn(value, depth + 1, below)}`;
+      return `${field}: ${refusalsIn(value, tell, depth + 1, below)}`;
     })
     .join('; ');
 }
@@ -635,10 +700,11 @@ export function formatValidationErrors(
   if (!errorData) return unnamed;
 
   const { errors } = errorData;
-  if (errors) return `Validation failed: ${refusalsIn(errors)}`;
+  const tell = withoutNumbersOf(errorData);
+  if (errors) return `Validation failed: ${refusalsIn(errors, tell)}`;
 
   return typeof errorData.message === 'string' && errorData.message && !isRecord(errorData)
-    ? quote(errorData.message)
+    ? quote(tell(errorData.message))
     : unnamed;
 }
 

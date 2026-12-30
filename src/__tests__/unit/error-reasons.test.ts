@@ -1,6 +1,7 @@
 /** What of an answer that refuses a request is told to the caller */
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { clearCache, listTeams } from '../../api.js';
+import { formatValidationErrors, quote, withoutNumbersOf } from '../../errors.js';
 
 let answer: () => Response;
 beforeEach(() => {
@@ -286,4 +287,145 @@ it('says of a list that is not there which path it was, and nothing of a record'
   expect(text).toContain('/teams/teams');
   expect(text).toContain('FACTORIAL_API_VERSION');
   expect(text).not.toContain('may not exist');
+});
+
+const AT = 'person@example.com';
+const PHONE = '600 112 233';
+const said = `is taken by ${AT} or ${PHONE}, ask for the shift of 2026-03-04`;
+const SHAPES: Array<[string, unknown]> = [
+  ['a field beside it', { errors: [{ field: 'phone', message: said }] }],
+  ['its errors one level down', { field: 'phone', errors: [{ message: said }] }],
+  ['a field in another part', { errors: { field: 'phone', message: 'x' }, message: said }],
+  ['nested errors', { errors: { errors: [{ field: 'phone', message: 'x' }] }, message: said }],
+  ['a source', { errors: [{ source: { pointer: '/data/phone_number' }, detail: said }] }],
+  ['a pointer', { errors: [{ pointer: '/data/phone_number', message: said }] }],
+  ['a parameter', { param: 'phone', message: said }],
+  ['a place', { errors: [{ loc: ['body', 'phone'], message: said }] }],
+  ['a map', { errors: { phone: ['x'] }, message: said }],
+  ['a name in one word', { errors: { base: [said], homePhone: ['x'] } }],
+  ['the sentence', { message: `Phone ${said}` }],
+  ['a short text', `Phone ${said}`],
+];
+it.each([400, 403, 404, 409, 422, 500])('%i leaves out who it is about', async status => {
+  for (const [shape, body] of SHAPES) {
+    answer = () => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status });
+    const text = await message();
+    expect(text, shape).not.toMatch(/person|example\.com|600|112|233/);
+  }
+});
+
+const without = (text: string, body?: unknown) => withoutNumbersOf(body)(text);
+
+it('keeps the rest of such a sentence, and what is about no person', () => {
+  expect(quote(without(said, { param: 'phone' }))).toBe(
+    'is taken by (an address, not repeated here) or (a number, not repeated here), ask for the shift of 2026-03-04'
+  );
+  for (const text of [
+    'Shift 9876543 overlaps the shift 1234567 of 2026-03-04 09:00',
+    'No record with identifier 1234567',
+    'Shift 1234567 is locked, contact your administrator',
+    'Your account cannot change shift 1234567',
+  ])
+    expect(without(text, { errors: [{ field: 'start_on', message: text }] })).toBe(text);
+  expect(without('1234567 is locked', { account_id: 1, note: 'x', contactable: 1 })).toContain(
+    '1234567'
+  );
+  expect(without('Shift 1234567 is on one', { day_type: 'bank_holiday' })).toContain('1234567');
+  // Short numbers, a list of them and days are nobody's
+  for (const text of [
+    'at least 1000',
+    'one of 10, 20, 30',
+    'from 2026-03-04T09:00:00.000Z',
+    'on 04/03/2026',
+  ])
+    expect(without(text, { phone: 'x' })).toBe(text);
+  // An address is one also where the answer names no field, or the sentence is cut in it
+  expect(quote(`${AT} is taken`)).toBe('(an address, not repeated here) is taken');
+});
+
+it.each([400, 404])(
+  '%i leaves out an address and a number where the sentence is cut',
+  async status => {
+    for (let before = 440; before < 500; before += 4) {
+      const errors = { base: [`${'x'.repeat(before)} ${AT} ${PHONE}`], phone: ['x'] };
+      answer = () => Response.json({ errors }, { status });
+      expect(await message()).not.toMatch(/person|600/);
+    }
+  }
+);
+
+it('leaves a number out of an error inside an answer of success', async () => {
+  answer = () => Response.json({ error: { message: `${PHONE} is taken` }, field: 'phone' });
+  const text = await message();
+  expect(text).toContain('is taken');
+  expect(text).not.toContain('600');
+});
+
+it.each([
+  '600112233',
+  '600/112/233',
+  '600.11.22.33',
+  '600  112  233',
+  '600-112-233',
+  '600–112–233',
+  '600_112_233',
+  '41,000',
+  '12345',
+])('knows %s as a number of a person', number => {
+  expect(without(`${number} is taken`, { dni: 'x' })).toBe(
+    '(a number, not repeated here) is taken'
+  );
+  expect(without(`${number} is taken`, { syntax: 'x' })).toContain(number);
+});
+
+it.each([
+  ...['phone', 'mobile', 'birthday_on', 'born', 'salary', 'bank', 'iban', 'identifier'],
+  ...[
+    'account_number',
+    'contactNumber',
+    'social_security',
+    'postal_code',
+    'userDni',
+    'employee_nif',
+  ],
+  ...[
+    'nie',
+    'nss',
+    'ssn',
+    'tax_id',
+    'zip',
+    'salario',
+    'teléfono',
+    'telefono',
+    'movil',
+    'fecha de nacimiento',
+  ],
+])('knows %s as a field of a person that is a number', field => {
+  expect(without('+34 (600) 112 233 is taken', { [field]: 'x' })).toBe(
+    '+34 (600) 112 233 is taken'.replace('34 (600) 112 233', '(a number, not repeated here)')
+  );
+});
+
+it('leaves out the day of a birth in both forms', () => {
+  for (const day of ['1990-02-03', '03/02/1990'])
+    for (const field of ['birthday_on', 'born', 'nacimiento'])
+      expect(without(`${day} is not allowed`, { field })).not.toContain('1990');
+});
+
+it('tells thousands of refused records soon', () => {
+  const errors = Array.from({ length: 9000 }, (_, i) => `Shift ${1_000_000 + i} overlaps`);
+  const start = performance.now();
+  expect(formatValidationErrors({ errors })).toContain('Shift 1008999 overlaps');
+  expect(performance.now() - start).toBeLessThan(1000);
+});
+
+it('leaves a number out of an answer too large to look through, and does so soon', () => {
+  const wide = { list: Array.from({ length: 200_000 }, () => 'x y'), phone: 'x' };
+  const start = performance.now();
+  expect(without('1234567 is taken', wide)).not.toContain('1234567');
+  quote(without(`${'x'.repeat(1_000_000)} ${'1 '.repeat(200_000)}`, wide));
+  expect(performance.now() - start).toBeLessThan(1000);
+  let deep: unknown = 'phone';
+  for (let i = 0; i < 100_000; i++) deep = [deep];
+  expect(without('1234567 is taken', deep)).not.toContain('1234567');
 });

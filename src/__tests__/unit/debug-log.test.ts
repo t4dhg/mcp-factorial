@@ -75,11 +75,8 @@ describe('the debug log', () => {
   });
 
   it('names the fields Factorial refused, without its text', async () => {
-    answer = json(
-      { errors: { email: ['is taken'], base: ['invented@example.com is taken'] } },
-      422
-    );
-    await expect(createEmployee(person)).rejects.toThrow('invented@example.com is taken');
+    answer = json({ errors: { email: ['is taken'], base: ['Invented Name is taken'] } }, 422);
+    await expect(createEmployee(person)).rejects.toThrow('Invented Name is taken');
 
     const log = written.join('\n');
     expect(log).toContain('API error (422)');
@@ -139,15 +136,12 @@ describe('the debug log', () => {
   });
 
   it('keeps the values and the error in memory, where nothing outside the process reads them', async () => {
-    answer = json(
-      { errors: { email: ['is taken'], base: ['invented@example.com is taken'] } },
-      422
-    );
+    answer = json({ errors: { email: ['is taken'], base: ['Invented Name is taken'] } }, 422);
     await expect(createEmployee(person)).rejects.toThrow();
 
     const [entry] = auditLogger.getRecentLogs(1);
     expect(entry.changes?.email).toEqual({ to: 'invented@example.com' });
-    expect(entry.error).toContain('invented@example.com is taken');
+    expect(entry.error).toContain('Invented Name is taken');
     expect(entry.errorType).toBe('UnprocessableEntityError');
   });
 

@@ -17,7 +17,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { endpointUrl, foundEnvSource, LOOPBACK_HOSTS } from '../config.js';
-import { ConfigurationError, FactorialError } from '../errors.js';
+import { ConfigurationError, FactorialError, quote } from '../errors.js';
 import { isRoundedId } from '../utils.js';
 import { getAuthMode, LOGIN_COMMAND, loginKey } from './mode.js';
 import {
@@ -247,8 +247,8 @@ export function waitForCallback(
       outcome = () =>
         settle.reject(
           new FactorialError(
-            `Factorial did not authorize the login (${error ?? 'no code'}` +
-              `${description ? `: ${description}` : ''}).`
+            `Factorial did not authorize the login (${quote(error ?? 'no code')}` +
+              `${description ? `: ${quote(description)}` : ''}).`
           )
         );
       respond(400, page('Login failed', 'Factorial did not authorize the login.'));

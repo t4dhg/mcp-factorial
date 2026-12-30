@@ -346,8 +346,12 @@ describe('login', () => {
       const waiting = waitForCallback(redirectUri, 'state-1');
       const outcome = waiting.code.catch((error: Error) => error);
       await waiting.ready;
-      await visit(`${redirectUri}?error=access_denied&error_description=Denied&state=state-1`);
-      expect(((await outcome) as Error).message).toMatch(/access_denied.*Denied/);
+      await visit(
+        `${redirectUri}?error=access_denied&error_description=Denied+to+person@example.com&state=state-1`
+      );
+      expect(((await outcome) as Error).message).toMatch(
+        /access_denied.*Denied to \(an address, not/
+      );
     });
 
     it('ignores requests for other paths', async () => {

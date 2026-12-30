@@ -40,6 +40,7 @@ import {
   RedirectError,
   quote,
   sentenceIn,
+  withoutNumbersOf,
   withReason,
   UnprocessableEntityError,
   FactorialError,
@@ -174,7 +175,12 @@ function parseErrorBody(errorText: string): unknown {
  * standard for errors of an API asks for (RFC 9457). A title alone is no reason,
  * and neither is a detail beside an ID: a record can have them.
  */
-export function extractApiMessage(body: unknown): string | undefined {
+export function extractApiMessage(body: unknown, whole = body): string | undefined {
+  const sentence = sentenceOf(body);
+  return sentence && withoutNumbersOf(whole)(sentence);
+}
+
+function sentenceOf(body: unknown): string | undefined {
   if (body === null || typeof body !== 'object') return undefined;
   const said = body as { errors?: unknown; message?: unknown; error?: unknown; detail?: unknown };
   // What a record itself says was written by somebody; its errors are Factorial's
@@ -200,7 +206,8 @@ export function reasonInText(body: string): string | undefined {
   const text = body.trim();
   // A page of a proxy or a whole record is no reason
   return (
-    extractApiMessage(parseErrorBody(text)) ?? (/^[^<{[]{1,200}$/.test(text) ? text : undefined)
+    extractApiMessage(parseErrorBody(text)) ??
+    (/^[^<{[]{1,200}$/.test(text) ? withoutNumbersOf(null)(text) : undefined)
   );
 }
 
@@ -737,7 +744,7 @@ function reasonIn(answer: unknown): string | undefined {
     Array.isArray(list) ? (list as unknown[]).find(item => carriesError([item])) : undefined
   );
   for (const part of [answer, error, data, ...failed]) {
-    const reason = extractApiMessage(part);
+    const reason = extractApiMessage(part, answer);
     if (reason) return reason;
   }
   return undefined;
