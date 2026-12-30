@@ -1229,6 +1229,16 @@ export function registerAttendanceTool(server: McpServer) {
                       args.clock_out ?? keptTime(changed?.clock_out, changed?.date, args.date),
                   })
                 : '';
+            // A deleted shift keeps its times, and what an update leaves out stays
+            const odd =
+              (args.clock_in || args.clock_out) && requestType !== 'delete_shift'
+                ? overMidnight(day, {
+                    clock_in:
+                      args.clock_in ?? keptTime(changed?.clock_in, changed?.date, args.date),
+                    clock_out:
+                      args.clock_out ?? keptTime(changed?.clock_out, changed?.date, args.date),
+                  })
+                : '';
             const employment = day
               ? await employmentNote(employeeId, day, day, { fresh: true })
               : '';
@@ -1251,6 +1261,7 @@ export function registerAttendanceTool(server: McpServer) {
                   ? ''
                   : `Observations: ${JSON.stringify(args.observations)}\n`) +
                 'A person approves this request in Factorial and is notified of it.' +
+                (odd && `\n${odd}`) +
                 (early && `\n${early}`) +
                 (employment && `\n${employment}`) +
                 (there && `\n${there}`),
@@ -1261,7 +1272,7 @@ export function registerAttendanceTool(server: McpServer) {
             const created = await createEditTimesheetRequest(input);
             return textResponse(
               `Edit request ${created.id} filed for ${name} (${employeeId}). ` +
-                `It takes effect only once someone approves it in Factorial.${unsavedNote(created, input)}${early && `\n\n${early}`}${employment && `\n\n${employment}`}${there && `\n\n${there}`}\n\n` +
+                `It takes effect only once someone approves it in Factorial.${unsavedNote(created, input)}${odd && `\n\n${odd}`}${early && `\n\n${early}`}${employment && `\n\n${employment}`}${there && `\n\n${there}`}\n\n` +
                 asJson(created)
             );
           }

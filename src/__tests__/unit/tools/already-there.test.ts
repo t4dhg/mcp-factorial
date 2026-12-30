@@ -539,6 +539,49 @@ describe('a shift that ends before it starts', () => {
     expect(await createShift({ clock_out: undefined })).not.toContain('ends on the next day');
   });
 
+  it('is said of a request, with the time that the shift keeps', async () => {
+    const request = (more: object) =>
+      callText(client, 'factorial_attendance', {
+        action: 'create_edit_request',
+        employee_id: 2,
+        reason: 'Forgotten',
+        ...more,
+      });
+    const day = { date: '2026-03-03' };
+    expect(await request({ ...day, clock_in: '09:00', clock_out: '05:00' })).toContain(next);
+    expect(await request({ ...day, clock_in: '09:00', clock_out: '17:00' })).not.toContain(
+      'next day'
+    );
+    records[SHIFTS] = [shift('5', '2026-03-03', '09:00', '17:00')];
+    const of = { request_type: 'update_shift', attendance_shift_id: 5 };
+    const preview = await request({ ...of, clock_out: '05:00' });
+    expect(preview).toContain(next);
+    const filed = { ...of, clock_out: '05:00', confirmation_token: tokenIn(preview) };
+    expect(await request(filed)).toMatch(/^Edit request .*\n\nThe end is before the start/);
+    const night = { clock_in: '17:00', clock_out: '09:00' };
+    expect(await request({ ...of, ...night, request_type: 'delete_shift' })).not.toContain(
+      'next day'
+    );
+    // Nothing is said of the times that the shift has already
+    records[SHIFTS] = [shift('5', '2026-03-03', '22:00', '06:00')];
+    clearCache();
+    expect(await request({ ...of, observations: 'x' })).not.toContain('next day');
+    // Neither the day nor the shift is known
+    broken = [SHIFTS];
+    clearCache();
+    expect(await request({ ...of, ...night })).toContain(
+      'so this shift ends on the next day, and is 16h long'
+    );
+    expect(await request({ ...of, clock_in: '09:00' })).not.toContain('before the start');
+    // A time with an offset that Factorial put on a placeholder day
+    broken = [];
+    records[SHIFTS] = [
+      shift('5', '2026-03-03', '2000-01-01T09:00:00+01:00', '2000-01-01T23:00:00+01:00'),
+    ];
+    clearCache();
+    expect(await request({ ...of, clock_in: '18:00' })).not.toContain('before the start');
+  });
+
   it('is said of times that have their day', async () => {
     const at = (time: string) => `2026-03-03T${time}:00+01:00`;
     expect(await createShift({ clock_in: at('22:00'), clock_out: at('06:00') })).toContain(

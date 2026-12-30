@@ -47,6 +47,10 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- An entry of `exclude_dates` that is no day of the range, such as `06/01/2027` or a day of another year, left nothing out without a word, so that hours could be written on a day that somebody had ruled out. The preview of `log_range` now names it.
+- The preview of `log_days` names the bank holidays among the days to write.
+- `create_edit_request` says when the shift that it asks for ends before it starts, as `create` and `update` do.
+- A leave whose dates came with a time stopped the audit, the gaps and the bulk entry of hours, with an error about a date.
 - `list_edit_requests` in `factorial_attendance` says which shift a request is about. Two requests to delete a shift looked the same.
 - `clock_out` at this moment says when it closed a shift that began a day or more ago, and when the answer shows no end of the shift. It said only that the clock-out was recorded.
 - `create` and `update` in `factorial_attendance` say when a shift ends before it starts: on the next day, with its length, or, when a time was given with its day, that the times should be checked. They also name an approved leave on the day of the shift, as a `clock_in` with `date` and `time` does.

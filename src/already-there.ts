@@ -219,10 +219,13 @@ export async function leaveOnDay(employeeId: Id, day: string): Promise<string> {
 }
 
 /** One line on a shift that ends before it starts, so on the next day, or nothing */
-export function overMidnight(date: string, times: Times): string {
+export function overMidnight(date: string | undefined, times: Times): string {
   const [began, ended] = [clockTime(times.clock_in) ?? '', clockTime(times.clock_out) ?? ''];
   // With its day: what Factorial makes of an end before the start is not known
   if (began && ended && (began + ended).includes('T')) {
+    const mixed = !(began.includes('T') && ended.includes('T'));
+    // A placeholder day tells nothing about a time that has no day
+    if (mixed && (!date || /^2000-01-01T/m.test(`${began}\n${ended}`))) return '';
     const at = (time: string) => (time.includes('T') ? time : `${date}T${time}`).slice(0, 16);
     const before =
       began.includes('T') && ended.includes('T')
@@ -235,7 +238,7 @@ export function overMidnight(date: string, times: Times): string {
   const [start, end] = [minutesOf(began), minutesOf(ended)];
   if (start === null || end === null || end >= start) return '';
   return (
-    `The end is before the start, so this shift ends on the next day, ${dayAfter(date)}, ` +
+    `The end is before the start, so this shift ends on the next day, ${date ? `${dayAfter(date)}, ` : ''}` +
     `and is ${hours(end + DAY - start)} long. Check that this is meant.`
   );
 }

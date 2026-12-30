@@ -328,6 +328,10 @@ export interface BackfillPlan {
   ahead: { records: PlannedWrite[]; now: string };
   /** Written days that approved leave covers, or a part of them */
   onLeave: Array<{ date: string; cover: LeaveCover; hours: string[] }>;
+  /** Written days that are a bank holiday, which only log_days writes on */
+  holidays: string[];
+  /** Entries of exclude_dates that are no day of the range, so that nothing is left out for them */
+  notExcluded: string[];
   totals: { days: number; records: number; minutes: number };
 }
 
@@ -1158,6 +1162,12 @@ export function buildBackfillPlan(request: PlanRequest, facts: PlanFacts): Backf
     return cover ? [{ date, cover, hours: facts.leaveHours?.get(date) ?? [] }] : [];
   });
 
+  const holidays = [...writtenDates]
+    .filter(date => facts.days.get(date)?.day_type === 'bank_holiday')
+    .sort();
+  const asked = request.mode === 'range' ? request : undefined;
+  const notExcluded = (asked?.exclude_dates ?? []).filter(date => !asked?.dates.includes(date));
+
   const { today, time = '24:00', zone = 'the zone of the machine running the server' } = facts;
 
   return {
@@ -1166,6 +1176,8 @@ export function buildBackfillPlan(request: PlanRequest, facts: PlanFacts): Backf
     counted,
     unlikeContract,
     onLeave,
+    holidays,
+    notExcluded,
     // A later day is skipped above. Not in the fingerprint: with time, this only gets shorter
     ahead: {
       records: writes.filter(write => write.date === today && write.clock_out > time),
@@ -1200,11 +1212,15 @@ export function planFingerprint(
     alongside,
     counted = [],
     onLeave,
+    holidays = [],
+    notExcluded = [],
     openBefore,
     unplaced,
     said = [],
   }: Pick<BackfillPlan, 'alongside' | 'onLeave' | 'openBefore' | 'unplaced'> & {
     counted?: BackfillPlan['counted'];
+    holidays?: string[];
+    notExcluded?: string[];
     /** What the preview says of the person and the days, such as a last day */
     said?: (string | undefined)[];
   } = {
@@ -1219,6 +1235,8 @@ export function planFingerprint(
     ...alongside.map(day => `${day.date} holds ${day.existing.join(' ')}`),
     ...counted.map(day => `${day.date} counts ${day.tracked}`),
     ...onLeave.map(day => `${day.date} is on leave ${[day.cover, ...day.hours].join(', ')}`),
+    ...holidays.map(date => `${date} is a holiday`),
+    ...notExcluded.map(date => `${date} leaves nothing out`),
     ...openBefore.map(shift => `${shift.date} ${shift.clock_in} is open`).sort(),
     ...unplaced.map(shift => `${timesOf(shift)} is not placed`).sort(),
     ...said.filter(Boolean),
@@ -1477,6 +1495,12 @@ export function formatPlanPreview(
   if (request.mode === 'range') {
     lines.push(`  ${request.segments.map(s => `${s.clock_in}-${s.clock_out}`).join(' and ')}`);
   }
+  if (plan.notExcluded.length > 0) {
+    lines.push(
+      `  exclude_dates has ${firstFew(plan.notExcluded.map(date => quotedValue(date)))}, which ${plan.notExcluded.length === 1 ? 'is no day' : 'are no days'} of this ` +
+        'range, so NOTHING IS LEFT OUT for that. Give every day to leave out as YYYY-MM-DD, or ask which one is meant.'
+    );
+  }
   if (observations) {
     lines.push(`  Note on every record: "${observations}"`);
   }
@@ -1548,6 +1572,13 @@ export function formatPlanPreview(
     lines.push(
       `  ${plan.ahead.now}, and these records end later: ` +
         `${plan.ahead.records.map(w => `${w.date} ${w.clock_in}-${w.clock_out}`).join(', ')}. ${ASK_IF_MEANT}`
+    );
+  }
+
+  if (plan.holidays.length > 0) {
+    lines.push('');
+    lines.push(
+      `  Bank holidays among these days: ${plan.holidays.join('; ')}. Check that the person worked on them.`
     );
   }
 

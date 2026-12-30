@@ -15,6 +15,8 @@ const DAYS = [
 ] as const;
 let tracked: Record<string, number>;
 let holiday: string | undefined;
+/** Bank holidays before those days */
+let earlier: string[];
 let leaves: object[];
 let types: object[] | undefined;
 let signedOff: string[];
@@ -32,7 +34,10 @@ const ask = async (action: string, more: object = {}) => {
       {
         '/employees/employees': inventEmployees(3),
         '/locations/locations': [],
-        '/attendance/worked_times': DAYS.map(([date, day_type], i) => ({
+        '/attendance/worked_times': [
+          ...DAYS,
+          ...earlier.map(day => [day, 'bank_holiday'] as const),
+        ].map(([date, day_type], i) => ({
           ...row(date, i),
           day_type: date === holiday ? 'bank_holiday' : day_type,
           tracked_minutes: tracked[date] ?? 0,
@@ -71,6 +76,7 @@ beforeEach(() => {
   asked = [];
   estimates = {};
   holiday = undefined;
+  earlier = [];
   vi.stubEnv('FACTORIAL_API_KEY', 'test-key');
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-10T12:00:00Z') });
   return () => {
@@ -225,4 +231,73 @@ it('does not wait for the types longer than some seconds', async () => {
   const types = getWorkableLeaveTypes(Promise.resolve([leave({}) as never]));
   await vi.advanceTimersByTimeAsync(5_000);
   expect(await types).toEqual(new Set());
+});
+
+it.each([
+  ['06/01/2027', '2026-3-6', '2026-03-06 ', '2026-03-06..2026-03-09'],
+  // A real day, of another year
+  ['2025-03-06'],
+])('says that nothing is left out for what is no day of the range: %s', async (...wrong) => {
+  const range = { segments: SEGMENTS };
+  const before = await ask('log_range', range);
+  const exclude_dates = ['2026-03-09', ...wrong];
+  const text = await ask('log_range', { ...range, exclude_dates });
+  const named = wrong.map(date => JSON.stringify(date)).join('; ');
+  const no = wrong.length > 1 ? 'are no days' : 'is no day';
+  expect(text).toContain(`exclude_dates has ${named}, which ${no} of this range`);
+  expect(text).toContain('excluded by the caller (2026-03-09)');
+  expect(before).not.toContain('exclude_dates has');
+  // The token of a preview without that sentence does not stand for it
+  const token = /confirmation_token: (\S+)/.exec(before)?.[1];
+  const refused = await ask('log_range', { ...range, exclude_dates, confirmation_token: token });
+  expect(refused).toContain('exclude_dates has');
+  expect(refused).not.toContain('Wrote');
+});
+
+it('names a bank holiday that log_days would write on, and binds the token to it', async () => {
+  const days = [
+    { date: '2026-03-06', segments: SEGMENTS },
+    { date: '2026-03-07', segments: SEGMENTS },
+  ];
+  const before = await ask('log_days', { days });
+  expect(before).not.toContain('Bank holidays');
+  // One that nothing is written on
+  holiday = '2026-03-08';
+  const around = [days[0], { date: '2026-03-09', segments: SEGMENTS }];
+  expect(await ask('log_days', { days: around })).not.toContain('Bank holidays');
+  holiday = '2026-03-06';
+  expect(await ask('log_days', { days })).toContain(
+    'Bank holidays among these days: 2026-03-06. Check that the person worked on them.'
+  );
+  // Every one of them, because the records above can stand as one run of days
+  earlier = [1, 2, 3, 4, 5].map(day => `2026-03-0${day}`);
+  const all = [...earlier.map(date => ({ date, segments: SEGMENTS })), ...days];
+  expect(await ask('log_days', { days: all })).toContain(
+    `Bank holidays among these days: ${[...earlier, holiday].join('; ')}. Check`
+  );
+  earlier = [];
+  const token = /confirmation_token: (\S+)/.exec(before)?.[1];
+  const refused = await ask('log_days', { days, confirmation_token: token });
+  expect(refused).toContain('Bank holidays among these days');
+  expect(refused).not.toContain('Wrote');
+});
+
+it('reads a leave whose dates have a time', async () => {
+  leaves = [leave({ start_on: '2026-03-06T00:00:00Z', finish_on: '2026-03-07T00:00:00Z' })];
+  types = [{ id: '5', name: 'Away', workable: false }];
+  expect(await ask('audit')).toContain('2 on_leave');
+  expect(await ask('log_range', { segments: SEGMENTS })).toContain('approved leave (2026-03-06');
+  expect(await ask('gaps')).not.toContain('Error');
+  // For some hours of one day
+  leaves = [
+    leave({
+      start_on: '2026-03-06T00:00:00Z',
+      finish_on: '2026-03-06T00:00:00Z',
+      start_time: '09:00',
+      hours_amount_in_cents: 200,
+    }),
+  ];
+  expect(await ask('log_days', { days: [{ date: '2026-03-06', segments: SEGMENTS }] })).toContain(
+    '2h from 09:00'
+  );
 });

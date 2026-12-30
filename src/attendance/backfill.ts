@@ -54,7 +54,7 @@ import {
   type PlanRequest,
   type PlannedWrite,
 } from './planner.js';
-import { type Id } from '../utils.js';
+import { dayIn, type Id } from '../utils.js';
 import { resolveEmployeeName } from './identity.js';
 
 /** What Factorial holds about the attendance of some people in a date window */
@@ -97,7 +97,19 @@ async function readWindow(employeeIds: Id[], startOn: string, endOn: string) {
       })
     ),
   ]);
-  return { worked, estimated, shifts, leaves, workableTypes, reviewsResult };
+  return {
+    worked,
+    estimated,
+    shifts,
+    // A time can follow the day, and the days are compared and counted below
+    leaves: leaves.map(leave => ({
+      ...leave,
+      start_on: dayIn(leave.start_on) ?? leave.start_on,
+      finish_on: dayIn(leave.finish_on) ?? leave.finish_on,
+    })),
+    workableTypes,
+    reviewsResult,
+  };
 }
 
 /** Read everything the planner needs for one employee and date window */
