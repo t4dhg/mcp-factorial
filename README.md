@@ -72,7 +72,7 @@ factorial_time_off({
   finish_on: '2026-02-05',
 });
 
-// Discover available actions for a category
+// Discover available actions for a category, with the parameters of each (* always required)
 factorial_discover({ category: 'employees' });
 ```
 

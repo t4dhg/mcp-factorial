@@ -4,7 +4,7 @@
 
 import { getOperationPolicy, getWarningMessage, type OperationName } from '../write-safety.js';
 import { attributionPreviewNote } from '../auth/attribution.js';
-import { TAKEN_ARGUMENTS } from './taken-arguments.js';
+import { isRequired, TAKEN_ARGUMENTS } from './taken-arguments.js';
 import { isCalendarDate } from '../utils.js';
 
 /**
@@ -215,14 +215,17 @@ export function formatCategory(category: string): string {
     if (NOT_WORKING.has(`factorial_${category} ${action}`)) {
       return ': does not work at present and answers with an error';
     }
-    const taken = TAKEN_ARGUMENTS[`factorial_${category}`]?.[action] ?? [];
+    const tool = `factorial_${category}`;
+    const taken = (TAKEN_ARGUMENTS[tool]?.[action] ?? []).map(name =>
+      isRequired(tool, action, name) ? `${name}*` : name
+    );
     const doubt = NOT_DOCUMENTED.has(`factorial_${category} ${action}`)
       ? ' (Factorial does not document this request, so it may stop working)'
       : '';
     return (taken.length > 0 ? `: ${taken.join(', ')}` : '') + doubt;
   };
   return (
-    `## ${cat.name}\n\n${cat.description}\n\n**Available actions**, each with the parameters it takes:\n` +
+    `## ${cat.name}\n\n${cat.description}\n\n**Available actions**, each with the parameters it takes (* always required; send \`confirm\` only after its preview):\n` +
     `${cat.actions.map(a => `- ${a}${parameters(a)}`).join('\n')}\n\n` +
     `**Usage:** factorial_${category}(action: "${cat.actions[0]}", ...)${guide}${prompts}`
   );

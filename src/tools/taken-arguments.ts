@@ -336,5 +336,42 @@ const TABLE = {
 export type ToolName = keyof typeof TABLE;
 export const TAKEN_ARGUMENTS: Record<string, Record<string, readonly string[]>> = TABLE;
 
+/** What an action refuses to go without, beside `id`, which every action that takes it needs */
+const REQUIRED: Record<string, readonly string[]> = {
+  'factorial_ats create_posting': ['title'],
+  'factorial_ats create_candidate': ['first_name', 'last_name', 'email'],
+  'factorial_ats create_application': ['job_posting_id', 'candidate_id'],
+  'factorial_attendance create': ['date'],
+  'factorial_attendance gaps': ['start_on', 'end_on'],
+  'factorial_attendance audit': ['start_on', 'end_on'],
+  'factorial_attendance log_range': ['start_on', 'end_on', 'segments'],
+  'factorial_attendance log_days': ['days'],
+  'factorial_attendance create_edit_request': ['reason'],
+  'factorial_contracts get_with_employee': ['employee_id'],
+  'factorial_contracts by_job_role': ['job_role_id'],
+  'factorial_contracts by_job_level': ['job_level_id'],
+  'factorial_documents get_by_employee': ['employee_id'],
+  'factorial_documents search': ['employee_name'],
+  'factorial_documents download_payslips': ['employee_id', 'output_dir'],
+  'factorial_documents download': ['output_dir'],
+  'factorial_employees search': ['query'],
+  'factorial_employees create': ['first_name', 'last_name', 'email'],
+  'factorial_employees terminate': ['terminated_on'],
+  'factorial_locations create': ['name'],
+  'factorial_projects create': ['name'],
+  'factorial_projects create_task': ['project_id', 'name'],
+  'factorial_projects assign_worker': ['project_id', 'employee_id'],
+  'factorial_projects create_time': ['project_worker_id', 'attendance_shift_id'],
+  'factorial_teams create': ['name'],
+  'factorial_time_off create': ['employee_id', 'leave_type_id', 'start_on', 'finish_on'],
+  'factorial_training create': ['name'],
+  'factorial_training create_session': ['training_id'],
+  'factorial_work_areas create': ['location_id', 'name'],
+};
+
+/** Whether an action always refuses to go without this parameter */
+export const isRequired = (tool: string, action: string, parameter: string): boolean =>
+  parameter === 'id' || (REQUIRED[`${tool} ${action}`] ?? []).includes(parameter);
+
 /** The two that a gate reads: never named as unused, because a model may add them to be safe */
 export const CONFIRMING = ['confirm', 'confirmation_token'];
