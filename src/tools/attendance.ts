@@ -388,14 +388,12 @@ export function registerAttendanceTool(server: McpServer) {
           .string()
           .optional()
           .describe(
-            'YYYY-MM-DD: the shift date (create, update, create_edit_request) or, with time, the declared day (clock_in, clock_out)'
+            'YYYY-MM-DD: the shift date (create, update, create_edit_request) or, with time, declared day (clock_in, clock_out)'
           ),
         time: z
           .string()
           .optional()
-          .describe(
-            'HH:MM: the declared time (clock_in, clock_out), with date, for someone who forgot to clock'
-          ),
+          .describe('HH:MM: declared time (clock_in, clock_out), with date, if forgotten'),
         reference_date: z
           .string()
           .optional()
@@ -406,13 +404,13 @@ export function registerAttendanceTool(server: McpServer) {
           .union([hhmm, isoWithOffset], TIME_EXPECTED)
           .optional()
           .describe(
-            'HH:MM (create, update, create_edit_request); create and update also take ISO 8601 with offset'
+            'HH:MM (create, update, create_edit_request; clocking: see time); create and update also take ISO 8601 with offset'
           ),
         clock_out: z
           .union([hhmm, isoWithOffset], TIME_EXPECTED)
           .optional()
           .describe(
-            'HH:MM (create, update, create_edit_request); create and update also take ISO 8601 with offset'
+            'HH:MM (create, update, create_edit_request; clocking: see time); create and update also take ISO 8601 with offset'
           ),
         observations: z.string().optional().describe('Free-text note'),
         location_type: z
@@ -871,7 +869,17 @@ export function registerAttendanceTool(server: McpServer) {
                     date: declaredDate,
                     clock_in: declaredTime,
                   })
-                : '';
+                : openShift !== undefined
+                  ? await shiftAlreadyThere(
+                      {
+                        employee_id: employeeId,
+                        date: openShift.date,
+                        clock_in: startOf(openShift).slice(11),
+                        clock_out: declaredTime,
+                      },
+                      toId(openShift.id)
+                    )
+                  : '';
             // Said, and not bound to the token: it never decides what is written
             const open =
               args.action === 'clock_in' && !declared ? await openAlready(employeeId) : '';

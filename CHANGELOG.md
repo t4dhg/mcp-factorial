@@ -47,6 +47,10 @@ What may need a change in how you use the server. Each point is described furthe
 - A list that has nothing of somebody says when no employee has that ID, and when it is the `access_id` of a person. Before, "Found 0 documents for employee 999" read as a person without documents. The same holds for `download_payslips`, for the list of people under a manager, and for a list of shifts, contracts, teams, time-off balances, enrollments, project workers, time records, supplements, tax identifiers and family situations.
 - The number of participants of a training is read again after an enrollment is removed, and work areas after a location is deleted. Before, the old ones could be shown for up to 5 and 15 minutes.
 - The list and search of employees say who may not have started yet, because their seniority counts from a day to come.
+- `clock_in` and `clock_out` given `clock_in` or `clock_out` instead of `date` and `time` record the present moment, as before. The answer now says that the given time did not choose it and how to correct the record, and the descriptions of the two parameters point to `time`.
+- The preview of `log_range` and `log_days` names the days that would not hold the hours that are expected of the person, more or less, such as a Friday with shorter hours or the days after a change of contract. Before, it showed only after the write, in `audit` and `gaps`.
+- The same preview names a day on which Factorial already counts more hours than the shifts with that date have, because a shift with another date counts for it. Before, a night that was recorded the day after could be entered twice without a word.
+- A declared `clock_out` says when the closed shift shares its time with another record, as `create`, `update` and `clock_in` do.
 - A list that stops because of one record in a form this server does not know names the ID of that record and says what to do.
 - `list_leaves`, the list and search of employees and the search for documents give the first and last name of a person whose full name is empty.
 - A search for an employee by name works when Factorial gives an email that is not text; a search by address says why it cannot.

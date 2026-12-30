@@ -1755,6 +1755,7 @@ describe('tool descriptions', () => {
     for (const field of ['clock_in', 'clock_out'] as const) {
       expect(inputSchema[field].description).toContain('create_edit_request');
       expect(inputSchema[field].description).toContain('create and update also take ISO 8601');
+      expect(inputSchema[field].description).toContain('clocking: see time');
     }
     expect(description).toContain("the clock at the person's location");
     expect(description).not.toMatch(/company.local/i);

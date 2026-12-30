@@ -80,11 +80,20 @@ function withUnusedNamed(
       .filter(([name, value]) => !same(value, defaults[name]))
       .map(([name]) => name);
     const people = unused.filter(name => /^employee_ids?$/.test(name));
+    // Clocking takes these two as `time`, and records the present moment without it
+    const times =
+      /^clock_(in|out)$/.test(action) && args.time === undefined
+        ? unused.filter(name => /^clock_(in|out)$/.test(name))
+        : [];
     const text = [
       unused.length > 0 &&
         `Not used, because ${action} does not take it: ${unused.join(', ')}. What follows is the same as without it.` +
           (people.length > 0
             ? ` So ${people.join(' and ')} did not choose whom it is about: look at whom it names.`
+            : '') +
+          (times.length > 0
+            ? ` So ${times.join(' and ')} did not choose the moment, which is the present one. Another one is given with date and time, ` +
+              'and a shift that is already recorded is corrected with update and its id.'
             : ''),
       changedPaging({ ...Object.fromEntries(used), action }),
     ]

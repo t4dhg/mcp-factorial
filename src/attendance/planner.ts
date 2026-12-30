@@ -307,6 +307,13 @@ export interface BackfillPlan {
    * or does not count as work.
    */
   alongside: Array<{ date: string; existing: string[]; minutes: number | null }>;
+  /**
+   * Written days for which Factorial counts more than the shifts with that date
+   * add up to: a shift can count for another day than its own (reference_date).
+   */
+  counted: Array<{ date: string; tracked: number; dated: number; after: number }>;
+  /** Written days that would not hold what is expected, with the leave and the holiday taken off */
+  unlikeContract: Array<{ date: string; expected: number; after: number }>;
   /** The records that end after now, and the sentence that says so; empty when all of it is past */
   ahead: { records: PlannedWrite[]; now: string };
   /** Written days that approved leave covers, or a part of them */
@@ -1098,6 +1105,32 @@ export function buildBackfillPlan(request: PlanRequest, facts: PlanFacts): Backf
     ];
   });
 
+  const counted: BackfillPlan['counted'] = [];
+  const unlikeContract: BackfillPlan['unlikeContract'] = [];
+  for (const date of [...writtenDates].sort()) {
+    const day = facts.days.get(date);
+    // Nobody knows yet how long an open shift will be, nor whether its hours are counted already
+    const open = facts.shifts.some(shift => shift.date === date && shift.clock_out === null);
+    if (!day || open) continue;
+    const tracked = day.tracked_minutes;
+    const after = tracked + (minutesOf(writes.filter(write => write.date === date)) ?? 0);
+    const dated = minutesOf(facts.shifts.filter(shift => shift.date === date)) ?? 0;
+    // A shift whose time cannot be read is named by itself
+    if (
+      tracked - dated > DEFAULT_TOLERANCE_MINUTES &&
+      !facts.unplaced?.some(shift => shift.date === date)
+    )
+      counted.push({ date, tracked, dated, after });
+    if (day.expected_minutes === null || day.hours_not_counted || !DAY_TYPES.has(day.day_type))
+      continue;
+    const cover = facts.leaves.get(date) ?? null;
+    // Hours on a day that is free are what log_days is for, and leave is named by itself
+    if (cover === 'full' || day.day_type === 'bank_holiday' || isFreeWeekend(day)) continue;
+    const expected = owedWithLeave(day.expected_minutes, cover);
+    if (Math.abs(after - expected) > DEFAULT_TOLERANCE_MINUTES)
+      unlikeContract.push({ date, expected, after });
+  }
+
   const onLeave = [...writtenDates].sort().flatMap(date => {
     const cover = facts.leaves.get(date);
     return cover ? [{ date, cover, hours: facts.leaveHours?.get(date) ?? [] }] : [];
@@ -1108,6 +1141,8 @@ export function buildBackfillPlan(request: PlanRequest, facts: PlanFacts): Backf
   return {
     writes,
     alongside,
+    counted,
+    unlikeContract,
     onLeave,
     // A later day is skipped above. Not in the fingerprint: with time, this only gets shorter
     ahead: {
@@ -1141,11 +1176,13 @@ export function planFingerprint(
   observations?: string,
   {
     alongside,
+    counted = [],
     onLeave,
     openBefore,
     unplaced,
     said = [],
   }: Pick<BackfillPlan, 'alongside' | 'onLeave' | 'openBefore' | 'unplaced'> & {
+    counted?: BackfillPlan['counted'];
     /** What the preview says of the person and the days, such as a last day */
     said?: (string | undefined)[];
   } = {
@@ -1158,6 +1195,7 @@ export function planFingerprint(
   const canonical = [
     ...writes.map(w => `${w.date} ${w.clock_in} ${w.clock_out}`).sort(),
     ...alongside.map(day => `${day.date} holds ${day.existing.join(' ')}`),
+    ...counted.map(day => `${day.date} counts ${day.tracked}`),
     ...onLeave.map(day => `${day.date} is on leave ${[day.cover, ...day.hours].join(', ')}`),
     ...openBefore.map(shift => `${shift.date} ${shift.clock_in} is open`).sort(),
     ...unplaced.map(shift => `${timesOf(shift)} is not placed`).sort(),
@@ -1367,6 +1405,25 @@ function countBy<T extends string>(items: Array<{ reason: T }>): Map<T, number> 
   return counts;
 }
 
+/** A line for the days that expect the same and get more, and one for those that get less */
+function differencesByHours(days: BackfillPlan['unlikeContract']): string[] {
+  const groups = new Map<string, BackfillPlan['unlikeContract']>();
+  for (const day of days) {
+    const key = `${day.expected} ${day.after > day.expected}`;
+    groups.set(key, [...(groups.get(key) ?? []), day]);
+  }
+  return [...groups.values()].map(group => {
+    const after = group.map(day => day.after);
+    const [least, most] = [Math.min(...after), Math.max(...after)].map(hours);
+    const dates = group.slice(0, 31).map(day => day.date);
+    const further = group.length - dates.length;
+    return (
+      `    ${hours(group[0].expected)} expected, ${least === most ? least : `${least} to ${most}`} in all: ` +
+      `${dates.join(', ')}${further > 0 ? ` and ${further} more` : ''}`
+    );
+  });
+}
+
 /**
  * Render the plan the way the confirmation step shows it. It always names the
  * person, because the company-wide key makes writing someone else's hours the
@@ -1430,11 +1487,38 @@ export function formatPlanPreview(
       `  ${count} of these days already ${count === 1 ? 'holds' : 'hold'} other shifts, and the new records come on top. Check that the hours are not the same work twice:`
     );
     for (const { date, existing, minutes } of plan.alongside) {
+      // The sum that Factorial counts is said below, and two of them for a day say nothing
+      const saidBelow = [...plan.counted, ...plan.unlikeContract].some(
+        day => day.date === date && day.after !== minutes
+      );
       lines.push(
         `    ${date} has ${existing.join(', ')}` +
-          (minutes === null ? '' : `; ${hours(minutes)} in all with the new records`)
+          (minutes === null || saidBelow ? '' : `; ${hours(minutes)} in all with the new records`)
       );
     }
+  }
+
+  if (plan.counted.length > 0) {
+    lines.push('');
+    lines.push(
+      '  Factorial already counts more hours on these days than the shifts with that date have. A shift with the ' +
+        'date of another day, such as one that went on past midnight, can count for them. Check that the new ' +
+        'records are not the same work twice:'
+    );
+    for (const { date, tracked, dated, after } of plan.counted) {
+      lines.push(
+        `    ${date} already counts ${hours(tracked)}, and its shifts have ${hours(dated)}; ${hours(after)} in all with the new records`
+      );
+    }
+  }
+
+  if (plan.unlikeContract.length > 0) {
+    lines.push('');
+    lines.push(
+      `  With the new records, ${plan.unlikeContract.length} of these days would not hold the hours that are ` +
+        'expected of the person on them. Check the times of:'
+    );
+    lines.push(...differencesByHours(plan.unlikeContract));
   }
 
   if (plan.ahead.records.length > 0) {

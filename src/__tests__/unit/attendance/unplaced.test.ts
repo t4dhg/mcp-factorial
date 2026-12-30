@@ -97,8 +97,8 @@ it.each<[string, Times]>([
 
 it('gives no sum of a day that holds one', async () => {
   const known = { date: DAY, clock_in: '09:00', clock_out: '10:00' };
-  expect(await ask(early, [known])).toContain('09:00-10:00; 3h in all with the new records');
-  const text = await ask(early, [known, { date: DAY, clock_in: null, clock_out: '18:00' }]);
+  expect(await ask(early, [known], 60)).toContain('09:00-10:00; 3h in all with the new records');
+  const text = await ask(early, [known, { date: DAY, clock_in: null, clock_out: '18:00' }], 60);
   expect(text).toContain(`${DAY} has 09:00-10:00`);
   expect(text).not.toContain('in all with the new records');
 });
