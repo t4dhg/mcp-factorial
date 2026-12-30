@@ -24,7 +24,7 @@ We welcome contributions! This project embraces AI-assisted development—we exp
 ### Prerequisites
 
 - Node.js 22 or 24 for development (`nvm use` selects Node 24). The installed server requires Node.js 20+; the patched test tooling requires a newer development runtime.
-- npm or pnpm
+- npm
 - A FactorialHR account with API access
 
 ### Initial Setup
@@ -81,8 +81,7 @@ Follow conventional commits:
 
 ### Testing Requirements
 
-- **Unit tests**: For API client functions (`src/api.ts`)
-- **Integration tests**: For MCP tool handlers
+- **API functions** (`src/api/`) and **tool handlers** (`src/tools/`) both have their tests in `src/__tests__/unit/`. A handler is tested through a client that is connected to the server in memory, with the helpers of `src/__tests__/helpers/stand-in.ts`
 - **Coverage**: Aim for >80% on new code
 - **Fixtures**: Use mock data in `src/__tests__/fixtures/`
 - **Requests**: `src/__tests__/unit/reference.test.ts` compares one request of every API function with the published Factorial reference. For another API version, run `node scripts/reference.mjs YYYY-MM-DD` and read the diff of the file it writes. A difference that is meant goes on the list in that test
@@ -92,7 +91,7 @@ Example test structure:
 
 ```typescript
 import { describe, it, expect, vi } from 'vitest';
-import { listEmployees } from '../api.js';
+import { listEmployees } from '../../../api/index.js';
 
 describe('listEmployees', () => {
   it('should fetch all employees', async () => {
@@ -122,7 +121,7 @@ mcp-factorial/
 │   ├── index.ts             # Entry point, re-exports `tools/`
 │   ├── cli.ts               # `login`, `logout` and `whoami`
 │   ├── tools/               # MCP server and one file per category tool
-│   ├── prompts/             # Attendance prompts and their guide resource
+│   ├── prompts/             # Prompts, and the attendance guide resource
 │   ├── resources/           # Employee resources
 │   ├── api/                 # One file per Factorial area
 │   ├── schemas/             # Zod schemas
@@ -161,7 +160,7 @@ This project is security-focused:
 
 Releases are **staged by CI and promoted by a human**. Pushing a tag does not put anything in front of users.
 
-1. Update the version in `package.json` and give the `CHANGELOG.md` heading a version and date.
+1. Update the version in `package.json`, twice in `server.json` and in `SERVER_VERSION` of `src/tools/index.ts` (a test compares them), run `npm install --package-lock-only`, and give the `CHANGELOG.md` heading a version and date.
 2. Commit, then tag and push:
 
    ```bash
@@ -198,6 +197,10 @@ Releases are **staged by CI and promoted by a human**. Pushing a tag does not pu
    npm view @t4dhg/mcp-factorial version
    ```
 
+6. Only then publish it to the MCP registry, by starting the `Publish to MCP Registry` workflow by hand with the version. The registry reads the published npm package to see who owns the name, so it refuses a version that is not live yet.
+
+7. Write down what the release offers, with the two commands at the top of `scripts/surface.mjs`, and empty `MEANT` in `src/__tests__/unit/released-surface.test.ts`. That test then says when a later change takes something away.
+
 Two-factor authentication is proved at the approve step, not in CI. That is the point of the arrangement: the workflow can build and stage a release, but it cannot ship one, so a compromised workflow cannot reach users without a maintainer approving the exact artifact.
 
 If a tag was pushed and the version turns out to be wrong, delete the tag before re-tagging, so the repository does not accumulate tags with no published release behind them:
@@ -226,43 +229,36 @@ git tag -d vX.Y.Z && git push origin --delete vX.Y.Z
 
 ### Error Handling
 
-Always use try-catch blocks in tool handlers:
+A handler catches everything, waits for what it returns (a promise returned bare escapes the `catch`) and hands an error to `formatToolError` of `src/tool-utils.ts`. What a refusal of Factorial says is made safe earlier, where the error is made (`src/errors.ts`): text from Factorial goes into an error through `quote()`, which takes out credentials.
 
 ```typescript
-async ({ id }) => {
+async args => {
   try {
-    const data = await getData(id);
-    return {
-      content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
-    };
+    switch (args.action) {
+      case 'get': {
+        if (!args.id) return textResponse('Error: id is required');
+        return textResponse(asJson(await getItem(args.id)));
+      }
+    }
   } catch (error) {
-    return {
-      content: [
-        {
-          type: 'text',
-          text: `Error: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        },
-      ],
-      isError: true,
-    };
+    return formatToolError(error);
   }
 };
 ```
 
 ### Pagination Best Practices
 
-All list operations should support pagination:
+`fetchList` reads every page of a list, and `sliceForPagination` cuts the page that was asked for. A filter that Factorial does not apply is applied in between, never on one page alone:
 
 ```typescript
-export async function listItems(options?: {
-  page?: number;
-  limit?: number;
-}): Promise<PaginatedResponse<Item>> {
+export async function listItems(options?: PaginationInput): Promise<PaginatedResponse<Item>> {
   const params = buildPaginationParams(options);
-  const { data, meta } = await fetchPage<Item>(ENDPOINTS.items, { params });
-  return paginateResponse(data, params.page, params.limit, meta?.total, meta?.has_next_page);
+  const items = await fetchList<Item>(ENDPOINTS.items);
+  return sliceForPagination(items, params);
 }
 ```
+
+`fetchPage` reads a single page. Use it only where the endpoint is known to apply `page` and `limit`: some ignore both without an error and answer with everything.
 
 ## License
 
