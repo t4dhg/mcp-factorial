@@ -120,7 +120,11 @@ async function leave(id: Id): Promise<Fact[]> {
     await employee(record.employee_id, record.employee_full_name),
     leaveDays(record),
     {
-      text: quoted(typeName) ?? `leave type ${record.leave_type_id}`,
+      text:
+        quoted(typeName) ??
+        (record.leave_type_id === null
+          ? 'without a leave type'
+          : `leave type ${record.leave_type_id}`),
       is: String(record.leave_type_id),
     },
     record.half_day && `half day (${record.half_day})`,

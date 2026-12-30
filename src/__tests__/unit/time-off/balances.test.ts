@@ -355,7 +355,7 @@ describe('time-off balances and half days', () => {
     const text = await report();
     expect(text).toMatch(/"id":"1",.*"leave_type_name":"Parental leave"/);
     expect(text).toMatch(/"id":"2",.*"leave_type_name":null/);
-    expect(text).toContain('leave_type_name when the type could not be read');
+    expect(text).toContain('leave_type_name when there is no type or it could not be read');
   });
 
   it('names a value it cannot read, and gives the other balances', async () => {

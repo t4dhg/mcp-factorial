@@ -176,4 +176,33 @@ describe('a leave with no end', () => {
     );
     expect(updated).toContain('the leave is of several days, from 2026-03-04 with no end date');
   });
+
+  it('is read when it has no leave type either, and says so before it is changed', async () => {
+    company['/timeoff/leaves'][0].leave_type_id = null;
+    const whole = await timeOff({ action: 'list_leaves' });
+    expect(whole).toContain('Found 2 leaves');
+    expect(whole).toContain('"leave_type_id":null,"leave_type_name":null');
+    expect(whole).not.toContain('No name was found');
+    expect(await timeOff({ action: 'list_leaves', fields: 'compact' })).toContain(
+      '"leave_type_id":null'
+    );
+    expect(await timeOff({ action: 'list_leaves', leave_type_id: 1 })).toContain('Found 1 leaves');
+    company['/timeoff/leaves'][0].approved = null;
+    company['/employees/employees'][1].timeoff_manager_id = '1';
+    clearCache();
+    const waiting = { action: 'list_leaves', pending_for_me: true };
+    expect(await timeOff(waiting)).toContain('"id":"7"');
+    expect(await timeOff({ ...waiting, leave_type_id: 1 })).not.toContain('"id":"7"');
+    company['/timeoff/leaves'][0].approved = true;
+    company['/employees/employees'][1].timeoff_manager_id = '3';
+    clearCache();
+    expect(await attendance({ action: 'gaps' })).toContain('leave 7');
+    const cancel = await timeOff({ action: 'cancel', id: 7 });
+    expect(cancel).toContain('without a leave type');
+    expect(cancel).not.toContain('null');
+    const override = { override_approver: true, override_reason: 'They are away' };
+    const approve = await timeOff({ action: 'approve', id: 7, ...override });
+    expect(approve).toContain('(without a leave type');
+    expect(approve).not.toContain('type null');
+  });
 });

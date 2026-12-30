@@ -302,6 +302,22 @@ describe('the fields of the published reference', () => {
     });
   });
 
+  /** The lists that are compared with their schema when they are read */
+  const compared = /^\/(attendance\/|timeoff\/(leaves|allowance_stats)$)/;
+
+  it('that are not promised are read when they are null', () => {
+    expect(
+      byPath((path, shape) =>
+        Object.keys(shape).filter(
+          field =>
+            compared.test(path) &&
+            answered(path)[field]?.endsWith('?') &&
+            !shape[field].safeParse(null).success
+        )
+      )
+    ).toEqual({});
+  });
+
   it('have no value that a schema refuses', () => {
     expect(
       byPath((path, shape) =>
@@ -322,12 +338,11 @@ describe('the fields of the published reference', () => {
    * without such a field is an error for the whole list.
    */
   it('that an answer cannot be read without are promised, but for those that are known', () => {
-    const read = /^\/(attendance\/|timeoff\/(leaves|allowance_stats)$)/;
     expect(
       byPath((path, shape) =>
         Object.keys(shape).filter(
           field =>
-            read.test(path) &&
+            compared.test(path) &&
             answered(path)[field]?.endsWith('?') &&
             !shape[field].safeParse(undefined).success
         )

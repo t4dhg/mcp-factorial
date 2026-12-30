@@ -337,7 +337,9 @@ export async function checkLeaveApprover(
   const [typeName] = await getLeaveTypeNames([leave]);
   const type = typeName
     ? quotedValue(plainLine(typeName).slice(0, 200))
-    : `leave type ${leave.leave_type_id}`;
+    : leave.leave_type_id === null
+      ? 'without a leave type'
+      : `leave type ${leave.leave_type_id}`;
   const details = [
     leave.half_day && `half day (${plainLine(leave.half_day)})`,
     leave.start_time && `from ${plainLine(leave.start_time)}`,

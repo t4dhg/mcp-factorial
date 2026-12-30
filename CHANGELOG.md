@@ -44,6 +44,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- A leave whose leave type is empty (`null`; Factorial's reference does not promise one) no longer makes every list of leaves, `audit` and `gaps` fail for the people in it.
 - A server that is told to stop while it renews the login between two changes of one call now answers what became of the first, and that the next was not sent. The client got no answer.
 - A prompt answers within a minute also when Factorial does not: it gives the procedure without what was to be read first, the leaves without the balances, or the IDs of a team without the names, and says so. Otherwise the error names what did not come. `attendance_today` took a minute and a half, when most clients have given up. `summarize_team` no longer fails when only the list of employees cannot be read.
 - The procedure of `attendance_today` says that its unattended confirmation is for the logged-in user. It named only the employee in `FACTORIAL_EMPLOYEE_ID`, which a login replaces.

@@ -20,7 +20,8 @@ export const LeaveSchema = z
     company_id: resourceId.nullable().optional(),
     employee_id: resourceId,
     employee_full_name: z.string().nullable().optional(),
-    leave_type_id: resourceId,
+    // The reference does not promise one
+    leave_type_id: resourceId.nullable(),
     leave_type_name: z.string().nullable().optional(),
     start_on: z.string(),
     // Null for a leave with no end yet: some types allow one (`allow_endless`)
