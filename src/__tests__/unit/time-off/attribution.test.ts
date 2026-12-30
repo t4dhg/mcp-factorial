@@ -332,8 +332,8 @@ describe('what a model reads before it acts', () => {
     const { description } = capture();
     // Nine tools carry it, so every word of it is paid for nine times
     expect(description).toContain(
-      "Attribution: a write made with a user login is recorded as that user's. One made with a " +
-        "company API key is under the key's account, not under you, as the answer says: tell the user."
+      "Attribution: a write with a user login is recorded as that user's, one with a company API " +
+        "key under the key's account, not under you, as the answer says: tell the user."
     );
     expect(description).toContain(
       'approve and reject are refused under a company API key unless the operator has set ' +

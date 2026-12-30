@@ -122,8 +122,8 @@ const HOW_TO_FIX =
 
 /** The sentence every write-capable tool description carries */
 export const ATTRIBUTION_RULE =
-  "Attribution: a write made with a user login is recorded as that user's. One made with a company " +
-  "API key is under the key's account, not under you, as the answer says: tell the user.";
+  "Attribution: a write with a user login is recorded as that user's, one with a company API key " +
+  "under the key's account, not under you, as the answer says: tell the user.";
 
 /** Tools with no write action; every other tool gets ATTRIBUTION_RULE */
 export const READ_ONLY_TOOLS: ReadonlySet<string> = new Set([
@@ -221,16 +221,39 @@ function withAttribution(handler: AnyHandler): AnyHandler {
   };
 }
 
+/**
+ * Holds the reads of a resource or a prompt to the login that they began with.
+ * A prompt also says who "you" are and goes on when a read fails, so it is not
+ * given at all when the login is another one at its end.
+ */
+export function withLogin(handler: AnyHandler, compareAtEnd: boolean): AnyHandler {
+  return (...handlerArgs: unknown[]) => {
+    const login = loginAtStart();
+    return callScope.run({ companyWrites: 0, unknownWrites: 0, login }, async () => {
+      const result = await handler(...handlerArgs);
+      const now = compareAtEnd ? loginAtStart() : login;
+      // One that cannot be read is not known to be another
+      if (login !== undefined && now !== undefined && now !== login) throw loginChanged();
+      return result;
+    });
+  };
+}
+
 interface ToolRegistrar {
   // The SDK's own signature is generic per tool; this module only forwards it.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   registerTool: (...registration: any[]) => any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  registerPrompt?: (...registration: any[]) => any;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  registerResource?: (...registration: any[]) => any;
 }
 
 /**
  * Make every tool registered on `server` from now on carry the attribution
  * rule in its description and the attribution notice in its results, and tell
- * the client whether it writes. Call it before the first registerTool.
+ * the client whether it writes. Resources and prompts are held to one login as
+ * tools are. Call it before the first registration.
  */
 export function installAttribution(server: ToolRegistrar): void {
   const register = server.registerTool.bind(server) as (...registration: unknown[]) => unknown;
@@ -245,4 +268,12 @@ export function installAttribution(server: ToolRegistrar): void {
     const annotated = { ...described, annotations: annotationsFor(name) };
     return register(name, annotated, withAttribution(handler));
   };
+  for (const kind of ['registerPrompt', 'registerResource'] as const) {
+    const add = server[kind]?.bind(server) as ((...registration: unknown[]) => unknown) | undefined;
+    if (!add) continue;
+    server[kind] = (...registration: unknown[]) => {
+      const handler = registration.pop() as AnyHandler;
+      return add(...registration, withLogin(handler, kind === 'registerPrompt'));
+    };
+  }
 }

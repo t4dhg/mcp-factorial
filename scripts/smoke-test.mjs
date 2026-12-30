@@ -83,7 +83,10 @@ try {
   const teams = listed.result.tools.find(tool => tool.name === 'factorial_teams');
   assert.equal(teams.inputSchema.properties.employee_ids.maxItems, 1000);
   // A tool that can write says who the write is recorded under; one that cannot does not.
-  assert.match(teams.description, /One made with a company API key is under the key's account/);
+  assert.match(
+    teams.description,
+    /one with a company API key under the key's account, not under you/
+  );
   const discover = listed.result.tools.find(tool => tool.name === 'factorial_discover');
   assert.doesNotMatch(discover.description, /Attribution:/);
   const rejected = await request('tools/call', {

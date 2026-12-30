@@ -47,6 +47,8 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- A prompt that is being read while the login of the server changes gives an error. It could be about one person and hold the records that another login may see. A resource, and the list of employees among the resources, sends nothing more with the other login, as a tool call does.
+- The description of `factorial_attendance` says that `audit` also gives `no_contract_data` for a day of which Factorial says nothing, a weekend included, and that the `Data read` line is in the audit of one person.
 - An `audit` of several people in more than one time zone says once for each zone that today is not over, when it is in the window of all of them. It stood under every person.
 - The answer to one record that is asked for by its ID and does not exist (404) names the address that was asked, so that it is clear which of several IDs is wrong.
 - The preview of a shift or of a clock-in with `date` and `time` is shown again when leave was approved after it, and the one of a clock-in now when a shift was opened after it. The write was sent, and only its answer said so. Where the warning went away in the meantime the token still holds.

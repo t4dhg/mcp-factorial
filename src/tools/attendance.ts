@@ -327,27 +327,26 @@ export function registerAttendanceTool(server: McpServer) {
       title: 'FactorialHR Attendance',
       description:
         'Attendance (registro horario): list, get, create, update and delete shift records; ' +
-        'clock_in and clock_out for live clocking; status says whether somebody is clocked in, and ' +
-        'who you are to this server; gaps and audit to find days that do not ' +
-        'match the contract; log_range and log_days to enter many days at once; list_edit_requests ' +
-        'and create_edit_request for days whose timesheet is already signed off.\n\n' +
+        'clock_in and clock_out: live clocking; status: whether somebody is clocked in, and ' +
+        'who you are to this server; gaps and audit: days that do not match the contract; ' +
+        'log_range and log_days enter many days at once; list_edit_requests ' +
+        'and create_edit_request are for days whose timesheet is already signed off.\n\n' +
         'clock_in and clock_out record the current moment or, given date and time, the declared one. ' +
-        'A declared moment in the future is refused before anything is written, and so is a declared ' +
+        'Refused before anything is written: a declared moment in the future, and a declared ' +
         'clock_out if nothing is open or if it would close a shift before it started or a day or more after.\n\n' +
-        'Bulk writes, writes for another employee and edit requests preview first: the call returns a ' +
-        'plan and a confirmation_token, and nothing is written until the identical call is repeated ' +
-        'with that token within 15 minutes.\n\n' +
-        'audit, gaps and the log_range and log_days previews have a Data read line saying how much of ' +
-        'the window was actually read. audit reports a workday up to today, not on full-day leave, that has no expected hours in ' +
-        'Factorial as no_contract_data: log_range never writes such a day, log_days (explicit dates) can.\n\n' +
+        'Bulk writes, writes for another employee and edit requests preview first: nothing is written ' +
+        'until the identical call is repeated with the confirmation_token of the preview within 15 minutes.\n\n' +
+        'audit of one person, gaps and the log_range and log_days previews say in a Data read line how much of ' +
+        'the window was read. audit gives as no_contract_data a workday up to today, not on full-day leave, ' +
+        'without expected hours in Factorial, and any day up to today that Factorial says nothing of: ' +
+        'log_range never writes such a day, log_days (explicit dates) can.\n\n' +
         "Times are HH:MM on the clock at the person's location, as Factorial shows them; the server " +
         'never converts them.\n\n' +
         'Declared time versus entry time: date, clock_in, clock_out and, for an overnight shift, ' +
         'reference_date are the declared working time, which the attendance sheet and the totals ' +
-        'show. Factorial sets created_at, updated_at, in_source and out_source on the server to ' +
-        'record when and how the record was entered; they are read-only through this API and no ' +
-        'action here can set or change them. A record entered later for a past day correctly shows ' +
-        'both dates.',
+        'show. created_at, updated_at, in_source and out_source say when and how the record was entered: ' +
+        'Factorial sets them, and no action here can set or change them. A record entered later for a past day correctly ' +
+        'shows both dates.',
       inputSchema: {
         action: z
           .enum([

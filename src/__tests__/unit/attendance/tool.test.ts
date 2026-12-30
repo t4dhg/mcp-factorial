@@ -1776,6 +1776,23 @@ describe('tool descriptions', () => {
     expect(description).toContain('no_contract_data');
   });
 
+  // A model has only this text to decide by, so a shorter one has to keep each of these
+  it.each([
+    'who you are to this server',
+    'log_range and log_days enter many days',
+    'for days whose timesheet is already signed off',
+    'Refused before anything is written: a declared moment in the future',
+    'if nothing is open or if it would close a shift before it started or a day or more after',
+    'Bulk writes, writes for another employee and edit requests preview first',
+    'nothing is written until the identical call is repeated',
+    'how much of the window was read',
+    'a workday up to today, not on full-day leave, without expected hours in Factorial, and any day up to today that Factorial says nothing of',
+    'log_range never writes such a day, log_days (explicit dates) can',
+    'A record entered later for a past day correctly shows both dates',
+  ])('says "%s"', fact => {
+    expect(captureConfig().description).toContain(fact);
+  });
+
   it('names every action that takes a range or a clock time', () => {
     const { description, inputSchema } = captureConfig();
     for (const field of ['start_on', 'end_on'] as const) {
@@ -1808,10 +1825,8 @@ describe('tool descriptions', () => {
     const { description } = captureConfig();
     expect(description).toContain('Declared time versus entry time');
     expect(description).toContain(
-      'Factorial sets created_at, updated_at, in_source and out_source on the server'
-    );
-    expect(description).toContain(
-      'read-only through this API and no action here can set or change them'
+      'created_at, updated_at, in_source and out_source say when and how the record was entered: ' +
+        'Factorial sets them, and no action here can set or change them.'
     );
   });
 

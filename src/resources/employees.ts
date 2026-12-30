@@ -7,7 +7,12 @@
  */
 
 import { asJson, onOneLine } from '../tool-utils.js';
-import { ResourceTemplate, type McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import {
+  ResourceTemplate,
+  type ListResourcesCallback,
+  type McpServer,
+} from '@modelcontextprotocol/sdk/server/mcp.js';
+import { withLogin } from '../auth/attribution.js';
 import { debug } from '../config.js';
 import { getEmployee, goneWords, leftUnsaid, listAllEmployees } from '../api/index.js';
 import { withField } from '../api/filtered-list.js';
@@ -126,7 +131,7 @@ export function registerEmployeeResources(server: McpServer) {
   server.registerResource(
     'employee_directory',
     new ResourceTemplate('factorial://employees/{id}', {
-      list: async () => {
+      list: withLogin(async () => {
         let employees: Awaited<ReturnType<typeof listAllEmployees>>;
         try {
           employees = await inTime(listAllEmployees(), LIST_WAIT_MS);
@@ -149,7 +154,7 @@ export function registerEmployeeResources(server: McpServer) {
             };
           }),
         };
-      },
+      }, false) as ListResourcesCallback,
     }),
     {
       description: 'Get detailed information about an employee',
