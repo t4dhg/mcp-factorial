@@ -103,9 +103,10 @@ it('names it after the reason of an error, and leaves another error as it is', a
     clock_out: '18:00',
   });
   expect(clocked.isError).toBe(true);
-  expect(clocked.texts[1]).toMatch(
-    /^Not used, because clock_out does not take it: clock_out, employee\. So employee did not choose whom it is about\. So clock_out did not choose the moment, which is the present one\.$/
-  );
+  expect(clocked.texts).toEqual([
+    'Error: clock_out does not take clock_out, employee. employee would not choose whom it is about. Give one person as employee_id, in a call of their own. ' +
+      'clock_out would not choose the moment: the present one would be recorded. Give a declared moment as date (YYYY-MM-DD) and time (HH:MM), or neither to record the present one. Nothing was written.',
+  ]);
   // A day without a time is refused: nothing is about the present moment
   for (const action of ['clock_in', 'clock_out']) {
     const dated = { action, employee_id: 2, date: '2026-03-02', [action]: '18:00' };
@@ -268,20 +269,39 @@ it('says nothing of a page and limit that are taken as they are, or not taken at
   );
 });
 
-it('says that people who were not taken did not choose whom a write is about', async () => {
-  const segments = [{ clock_in: '09:00', clock_out: '17:00' }];
-  const days = { start_on: '2026-12-01', end_on: '2026-12-01', segments };
-  const { texts } = await call('factorial_attendance', {
-    action: 'log_range',
-    employee_id: 2,
-    employee_ids: [3, 4],
-    ...days,
-  });
-  expect(texts[0]).toBe(
-    'Not used, because log_range does not take it: employee_ids. What follows is the same as without it. ' +
-      'So employee_ids did not choose whom it is about: look at whom it names.'
-  );
-  expect(texts[1]).toContain('Person 2');
+it.each([
+  'create',
+  'update',
+  'delete',
+  'clock_in',
+  'clock_out',
+  'log_range',
+  'log_days',
+  'create_edit_request',
+])('refuses %s of hours when it names people in another way', async action => {
+  const sent = vi.spyOn(globalThis, 'fetch');
+  for (const name of ['employee_ids', 'employeeId', 'employee', 'user_id', 'employee_name']) {
+    for (const more of [{}, { employee_id: 2 }]) {
+      const { texts, isError } = await call('factorial_attendance', {
+        action,
+        [name]: [3, 4],
+        ...more,
+      });
+      expect(isError).toBe(true);
+      expect(texts).toEqual([
+        `Error: ${action} does not take ${name}. ${name} would not choose whom it is about. ` +
+          'Give one person as employee_id, in a call of their own. Nothing was written.',
+      ]);
+    }
+  }
+  expect(sent).not.toHaveBeenCalled();
+  sent.mockRestore();
+});
+
+it('says that people who were not taken did not choose whom an answer is about', async () => {
+  // A read goes on
+  const read = await call('factorial_attendance', { action: 'status', employee_id: 2, user: 3 });
+  expect(read.texts.join(' ')).toContain('So user did not choose whom it is about');
 
   // Also under a name that no action has, where a write would be about the caller
   for (const name of [

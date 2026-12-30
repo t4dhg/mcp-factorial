@@ -47,7 +47,7 @@ function valueFor(action: string, name: string, schema: Property): unknown {
   if (/email/.test(name)) return 'person@example.com';
   if (/clock_out|time_to/.test(name)) return '10:00';
   if (/clock_in|^time/.test(name)) return '09:00';
-  if (/exclude/.test(name)) return '2026-03-03';
+  if (/exclude/.test(name) || name === 'end_on') return '2026-03-03';
   if (/date|_on$|_at$|^from$|^to$|^joined_|^left_/.test(name)) return '2026-03-02';
   if (/dir$/.test(name)) return '/nonexistent/folder';
   return 'Placeholder';
@@ -128,9 +128,9 @@ const WITHOUT_CONFIRMATION: Record<string, string[]> = {
   'factorial_teams update': ['PATCH /teams/teams/7', 'asks'],
   'factorial_time_off approve': ['POST /timeoff/leaves/approve (by the approver)', 'asks'],
   'factorial_time_off cancel': ['asks'],
-  'factorial_time_off create': ['POST /timeoff/leaves'],
+  'factorial_time_off create': ['POST /timeoff/leaves (own record)', 'asks'],
   'factorial_time_off reject': ['asks'],
-  'factorial_time_off update': ['PATCH /timeoff/leaves/7'],
+  'factorial_time_off update': ['PATCH /timeoff/leaves/7 (own record)', 'asks'],
   'factorial_training create': ['POST /trainings/trainings'],
   'factorial_training create_session': ['POST /trainings/sessions'],
   'factorial_training delete': ['asks'],
@@ -188,7 +188,7 @@ beforeAll(async () => {
     const own = String(body.employee_id ?? record.employee_id) === caller ? ' (own record)' : '';
     const decided = caller === approver ? ' (by the approver)' : '';
     const status = body.status ? ` ${JSON.stringify(body.status)}` : '';
-    const note = /shifts/.test(path)
+    const note = /shifts|leaves(\/\d+)?$/.test(path)
       ? own
       : /approve|reject/.test(path)
         ? decided
@@ -223,7 +223,9 @@ function variants(action: string, properties: Record<string, Property>): Argumen
   // One change at a time: a rule can ask because of another one that is given with it
   const alone = Object.keys(plain).map(name => ({ id: plain.id, [name]: plain[name] }));
   // Neither date nor time means now
-  const now = Object.fromEntries(Object.entries(plain).filter(([key]) => !/date|time/.test(key)));
+  const now = Object.fromEntries(
+    Object.entries(plain).filter(([key]) => !/date|time|^clock_/.test(key))
+  );
   return [all, plain, now, ...without, ...alone, ...each];
 }
 
@@ -238,9 +240,14 @@ it('sends only these requests without a confirmation', async () => {
     if (!action?.enum) withoutActions.push(tool.name);
     for (const name of (action?.enum ?? [undefined]) as Array<string | undefined>) {
       const outcomes = new Set<string>();
+      const read = /^(list|get|search|by|status|gaps|audit|download)(_|$)/.test(name ?? 'get');
       for (situation of SITUATIONS) {
         vi.stubEnv('FACTORIAL_EMPLOYEE_ID', situation.caller);
-        for (const args of variants(name ?? '', rest)) {
+        // A write of hours refuses it, whatever else is given
+        const { employee_ids: people, ...given } = rest;
+        const hoursOfOne = tool.name === 'factorial_attendance' && !read;
+        const properties = hoursOfOne || !people ? given : rest;
+        for (const args of variants(name ?? '', properties)) {
           clearCache();
           sent.length = 0;
           const result = await client.callTool({
@@ -253,7 +260,6 @@ it('sends only these requests without a confirmation', async () => {
         }
       }
       const listed = [...outcomes].sort();
-      const read = /^(list|get|search|by|status|gaps|audit|download)(_|$)/.test(name ?? 'get');
       if (listed.length > 0 || !read) found[`${tool.name} ${name}`] = listed;
     }
   }

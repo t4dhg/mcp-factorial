@@ -204,8 +204,8 @@ describe('a leave with no end', () => {
     expect(cancel).toContain('without a leave type');
     expect(cancel).not.toContain('null');
     const override = { override_approver: true, override_reason: 'They are away' };
-    const approve = await timeOff({ action: 'approve', id: 7, ...override });
-    expect(approve).toContain('(without a leave type');
-    expect(approve).not.toContain('type null');
+    const reject = await timeOff({ action: 'reject', id: 7, ...override });
+    expect(reject).toContain('(without a leave type');
+    expect(reject).not.toContain('type null');
   });
 });

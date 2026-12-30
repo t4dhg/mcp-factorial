@@ -72,7 +72,13 @@ describe('a clock-out that ends a break', () => {
         ? standInFetch(company, requests)(input, init)
         : Response.json(shift(after, '18:00'))
     );
-    return callText(await connect(registerAttendanceTool), 'factorial_attendance', args);
+    const client = await connect(registerAttendanceTool);
+    const text = await callText(client, 'factorial_attendance', args);
+    // A record on top of the one that is there asks first
+    const confirmation_token = /confirmation_token: (\S+)/.exec(text)?.[1];
+    return confirmation_token && args.action === 'create'
+      ? callText(client, 'factorial_attendance', { ...args, confirmation_token })
+      : text;
   };
   const declared = { action: 'clock_out', date: DAY, time: '18:00' };
 

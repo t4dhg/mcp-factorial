@@ -17,7 +17,13 @@ import {
   narrowedBy,
   otherStatusNote,
 } from '../tool-utils.js';
-import { createdResponse, noted, requireChange, updateNoted } from './saved.js';
+import {
+  createdResponse,
+  noted,
+  requireChange,
+  requireStartAndEndTime,
+  updateNoted,
+} from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import {
   getUnknownRecordNote,
@@ -80,8 +86,8 @@ export function registerTrainingTool(server: McpServer) {
           .optional()
           .describe('Name of the training or session. Factorial requires one for a session'),
         description: z.string().optional().describe('Description'),
-        starts_on: z.string().optional().describe('Start date (YYYY-MM-DD)'),
-        ends_on: z.string().optional().describe('End date (YYYY-MM-DD)'),
+        starts_on: z.string().optional().describe('Start date (YYYY-MM-DD), also with a time'),
+        ends_on: z.string().optional().describe('End date (YYYY-MM-DD), also with a time'),
         location: z.string().optional().describe('Location'),
         max_attendees: z.number().optional().describe('Not saved: Factorial has no such field'),
         page: z.number().optional().default(1).describe('Page number'),
@@ -164,6 +170,7 @@ export function registerTrainingTool(server: McpServer) {
               location: args.location,
               max_attendees: args.max_attendees,
             };
+            requireStartAndEndTime(asked);
             const note = await recordAlreadyThere('session', {
               training_id: args.training_id,
               name: args.name,
@@ -199,6 +206,7 @@ export function registerTrainingTool(server: McpServer) {
               max_attendees: args.max_attendees,
             };
             requireChange(asked);
+            requireStartAndEndTime(asked);
             const id = args.id;
             return await updateNoted(
               {

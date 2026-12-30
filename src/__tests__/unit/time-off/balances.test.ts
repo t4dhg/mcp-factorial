@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
+  callPreviewed,
   callText,
   connect,
   inventEmployees,
@@ -90,7 +91,7 @@ describe('time-off balances and half days', () => {
   });
 
   const call = async (args: Record<string, unknown>) =>
-    callText(await connect(registerTimeOffTool), 'factorial_time_off', args);
+    callPreviewed(await connect(registerTimeOffTool), 'factorial_time_off', args);
 
   it('gives the balances of the employee asked for, with their names and units', async () => {
     const text = await call({ action: 'list_allowances', employee_id: 2 });
@@ -508,7 +509,7 @@ describe('time-off balances and half days', () => {
     );
     answeredHalf = () => 'end_of_day';
     const update = { action: 'update', id: 1, half_day: 'all_day' };
-    expect(await call({ ...update, start_on: '2026-06-15' })).toContain(
+    expect(await call({ ...update, start_on: '2026-06-15', finish_on: '2026-06-15' })).toContain(
       'updated, but Factorial\'s answer does not show the value given for half_day (all_day: the answer has "end_of_day"): read the leave again.'
     );
     const none = await call(update);
@@ -523,7 +524,10 @@ describe('time-off balances and half days', () => {
   const move = { action: 'update', id: 1, start_on: '2026-06-15', finish_on: '2026-06-15' };
 
   it('does not take a value that the leave held already for a sign that it was saved', async () => {
-    Object.assign(company['/timeoff/leaves'][0], { start_on: '2026-06-15' });
+    Object.assign(company['/timeoff/leaves'][0], {
+      start_on: '2026-06-15',
+      finish_on: '2026-06-18',
+    });
     const update = { action: 'update', id: 1, description: 'Moved' };
     expect(await call({ ...update, start_on: '2026-06-15' })).toMatch(
       /^Error: The update of leave 1 .* new value of description\. /
@@ -572,7 +576,7 @@ describe('time-off balances and half days', () => {
   });
 
   it.each([
-    [{ start_on: '2026-06-15' }, {}, true],
+    [{ start_on: '2026-01-05' }, {}, true],
     [{ finish_on: '2026-06-15' }, {}, true],
     [{ half_day: 'start' }, { half_day: 'beggining_of_day' }, true],
     // The same days as before, or a text only
@@ -583,9 +587,9 @@ describe('time-off balances and half days', () => {
     [{ description: 'New' }, { finish_on: undefined, half_day: undefined }, false],
     [{ description: 'New' }, { finish_on: null }, true],
     // Cancelled: there is nothing to decide
-    [{ start_on: '2026-06-15' }, { deleted_at: '2026-01-05T10:00:00Z' }, false],
+    [{ start_on: '2026-01-05' }, { deleted_at: '2026-01-05T10:00:00Z' }, false],
     // Factorial took the approval away, or there was none: the record says so
-    [{ start_on: '2026-06-15' }, { approved: null }, false],
+    [{ start_on: '2026-01-05' }, { approved: null }, false],
   ])('says that an approval was for the days before: %j %j', async (change, answered, said) => {
     const before = { ...company['/timeoff/leaves'][0], approved: true, description: null };
     Object.assign(company['/timeoff/leaves'][0], before);
@@ -628,10 +632,10 @@ describe('time-off balances and half days', () => {
 
   it('says which day was not saved as it was given', async () => {
     const saved = "Factorial's answer does not show the value given for";
-    expect(await call({ ...create, start_on: '2026-02-30' })).toContain(
-      `Leave created for "Person 2" (employee 2), but ${saved} start_on: read the leave again`
+    expect(await call({ ...create, finish_on: '2026-06-16' })).toContain(
+      `Leave created for "Person 2" (employee 2), but ${saved} finish_on: read the leave again`
     );
-    expect(await call({ ...move, finish_on: '2026-06-31' })).toContain(
+    expect(await call({ ...move, finish_on: '2026-06-30' })).toContain(
       `updated, but ${saved} finish_on: read the leave again. Changed:`
     );
     expect(await call({ ...create, leave_type_id: 9 })).toContain(`${saved} leave_type_id`);
@@ -685,8 +689,6 @@ describe('time-off balances and half days', () => {
     answerWrites(unnamed);
     expect(await call(create)).toContain('Leave created for "Person 2" (employee 2), but');
     expect(await call(move)).toContain('Leave 1 of "Person 2" (employee 2) updated');
-    company['/timeoff/leaves'] = [];
-    expect(await call(move)).toContain('Leave 1 of an employee whom the answer does not name');
   });
 
   it.each(['', ' ', 5, {}])(
@@ -787,46 +789,28 @@ describe('time-off balances and half days', () => {
     expect(text.split('\n')[0]).not.toContain('updated_at');
   });
 
-  it('asks for the leave once', async () => {
-    let reads = 0;
-    const before = globalThis.fetch;
-    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-      if ((init?.method ?? 'GET') !== 'GET' || !url.includes('/leaves/')) return before(url, init);
-      reads++;
-      return new Response('', { status: 503 });
-    });
-    expect(await call(move)).toContain('What it was before could not be read.');
-    expect(reads).toBe(1);
-  });
-
-  it('changes a leave that cannot be read before', async () => {
+  it('changes no leave that cannot be read, since it cannot tell whose it is', async () => {
     company['/timeoff/leaves'] = [];
-    expect(await call(move)).toContain(
-      'Leave 1 of "Person 2" (employee 2) updated. What it was before could not be read.'
-    );
-    // Then any value that the answer shows may be a new one, and none is an error
-    expect(await call({ ...move, description: 'Moved' })).toMatch(
-      /^Leave 1 of .* updated, but .* the value given for description: /
-    );
-    expect(await call({ action: 'update', id: 1, description: 'Moved' })).toMatch(
-      /^Error: The update of leave 1 .* new value of description\. /
-    );
+    const text = await call(move);
+    expect(text).toMatch(/^Error: /);
+    expect(text).not.toContain('confirmation_token');
+    expect(requests.filter(({ method }) => method !== 'GET')).toEqual([]);
   });
 
-  it('does not keep the answer of a write waiting for the leave or the name', async () => {
+  it('does not keep the answer of a write waiting for the name', async () => {
     vi.useFakeTimers();
     try {
       const answer = globalThis.fetch;
       vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-        if ((init?.method ?? 'GET') === 'GET') return new Promise(() => undefined);
+        const reads = (init?.method ?? 'GET') === 'GET';
+        if (reads && url.includes('/leaves/')) return answer(url, init);
+        if (reads) return new Promise(() => undefined);
         const record = (await (await answer(url, init)).json()) as object;
         return Response.json({ ...record, employee_id: '3', employee_full_name: null });
       });
       const updating = call(move);
-      await vi.advanceTimersByTimeAsync(10_000);
-      expect(await updating).toContain(
-        'Leave 1 of employee 3 updated. What it was before could not be read.'
-      );
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await updating).toContain('Leave 1 of employee 3 updated. Changed: ');
     } finally {
       vi.useRealTimers();
     }

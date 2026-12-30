@@ -34,6 +34,7 @@ import {
   notShown,
   readBefore,
   requireChange,
+  requireStartAndEnd,
   updateNoted,
 } from './saved.js';
 import { changeTask, STATUS_AS_SHOWN, taskCreated } from './task-values.js';
@@ -281,6 +282,7 @@ export function registerProjectsTool(server: McpServer) {
               ends_on: args.ends_on,
               status,
             };
+            requireStartAndEnd(asked);
             const note = await recordAlreadyThere('project', asked);
             const record = await noted(
               createProject({
@@ -307,6 +309,7 @@ export function registerProjectsTool(server: McpServer) {
             const { id, name, description, starts_on, ends_on, status } = args;
             const fields = { name, description, starts_on, ends_on };
             requireChange({ ...fields, status });
+            requireStartAndEnd(fields);
             // Before anything is sent, so that a wrong status leaves nothing half done
             if (status !== undefined && !PROJECT_STATUSES.includes(status)) {
               return textResponse('Error: a project status is one of active, closed, draft');
@@ -412,6 +415,7 @@ export function registerProjectsTool(server: McpServer) {
             const status = taskStatus.safeParse(args.status);
             if (!status.success) return textResponse(TASK_STATUS_ERROR);
             const { project_id, name, description, starts_on, ends_on } = args;
+            requireStartAndEnd({ starts_on, ends_on });
             const note = await taskAlreadyThere({ project_id, name });
             const task = createProjectTask({
               project_id,
@@ -446,6 +450,7 @@ export function registerProjectsTool(server: McpServer) {
               project_id,
             };
             requireChange(asked);
+            requireStartAndEnd(asked);
             const { ends_on: due_on, ...changes } = asked;
             const id = args.id;
             return await changeTask(id, asked, () => updateProjectTask(id, { ...changes, due_on }));

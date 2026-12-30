@@ -181,20 +181,23 @@ export function settledState(leave: Pick<Leave, 'approved' | 'deleted_at'>): str
   return was.length === 0 ? '' : `Before this, the leave was ${was.join(' and ')}.`;
 }
 
-/** An override that passed the check and still has to pass the token gate */
-export interface PendingOverride extends ApproverOverride {
+/** A decision that passed the check and still has to pass the token gate */
+export interface PendingDecision {
   /** The employee whose leave it is */
   employeeId: Id;
-  /** Digest of everything the override decides and records */
+  /** Digest of everything it decides and records */
   fingerprint: string;
   /** What the token gate shows before anything is written */
   preview: string;
 }
 
+/** One on a leave that is not routed to the caller */
+export interface PendingOverride extends ApproverOverride, PendingDecision {}
+
 export type ApproverCheck =
   | { allowed: false; message: string }
   /** `before`: when the person is not active or has left, or the leave was cancelled or decided already */
-  | { allowed: true; before: string; override?: PendingOverride };
+  | { allowed: true; before: string; override?: PendingOverride; reversal?: PendingDecision };
 
 export interface ApproverCheckOptions {
   /** override_approver */
@@ -225,8 +228,9 @@ const NOT_KNOWN_HINT =
 /**
  * Decide whether the caller may approve or reject a leave.
  *
- * Reads the leave and its employee afresh. Allowed outright when the
- * employee's approver is the caller. Otherwise refused with the approver
+ * Reads the leave and its employee afresh. Refused when the leave was cancelled
+ * or has this decision already. Allowed when the employee's approver is the caller,
+ * through the token gate when it reverses what was decided before. Otherwise refused with the approver
  * named, unless the caller overrides with a reason, in which case the result
  * carries what the token gate needs.
  */
@@ -289,10 +293,20 @@ export async function checkLeaveApprover(
   const before = [gone && `${employeeName} ${gone}.`, settledState(leave)]
     .filter(Boolean)
     .join(' ');
-  if (callerId !== null && approverId === callerId) return { allowed: true, before };
-
   const employeeLabel = employeeName + (gone && `, who ${gone}`);
   const subject = `leave ${leave.id} of ${employeeLabel}, ${leaveDays(leave)}`;
+  // Nobody has to override anything, or to be the approver, to learn that it is settled
+  const settled = leave.deleted_at
+    ? `was cancelled on ${dayOf(leave.deleted_at)}, so there is nothing to decide`
+    : leave.approved === (action === 'approve')
+      ? `is already ${action === 'approve' ? 'approved' : 'rejected'}`
+      : '';
+  if (settled) {
+    return { allowed: false, message: `Refused: ${subject}, ${settled}. Nothing was written.` };
+  }
+
+  const isApprover = callerId !== null && approverId === callerId;
+  if (isApprover && leave.approved === null) return { allowed: true, before };
   const approverGone = approverId
     ? goneWords(await employeeIfRead(approverId, { fresh: true }))
     : '';
@@ -322,7 +336,7 @@ export async function checkLeaveApprover(
   // mistyped FACTORIAL_EMPLOYEE_ID is reported rather than acted on.
   const callerLabel = label(callerId, await resolveEmployeeName(toId(callerId)));
 
-  if (!options.override) {
+  if (!isApprover && !options.override) {
     if (approverLabel === null) {
       return {
         allowed: false,
@@ -358,13 +372,45 @@ export async function checkLeaveApprover(
     leave.hours_amount_in_cents && `${leave.hours_amount_in_cents / 100} hours`,
     !leave.hours_amount_in_cents && hoursUnsaid(leave) && HOURS_UNSAID,
     leave.description && `note ${quotedValue(leave.description)}`,
-    leave.deleted_at && `CANCELLED on ${dayOf(leave.deleted_at)}`,
     leave.approved === true && 'ALREADY APPROVED',
     leave.approved === false && 'ALREADY REJECTED',
   ]
     .filter(Boolean)
     .map(detail => `, ${detail}`)
     .join('');
+  // Everything the decision writes or records, plus the state it was
+  // previewed against, so a token cannot confirm a different decision.
+  const bound = {
+    action,
+    // A preview made under one credential cannot confirm a write under another.
+    recordedUnder: actor.kind === 'user' ? `employee ${actor.login.employee_id}` : 'company',
+    leaveId: leave.id,
+    employeeId: leave.employee_id,
+    approverId,
+    // Whether either of them left the company, which the preview says
+    gone,
+    approverGone,
+    callerId,
+    approved: leave.approved,
+    start_on: leave.start_on,
+    finish_on: leave.finish_on,
+    leave_type_id: leave.leave_type_id,
+    // Not the name of the type: whether it could be read is not part of the plan
+    details,
+  };
+  if (isApprover) {
+    return {
+      allowed: true,
+      before,
+      reversal: {
+        employeeId: toId(leave.employee_id),
+        preview:
+          `${verb} ${subject} (${type}${details}). This reverses the decision that it has now. ` +
+          `You (${callerLabel}) are its approver.`,
+        fingerprint: payloadFingerprint(bound),
+      },
+    };
+  }
   const preview =
     `${verb} ${subject} (${type}${details}), ` +
     (approverLabel
@@ -386,27 +432,7 @@ export async function checkLeaveApprover(
       reason,
       employeeId: toId(leave.employee_id),
       preview,
-      // Everything the decision writes or records, plus the state it was
-      // previewed against, so a token cannot confirm a different decision.
-      fingerprint: payloadFingerprint({
-        action,
-        // A preview made under one credential cannot confirm a write under another.
-        recordedUnder: actor.kind === 'user' ? `employee ${actor.login.employee_id}` : 'company',
-        leaveId: leave.id,
-        employeeId: leave.employee_id,
-        approverId,
-        // Whether either of them left the company, which the preview says
-        gone,
-        approverGone,
-        callerId,
-        reason,
-        approved: leave.approved,
-        start_on: leave.start_on,
-        finish_on: leave.finish_on,
-        leave_type_id: leave.leave_type_id,
-        // Not the name of the type: whether it could be read is not part of the plan
-        details,
-      }),
+      fingerprint: payloadFingerprint({ ...bound, reason }),
     },
   };
 }

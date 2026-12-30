@@ -47,6 +47,26 @@ function changedPaging(args: Arguments): string {
   return `${changed.join(', and ')}: both are whole numbers from 1, and a page holds at most 100.`;
 }
 
+/** The actions of factorial_attendance that write, for whoever is taken to be meant */
+const WRITES_HOURS =
+  /^(create|update|delete|clock_in|clock_out|log_range|log_days|create_edit_request)$/;
+
+/**
+ * Why a write of hours cannot go on: an argument that it does not take says whom
+ * or when it is about. Without it, the hours of the caller or the present moment
+ * would be recorded.
+ */
+function wrongRecord(action: string, unused: string[], people: string[], times: string[]): string {
+  const why = [
+    people.length > 0 &&
+      `${people.join(' and ')} would not choose whom it is about. Give one person as employee_id, in a call of their own`,
+    times.length > 0 &&
+      `${times.join(' and ')} would not choose the moment: the present one would be recorded. Give a declared moment as date (YYYY-MM-DD) and time (HH:MM), or neither to record the present one`,
+  ].filter(Boolean);
+  if (why.length === 0) return '';
+  return `Error: ${action} does not take ${unused.join(', ')}. ${why.join('. ')}. Nothing was written.`;
+}
+
 const same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b);
 
 function withUnusedNamed(
@@ -70,7 +90,6 @@ function withUnusedNamed(
     if (impossible) return textResponse(`Error: ${impossible}: an ID is a whole number above 0`);
     const tooLarge = idsThat(isRoundedId, Object.fromEntries(used));
     if (tooLarge) return textResponse(`Error: ${tooLarge}: ${ID_TOO_LARGE}.`);
-    const result = await handler(args, ...rest);
     const unused = given
       .filter(
         ([name]) =>
@@ -84,26 +103,24 @@ function withUnusedNamed(
       /^clock_(in|out)$/.test(action) && args.time === undefined && args.date === undefined
         ? unused.filter(name => /^clock_(in|out)$/.test(name))
         : [];
+    if (tool === 'factorial_attendance' && WRITES_HOURS.test(action)) {
+      const wrong = wrongRecord(action, unused, people, times);
+      if (wrong) return textResponse(wrong);
+    }
+    const result = await handler(args, ...rest);
     const named = `Not used, because ${action} does not take it: ${unused.join(', ')}.`;
     const whom =
       people.length > 0 ? ` So ${people.join(' and ')} did not choose whom it is about` : '';
-    const moment =
-      times.length > 0
-        ? ` So ${times.join(' and ')} did not choose the moment, which is the present one.`
-        : '';
     if (result.isError) {
       if (unused.length === 0) return result;
-      // After the reason: a parameter that was spelled otherwise is often why it failed.
-      // No advice on clocking again: the call may have been recorded all the same
-      const text = named + (whom && `${whom}.`) + moment;
+      // After the reason: a parameter that was spelled otherwise is often why it failed
+      const text = named + (whom && `${whom}.`);
       return { ...result, content: [...result.content, { type: 'text', text }] };
     }
     const text = [
       unused.length > 0 &&
         `${named} What follows is the same as without it.` +
-          (whom && `${whom}: look at whom it names.`) +
-          (moment &&
-            `${moment} Another one is given with date and time, and a shift that is already recorded is corrected with update and its id.`),
+          (whom && `${whom}: look at whom it names.`),
       changedPaging({ ...Object.fromEntries(used), action }),
     ]
       .filter(Boolean)

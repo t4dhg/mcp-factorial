@@ -163,7 +163,7 @@ describe('calls that write', () => {
 
   it.each(['update', 'delete'])('%s of a shift waits only for its person', async action => {
     const { id } = await inventShift('3');
-    const change = { action, id, clock_out: '14:00', confirm: true };
+    const change = { action, id, employee_id: 3, clock_out: '14:00', confirm: true };
     const releases: Array<() => void> = [];
     const held = [2, 3].map(person =>
       inTurn(person, () => new Promise<void>(resolve => releases.push(resolve)))

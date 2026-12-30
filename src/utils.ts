@@ -340,6 +340,11 @@ export function isCalendarDate(value: string): boolean {
   return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value;
 }
 
+/** Whether the text is such a day with a time after it, as in 2026-03-02T09:00 or 2026-03-02T09:00:00+01:00 */
+export const isDayWithTime = (value: string): boolean =>
+  /^.{10}T([01]\d|2[0-3]):[0-5]\d(:[0-5]\d(\.\d+)?)?(Z|[+-]\d{2}:\d{2})?$/.test(value) &&
+  isCalendarDate(value.slice(0, 10));
+
 /** The day of a date from Factorial, also when a time follows it; undefined when there is none that can be read */
 export function dayIn(value: string | null | undefined): string | undefined {
   // Typed as text by the reference, and not checked in every record

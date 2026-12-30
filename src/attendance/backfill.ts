@@ -34,6 +34,7 @@ import {
   computeLedger,
   countJudgedDays,
   dayBefore,
+  daysOfWindow,
   enumerateDates,
   expandLeaves,
   hoursOfLeave,
@@ -238,6 +239,8 @@ export async function planBackfill(
   startOn: string,
   endOn: string
 ): Promise<{ plan: BackfillPlan; facts: PlanFacts }> {
+  // Also for single days: a mistyped year among them spans every year between
+  daysOfWindow(startOn, endOn);
   const facts = await gatherFacts(request.employee_id, startOn, endOn, new Date(), { fresh: true });
   return { plan: buildBackfillPlan(request, facts), facts };
 }
@@ -249,11 +252,12 @@ export async function findGaps(
   endOn: string,
   toleranceMinutes?: number
 ): Promise<{ gaps: Gap[]; coverage: FactsCoverage; judged: JudgedDays }> {
+  const dates = daysOfWindow(startOn, endOn);
   const facts = await gatherFacts(employeeId, startOn, endOn);
   return {
     gaps: computeGaps(facts, toleranceMinutes),
     coverage: coverageOf(facts),
-    judged: countJudgedDays(enumerateDates(startOn, endOn), facts),
+    judged: countJudgedDays(dates, facts),
   };
 }
 
@@ -264,9 +268,10 @@ export async function buildLedger(
   endOn: string,
   toleranceMinutes?: number
 ): Promise<{ ledger: LedgerDay[]; coverage: FactsCoverage }> {
+  const dates = daysOfWindow(startOn, endOn);
   const facts = await gatherFacts(employeeId, startOn, endOn);
   return {
-    ledger: computeLedger(enumerateDates(startOn, endOn), facts, toleranceMinutes),
+    ledger: computeLedger(dates, facts, toleranceMinutes),
     coverage: coverageOf(facts),
   };
 }
@@ -303,8 +308,7 @@ export async function buildLedgers(
   endOn: string,
   toleranceMinutes?: number
 ): Promise<{ ledgers: PersonLedger[]; unknown: Id[] }> {
-  [startOn, endOn].forEach(assertDate);
-  const dates = enumerateDates(startOn, endOn);
+  const dates = daysOfWindow(startOn, endOn);
   const now = new Date();
   await getEmployeesTogether(employeeIds);
   const named = await inGroups(employeeIds, async id => {

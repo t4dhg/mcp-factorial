@@ -14,6 +14,7 @@ import openFixture from '../fixtures/open-shifts.json' with { type: 'json' };
 import shiftsFixture from '../fixtures/shifts.json' with { type: 'json' };
 import { server } from '../../tools/index.js';
 import {
+  callPreviewed,
   callAnswered,
   callText,
   listedIds,
@@ -297,7 +298,7 @@ describe('people whose IDs are the same number', () => {
       return Response.json({ ...((await sent.json()) as object), employee_id });
     });
     const args = { action: 'update', id: 2, finish_on: '2026-03-03' };
-    const [heading] = (await callText(client, 'factorial_time_off', args)).split('\n');
+    const [heading] = (await callPreviewed(client, 'factorial_time_off', args)).split('\n');
     expect(heading).toContain(`Leave 2 of ${named} updated`);
   });
 

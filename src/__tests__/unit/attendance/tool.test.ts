@@ -297,13 +297,23 @@ describe('factorial_attendance tool', () => {
     const mine = { date: '2027-01-15', clock_in: '09:00', clock_out: '17:00' };
     const shift = { ...shiftsFixture.data[0], employee_id: '2', date: '2027-01-15' };
 
-    it('are named after a write of the caller, and in the preview for somebody else', async () => {
+    it('are asked about before a write, also of the caller', async () => {
       vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '2');
       routeFetch({});
-      const own = (await call({ action: 'create', ...mine })).content[0].text;
+      const asked = (await call({ action: 'create', ...mine })).content[0].text;
+      expect(asked).toMatch(/^Create shift for/);
+      expect(asked).toContain(AHEAD);
+      expect(posts()).toHaveLength(0);
+      const confirmation_token = TOKEN.exec(asked)?.[1];
+      const own = (await call({ action: 'create', ...mine, confirmation_token })).content[0].text;
       expect(own).toContain('Shift created for');
       expect(own).toContain(AHEAD);
       expect(posts()).toHaveLength(1);
+      // Hours that are over are written at once
+      const past = { ...mine, clock_out: '10:00' };
+      expect((await call({ action: 'create', ...past })).content[0].text).toContain(
+        'Shift created for'
+      );
 
       const other = { action: 'create', employee_id: 3, ...mine };
       const preview = (await call(other)).content[0].text;
@@ -359,8 +369,13 @@ describe('factorial_attendance tool', () => {
       expect(await update({ observations: 'a note' })).not.toMatch(/worked yet/);
       vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '2');
       const own = await update({ clock_out: '17:00' });
-      expect(own).toContain('Shift updated');
+      expect(own).toMatch(/^Update shift 9 of/);
       expect(own).toContain(AHEAD);
+      const confirmation_token = TOKEN.exec(own)?.[1];
+      const done = await update({ clock_out: '17:00', confirmation_token });
+      expect(done).toContain('Shift updated');
+      expect(done).toContain(AHEAD);
+      expect(await update({ observations: 'a note' })).toContain('Shift updated');
     });
 
     it('are not said to be updated when the answer shows none of what was asked', async () => {

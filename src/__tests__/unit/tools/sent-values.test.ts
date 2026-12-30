@@ -29,6 +29,7 @@ interface Property {
 const client = new Client({ name: 'test-client', version: '0.0.0' });
 const schemas: Record<string, Record<string, Property>> = {};
 let openShift: object[] = [];
+let owner = '7';
 let writes: Array<{ method: string; path: string; body: Record<string, unknown> }> = [];
 
 beforeAll(async () => {
@@ -55,7 +56,7 @@ beforeEach(() => {
       : path.includes('leaves')
         ? { ...leaves.data[0], approved: null }
         : { full_name: 'Person', status: 'active' };
-    const record = { ...shape, id, employee_id: '7' };
+    const record = { ...shape, id, employee_id: owner };
     const method = init?.method ?? 'GET';
     if (method !== 'GET') {
       const body = JSON.parse(String(init?.body ?? '{}')) as Record<string, unknown>;
@@ -99,7 +100,9 @@ function valueFor(action: string, name: string, schema: Property, position: numb
   if (schema.type === 'array') return [valueFor(action, name, schema.items ?? {}, position)];
   if (schema.type === 'boolean') return false;
   if (schema.type === 'integer' || schema.type === 'number') return 100 + position;
-  if (/date|_on$|_at$/.test(name)) return `2026-03-${String(position + 1).padStart(2, '0')}`;
+  // An end comes after its start
+  const day = position + (/^(finish|ends|due)/.test(name) ? 10 : 1);
+  if (/date|_on$|_at$/.test(name)) return `2026-03-${String(day).padStart(2, '0')}`;
   if (name === 'status') return action.includes('task') ? 'done' : 'closed';
   return `the ${name}`;
 }
@@ -138,6 +141,9 @@ const ELSEWHERE: Record<string, Record<string, string> | typeof MOVES_NOTHING> =
   'factorial_attendance clock_in': { time: 'clock_in' },
   // The person chooses the open shift that gets the end
   'factorial_attendance clock_out': { time: 'clock_out', employee_id: 'nowhere' },
+  // Compared with the owner of the shift
+  'factorial_attendance update': { employee_id: 'nowhere' },
+  'factorial_attendance delete': { employee_id: 'nowhere' },
   'factorial_locations create': {
     address_line_1: 'address_line_one',
     address_line_2: 'address_line_two',
@@ -250,6 +256,9 @@ it.each(bothSizes)('%s %s sends every argument in its place, with %s', async (to
   );
   const { date, employee_id } = args;
   const open = { ...openShifts.data[0], date, employee_id: String(employee_id) };
+  // A shift is changed only when it is of the person whom the call names
+  owner =
+    tool === 'factorial_attendance' && /^(update|delete)$/.test(action) ? String(employee_id) : '7';
   openShift = action === 'clock_out' ? [{ ...open, clock_in: '08:00' }] : [];
   const run = async (more: Record<string, unknown> = {}) => {
     const { content } = await client.callTool({

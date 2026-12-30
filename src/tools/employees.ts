@@ -10,7 +10,14 @@ import { checkConfirmation } from './shared.js';
 import { aboutTarget, askAboutNew, askedFor, whatItWas } from './targets.js';
 import { displayName } from '../time-off/approver.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
-import { createdResponse, noted, notShown, requireChange, updateNoted } from './saved.js';
+import {
+  createdResponse,
+  noted,
+  notShown,
+  requireChange,
+  requireDays,
+  updateNoted,
+} from './saved.js';
 import { employeeAlreadyThere } from '../already-there.js';
 import { isCalendarDate, monthAndDay, exactValue } from '../utils.js';
 import { formatPaginationInfo } from '../pagination.js';
@@ -207,6 +214,7 @@ export function registerEmployeesTool(server: McpServer) {
                 'Error: first_name, last_name, and email are required for create'
               );
             }
+            requireDays({ birthday_on: args.birthday_on });
             const required = {
               first_name: args.first_name,
               last_name: args.last_name,
@@ -253,6 +261,7 @@ export function registerEmployeesTool(server: McpServer) {
               location_id: args.location_id,
             };
             requireChange(changes);
+            requireDays({ birthday_on: args.birthday_on });
             const id = args.id;
             const which = whoIs('manager_id', args.manager_id, id);
             if (args.email !== undefined || args.manager_id !== undefined) {

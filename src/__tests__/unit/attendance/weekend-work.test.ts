@@ -237,21 +237,19 @@ it.each([
   ['06/01/2027', '2026-3-6', '2026-03-06 ', '2026-03-06..2026-03-09'],
   // A real day, of another year
   ['2025-03-06'],
-])('says that nothing is left out for what is no day of the range: %s', async (...wrong) => {
-  const range = { segments: SEGMENTS };
-  const before = await ask('log_range', range);
+])('refuses to leave out what is no day of the range: %s', async (...wrong) => {
   const exclude_dates = ['2026-03-09', ...wrong];
-  const text = await ask('log_range', { ...range, exclude_dates });
+  const text = await ask('log_range', { segments: SEGMENTS, exclude_dates });
   const named = wrong.map(date => JSON.stringify(date)).join('; ');
   const no = wrong.length > 1 ? 'are no days' : 'is no day';
-  expect(text).toContain(`exclude_dates has ${named}, which ${no} of this range`);
-  expect(text).toContain('excluded by the caller (2026-03-09)');
-  expect(before).not.toContain('exclude_dates has');
-  // The token of a preview without that sentence does not stand for it
-  const token = /confirmation_token: (\S+)/.exec(before)?.[1];
-  const refused = await ask('log_range', { ...range, exclude_dates, confirmation_token: token });
-  expect(refused).toContain('exclude_dates has');
-  expect(refused).not.toContain('Wrote');
+  expect(text).toContain(`Error: exclude_dates has ${named}, which ${no} of this range`);
+  expect(text).toContain('Nothing was written');
+  expect(text).not.toContain('confirmation_token');
+  // Nothing of the days was read either
+  expect(asked.map(({ path }) => path)).not.toContain('/attendance/shifts');
+  const right = await ask('log_range', { segments: SEGMENTS, exclude_dates: ['2026-03-09'] });
+  expect(right).toContain('excluded by the caller (2026-03-09)');
+  expect(right).toContain('confirmation_token');
 });
 
 it('names a bank holiday that log_days would write on, and binds the token to it', async () => {

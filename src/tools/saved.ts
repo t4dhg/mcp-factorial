@@ -8,7 +8,14 @@
 
 import { formatJson, textResponse, type ToolResult } from '../tool-utils.js';
 import { NotFoundError, ValidationError, WriteOutcomeUnknownError } from '../errors.js';
-import { inTime, MISLEADING_CHARACTERS, plainLine } from '../utils.js';
+import {
+  inTime,
+  isCalendarDate,
+  isDayWithTime,
+  MISLEADING_CHARACTERS,
+  plainLine,
+  quotedValue,
+} from '../utils.js';
 
 /** Fields where upper and lower case mean the same */
 const ANY_CASE = new Set(['gender', 'nationality', 'country', 'email']);
@@ -92,6 +99,64 @@ export function requireChange(asked: Record<string, Value>): void {
   if (Object.values(asked).every(value => value === undefined)) {
     throw new Error(`nothing to update. Give at least one of: ${Object.keys(asked).join(', ')}`);
   }
+}
+
+/**
+ * Refuse a write with a day that does not exist or is in another form, which
+ * Factorial can take for another day, and one of a period that ends before it starts
+ */
+export function requireDays(
+  given: Record<string, string | null | undefined>,
+  period?: { from: string; to: string; start?: string | null; finish?: string | null }
+): void {
+  for (const [name, value] of Object.entries(given)) {
+    if (value !== undefined && value !== null && !isCalendarDate(value))
+      throw new Error(
+        `${name} ${quotedValue(value)} is not a real day in the form YYYY-MM-DD. Nothing was written.`
+      );
+  }
+  if (!period) return;
+  const { from, to, start, finish } = period;
+  if (start && finish && finish < start)
+    throw new Error(
+      `${to} ${finish} is before ${from} ${start}: check the dates. Nothing was written.`
+    );
+}
+
+/** The same for a write with `starts_on` and `ends_on` */
+export function requireStartAndEnd(asked: { starts_on?: string; ends_on?: string }): void {
+  const { starts_on, ends_on } = asked;
+  const period = { from: 'starts_on', to: 'ends_on', start: starts_on, finish: ends_on };
+  requireDays({ starts_on, ends_on }, period);
+}
+
+/** The same for a training session, which can have a time as well */
+export function requireStartAndEndTime(asked: { starts_on?: string; ends_on?: string }): void {
+  const day = (value?: string) => (value && isDayWithTime(value) ? value.slice(0, 10) : value);
+  const { starts_on, ends_on } = asked;
+  requireStartAndEnd({ starts_on: day(starts_on), ends_on: day(ends_on) });
+  // A day alone, or a time that does not say of which place, is not a moment to compare
+  const [start, finish] = [starts_on, ends_on].map(value =>
+    value && /T.*(Z|[+-]\d{2}:\d{2})$/.test(value) ? Date.parse(value) : NaN
+  );
+  if (finish < start)
+    throw new Error(
+      `ends_on ${ends_on} is before starts_on ${starts_on}: check the times. Nothing was written.`
+    );
+}
+
+/**
+ * The end that an update leaves out is the one that the record has. Only a plain day
+ * counts: a moment in UTC can be on another day than the one that was meant.
+ */
+function requireOrder(before: object | null, asked: Save['asked'], fields: Save['recordField']) {
+  if (asked.starts_on === undefined && asked.ends_on === undefined) return;
+  const day = (name: 'starts_on' | 'ends_on'): string | undefined => {
+    const value =
+      asked[name] ?? (before as Record<string, unknown> | null)?.[fields?.[name] ?? name];
+    return typeof value === 'string' && isCalendarDate(value) ? value : undefined;
+  };
+  requireStartAndEnd({ starts_on: day('starts_on'), ends_on: day('ends_on') });
 }
 
 /**
@@ -218,6 +283,7 @@ export async function updateNoted(
   more: { which?: Promise<string>; names?: Promise<Save['names']> } = {}
 ): Promise<ToolResult> {
   const [before, about, names] = await Promise.all([readBefore(read), more.which, more.names]);
+  requireOrder(before, save.asked, save.recordField);
   const say = (replaced: string) => (about ? `${about} ${replaced}` : replaced);
   const replaced = say(replacedBy(before, save));
   const record = await noted(ofRead(save.what, before, write(replaced)), () => replaced);

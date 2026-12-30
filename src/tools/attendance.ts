@@ -68,7 +68,8 @@ import { employmentNote } from '../attendance/employment.js';
 import { clockOf, type LocalClock } from '../attendance/zone.js';
 import {
   declaredMoment,
-  enumerateDates,
+  daysOfWindow,
+  firstFew,
   formatPlanPreview,
   hours,
   keptTime,
@@ -222,6 +223,15 @@ async function requestedShift(
   return { line: `${line}.`, bound: boundShift(shift), now: shift };
 }
 
+/** The refusal of a change to a shift that is not of the person whom the call names, or nothing */
+function ofAnother(named: Id | undefined, shift: Shift, owner: string): string {
+  if (named === undefined || toId(shift.employee_id) === named) return '';
+  return (
+    `Error: shift ${shift.id} belongs to ${owner} (${shift.employee_id}), not to employee ${named}. ` +
+    'Nothing was written. Check the shift ID, or leave employee_id out if the shift is the right one.'
+  );
+}
+
 /** What a shift can hold beside its day and its times, as the tool's parameters name it */
 interface ShiftDetails {
   reference_date?: string;
@@ -363,7 +373,9 @@ export function registerAttendanceTool(server: McpServer) {
         id: idParam.optional().describe('Shift ID (get, update, delete)'),
         employee_id: idParam
           .optional()
-          .describe('Employee ID. Defaults to you: the logged-in user, or FACTORIAL_EMPLOYEE_ID'),
+          .describe(
+            'Employee ID. Defaults to you: the logged-in user, or FACTORIAL_EMPLOYEE_ID. update, delete: only checked against the owner of the shift'
+          ),
         employee_ids: inputArray(idParam)
           .optional()
           .describe(
@@ -644,13 +656,8 @@ export function registerAttendanceTool(server: McpServer) {
               clockOf(employeeId, arrived),
               employmentNote(employeeId, first, last, { fresh: true }),
             ]);
-            const note = [
-              notWorkedYet(clock, arrived, { ...input, date: args.date }),
-              employment,
-              onLeave,
-              overMidnight(args.date, input),
-              there,
-            ]
+            const early = notWorkedYet(clock, arrived, { ...input, date: args.date });
+            const note = [early, employment, onLeave, overMidnight(args.date, input), there]
               .map(text => text && `\n\n${text}`)
               .join('');
             const gate = requireTargetConfirmation({
@@ -662,6 +669,8 @@ export function registerAttendanceTool(server: McpServer) {
               warnings: seen,
               preview: `Create shift for ${name} (${employeeId}) on ${args.date} ${args.clock_in ?? '?'}-${args.clock_out ?? 'open'}${detailLines(details)}${note}`,
               token: args.confirmation_token,
+              // Hours that have not come yet, and a second record of the same hours
+              always: early !== '' || there !== '',
             });
             if (!gate.proceed) return textResponse(gate.message);
             const shift = await createShift(input);
@@ -676,6 +685,8 @@ export function registerAttendanceTool(server: McpServer) {
             const existing = await getShift(args.id);
             const employeeId = toId(existing.employee_id);
             const name = await resolveEmployeeName(employeeId);
+            const notTheirs = ofAnother(args.employee_id, existing, name);
+            if (notTheirs) return textResponse(notTheirs);
             const input = {
               date: args.date,
               clock_in: args.clock_in,
@@ -707,8 +718,9 @@ export function registerAttendanceTool(server: McpServer) {
               (moved ?? input.reference_date) &&
                 employmentNote(employeeId, first, last, { fresh: true }),
             ]);
+            const early = clock ? notWorkedYet(clock, arrived, then) : '';
             const ahead = [
-              clock && notWorkedYet(clock, arrived, then),
+              early,
               employment,
               onLeave,
               (clock_in ?? clock_out) && overMidnight(then.date, then),
@@ -740,6 +752,7 @@ export function registerAttendanceTool(server: McpServer) {
               readsWhatIsThere: true,
               preview: `Update shift ${args.id} of ${name} (${employeeId}), currently ${shiftRecord(existing)}: ${changes}${ahead}${stays}`,
               token: args.confirmation_token,
+              always: early !== '',
             });
             if (!gate.proceed) return textResponse(gate.message);
             // One's own shift is changed without a preview, so this is where it is seen
@@ -767,6 +780,13 @@ export function registerAttendanceTool(server: McpServer) {
 
           case 'delete': {
             if (!args.id) return textResponse('Error: id is required');
+            if (args.employee_id !== undefined) {
+              // Before the question, which a wrong person must not get
+              const asked = await getShift(args.id);
+              const owner = await resolveEmployeeName(toId(asked.employee_id));
+              const notTheirs = ofAnother(args.employee_id, asked, owner);
+              if (notTheirs) return textResponse(notTheirs);
+            }
             const check = checkConfirmation('delete_shift', args.confirm, args.id);
             if (check.needsConfirmation) {
               return textResponse(await aboutTarget('delete_shift', args.id, check.message));
@@ -967,8 +987,9 @@ export function registerAttendanceTool(server: McpServer) {
                 (closesNow && `\n${closesNow}`) +
                 note,
               token: args.confirmation_token,
-              // With several open, the caller has to see which one this closes
-              always: severalOpen,
+              // With several open, the caller has to see which one this closes; a declared
+              // clock-in on top of another shift would be a second record of the same hours
+              always: severalOpen || (args.action === 'clock_in' && there !== ''),
             });
             if (!gate.proceed) return textResponse(gate.message);
 
@@ -1287,10 +1308,18 @@ export function registerAttendanceTool(server: McpServer) {
                   'Error: start_on, end_on (YYYY-MM-DD) and segments ([{clock_in, clock_out}]) are required'
                 );
               }
+              const dates = daysOfWindow(args.start_on, args.end_on);
+              const outside = (args.exclude_dates ?? []).filter(date => !dates.includes(date));
+              if (outside.length > 0) {
+                return textResponse(
+                  `Error: exclude_dates has ${firstFew(outside.map(date => quotedValue(date)))}, which ${outside.length === 1 ? 'is no day' : 'are no days'} of this ` +
+                    'range, so nothing would be left out for that. Nothing was written. Give every day to leave out as YYYY-MM-DD, or ask which one is meant.'
+                );
+              }
               request = {
                 mode: 'range',
                 employee_id: employeeId,
-                dates: enumerateDates(args.start_on, args.end_on),
+                dates,
                 segments: args.segments,
                 skip_leave: args.skip_leave,
                 jitter_minutes: args.jitter_minutes,

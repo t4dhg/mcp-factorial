@@ -330,8 +330,6 @@ export interface BackfillPlan {
   onLeave: Array<{ date: string; cover: LeaveCover; hours: string[] }>;
   /** Written days that are a bank holiday, which only log_days writes on */
   holidays: string[];
-  /** Entries of exclude_dates that are no day of the range, so that nothing is left out for them */
-  notExcluded: string[];
   totals: { days: number; records: number; minutes: number };
 }
 
@@ -451,6 +449,23 @@ export function declaredMoment(date: string, time: string): Date {
   const minutes = parseHHMM(time);
   const [year, month, day] = date.split('-').map(Number);
   return new Date(year, month - 1, day, Math.floor(minutes / 60), minutes % 60, 0, 0);
+}
+
+/** The most days that one call reads or plans: five years, more than the hours of anybody have to be kept */
+const MOST_DAYS = 5 * 366;
+
+/** Every date of a window that somebody asked for. A mistyped year would make it hundreds of thousands */
+export function daysOfWindow(start: string, end: string): string[] {
+  assertDate(start);
+  assertDate(end);
+  const days = (Date.parse(end) - Date.parse(start)) / 86_400_000 + 1;
+  if (days > MOST_DAYS) {
+    throw new Error(
+      `${start} to ${end} is ${days} days, and one call takes at most ${MOST_DAYS}, which is five years. ` +
+        'Nothing was read or written. Check the years, or ask for a part at a time.'
+    );
+  }
+  return enumerateDates(start, end);
 }
 
 /** Every date from start to end inclusive */
@@ -607,7 +622,7 @@ export function expandLeaves(leaves: LeaveLike[], until: string): Map<string, Le
 }
 
 /** The first few of a list, and how many more there are */
-const firstFew = (all: string[]): string =>
+export const firstFew = (all: string[]): string =>
   all.slice(0, 5).join('; ') + (all.length > 5 ? `; and ${all.length - 5} more` : '');
 
 /**
@@ -1165,8 +1180,6 @@ export function buildBackfillPlan(request: PlanRequest, facts: PlanFacts): Backf
   const holidays = [...writtenDates]
     .filter(date => facts.days.get(date)?.day_type === 'bank_holiday')
     .sort();
-  const asked = request.mode === 'range' ? request : undefined;
-  const notExcluded = (asked?.exclude_dates ?? []).filter(date => !asked?.dates.includes(date));
 
   const { today, time = '24:00', zone = 'the zone of the machine running the server' } = facts;
 
@@ -1177,7 +1190,6 @@ export function buildBackfillPlan(request: PlanRequest, facts: PlanFacts): Backf
     unlikeContract,
     onLeave,
     holidays,
-    notExcluded,
     // A later day is skipped above. Not in the fingerprint: with time, this only gets shorter
     ahead: {
       records: writes.filter(write => write.date === today && write.clock_out > time),
@@ -1213,14 +1225,12 @@ export function planFingerprint(
     counted = [],
     onLeave,
     holidays = [],
-    notExcluded = [],
     openBefore,
     unplaced,
     said = [],
   }: Pick<BackfillPlan, 'alongside' | 'onLeave' | 'openBefore' | 'unplaced'> & {
     counted?: BackfillPlan['counted'];
     holidays?: string[];
-    notExcluded?: string[];
     /** What the preview says of the person and the days, such as a last day */
     said?: (string | undefined)[];
   } = {
@@ -1236,7 +1246,6 @@ export function planFingerprint(
     ...counted.map(day => `${day.date} counts ${day.tracked}`),
     ...onLeave.map(day => `${day.date} is on leave ${[day.cover, ...day.hours].join(', ')}`),
     ...holidays.map(date => `${date} is a holiday`),
-    ...notExcluded.map(date => `${date} leaves nothing out`),
     ...openBefore.map(shift => `${shift.date} ${shift.clock_in} is open`).sort(),
     ...unplaced.map(shift => `${timesOf(shift)} is not placed`).sort(),
     ...said.filter(Boolean),
@@ -1494,12 +1503,6 @@ export function formatPlanPreview(
   );
   if (request.mode === 'range') {
     lines.push(`  ${request.segments.map(s => `${s.clock_in}-${s.clock_out}`).join(' and ')}`);
-  }
-  if (plan.notExcluded.length > 0) {
-    lines.push(
-      `  exclude_dates has ${firstFew(plan.notExcluded.map(date => quotedValue(date)))}, which ${plan.notExcluded.length === 1 ? 'is no day' : 'are no days'} of this ` +
-        'range, so NOTHING IS LEFT OUT for that. Give every day to leave out as YYYY-MM-DD, or ask which one is meant.'
-    );
   }
   if (observations) {
     lines.push(`  Note on every record: "${observations}"`);

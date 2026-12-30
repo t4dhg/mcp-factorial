@@ -48,7 +48,10 @@ beforeEach(() => {
   sent = [];
   held = undefined;
   heldNew = undefined;
-  leaves = [leave('1'), leave('2', { employee_id: '3', employee_full_name: 'Person 3' })];
+  leaves = [
+    leave('1', { employee_id: '1', employee_full_name: 'Person 1' }),
+    leave('2', { employee_id: '3', employee_full_name: 'Person 3' }),
+  ];
   const people = inventEmployees(3).map(person => ({ ...person, timeoff_manager_id: '1' }));
   const read = standInFetch({
     '/employees/employees': people,
@@ -90,7 +93,17 @@ const together = async (...calls: Array<Record<string, unknown>>) => {
     const question = await callText(client, 'factorial_time_off', { ...args, confirm: undefined });
     expect(question).toContain('`confirm: true`');
   }
-  return Promise.all(calls.map(args => callText(client, 'factorial_time_off', args)));
+  const ready: Array<Record<string, unknown>> = [];
+  for (const args of calls) {
+    if (args.action !== 'create') ready.push(args);
+    else {
+      const preview = await callText(client, 'factorial_time_off', args);
+      const [, confirmation_token] = /confirmation_token: (\S+)/.exec(preview) ?? [];
+      expect(confirmation_token).toBeDefined();
+      ready.push({ ...args, confirmation_token });
+    }
+  }
+  return Promise.all(ready.map(args => callText(client, 'factorial_time_off', args)));
 };
 const create = (employee_id: number) => ({
   action: 'create',
@@ -100,20 +113,23 @@ const create = (employee_id: number) => ({
   finish_on: '2026-07-01',
 });
 
-it('names the leave that a call sent at the same time has made', async () => {
+it('creates no second leave when the same call is confirmed twice at the same time', async () => {
   const [first, second] = await together(create(2), create(2));
   expect(first).not.toContain('already');
+  expect(second).toContain('Something is there now that the preview did not show');
   expect(second).toContain('There is already a leave at that time: leave 3');
+  expect(sent).toEqual(['create for 2']);
 });
 
-it('says what a decision sent at the same time made of the leave', async () => {
+it('asks before it reverses a decision that was sent at the same time', async () => {
   const [approved, rejected] = await together(
     { action: 'approve', id: 1 },
     { action: 'reject', id: 1, confirm: true }
   );
   expect(approved).not.toContain('Before this');
-  expect(rejected).toContain('Before this, the leave was already approved.');
-  expect(sent).toEqual(['approve 1', 'reject 1']);
+  expect(rejected).toContain('ALREADY APPROVED');
+  expect(rejected).toContain('This reverses the decision that it has now');
+  expect(sent).toEqual(['approve 1']);
 });
 
 it('says so for a change too, and goes on after one that failed', async () => {
@@ -130,7 +146,7 @@ it('waits for no other leave, no other person and no attendance', async () => {
   held = new Promise(resolve => (release = resolve));
   const waiting = together(
     { action: 'approve', id: 1 },
-    { action: 'update', id: 1, half_day: 'start' }
+    { action: 'update', id: 1, description: 'x' }
   );
   await vi.waitFor(() => expect(sent).toEqual(['approve 1']));
   const others = await together({ action: 'approve', id: 2 }, create(3), create(2), {
@@ -163,7 +179,8 @@ it('lets a cancellation wait for a decision on the same leave', async () => {
 
 it('lets a creation wait for one of the same person only', async () => {
   heldNew = new Promise(resolve => (release = resolve));
-  const waiting = together(create(2), create(2));
+  const later = { start_on: '2026-08-03', finish_on: '2026-08-03' };
+  const waiting = together(create(2), { ...create(2), ...later });
   await vi.waitFor(() => expect(sent).toEqual(['create for 2']));
   await together(create(3));
   expect(sent).toEqual(['create for 2', 'create for 3']);

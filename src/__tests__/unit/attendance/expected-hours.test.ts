@@ -286,17 +286,17 @@ describe('clocking', () => {
   });
 
   it.each(['clock_in', 'clock_out'])(
-    '%s says that such a parameter chose no moment',
+    '%s records nothing when such a parameter was to choose the moment',
     async action => {
       const text = await attendance({ action, [action]: '18:00' });
-      expect(text).toContain(
-        `So ${action} did not choose the moment, which is the present one. Another one is given with date and time`
+      expect(text).toBe(
+        `Error: ${action} does not take ${action}. ${action} would not choose the moment: the present one would be recorded. ` +
+          'Give a declared moment as date (YYYY-MM-DD) and time (HH:MM), or neither to record the present one. Nothing was written.'
       );
-      expect(text).toContain('corrected with update and its id');
       const declared = { action, date: '2026-03-03', time: '18:00', [action]: '18:00' };
       const other = await attendance(declared);
       expect(other).toContain(`does not take it: ${action}`);
-      expect(other).not.toContain('did not choose the moment');
+      expect(other).not.toContain('choose the moment');
       expect(await attendance({ action: 'status', [action]: '18:00' })).not.toContain('the moment');
     }
   );

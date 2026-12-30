@@ -599,7 +599,7 @@ describe('a leave decided for another approver', () => {
     ['start in the other form', { start_time: '2000-01-01T10:00:00Z' }, ', from 10:00'],
     ['length', { hours_amount_in_cents: 450 }, '4.5 hours'],
     ['note', { description: 'Moved' }, 'note "Moved"'],
-    ['state', { deleted_at: '2026-03-30T08:00:00Z' }, 'CANCELLED on 2026-03-30'],
+    ['state', { approved: false }, 'ALREADY REJECTED'],
   ])('another %s after the preview is shown before it is sent', async (_name, change, shown) => {
     const { preview, answer } = await decided(() => Object.assign(leave, change));
     expect(preview).toContain('("Holidays", half day (beggining_of_day))');

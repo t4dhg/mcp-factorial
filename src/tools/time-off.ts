@@ -5,6 +5,9 @@
  * time-off approver. checkLeaveApprover (src/time-off/approver.ts) refuses a
  * leave routed to anyone else, and its one exception, deciding on another
  * approver's behalf, goes through the token gate requireTargetConfirmation.
+ * A decision that reverses the one before goes through it too, and so does a new
+ * or changed leave of another person, one on days that already have a leave, and new
+ * days for an approved one.
  * checkConfirmation('reject_leave') remains the static policy gate on reject.
  */
 
@@ -15,7 +18,15 @@ import { checkConfirmation, notDays } from './shared.js';
 import { idParam, inputArray } from '../schemas/shared.js';
 import { forgetQuestion } from './questions.js';
 import { aboutTarget, whatItWas } from './targets.js';
-import { noted, nothingNew, notShown, notUpdated, ofRead, requireChange } from './saved.js';
+import {
+  noted,
+  nothingNew,
+  notShown,
+  notUpdated,
+  ofRead,
+  requireChange,
+  requireDays,
+} from './saved.js';
 import {
   halfDayIn,
   inTime,
@@ -60,9 +71,13 @@ import {
   getUnknownRecordNote,
 } from '../api/index.js';
 import { halfDayAsked, leaveAlreadyThere } from '../already-there.js';
-import { resolveEmployeeName, ownEmployeeHint } from '../attendance/identity.js';
+import {
+  isConfiguredIdentity,
+  resolveEmployeeName,
+  ownEmployeeHint,
+} from '../attendance/identity.js';
 import { hoursOf, hoursUnsaid } from '../attendance/planner.js';
-import { requireTargetConfirmation } from '../attendance/gate.js';
+import { payloadFingerprint, requireTargetConfirmation } from '../attendance/gate.js';
 import { loginUnusedNote } from '../config.js';
 import {
   checkLeaveApprover,
@@ -186,11 +201,11 @@ function leaveRows(given: Array<ReturnType<typeof leaveRow>>, compact: boolean):
 }
 
 /**
- * The preview was of a decision for somebody else, and since then the caller
- * became the approver. The leave may have changed as well.
+ * The preview was of a decision for somebody else, or of one that reversed another,
+ * and since then the caller became the approver or the leave is pending again.
  */
 const TOKEN_OF_AN_OVERRIDE =
-  'You are the approver of this leave, so there is no override for this confirmation_token to ' +
+  'You are the approver of this leave and it is pending, so there is nothing for this confirmation_token to ' +
   'confirm. Nothing was written. Read the leave with get_leave, because it can have changed since ' +
   'the preview, and decide it without confirmation_token, override_approver and override_reason.';
 
@@ -314,8 +329,6 @@ async function daysToCheck(
   // Another way to write a day cannot be compared as text
   const day = (value?: string | null) => (value && isCalendarDate(value) ? value : undefined);
   const [start, finish] = [day(start_on), day(finish_on)];
-  if (start && finish && finish < start)
-    remarks.push(`It ends on ${finish}, before it starts on ${start}: check the dates.`);
   if (
     half_day &&
     half_day !== 'all_day' &&
@@ -344,6 +357,23 @@ async function daysToCheck(
   return remarks.join(' ');
 }
 
+/** Days and part of the day of a leave that is asked for, for its preview */
+const askedDays = (days: { start_on: string; finish_on: string | null; half_day?: string }) =>
+  leaveDays(days) +
+  (days.half_day && days.half_day !== 'all_day' ? `, half a day (${days.half_day})` : '');
+
+/** What the type of a leave is called, for its preview */
+async function typeOf(id: Id): Promise<string> {
+  const [name] = await inTime(
+    getLeaveTypeNames([{ leave_type_id: String(id), leave_type_name: null }]),
+    EXTRA_READ_MS
+  ).catch(() => [null]);
+  return name ? quotedValue(name) : `leave type ${id}`;
+}
+
+/** Read before the first question: it has to answer while the client still waits */
+const READ_FIRST = { timeout: 10_000, noRetry: true };
+
 type LeaveValues = Pick<
   Parameters<typeof createLeave>[0],
   'start_on' | 'finish_on' | 'half_day' | 'description'
@@ -367,8 +397,7 @@ function unsaved(leave: Leave, { half_day, ...asked }: Partial<LeaveValues>): st
 }
 
 /** What an update changed, so that a wrong one is seen */
-function changesSince(before: Leave | null, after: Leave): string {
-  if (!before) return 'What it was before could not be read.';
+function changesSince(before: Leave, after: Leave): string {
   const [old, now] = [before, after] as Array<Record<string, unknown>>;
   const changed = Object.keys(now)
     .filter(field => field !== 'updated_at')
@@ -577,7 +606,7 @@ export function registerTimeOffTool(server: McpServer) {
           .string()
           .optional()
           .describe(
-            'Token from an override_approver preview; repeat the same arguments with it to execute'
+            'Token from the preview that a call returned; repeat the same arguments with it to execute'
           ),
       },
     },
@@ -802,7 +831,12 @@ export function registerTimeOffTool(server: McpServer) {
                 `Error: employee_id, leave_type_id, start_on, and finish_on are required.${ownEmployeeHint(args.employee_id)}`
               );
             }
-            const found = await Promise.all([
+            requireDays(
+              { start_on: args.start_on, finish_on: args.finish_on },
+              { from: 'start_on', to: 'finish_on', start: args.start_on, finish: args.finish_on }
+            );
+            const whose = await personOf(args.employee_id);
+            const [onTop, remarks] = await Promise.all([
               leaveAlreadyThere({
                 employee_id: args.employee_id,
                 start_on: args.start_on,
@@ -815,36 +849,40 @@ export function registerTimeOffTool(server: McpServer) {
                 half_day: args.half_day,
               }),
             ]);
-            const there = found.filter(Boolean).join(' ');
-            const leave = await noted(
-              createLeave({
-                employee_id: args.employee_id,
-                leave_type_id: args.leave_type_id,
-                start_on: args.start_on,
-                finish_on: args.finish_on,
-                half_day: args.half_day,
-                description: args.description,
-              }),
-              () => there
-            );
-            const { employee_id, leave_type_id, start_on, finish_on, half_day, description } = args;
+            const there = [onTop, remarks].filter(Boolean).join(' ');
+            const input = {
+              employee_id: args.employee_id,
+              leave_type_id: args.leave_type_id,
+              start_on: args.start_on,
+              finish_on: args.finish_on,
+              half_day: args.half_day,
+              description: args.description,
+            };
+            const gate = requireTargetConfirmation({
+              operation: 'create_leave',
+              employeeId: args.employee_id,
+              // A second leave on the same days is most often the first one sent again
+              always: onTop !== '',
+              fingerprint: payloadFingerprint(input),
+              warnings: [onTop, remarks].filter(Boolean),
+              preview:
+                `Create a leave for ${whose}: ${await typeOf(args.leave_type_id)}, ${askedDays(input)}` +
+                `${args.description === undefined ? '' : `, note ${quotedValue(args.description)}`}.${there && ` ${there}`}`,
+              token: args.confirmation_token,
+              entityType: 'leave',
+            });
+            if (!gate.proceed) return textResponse(gate.message);
+            const leave = await noted(createLeave(input), () => there);
             // The type promises a record, and an answer can come without one
             if (!(leave as Leave | undefined)?.id) {
               return textResponse(
-                `Factorial accepted the new leave for ${await personOf(employee_id)}, but its answer does not show it. ` +
+                `Factorial accepted the new leave for ${whose}, but its answer does not show it. ` +
                   `Do not create it again: look at the list of leaves.${there ? ` ${there}` : ''}\n\n${asJson(leave ?? null)}`
               );
             }
-            const unsaved = unsavedNote(leave, {
-              employee_id,
-              leave_type_id,
-              start_on,
-              finish_on,
-              half_day,
-              description,
-            });
+            const unsaved = unsavedNote(leave, input);
             const person = await personOf(
-              leave.employee_id ?? employee_id,
+              leave.employee_id ?? args.employee_id,
               leave.employee_full_name
             );
             return textResponse(
@@ -861,12 +899,102 @@ export function registerTimeOffTool(server: McpServer) {
               description: args.description,
             };
             requireChange(changes);
-            // Only for the answer: a leave that cannot be read is changed all the same
-            const before = await inTime(
-              getLeave(args.id, { timeout: EXTRA_READ_MS, noRetry: true }),
-              EXTRA_READ_MS
-            ).catch(() => null);
-            const state = before && settledState(before);
+            // Whose it is decides whether to ask, so one that cannot be read is not changed
+            const before = await getLeave(args.id, READ_FIRST).catch((error: unknown) => {
+              const why = error instanceof Error ? error.message : String(error);
+              throw new Error(
+                `Leave ${args.id} could not be read, so nothing was changed. ${why}`,
+                {
+                  cause: error,
+                }
+              );
+            });
+            const state = settledState(before);
+            const wanted = {
+              start_on: args.start_on ?? dayIn(before.start_on) ?? before.start_on,
+              finish_on:
+                args.finish_on ??
+                (before.finish_on === null ? null : (dayIn(before.finish_on) ?? before.finish_on)),
+              half_day: args.half_day ?? halfDayAsked(before.half_day),
+            };
+            requireDays(
+              { start_on: args.start_on, finish_on: args.finish_on },
+              {
+                from: 'start_on',
+                to: 'finish_on',
+                start: wanted.start_on,
+                finish: wanted.finish_on,
+              }
+            );
+            const owner = toId(before.employee_id);
+            const moves =
+              (args.start_on !== undefined && args.start_on !== dayIn(before.start_on)) ||
+              (args.finish_on !== undefined && args.finish_on !== dayIn(before.finish_on)) ||
+              !hasHalfDay(before, args.half_day);
+            const daysMove = before.approved === true && !before.deleted_at && moves;
+            const [remarks, onTop] = await Promise.all([
+              moves || args.confirmation_token || !isConfiguredIdentity(owner)
+                ? daysToCheck(owner, wanted)
+                : '',
+              moves
+                ? leaveAlreadyThere(
+                    { employee_id: owner, ...wanted, finish_on: wanted.finish_on ?? '9999-12-31' },
+                    args.id
+                  )
+                : '',
+            ]);
+            // Your own is also asked about on days that have a leave, as a new one is
+            const always = daysMove || onTop !== '';
+            const asks = always || args.confirmation_token || !isConfiguredIdentity(owner);
+            const warnings = [remarks, onTop].filter(Boolean);
+            const { employee_id, leave_type_id, start_on, finish_on, half_day, description } =
+              before;
+            const { start_time, hours_amount_in_cents } = before;
+            const some = hoursOf(before);
+            const gate = requireTargetConfirmation({
+              operation: 'update_leave',
+              employeeId: owner,
+              always,
+              fingerprint: payloadFingerprint({
+                id: args.id,
+                changes,
+                // One that changed since the preview is shown first
+                shown: {
+                  employee_id,
+                  leave_type_id,
+                  start_on,
+                  finish_on,
+                  half_day,
+                  description,
+                  start_time,
+                  hours_amount_in_cents,
+                },
+                state,
+              }),
+              warnings,
+              preview: !asks
+                ? ''
+                : `Change leave ${args.id} of ${await personOf(owner, before.employee_full_name)}, ${leave_type_id ? await typeOf(leave_type_id) : 'without a type'}, ${leaveDays(before)}` +
+                  `${some.hours ? `, ${some.hours} hours from ${plainLine(some.start_time ?? '')}` : ''}` +
+                  `${half_day ? `, half a day (${plainLine(half_day)})` : ''}: ` +
+                  Object.entries(changes)
+                    .filter(([, value]) => value !== undefined)
+                    .map(
+                      ([name, value]) =>
+                        `${name} from ${quotedValue(before[name as keyof typeof changes])} to ${quotedValue(value)}`
+                    )
+                    .join('; ') +
+                  '.' +
+                  (state && ` ${state}`) +
+                  (daysMove
+                    ? ' That was for the days it has now: its approver should know of the new ones.'
+                    : '') +
+                  warnings.map(text => ` ${text}`).join(''),
+              token: args.confirmation_token,
+              entityType: 'leave',
+              previewOperation: 'update',
+            });
+            if (!gate.proceed) return textResponse(gate.message);
             const leave = await saying(
               state,
               ofRead('Leave', before, updateLeave(args.id, changes))
@@ -877,14 +1005,14 @@ export function registerTimeOffTool(server: McpServer) {
                   `Read it with get_leave before you report the change or try again.${state ? ` ${state}` : ''}\n\n${asJson(leave ?? null)}`
               );
             }
-            const employeeId = leave.employee_id ?? before?.employee_id;
+            const employeeId = leave.employee_id ?? before.employee_id;
             // The name from before belongs to the employee from before
-            const samePerson = String(employeeId) === String(before?.employee_id);
+            const samePerson = String(employeeId) === String(before.employee_id);
             const newDays = args.start_on || args.finish_on || args.half_day;
             const [person, check, there] = await Promise.all([
               personOf(
                 employeeId,
-                textIn(leave.employee_full_name) || (samePerson ? before?.employee_full_name : null)
+                textIn(leave.employee_full_name) || (samePerson ? before.employee_full_name : null)
               ),
               newDays ? daysToCheck(employeeId, leave) : '',
               // One without an end shares a day with every later leave
@@ -903,20 +1031,16 @@ export function registerTimeOffTool(server: McpServer) {
             const missing = unsaved(leave, changes);
             // The text of half_day goes on with what the record has
             const names = (list: string[]) => list.map(text => text.split(' ')[0]);
-            const differed = before
-              ? unsaved(before, changes)
-              : Object.entries(changes).flatMap(([name, value]) =>
-                  value === undefined ? [] : name
-                );
+            const differed = unsaved(before, changes);
             if (nothingNew(names(missing), names(differed))) {
               const since = [changesSince(before, leave), state].filter(Boolean).join(' ');
               throw notUpdated(`leave ${args.id} of ${person}`, missing, since);
             }
             // Nobody decided on the days it has now. One that the answer lacks says nothing.
             const differs = (name: 'start_on' | 'finish_on') =>
-              leave[name] !== undefined && dayIn(before?.[name]) !== dayIn(leave[name]);
+              leave[name] !== undefined && dayIn(before[name]) !== dayIn(leave[name]);
             const moved =
-              before?.approved === true &&
+              before.approved === true &&
               leave.approved === true &&
               !(before.deleted_at ?? leave.deleted_at) &&
               (differs('start_on') ||
@@ -948,12 +1072,13 @@ export function registerTimeOffTool(server: McpServer) {
               reason: args.override_reason,
             });
             if (!check.allowed) return refusalResponse(check.message);
-            if (check.override) {
+            const asked = check.override ?? check.reversal;
+            if (asked) {
               const gate = requireTargetConfirmation({
                 operation: 'approve_leave',
-                employeeId: check.override.employeeId,
-                fingerprint: check.override.fingerprint,
-                preview: check.override.preview,
+                employeeId: asked.employeeId,
+                fingerprint: asked.fingerprint,
+                preview: asked.preview,
                 readsWhatIsThere: true,
                 token: args.confirmation_token,
                 always: true,
@@ -983,13 +1108,14 @@ export function registerTimeOffTool(server: McpServer) {
               reason: args.override_reason,
             });
             if (!routing.allowed) return refusalResponse(routing.message);
-            if (routing.override) {
+            const asked = routing.override ?? routing.reversal;
+            if (asked) {
               // The token is the stronger confirmation, so it stands in for confirm: true.
               const gate = requireTargetConfirmation({
                 operation: 'reject_leave',
-                employeeId: routing.override.employeeId,
-                fingerprint: routing.override.fingerprint,
-                preview: routing.override.preview,
+                employeeId: asked.employeeId,
+                fingerprint: asked.fingerprint,
+                preview: asked.preview,
                 readsWhatIsThere: true,
                 token: args.confirmation_token,
                 always: true,

@@ -613,51 +613,81 @@ describe('approve', () => {
   });
 
   it.each([
-    [{ deleted_at: '2026-12-20T10:00:00Z' }, 'cancelled on 2026-12-20'],
-    [{ approved: true }, 'already approved'],
-    [{ approved: false }, 'already rejected'],
-    [
-      { approved: false, deleted_at: '2026-12-20T10:00:00Z' },
-      'cancelled on 2026-12-20 and already rejected',
-    ],
-  ])('says what the leave was before the decision when it was %j', async (state, was) => {
-    leaves = leaves.map(l => (l.id === '13' ? l : { ...l, ...state }) as typeof l);
+    ['approve', { approved: true }, 'is already approved'],
+    ['reject', { approved: false }, 'is already rejected'],
+    ['approve', { deleted_at: '2026-12-20T10:00:00Z' }, 'was cancelled on 2026-12-20'],
+    ['reject', { deleted_at: '2026-12-20T10:00:00Z' }, 'was cancelled on 2026-12-20'],
+    ['approve', { approved: false, deleted_at: '2026-12-20' }, 'was cancelled on 2026-12-20'],
+  ])('does not %s a leave that is %j', async (action, state, why) => {
+    leaves = leaves.map(l => ({ ...l, ...state }) as typeof l);
+    const { handler } = capture();
+    const override = { override_approver: true, override_reason: 'Asked to' };
+    for (const args of [{ id: 11 }, { id: 12 }, { id: 12, ...override }]) {
+      const refused = await handler({ action, confirm: true, ...args });
+      expect(refused.isError).toBe(true);
+      expect(refused.content[0].text).toMatch(/^Refused: leave 1[12] of /);
+      expect(refused.content[0].text).toContain(`, 2026-02-04 to 2026-02-06, ${why}`);
+      expect(refused.content[0].text).toContain('Nothing was written.');
+    }
+    expect(decisions()).toEqual([]);
+  });
+
+  it.each([
+    ['approve', { approved: false }, 'already rejected'],
+    ['reject', { approved: true }, 'already approved'],
+  ])('shows a preview before it can %s a leave that is %j', async (action, state, was) => {
+    leaves = leaves.map(l => ({ ...l, ...state }) as typeof l);
     const { handler } = capture();
     const said = `Before this, the leave was ${was}.`;
-    for (const action of ['approve', 'reject']) {
-      const text = (await handler({ action, id: 11, confirm: true })).content[0].text;
-      expect(text.split('\n\n')[0]).toBe(
-        `Leave ${action === 'approve' ? 'approved' : 'rejected'}. ${said}`
-      );
-      decisionAnswer = {};
-      const unknown = (await handler({ action, id: 11, confirm: true })).content[0].text;
-      expect(unknown.split('\n\n')[0]).toContain(said);
-      decisionAnswer = { id: '99', approved: true };
-      const elsewhere = await handler({ action, id: 11, confirm: true });
-      expect(elsewhere.isError).toBe(true);
-      expect(elsewhere.content[0].text).toContain(`. ${said}`);
-      decisionAnswer = undefined;
-      for (const status of [500, 422]) {
-        decisionStatus = status;
-        const failed = await handler({ action, id: 11, confirm: true });
-        expect(failed.isError).toBe(true);
-        expect(failed.content[0].text).toMatch(/[^.]\. Before this, the leave was /);
-      }
-      decisionStatus = 200;
-      if (action === 'approve') {
-        needsAnotherApproval = true;
-        const waiting = (await handler({ action, id: 11 })).content[0].text;
-        expect(waiting.split('\n\n')[0]).toMatch(/still pending.*Before this, the leave was /);
-        needsAnotherApproval = false;
-      }
-
-      const other = { action, id: 12, override_approver: true, override_reason: 'Asked to' };
-      const preview = (await handler(other)).content[0].text;
-      for (const part of was.split(' and ')) expect(preview.toLowerCase()).toContain(part);
-      const token = TOKEN.exec(preview)![1];
-      const done = (await handler({ ...other, confirmation_token: token })).content[0].text;
-      expect(done.split('\n\n')[0]).toContain(said);
+    const override = { override_approver: true, override_reason: 'Asked to' };
+    const decide = async (args: Record<string, unknown>) => {
+      const sent = decisions().length;
+      const preview = (await handler({ action, confirm: true, ...args })).content[0].text;
+      expect(preview).toContain(was.toUpperCase());
+      expect(decisions()).toHaveLength(sent);
+      const [, confirmation_token] = TOKEN.exec(preview)!;
+      const answer = await handler({ action, ...args, confirmation_token });
+      expect(decisions()).toHaveLength(sent + 1);
+      return { preview, answer, text: answer.content[0].text };
+    };
+    const { preview, text } = await decide({ id: 11 });
+    expect(preview).toContain('This reverses the decision that it has now.');
+    expect(preview).toMatch(/You \(.*employee 2\)?.*\) are its approver\./);
+    const done = `Leave ${action === 'approve' ? 'approved' : 'rejected'}`;
+    expect(text.split('\n\n')[0]).toBe(`${done}. ${said}`);
+    leaves = leaves.map(l => ({ ...l, ...state }) as typeof l);
+    decisionAnswer = {};
+    expect((await decide({ id: 11 })).text.split('\n\n')[0]).toContain(said);
+    decisionAnswer = { id: '99', approved: true };
+    const elsewhere = await decide({ id: 11 });
+    expect(elsewhere.answer.isError).toBe(true);
+    expect(elsewhere.text).toContain(`. ${said}`);
+    decisionAnswer = undefined;
+    for (const status of [500, 422]) {
+      decisionStatus = status;
+      const failed = await decide({ id: 11 });
+      expect(failed.answer.isError).toBe(true);
+      expect(failed.text).toMatch(/[^.]\. Before this, the leave was /);
     }
+    decisionStatus = 200;
+    expect((await decide({ id: 12, ...override })).text.split('\n\n')[0]).toContain(said);
+  });
+
+  it('does not take the token of a reversal once the leave is another', async () => {
+    const change = (more: object) => (leaves = leaves.map(l => ({ ...l, ...more }) as typeof l));
+    change({ approved: true });
+    const { handler } = capture();
+    const token = async () =>
+      TOKEN.exec((await handler({ action: 'reject', id: 11 })).content[0].text)![1];
+    const first = await token();
+    change({ finish_on: '2026-02-09' });
+    const moved = await handler({ action: 'reject', id: 11, confirmation_token: first });
+    expect(moved.content[0].text).toContain('The plan changed');
+    const second = await token();
+    change({ approved: null });
+    const pending = await handler({ action: 'reject', id: 11, confirmation_token: second });
+    expect(pending.content[0].text).toContain('there is nothing for this confirmation_token');
+    expect(decisions()).toEqual([]);
   });
 
   it('takes only a day from the moment of a cancellation', async () => {
@@ -665,9 +695,8 @@ describe('approve', () => {
     leaves = leaves.map(l => (l.id === '11' ? { ...l, deleted_at } : l) as typeof l);
     const { handler } = capture();
     const text = (await handler({ action: 'approve', id: 11 })).content[0].text;
-    expect(text.split('\n\n')[0]).toBe(
-      'Leave approved. Before this, the leave was cancelled on an unknown day.'
-    );
+    expect(text).toContain('was cancelled on an unknown day, so there is nothing to decide');
+    expect(text).not.toContain('OK. Approved');
   });
 
   it('says nothing about a leave that was waiting', async () => {

@@ -5,6 +5,7 @@ import { registerAttendanceTool } from '../../../tools/attendance.js';
 import { registerEmployeesTool } from '../../../tools/employees.js';
 import { registerTimeOffTool } from '../../../tools/time-off.js';
 import {
+  callPreviewed,
   callAnswered,
   callText,
   connect,
@@ -91,7 +92,7 @@ const createShift = (more: Record<string, unknown> = {}) =>
     ...more,
   });
 const createLeave = (more: Record<string, unknown> = {}) =>
-  callText(client, 'factorial_time_off', {
+  callPreviewed(client, 'factorial_time_off', {
     action: 'create',
     employee_id: 2,
     leave_type_id: 1,
@@ -184,6 +185,16 @@ it('names the leaves that share a day with a new one', async () => {
 it('says so when the same leave is created a second time', async () => {
   expect(await createLeave()).toMatch(/^Leave created for "Person 2" \(employee 2\):/);
   expect(await createLeave()).toContain('There is already a leave at that time: leave 90,');
+  // Also one's own, which is created without a preview while nothing is there
+  vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '2');
+  const later = { start_on: '2026-06-01', finish_on: '2026-06-02' };
+  const own = { action: 'create', employee_id: 2, leave_type_id: 1, ...later };
+  expect(await callText(client, 'factorial_time_off', own)).toMatch(/^Leave created/);
+  const again = await callText(client, 'factorial_time_off', own);
+  expect(again).toMatch(
+    /^Create a leave for "Person 2" \(employee 2\): .*, 2026-06-01 to 2026-06-02\. There is already a leave at that time/
+  );
+  expect(records[LEAVES]).toHaveLength(3);
 });
 
 it.each([
@@ -327,7 +338,8 @@ it('waits five seconds and one request for each read, then writes', async () => 
   vi.useFakeTimers();
   try {
     const leaveText = createLeave();
-    await vi.advanceTimersByTimeAsync(5000);
+    // Five for the preview, and five for the call that confirms it
+    await vi.advanceTimersByTimeAsync(10_000);
     expect(await leaveText).toMatch(
       /^Leave created.*could not be read: look at the list of leaves/
     );
@@ -335,8 +347,8 @@ it('waits five seconds and one request for each read, then writes', async () => 
     await vi.advanceTimersByTimeAsync(5000);
     expect(await shiftText).toContain('could not be read: look at the list of shifts');
     await vi.advanceTimersByTimeAsync(60_000);
-    // One for the new leave, and two for the shift: the other shifts and the leave of its day
-    expect(reads).toBe(3);
+    // One for each call of the new leave, and two for the shift: the other shifts and the leave of its day
+    expect(reads).toBe(4);
   } finally {
     vi.useRealTimers();
   }
@@ -355,15 +367,31 @@ it('does not repeat a read that failed', async () => {
     return Promise.resolve(Response.json({}, { status: 503 }));
   });
   expect(await createLeave()).toMatch(/^Leave created.*could not be read/);
-  expect(reads).toBe(1);
+  // One for the preview, and one for the call that confirms it
+  expect(reads).toBe(2);
   expect(await createShift()).toContain('could not be read');
   expect(shiftReads).toBe(1);
 });
 
-it('says so when the dates of a leave are not written as dates', async () => {
-  records[LEAVES].push(leave('1', '2026-03-03', '2026-03-03'));
-  expect(await createLeave({ start_on: '2026-3-3' })).toContain('could not be read');
-  expect(await createLeave({ finish_on: '2026-3-5' })).toContain('could not be read');
+it.each([
+  [{ start_on: '2026-3-3' }, 'start_on "2026-3-3" is not a real day in the form YYYY-MM-DD'],
+  [{ finish_on: '05/03/2026' }, 'finish_on "05/03/2026" is not a real day'],
+  [{ finish_on: '2026-02-30' }, 'finish_on "2026-02-30" is not a real day'],
+  [{ start_on: 'next\nMonday' }, 'start_on "next Monday" is not a real day'],
+  [{ start_on: '2026-03-09' }, 'finish_on 2026-03-05 is before start_on 2026-03-09'],
+])('refuses a new or changed leave with %j', async (days, why) => {
+  records[LEAVES] = [leave('5', '2026-03-03', '2026-03-05')];
+  const change = { action: 'update', id: 5, ...days };
+  for (const text of [
+    await createLeave(days),
+    await callText(client, 'factorial_time_off', change),
+  ]) {
+    expect(text).toMatch(/^Error: /);
+    expect(text).toContain(why);
+    expect(text).toContain('Nothing was written.');
+    expect(text).not.toContain('confirmation_token');
+  }
+  expect(requests.filter(({ method }) => method !== 'GET')).toEqual([]);
 });
 
 it('writes and says so when what is there cannot be read', async () => {
@@ -398,7 +426,7 @@ const savesChanges = () => {
 
 describe('a leave that is moved', () => {
   const update = (more: Record<string, unknown>) =>
-    callText(client, 'factorial_time_off', { action: 'update', id: 5, ...more });
+    callPreviewed(client, 'factorial_time_off', { action: 'update', id: 5, ...more });
   beforeEach(() => {
     savesChanges();
     records[LEAVES] = [
@@ -1153,13 +1181,8 @@ it('keeps the times of a shift that is there on one line', async () => {
 
 describe('the days of a leave that is written', () => {
   const person = () => records['/employees/employees'][1];
-  const backwards = 'It ends on 2026-03-05, before it starts on 2026-03-09: check the dates.';
   const past =
     'The last day of this person at the company is 2026-03-04, and the leave goes past it';
-
-  it('says when a new one ends before it starts', async () => {
-    expect(await createLeave({ start_on: '2026-03-09' })).toContain(backwards);
-  });
 
   it('says when half a day is set for several days, new or changed, and not for one day', async () => {
     const several =
@@ -1179,11 +1202,11 @@ describe('the days of a leave that is written', () => {
         : read(input, init)
     );
     const change = { action: 'update', id: 5, half_day: 'finish' };
-    expect(await callText(client, 'factorial_time_off', change)).toContain(several);
+    expect(await callPreviewed(client, 'factorial_time_off', change)).toContain(several);
     // Half a day that was there before, and only the last day moves
     records[LEAVES] = [{ ...leave('5', '2026-03-03', '2026-03-03'), half_day: 'end_of_day' }];
     const longer = { action: 'update', id: 5, finish_on: '2026-03-05' };
-    expect(await callText(client, 'factorial_time_off', longer)).toContain(several);
+    expect(await callPreviewed(client, 'factorial_time_off', longer)).toContain(several);
   });
 
   it('says when a new one goes past the last day of the person, and not when it ends by then', async () => {
@@ -1209,18 +1232,15 @@ describe('the days of a leave that is written', () => {
     expect(await createLeave()).toContain('This person is not active in Factorial');
   });
 
-  it.each([
-    [{ start_on: '2026-3-9', finish_on: '2026-03-10' }, '2026-12-31'],
-    [{ start_on: '31/03/2026', finish_on: '02/04/2026' }, '2026-12-31'],
-    [{ start_on: '2026-3-2', finish_on: '2026-3-3' }, '2026-03-04'],
-    [{}, 'until\nfurther notice'],
-    [{}, '0'],
-  ])('compares nothing that is not written as a day: %j, last day %j', async (days, last) => {
-    person().terminated_on = last;
-    const text = await createLeave(days);
-    expect(text).toMatch(/^Leave created for /);
-    expect(text).not.toMatch(/before it starts|last day of this person/);
-  });
+  it.each([['until\nfurther notice'], ['0']])(
+    'compares nothing with a last day that is not written as a day: %j',
+    async last => {
+      person().terminated_on = last;
+      const text = await createLeave();
+      expect(text).toMatch(/^Leave created for /);
+      expect(text).not.toContain('last day of this person');
+    }
+  );
 
   it('does not call a person inactive when Factorial does not say it', async () => {
     const unsaid = 'Whether this person still works there is not in the answer of Factorial.';
@@ -1238,14 +1258,10 @@ describe('the days of a leave that is written', () => {
     expect(await createLeave()).not.toContain(unsaid);
   });
 
-  it('goes by the start when only that is past the last day', async () => {
-    person().terminated_on = '2026-03-04';
-    expect(await createLeave({ start_on: '2026-03-09', finish_on: 'later' })).toContain(past);
-  });
-
   it('says nothing of a leave that is right', async () => {
-    expect(await createLeave()).not.toContain('check');
-    expect(await createLeave()).not.toContain('not active');
+    const text = await createLeave();
+    expect(text).not.toContain('check');
+    expect(text).not.toContain('not active');
   });
 
   it('writes the leave also when the person cannot be read', async () => {
@@ -1260,7 +1276,8 @@ describe('the days of a leave that is written', () => {
     vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
       init?.method === 'POST' ? Promise.resolve(Response.json({})) : read(input, init)
     );
-    expect(await createLeave({ start_on: '2026-03-09' })).toContain(backwards);
+    person().terminated_on = '2026-03-04';
+    expect(await createLeave()).toContain(past);
   });
 
   it('says both of a change of the dates, and not of another one', async () => {
@@ -1274,10 +1291,10 @@ describe('the days of a leave that is written', () => {
         : read(input, init)
     );
     const update = (more: Record<string, unknown>) =>
-      callText(client, 'factorial_time_off', { action: 'update', id: 5, ...more });
+      callPreviewed(client, 'factorial_time_off', { action: 'update', id: 5, ...more });
     person().terminated_on = '2026-03-04';
-    const text = await update({ start_on: '2026-03-09' });
-    expect(text).toContain(backwards);
+    const text = await update({ finish_on: '2026-03-06', half_day: 'start' });
+    expect(text).toContain('check that half a day is meant');
     expect(text).toContain(past);
     records[LEAVES] = [leave('5', '2026-03-03', '2026-03-04')];
     expect(await update({ finish_on: '2026-03-05' })).toContain(past);
@@ -1297,7 +1314,7 @@ describe('a change that is not found, of a record that was just read', () => {
     );
   });
   const updateLeave = () =>
-    callText(client, 'factorial_time_off', { action: 'update', id: 5, description: 'New' });
+    callPreviewed(client, 'factorial_time_off', { action: 'update', id: 5, description: 'New' });
 
   it('does not blame the ID of a leave', async () => {
     const text = await updateLeave();
@@ -1306,11 +1323,12 @@ describe('a change that is not found, of a record that was just read', () => {
     expect(text).not.toContain('may not exist');
   });
 
-  it('still says that a leave may not exist when it was not read', async () => {
+  it('changes no leave that cannot be read', async () => {
     broken = [LEAVES];
     const text = await updateLeave();
-    expect(text).toContain('may not exist');
+    expect(text).toMatch(/^Error: /);
     expect(text).not.toContain('is right');
+    expect(requests.filter(({ method }) => method !== 'GET')).toEqual([]);
   });
 
   it('does not blame the ID of a shift', async () => {

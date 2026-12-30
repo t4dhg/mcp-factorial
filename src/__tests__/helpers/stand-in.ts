@@ -117,6 +117,20 @@ export async function callAnswered(
   return question.includes('`confirm: true`') ? callText(client, name, args) : question;
 }
 
+/**
+ * Call an action and, when it answers with a preview, once more with the token of
+ * that preview, as a client does after the person has said yes
+ */
+export async function callPreviewed(
+  client: Client,
+  name: string,
+  args: Record<string, unknown>
+): Promise<string> {
+  const answer = await callText(client, name, args);
+  const token = /confirmation_token: (\S+)/.exec(answer)?.[1];
+  return token ? callText(client, name, { ...args, confirmation_token: token }) : answer;
+}
+
 /** The JSON array printed after the heading of a list answer */
 export function listedIds(text: string): string[] {
   const [list] = /^\[(\]|[^]*?\n\])/m.exec(text) ?? [];
