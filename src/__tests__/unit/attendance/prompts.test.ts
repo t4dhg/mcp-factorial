@@ -419,6 +419,28 @@ describe('attendance prompts', () => {
     expect(out).toMatch(/Write nothing/);
   });
 
+  it('says that something was read before only when it was, in each prompt', async () => {
+    vi.stubEnv('FACTORIAL_MAX_RETRIES', '1');
+    const args: Record<string, Record<string, string>> = {
+      attendance_fill: { segments: '09:00-13:00' },
+      attendance_today: { segments: '09:00-13:00' },
+      attendance_reconcile: { known_absences: 'none' },
+      attendance_fill_days: { days: '[{"date":"2026-03-02","segments":"09:00-13:00"}]' },
+    };
+    for (const name of PROMPT_NAMES) {
+      clearCache();
+      routeFetch();
+      const read = text(await prompts.get(name)!.handler(args[name] ?? {}));
+      expect(read, name).toMatch(/already been (run|read) for you:\n\n/);
+      expect(read, name).not.toContain('could not pre-read');
+      clearCache();
+      routeFetch([], true);
+      const failed = text(await prompts.get(name)!.handler(args[name] ?? {}));
+      expect(failed, name).toContain('The server could not pre-read');
+      expect(failed, name).not.toMatch(/already been/);
+    }
+  });
+
   it('fails clearly when no employee can be resolved', async () => {
     vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '');
     ({ prompts } = capture());

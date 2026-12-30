@@ -189,6 +189,35 @@ describe('factorial_attendance tool', () => {
     expect(half).toMatch(/^Not a day that exists, YYYY-MM-DD: start_on\. .*\n\nFound 1 shift /);
   });
 
+  it('list says that a range is the wrong way round, and nothing about one day', async () => {
+    routeFetch({ shifts: [] });
+    const list = async (start_on: string, end_on: string) =>
+      (await call({ action: 'list', start_on, end_on })).content[0].text as string;
+    expect(await list('2026-12-31', '2026-12-01')).toMatch(
+      /^start_on 2026-12-31 is after end_on 2026-12-01, so no day is between them: .*\n\nFound 0 shifts /
+    );
+    expect(await list('2026-12-01', '2026-12-01')).toMatch(/^Found 0 shifts /);
+    expect(await list('2026-12-31', '2026-02-30')).toMatch(/^Not a day .*\n\nFound 0 shifts /);
+  });
+
+  it('says which part of a clock time counts wherever the raw one is shown', async () => {
+    const shift = { ...shiftsFixture.data[0], clock_in: '2000-01-01T09:00:00.000Z' };
+    const note =
+      "clock_in and clock_out are the clock time at the person's location: of 2000-01-01T09:00:00Z only 09:00 counts, not the date and not the Z.";
+    for (const args of [{}, { fields: 'compact' }]) {
+      routeFetch({ shifts: [shift] });
+      const { text } = (await call({ action: 'list', ids: [Number(shift.id)], ...args }))
+        .content[0];
+      expect(text).toContain('T09:00:00.000Z"');
+      expect(text).toContain(note);
+      expect(text).not.toContain('HH:MM');
+    }
+    mockFetch.mockImplementation(async () => ({ ok: true, status: 200, json: async () => shift }));
+    const { text } = (await call({ action: 'get', id: Number(shift.id) })).content[0];
+    expect(text).toContain('T09:00:00.000Z"');
+    expect(text).toContain(note);
+  });
+
   it('list without a configured identity is company-wide and says so', async () => {
     routeFetch({ shifts: [shiftsFixture.data[0]] });
     const result = await call({ action: 'list', start_on: '2026-12-01', end_on: '2026-12-31' });

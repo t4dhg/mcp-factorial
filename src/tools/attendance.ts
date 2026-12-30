@@ -52,7 +52,7 @@ import {
   CreateEditTimesheetRequestInputSchema,
   type Shift,
 } from '../schemas.js';
-import { plainLine, quotedValue, toId, type Id } from '../utils.js';
+import { isCalendarDate, plainLine, quotedValue, toId, type Id } from '../utils.js';
 import { clockOf } from '../attendance/zone.js';
 import {
   declaredMoment,
@@ -152,6 +152,10 @@ function shiftLine(shift: {
 
 /** A break is in the list with its minutes, and without this they read as worked */
 const aBreak = (shift: Shift) => shift.workable === false && { workable: false };
+
+/** Factorial writes a clock time as 2000-01-01T09:00:00Z, which reads like an instant in UTC */
+const CLOCK_NOTE =
+  "clock_in and clock_out are the clock time at the person's location: of 2000-01-01T09:00:00Z only 09:00 counts, not the date and not the Z.";
 
 /**
  * A shift as a preview shows it: the day, the times and every detail that this
@@ -569,8 +573,12 @@ export function registerAttendanceTool(server: McpServer) {
                 ? `Of the ids, ${missing} ${missing === 1 ? 'is' : 'are'} not in this list. Only the shifts of employee ${configured}, who you are to this server, were looked at, and only those that fit every filter: for a shift of somebody else, pass employee_ids: [].\n\n`
                 : '';
             const { start_on, end_on, updated_at } = args;
+            const reversed =
+              start_on && end_on && start_on > end_on && [start_on, end_on].every(isCalendarDate)
+                ? `start_on ${start_on} is after end_on ${end_on}, so no day is between them: were they meant the other way round?\n\n`
+                : '';
             return textResponse(
-              `${notDays({ start_on, end_on, updated_at }, 'shifts')}${both}${onlyYours}Found ${result.meta.total} shift${result.meta.total === 1 ? '' : 's'} ${scope}${narrowedBy(
+              `${notDays({ start_on, end_on, updated_at }, 'shifts')}${reversed}${both}${onlyYours}Found ${result.meta.total} shift${result.meta.total === 1 ? '' : 's'} ${scope}${narrowedBy(
                 {
                   start_on: args.start_on,
                   end_on: args.end_on,
@@ -580,7 +588,7 @@ export function registerAttendanceTool(server: McpServer) {
                   half_day: args.half_day,
                 }
               )} (${formatPaginationInfo(result.meta)}; paging is ` +
-                `client-side, the API returned everything in range). Times are HH:MM at the person's location.\n\n` +
+                `client-side, the API returned everything in range). ${CLOCK_NOTE}\n\n` +
                 asJson(summary)
             );
           }
@@ -588,7 +596,7 @@ export function registerAttendanceTool(server: McpServer) {
           case 'get': {
             if (!args.id) return textResponse('Error: id is required');
             const shift = await getShift(args.id);
-            return textResponse(`Shift details:\n\n${asJson(shift)}`);
+            return textResponse(`Shift details. ${CLOCK_NOTE}\n\n${asJson(shift)}`);
           }
 
           case 'create': {

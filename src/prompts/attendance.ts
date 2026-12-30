@@ -174,10 +174,10 @@ function userMessage(text: string) {
   return { messages: [{ role: 'user' as const, content: { type: 'text' as const, text } }] };
 }
 
-/** Pre-read the data a procedure starts from; on failure, say so instead of failing the prompt */
-async function preRead(label: string, read: () => Promise<string>): Promise<string> {
+/** Pre-read the data a procedure starts from, under its intro; on failure, say so instead of failing the prompt */
+async function preRead(label: string, intro: string, read: () => Promise<string>): Promise<string> {
   try {
-    return await read();
+    return `${intro}\n\n${await read()}`;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return (
@@ -397,23 +397,29 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
       const employeeId = resolveTargetEmployeeId(parseOptionalId(employee_id, 'employee_id'));
       const name = await resolveEmployeeName(employeeId);
       const window = resolveWindow(start_on, end_on, await today(employeeId));
-      const report = await preRead('the audit', async () => {
-        const { ledger, coverage } = await buildLedger(employeeId, window.start_on, window.end_on);
-        return formatAudit({
-          employee: { id: employeeId, name },
-          startOn: window.start_on,
-          endOn: window.end_on,
-          ledger,
-          coverage,
-          toleranceMinutes: DEFAULT_TOLERANCE_MINUTES,
-          format: 'summary',
-        });
-      });
+      const report = await preRead(
+        'the audit',
+        'The audit has already been run for you:',
+        async () => {
+          const { ledger, coverage } = await buildLedger(
+            employeeId,
+            window.start_on,
+            window.end_on
+          );
+          return formatAudit({
+            employee: { id: employeeId, name },
+            startOn: window.start_on,
+            endOn: window.end_on,
+            ledger,
+            coverage,
+            toleranceMinutes: DEFAULT_TOLERANCE_MINUTES,
+            format: 'summary',
+          });
+        }
+      );
       return userMessage(
         [
           `Audit the registro horario of ${name} (${employeeId}) from ${window.start_on} to ${window.end_on} and report on it.`,
-          '',
-          'The audit has already been run for you:',
           '',
           report,
           '',
@@ -490,21 +496,25 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
         observations && observations.trim() !== ''
           ? observations.trim()
           : `Entered with the daily pattern on ${await today(employeeId)}`;
-      const gapsReport = await preRead('the gaps', async () => {
-        const { gaps, coverage, judged } = await findGaps(
-          employeeId,
-          window.start_on,
-          window.end_on
-        );
-        return formatGaps({
-          employee: { id: employeeId, name },
-          startOn: window.start_on,
-          endOn: window.end_on,
-          gaps,
-          coverage,
-          judged,
-        });
-      });
+      const gapsReport = await preRead(
+        'the gaps',
+        'The gaps have already been read for you:',
+        async () => {
+          const { gaps, coverage, judged } = await findGaps(
+            employeeId,
+            window.start_on,
+            window.end_on
+          );
+          return formatGaps({
+            employee: { id: employeeId, name },
+            startOn: window.start_on,
+            endOn: window.end_on,
+            gaps,
+            coverage,
+            judged,
+          });
+        }
+      );
       const rangeCall = {
         action: 'log_range',
         employee_id: employeeId,
@@ -518,8 +528,6 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
       return userMessage(
         [
           `Fill the missing registro horario of ${name} (${employeeId}) from ${window.start_on} to ${window.end_on} with the daily pattern ${pattern.map(s => `${s.clock_in}-${s.clock_out}`).join(' and ')} (${hours(patternMinutes(pattern))} a day).`,
-          '',
-          'The gaps have already been read for you:',
           '',
           gapsReport,
           '',
@@ -573,18 +581,22 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
       const jitter = parseOptionalInt(jitter_minutes, 'jitter_minutes') ?? 8;
       const note =
         observations && observations.trim() !== '' ? observations.trim() : 'Daily record';
-      const todayReport = await preRead("today's ledger", async () => {
-        const { ledger, coverage } = await buildLedger(employeeId, date, date);
-        const [row] = ledger;
-        return (
-          `Today ${date} for ${name} (${employeeId}): status ${row.status}` +
-          (row.shifts.length
-            ? `, shifts on record ${row.shifts.map(shiftTimes).join(' ')}`
-            : ', no shifts on record') +
-          `.\n${ledgerRow(row)}\n` +
-          formatCoverage(coverage)
-        );
-      });
+      const todayReport = await preRead(
+        "today's ledger",
+        "Today's ledger has already been read for you:",
+        async () => {
+          const { ledger, coverage } = await buildLedger(employeeId, date, date);
+          const [row] = ledger;
+          return (
+            `Today ${date} for ${name} (${employeeId}): status ${row.status}` +
+            (row.shifts.length
+              ? `, shifts on record ${row.shifts.map(shiftTimes).join(' ')}`
+              : ', no shifts on record') +
+            `.\n${ledgerRow(row)}\n` +
+            formatCoverage(coverage)
+          );
+        }
+      );
       const daysCall = {
         action: 'log_days',
         employee_id: employeeId,
@@ -595,8 +607,6 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
       return userMessage(
         [
           `Record today's registro horario (${date}) for ${name} (${employeeId}) with the pattern ${pattern.map(s => `${s.clock_in}-${s.clock_out}`).join(' and ')} (${hours(patternMinutes(pattern))}), if and only if today is a workday with nothing tracked yet.`,
-          '',
-          "Today's ledger has already been read for you:",
           '',
           todayReport,
           '',
@@ -638,26 +648,32 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
       const employeeId = resolveTargetEmployeeId(parseOptionalId(employee_id, 'employee_id'));
       const name = await resolveEmployeeName(employeeId);
       const window = resolveWindow(start_on, end_on, await today(employeeId));
-      const report = await preRead('the audit', async () => {
-        const { ledger, coverage } = await buildLedger(employeeId, window.start_on, window.end_on);
-        return formatAudit({
-          employee: { id: employeeId, name },
-          startOn: window.start_on,
-          endOn: window.end_on,
-          ledger,
-          coverage,
-          toleranceMinutes: DEFAULT_TOLERANCE_MINUTES,
-          format: 'summary',
-        });
-      });
+      const report = await preRead(
+        'the audit',
+        'The audit has already been run for you:',
+        async () => {
+          const { ledger, coverage } = await buildLedger(
+            employeeId,
+            window.start_on,
+            window.end_on
+          );
+          return formatAudit({
+            employee: { id: employeeId, name },
+            startOn: window.start_on,
+            endOn: window.end_on,
+            ledger,
+            coverage,
+            toleranceMinutes: DEFAULT_TOLERANCE_MINUTES,
+            format: 'summary',
+          });
+        }
+      );
       return userMessage(
         [
           `Reconcile the registro horario of ${name} (${employeeId}) from ${window.start_on} to ${window.end_on} against what is already known.`,
           '',
           'Known absences, as stated by the person:',
           known_absences,
-          '',
-          'The audit has already been run for you:',
           '',
           report,
           '',
@@ -709,14 +725,18 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
       const dates = entries.map(e => e.date).sort();
       const rangeStart = dates[0];
       const rangeEnd = dates[dates.length - 1];
-      const report = await preRead('the requested days', async () => {
-        const { ledger, coverage } = await buildLedger(employeeId, rangeStart, rangeEnd);
-        const rows = ledger
-          .filter(d => dates.includes(d.date))
-          .map(ledgerRow)
-          .join('\n');
-        return `${formatCoverage(coverage)}\n${rows}`;
-      });
+      const report = await preRead(
+        'the requested days',
+        'The status of each requested day has already been read for you:',
+        async () => {
+          const { ledger, coverage } = await buildLedger(employeeId, rangeStart, rangeEnd);
+          const rows = ledger
+            .filter(d => dates.includes(d.date))
+            .map(ledgerRow)
+            .join('\n');
+          return `${formatCoverage(coverage)}\n${rows}`;
+        }
+      );
       const daysCall = {
         action: 'log_days',
         employee_id: employeeId,
@@ -727,8 +747,6 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
       return userMessage(
         [
           `Log explicit registro horario days for ${name} (${employeeId}): ${dates.join(', ')}.`,
-          '',
-          'The status of each requested day has already been read for you:',
           '',
           report,
           '',
