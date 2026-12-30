@@ -42,6 +42,9 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- When the clock of the computer is set back to a time before the server read or made something, by more than a minute, it no longer trusts it: a kept answer is read again, and the `confirmation_token` of an earlier preview has expired. Both stayed valid until the clock had passed the old time again. A lock with a later time that an ended process left behind is taken over within half a minute, so it no longer blocks the renewal of the login. A lock that cannot be read no longer stops the whole server.
+- A download with a token of the older route (`FACTORIAL_OAUTH_REFRESH_TOKEN`) that Factorial refuses is asked for once more with a new token. Every download failed until the refused token ran out.
+- Two downloads that need a new token of the older route at the same moment renew it once. Each spent the same refresh token, which can be used once. An answer without a new refresh token no longer makes the server forget the current one.
 - A server whose client went away and left an answer unread, or whose terminal was closed, ends as it does when it is told to stop: it saves a login that is being renewed first. It ended at once, and the next start could ask for a new `login`.
 - `factorial_projects` `get` and `list_workers`, and the question before a project is deleted or a person is taken off it, give the minutes recorded. Factorial calculates them only when asked, and this server did not ask, so they were 0 or missing whatever had been recorded. When they cannot be read, the answer says so.
 - A labor, spending or total cost of a project or of a project worker is `null` and no longer 0 when Factorial did not calculate it. `get` and `list_workers` say that this server does not ask for costs.

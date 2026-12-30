@@ -247,6 +247,7 @@ async function withRefreshLock<T>(work: () => Promise<T>): Promise<T> {
     }
   };
   const deadline = performance.now() + LOCK_WAIT_MS;
+  let watched: { holder?: string; since: number } = { since: 0 };
   for (;;) {
     try {
       writeFileSync(lockPath, owner, { flag: 'wx', mode: 0o600 });
@@ -256,19 +257,27 @@ async function withRefreshLock<T>(work: () => Promise<T>): Promise<T> {
       // be written to will not become writable by trying again.
       if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
     }
-    let age: number | undefined;
+    let left = false;
     try {
-      // Wall-clock on both sides: the file's time is the filesystem's.
-      age = new Date().getTime() - statSync(lockPath).mtimeMs;
+      // Wall-clock on both sides: the file's time is the filesystem's. That can be
+      // later than here, on another computer or since the clock was set back, and
+      // then only a holder that was seen for as long is known to have ended.
+      left = new Date().getTime() - statSync(lockPath).mtimeMs > LOCK_STALE_MS;
+      const now = performance.now();
+      const seen = holder();
+      if (seen !== watched.holder) watched = { holder: seen, since: now };
+      left ||= seen !== undefined && now - watched.since > LOCK_STALE_MS;
     } catch {
       // Released between the two calls.
     }
-    if (age !== undefined && age > LOCK_STALE_MS) {
+    if (left) {
       // Take over only the lock that was just seen to be stale, not one a
       // third process created in the meantime.
       const seen = holder();
-      if (seen !== undefined && seen === holder()) rmSync(lockPath, { force: true });
-      continue;
+      if (seen !== undefined && seen === holder()) {
+        rmSync(lockPath, { force: true });
+        continue;
+      }
     }
     if (performance.now() >= deadline) {
       throw new FactorialError(

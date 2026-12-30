@@ -6,6 +6,7 @@
 
 import { callLogin } from './auth/attribution.js';
 import { readerKey } from './auth/mode.js';
+import { isOver } from './clock.js';
 import { debug } from './config.js';
 import { WriteOutcomeUnknownError } from './errors.js';
 
@@ -14,7 +15,8 @@ import { WriteOutcomeUnknownError } from './errors.js';
  */
 interface CacheEntry<T> {
   data: T;
-  expiresAt: number;
+  at: number;
+  ttlMs: number;
 }
 
 /**
@@ -87,7 +89,7 @@ export class CacheManager {
       return undefined;
     }
 
-    if (Date.now() > entry.expiresAt) {
+    if (isOver(entry.at, entry.ttlMs)) {
       this.cache.delete(key);
       debug(`Cache miss (expired): ${key}`);
       return undefined;
@@ -107,7 +109,8 @@ export class CacheManager {
     this.checkReader();
     this.cache.set(key, {
       data,
-      expiresAt: Date.now() + ttlMs,
+      at: Date.now(),
+      ttlMs,
     });
     debug(`Cache set: ${key} (TTL: ${ttlMs}ms)`);
   }
@@ -166,10 +169,9 @@ export class CacheManager {
    * Remove expired entries
    */
   private cleanup(): void {
-    const now = Date.now();
     let removed = 0;
     for (const [key, entry] of this.cache.entries()) {
-      if (now > entry.expiresAt) {
+      if (isOver(entry.at, entry.ttlMs)) {
         this.cache.delete(key);
         removed++;
       }

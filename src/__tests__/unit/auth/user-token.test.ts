@@ -2,11 +2,13 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   chmodSync,
   existsSync,
+  mkdirSync,
   mkdtempSync,
   rmSync,
   statSync,
   utimesSync,
   writeFileSync,
+  readFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -258,6 +260,58 @@ describe('user access token', () => {
     expect(await getUserAccessToken()).toBe('access-new');
     expect(existsSync(lock)).toBe(false);
   });
+
+  it('takes a lock of a later time only from a holder that it saw for as long as one can take', async () => {
+    writeStoredLogin(loginWith({ expires_at: NOW - 1 }));
+    const lock = `${tokenFilePath()}.lock`;
+    const hold = (owner: string) => {
+      writeFileSync(lock, owner);
+      utimesSync(lock, new Date(NOW + 3_600_000), new Date(NOW + 3_600_000));
+    };
+    hold('first');
+    let elapsed = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => elapsed);
+    mockFetch.mockResolvedValue(
+      tokenResponse({ access_token: 'access-new', refresh_token: 'refresh-new', expires_in: 3600 })
+    );
+    const at = async (ms: number) => {
+      elapsed = ms;
+      await new Promise(resolve => setTimeout(resolve, 150));
+    };
+    // Two holders that are alive, one after the other
+    const waiting = getUserAccessToken().catch((error: Error) => error.message);
+    await at(20_000);
+    hold('second');
+    await at(21_000);
+    await at(26_000);
+    expect(readFileSync(lock, 'utf8')).toBe('second');
+    await at(27_500);
+    expect(await waiting).toContain('for too long');
+    expect(mockFetch).not.toHaveBeenCalled();
+    // The second one has ended
+    const token = getUserAccessToken();
+    await at(52_000);
+    expect(mockFetch).not.toHaveBeenCalled();
+    await at(53_000);
+    expect(await token).toBe('access-new');
+    expect(existsSync(lock)).toBe(false);
+    vi.mocked(performance.now).mockRestore();
+  });
+
+  it.each([-3_600_000, 3_600_000])(
+    'gives up on a lock that cannot be read, with a time %i ms from now',
+    async away => {
+      writeStoredLogin(loginWith({ expires_at: NOW - 1 }));
+      const lock = `${tokenFilePath()}.lock`;
+      mkdirSync(lock);
+      utimesSync(lock, new Date(NOW + away), new Date(NOW + away));
+      let elapsed = 0;
+      vi.spyOn(performance, 'now').mockImplementation(() => (elapsed += 5_000));
+      await expect(getUserAccessToken()).rejects.toThrow('for too long');
+      expect(mockFetch).not.toHaveBeenCalled();
+      vi.mocked(performance.now).mockRestore();
+    }
+  );
 
   it('takes over a lock that is left behind while it waits, in the same call', async () => {
     writeStoredLogin(loginWith({ expires_at: NOW - 1 }));

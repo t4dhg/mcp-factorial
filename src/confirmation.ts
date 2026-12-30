@@ -7,6 +7,7 @@
  */
 
 import { randomBytes } from 'crypto';
+import { isOver } from './clock.js';
 import { ConfirmationExpiredError } from './errors.js';
 import { type Id } from './utils.js';
 
@@ -118,7 +119,7 @@ class ConfirmationManager {
       throw new ConfirmationExpiredError();
     }
 
-    if (Date.now() > pending.expiresAt) {
+    if (isOver(pending.createdAt, this.tokenTtlMs)) {
       this.pending.delete(token);
       throw new ConfirmationExpiredError();
     }
@@ -135,7 +136,7 @@ class ConfirmationManager {
   isValid(token: string): boolean {
     const pending = this.pending.get(token);
     if (!pending) return false;
-    if (Date.now() > pending.expiresAt) {
+    if (isOver(pending.createdAt, this.tokenTtlMs)) {
       this.pending.delete(token);
       return false;
     }
@@ -155,7 +156,7 @@ class ConfirmationManager {
   getPreview(token: string): OperationPreview | null {
     const pending = this.pending.get(token);
     if (!pending) return null;
-    if (Date.now() > pending.expiresAt) {
+    if (isOver(pending.createdAt, this.tokenTtlMs)) {
       this.pending.delete(token);
       return null;
     }
@@ -166,9 +167,8 @@ class ConfirmationManager {
    * Clean up expired tokens
    */
   private cleanup(): void {
-    const now = Date.now();
     for (const [token, pending] of this.pending) {
-      if (now > pending.expiresAt) {
+      if (isOver(pending.createdAt, this.tokenTtlMs)) {
         this.pending.delete(token);
       }
     }

@@ -470,7 +470,10 @@ describe('the answer after a confirmation', () => {
     );
   });
 
-  it('still says it when the first try failed, but not an hour after the question', async () => {
+  it.each([
+    ['an hour after the question', 61],
+    ['after the clock was set back by an hour', -60],
+  ])('still says it when the first try failed, but not %s', async (_when, minutes) => {
     vi.useFakeTimers({ toFake: ['Date'] });
     try {
       let fail = true;
@@ -483,7 +486,7 @@ describe('the answer after a confirmation', () => {
       fail = false;
       const changed = 'It was: "Other", 2 members. The question showed: "Crew", 2 members.';
       expect(await ask('teams', 'delete', { confirm: true })).toContain(changed);
-      vi.setSystemTime(Date.now() + 61 * 60_000);
+      vi.setSystemTime(Date.now() + minutes * 60_000);
       const late = await ask('teams', 'delete', { confirm: true });
       expect(late).toContain('It was: "Other", 2 members.');
       expect(late).not.toContain('The question showed');

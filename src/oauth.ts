@@ -48,8 +48,8 @@ interface TokenResponse {
   token_type: string;
   /** Token lifetime in seconds (typically 7200 = 2 hours) */
   expires_in: number;
-  /** New refresh token (may be rotated) */
-  refresh_token: string;
+  /** The next one, when this one was spent */
+  refresh_token?: string;
   /** Granted scopes (e.g., "read write") */
   scope: string;
   /** Unix timestamp when token was created */
@@ -84,6 +84,8 @@ export interface OAuth2Status {
 
 // In-memory token cache
 let cachedToken: CachedToken | null = null;
+/** The renewal under way. A refresh token can be used once, so two at a time would lose one */
+let refreshing: Promise<CachedToken> | undefined;
 
 // Safety margin for token refresh (refresh 5 minutes before expiry)
 const TOKEN_REFRESH_MARGIN_MS = 5 * 60 * 1000;
@@ -180,7 +182,8 @@ async function refreshAccessToken(config: OAuth2Config): Promise<CachedToken> {
 
   const newToken: CachedToken = {
     accessToken: tokenData.access_token,
-    refreshToken: tokenData.refresh_token,
+    // An answer without a new one leaves the one that was sent in use
+    refreshToken: tokenData.refresh_token || cachedToken?.refreshToken || config.refreshToken,
     expiresAt: Date.now() + tokenData.expires_in * 1000,
   };
 
@@ -188,7 +191,7 @@ async function refreshAccessToken(config: OAuth2Config): Promise<CachedToken> {
   cachedToken = newToken;
 
   // If we got a new refresh token, log it (user may want to update their config)
-  if (tokenData.refresh_token !== config.refreshToken) {
+  if (newToken.refreshToken !== config.refreshToken) {
     debug('New refresh token received - consider updating FACTORIAL_OAUTH_REFRESH_TOKEN', {
       hint: 'The refresh token has been rotated. Update your environment variable to prevent re-authorization.',
     });
@@ -207,23 +210,30 @@ async function refreshAccessToken(config: OAuth2Config): Promise<CachedToken> {
  *
  * Returns a cached token if still valid, otherwise refreshes it.
  * @param after - the token that the same request was sent with before
+ * @param rejected - a token that Factorial did not accept, so it is not used again
  * @throws Error if OAuth2 is not configured or token refresh fails
  */
-export async function getOAuth2AccessToken(after?: string): Promise<string> {
-  if (getUserLogin()) return getUserAccessToken({ after });
+export async function getOAuth2AccessToken(after?: string, rejected?: string): Promise<string> {
+  if (getUserLogin()) return getUserAccessToken({ after, rejected });
   assertCallLogin();
 
   const config = getOAuth2Config();
 
   // Check if we have a valid cached token
-  if (cachedToken && cachedToken.expiresAt > Date.now() + TOKEN_REFRESH_MARGIN_MS) {
+  if (
+    cachedToken &&
+    cachedToken.accessToken !== rejected &&
+    cachedToken.expiresAt > Date.now() + TOKEN_REFRESH_MARGIN_MS
+  ) {
     debug('Using cached OAuth2 access token');
     return cachedToken.accessToken;
   }
 
   // Need to refresh the token
-  const newToken = await refreshAccessToken(config);
-  return newToken.accessToken;
+  refreshing ??= refreshAccessToken(config).finally(() => {
+    refreshing = undefined;
+  });
+  return (await refreshing).accessToken;
 }
 
 /**

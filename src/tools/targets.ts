@@ -29,6 +29,7 @@ import {
 import { shiftLine } from '../attendance/planner.js';
 import { readerKey } from '../auth/mode.js';
 import { cache } from '../cache.js';
+import { isOver } from '../clock.js';
 import { inTime, MISLEADING_CHARACTERS, quotedValue, type Id, toId } from '../utils.js';
 import type { OperationName } from '../write-safety.js';
 
@@ -375,7 +376,7 @@ async function sinceTheQuestion(operation: OperationName, id: Id, change: string
   const asked = shown.get(shownKey(operation, id));
   const now = await factsOf(operation, id, CHANGE_WAIT_MS).catch(() => null);
   const was = now ? `It was: ${inWords(now)}.` : 'What it was could not be read.';
-  if (!asked || Date.now() - asked.at > SHOWN_FOR_MS) return { was, since: '' };
+  if (!asked || isOver(asked.at, SHOWN_FOR_MS)) return { was, since: '' };
   const { facts } = asked;
   const other = now && facts?.some((fact, i) => isOther(fact, now[i]));
   const since =

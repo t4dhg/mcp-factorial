@@ -18,7 +18,6 @@ import { cached, CACHE_TTL } from '../cache.js';
 import { debug, endpointUrl, getApiVersion, getRequestSettings } from '../config.js';
 import { assertCallLogin } from '../auth/attribution.js';
 import { getUserLogin, LOGIN_COMMAND, loginChanged, LoginRequiredError } from '../auth/mode.js';
-import { getUserAccessToken } from '../auth/user-token.js';
 import { isOAuth2Configured, getOAuth2AccessToken, OAUTH_ENV_ORIGIN } from '../oauth.js';
 import {
   buildPaginationParams,
@@ -265,10 +264,11 @@ export async function getDocumentDownloadUrls(
   let refreshed = false;
   let attempt = 1;
   for (;;) {
-    if (response.status === 401 && hasLogin && !refreshed) {
+    if (response.status === 401 && !refreshed) {
       // As for every other request: one more try with a fresh token.
       refreshed = true;
-      accessToken = await getUserAccessToken({ rejected: accessToken });
+      if ((getUserLogin() !== undefined) !== hasLogin) throw loginChanged();
+      accessToken = await getOAuth2AccessToken(undefined, accessToken);
     } else if (response.status === 429 && attempt < maxRetries) {
       // Asking for a link changes nothing, so it can be asked for again. Many
       // payslips are many requests, and Factorial limits those.

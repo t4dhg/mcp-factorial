@@ -974,8 +974,26 @@ describe('factorial_documents downloads', () => {
     vi.stubEnv('FACTORIAL_OAUTH_REFRESH_TOKEN', 'placeholder');
     links = () => new Response('{}', { status: 401 });
     expect(await call({ action: 'download', id: 201 })).toContain('get a new refresh token');
-    expect(sent.filter(s => s.url.endsWith('/bulk_create'))).toHaveLength(1);
+    // Once more with a fresh token, as with a login, and no more than that
+    expect(sent.filter(s => s.url.endsWith('/bulk_create'))).toHaveLength(2);
   });
+
+  it.each(['login', 'logout'])(
+    'sends nothing more when a %s comes while the token is refused',
+    async change => {
+      vi.stubEnv('FACTORIAL_OAUTH_CLIENT_ID', 'client-2');
+      vi.stubEnv('FACTORIAL_OAUTH_CLIENT_SECRET', 'placeholder');
+      vi.stubEnv('FACTORIAL_OAUTH_REFRESH_TOKEN', 'placeholder');
+      if (change === 'login') rmSync(join(directory, 'config'), { recursive: true });
+      links = () => {
+        if (change === 'login') logIn();
+        else deleteStoredLogin();
+        return new Response('{}', { status: 401 });
+      };
+      expect(await call({ action: 'download', id: 201 })).toMatch(/login .*changed/);
+      expect(sent.filter(s => s.url.endsWith('/bulk_create'))).toHaveLength(1);
+    }
+  );
 
   it('finds a payslip folder made since the folders were last listed', async () => {
     await call({ action: 'list_folders' });

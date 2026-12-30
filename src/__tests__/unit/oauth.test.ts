@@ -318,6 +318,52 @@ describe('OAuth2 Module', () => {
       // Factorial retires a refresh token once it has been used.
       expect(sent).toEqual(['refresh-from-env', 'refresh-rotated-1']);
     });
+
+    const answering = (next: (n: number) => object) => {
+      vi.stubEnv('FACTORIAL_OAUTH_CLIENT_ID', 'client-1');
+      vi.stubEnv('FACTORIAL_OAUTH_CLIENT_SECRET', 'placeholder-secret');
+      vi.stubEnv('FACTORIAL_OAUTH_REFRESH_TOKEN', 'refresh-from-env');
+      const sent: string[] = [];
+      vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+        sent.push(new URLSearchParams(init.body as string).get('refresh_token') ?? '');
+        const n = sent.length;
+        await new Promise(resolve => setTimeout(resolve, 5));
+        return Response.json({ access_token: `access-${n}`, expires_in: 3600, ...next(n) });
+      });
+      return sent;
+    };
+
+    it('spends the refresh token once when two calls need a token at the same moment', async () => {
+      const sent = answering(n => ({ refresh_token: `rotated-${n}` }));
+      const two = () => Promise.all([getOAuth2AccessToken(), getOAuth2AccessToken()]);
+      expect(await two()).toEqual(['access-1', 'access-1']);
+      expect(sent).toEqual(['refresh-from-env']);
+    });
+
+    it('renews a token that was refused, once for all that were sent with it', async () => {
+      const sent = answering(n => ({ refresh_token: `rotated-${n}` }));
+      const old = await getOAuth2AccessToken();
+      const again = () => getOAuth2AccessToken(undefined, old);
+      expect(await Promise.all([again(), again()])).toEqual(['access-2', 'access-2']);
+      // One that is told of the refusal later gets the new token
+      expect(await again()).toBe('access-2');
+      expect(sent).toEqual(['refresh-from-env', 'rotated-1']);
+    });
+
+    it('keeps the rotated token when an answer brings no new one', async () => {
+      const sent = answering(n => ({
+        expires_in: 1,
+        ...(n === 1 && { refresh_token: 'rotated-1' }),
+      }));
+      for (let i = 0; i < 3; i++) await getOAuth2AccessToken();
+      expect(sent).toEqual(['refresh-from-env', 'rotated-1', 'rotated-1']);
+    });
+
+    it('tries again after a renewal that failed', async () => {
+      answering(n => (n === 1 ? { access_token: undefined } : {}));
+      await expect(getOAuth2AccessToken()).rejects.toThrow('without a readable access token');
+      expect(await getOAuth2AccessToken()).toBe('access-2');
+    });
   });
 
   describe('with a user login', () => {
