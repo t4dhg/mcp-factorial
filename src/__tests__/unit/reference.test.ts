@@ -14,7 +14,8 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { getApiVersion } from '../../config.js';
 import { api, CALLS } from '../helpers/api-calls.js';
 import * as schemas from '../../schemas.js';
-import { standInFetch, type StandInRequest } from '../helpers/stand-in.js';
+import { registerAttendanceTool } from '../../tools/attendance.js';
+import { connect, standInFetch, type StandInRequest } from '../helpers/stand-in.js';
 
 interface Operation {
   query: Record<string, string>;
@@ -208,6 +209,22 @@ describe('requests and the published reference', () => {
       .map(([name]) => name);
     expect(reads.filter(name => !/^(list|get|search|count|download)/.test(name))).toEqual([]);
   });
+});
+
+it('a parameter of a shift that the reference lacks for some writes says so before the call', async () => {
+  const client = await connect(registerAttendanceTool);
+  const { properties } = (await client.listTools()).tools[0].inputSchema;
+  const says = (name: string) => (properties?.[name] as { description: string }).description;
+  expect(says('workable')).toContain('An update may not save it');
+  expect(says('half_day')).toContain('An update may not save it');
+  expect(says('location_type')).toContain('A clock_out now may not save it');
+  expect(says('workplace_id')).toContain(
+    'A create, a declared clock_in and a clock_out now may not save it'
+  );
+  // When one of these leaves the list, its sentence goes too
+  expect(KNOWN.updateShift).toEqual(expect.arrayContaining(['field half_day', 'field workable']));
+  expect(KNOWN.clockOut).toEqual(['field location_type', 'field workplace_id']);
+  expect(KNOWN.createShift).toEqual(['field workplace_id']);
 });
 
 /**

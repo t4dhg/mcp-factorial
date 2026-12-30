@@ -1790,7 +1790,7 @@ describe('tool descriptions', () => {
       '"full" (default) returns id, employee_id, date, clock_in, clock_out, minutes, ' +
         'in_source and observations'
     );
-    expect(fields).toContain('Neither is every field of the raw record');
+    expect(fields).toContain('The complete record: action "get"');
     expect(fields).not.toContain('every field of the record');
   });
 

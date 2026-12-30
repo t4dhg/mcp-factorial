@@ -372,13 +372,16 @@ export function registerAttendanceTool(server: McpServer) {
             'End date YYYY-MM-DD (gaps, audit, log_range; list, unless ids or updated_at is given)'
           ),
         ids: inputArray(idParam).optional().describe('Shift IDs (list)'),
-        updated_at: z.string().optional().describe('Shifts updated at this date (list)'),
-        workable: z.boolean().optional().describe('true: worked time, false: a break'),
+        updated_at: z.string().optional().describe('Updated on this date (list)'),
+        workable: z
+          .boolean()
+          .optional()
+          .describe('true: worked time, false: a break. An update may not save it'),
         half_day: z
           .enum(HALF_DAY_VALUES)
           .optional()
           .describe(
-            'Half day marker. "beggining_of_day" is Factorial\'s own spelling; do not correct it'
+            'Half day marker. "beggining_of_day" is Factorial\'s spelling; do not correct it. An update may not save it'
           ),
         date: z
           .string()
@@ -410,9 +413,16 @@ export function registerAttendanceTool(server: McpServer) {
           .describe(
             'HH:MM (create, update, create_edit_request); create and update also take ISO 8601 with offset'
           ),
-        observations: z.string().optional().describe('Free-text note stored on the record(s)'),
-        location_type: z.enum(LOCATION_TYPES).optional().describe('Where the work was done'),
-        workplace_id: idParam.optional().describe('Workplace (location) ID'),
+        observations: z.string().optional().describe('Free-text note'),
+        location_type: z
+          .enum(LOCATION_TYPES)
+          .optional()
+          .describe('Where the work was done. A clock_out now may not save it'),
+        workplace_id: idParam
+          .optional()
+          .describe(
+            'Location ID. A create, a declared clock_in and a clock_out now may not save it'
+          ),
         segments: inputArray(SegmentInputSchema)
           .optional()
           .describe('Daily pattern (log_range): [{clock_in:"09:00",clock_out:"14:00"}, ...]'),
@@ -492,8 +502,7 @@ export function registerAttendanceTool(server: McpServer) {
           .describe(
             'list: "compact" returns date, clock_in, clock_out, minutes and in_source only, with employee_id unless the list is of one person; ' +
               '"full" (default) returns id, employee_id, date, clock_in, clock_out, minutes, ' +
-              'in_source and observations. Both add workable: false to a break. Neither is every field of the raw record; use ' +
-              'action: "get" for the complete record.'
+              'in_source and observations. Both add workable: false to a break. The complete record: action "get"'
           ),
         confirmation_token: z
           .string()
@@ -501,13 +510,7 @@ export function registerAttendanceTool(server: McpServer) {
           .describe(
             'Token from the preview of this same call. If what would be written or the shifts around it changed, it is refused and a new preview is returned'
           ),
-        page: z
-          .number()
-          .optional()
-          .default(1)
-          .describe(
-            'Page number (list). Every record in range is read; paging only slices the output'
-          ),
+        page: z.number().optional().default(1).describe('Page number (list)'),
         limit: z.number().optional().default(100).describe('Items per page (list)'),
         confirm: z.boolean().optional().describe('Confirm delete'),
         reason: z
