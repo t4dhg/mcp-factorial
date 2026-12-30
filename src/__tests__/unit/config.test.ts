@@ -419,6 +419,15 @@ describe('Config Module', () => {
       expect(() => getApiKey()).toThrow('FACTORIAL_API_KEY is not set');
     });
 
+    it('says so where a login would not be used', () => {
+      delete process.env.FACTORIAL_API_KEY;
+      delete process.env.FACTORIAL_AUTH_MODE;
+      expect(() => getApiKey()).toThrow('login`. See https');
+      process.env.FACTORIAL_AUTH_MODE = 'api_key';
+      expect(() => getApiKey()).toThrow('login`. FACTORIAL_AUTH_MODE is api_key here, so no login');
+      delete process.env.FACTORIAL_AUTH_MODE;
+    });
+
     it('should include helpful error message with setup instructions', () => {
       delete process.env.FACTORIAL_API_KEY;
       expect(() => getApiKey()).toThrow(/github\.com\/t4dhg\/mcp-factorial/);

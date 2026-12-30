@@ -86,13 +86,11 @@ function issue(request: GateRequest, prefix = ''): GateResult {
       warnings: [],
     }
   );
-  // Under a company API key the preview is the last moment to say whose name
-  // the write will carry in Factorial.
-  const attribution = attributionPreviewNote();
+  // The last moment to say whose name the write will carry in Factorial
   return {
     proceed: false,
     message:
-      `${prefix}${request.preview}\n\n${attribution ? `${attribution}\n\n` : ''}` +
+      `${prefix}${request.preview}\n\n${attributionPreviewNote()}\n\n` +
       'Nothing has been written. ' +
       `To proceed, call this action again with the same arguments and confirmation_token: ${token}\n` +
       'The token is valid for 15 minutes and for exactly this plan.',

@@ -54,6 +54,10 @@ What may need a change in how you use the server. Each point is described furthe
 - The preview of a shift or of a clock-in with `date` and `time` is shown again when leave was approved after it, and the one of a clock-in now when a shift was opened after it. The write was sent, and only its answer said so. Where the warning went away in the meantime the token still holds.
 - Two terminations of one person at the same moment run one after the other, so that the second says which date it replaced.
 - `factorial_documents` with `download` says whose document it saved.
+- The question, the preview and the answer of a write made with a user login name the person it is recorded under. Before, only a write with a company API key said it, so a login of somebody else was not noticed.
+- `logout --help` and `login --help` show the help. They logged out, and began a login.
+- With `FACTORIAL_AUTH_MODE=api_key`, the answers that say to log in also say that a login is not used until that setting is removed or changed, and `login` says it instead of that writes are now recorded under the user. It also says so for a mode that does not exist.
+- When Factorial answers 400 to the deletion of one record, the error also says to check the ID. Not for a project, a project task, a worker of a project or an enrolment, which are removed another way.
 - An update of a location, folder, candidate or another record that is refused says to check the ID when the record could not be read before it either.
 - An empty list says when the project, project worker, training, job posting, candidate, location or leave type that it was narrowed to does not exist. "Found 0" read as "this project has no tasks" for a mistyped ID.
 - Reading a location, work area, folder, document, candidate, leave type or pay supplement that does not exist says to check the ID. Factorial answers 400 for these, not 404, so the answer read as a refused request. `factorial_documents` with `get` now looks in the list of documents, and says what to do when the document is not there either.

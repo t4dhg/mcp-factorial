@@ -15,7 +15,7 @@
  */
 
 import { credentialedFetch } from './credentialed-fetch.js';
-import { debug, getRequestSettings } from './config.js';
+import { debug, getRequestSettings, loginUnusedNote } from './config.js';
 import { FactorialError, neverQuote, noAnswer, quote } from './errors.js';
 import { getUserLogin } from './auth/mode.js';
 import { assertCallLogin } from './auth/attribution.js';
@@ -166,7 +166,8 @@ async function refreshAccessToken(config: OAuth2Config): Promise<CachedToken> {
           'OAuth2 refresh token has expired or was already used. Refresh tokens are valid ' +
           'for 1 week.\n' +
           'Please re-authorize the OAuth2 application to get a new refresh token, or log in ' +
-          'with `npx -y @t4dhg/mcp-factorial login`, which keeps its tokens fresh.\n' +
+          'with `npx -y @t4dhg/mcp-factorial login`, which keeps its tokens fresh.' +
+          `${loginUnusedNote()}\n` +
           'See https://apidoc.factorialhr.com/docs/request-an-authorization-code';
       } else if (errorData.error_description) {
         errorMessage = `OAuth2 error: ${quote(errorData.error_description)}`;

@@ -213,6 +213,9 @@ describe('OAuth2 Module', () => {
       );
 
       await expect(getOAuth2AccessToken()).rejects.toThrow('OAuth2 refresh token has expired');
+      await expect(getOAuth2AccessToken()).rejects.not.toThrow('FACTORIAL_AUTH_MODE');
+      vi.stubEnv('FACTORIAL_AUTH_MODE', 'api_key');
+      await expect(getOAuth2AccessToken()).rejects.toThrow('FACTORIAL_AUTH_MODE is api_key here');
     });
 
     it('should handle generic OAuth2 error', async () => {

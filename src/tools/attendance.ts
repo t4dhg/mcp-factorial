@@ -302,7 +302,7 @@ function whoseRecords(ids: Id[] | undefined, configured: Id | undefined): string
   if (ids && ids.length > 0) return `for employee${ids.length > 1 ? 's' : ''} ${ids.join(', ')}`;
   return configured
     ? 'company-wide (employee_ids: [] was passed)'
-    : 'company-wide (no employee filter, nobody logged in and FACTORIAL_EMPLOYEE_ID is not set)';
+    : 'company-wide (no employee filter, no login is used and FACTORIAL_EMPLOYEE_ID is not set)';
 }
 
 /** What a line about an edit request is made of, so that a renamed field is not read as an empty one */
@@ -1050,7 +1050,7 @@ export function registerAttendanceTool(server: McpServer) {
               lines.push(`Configured identity: ${configuredName} (${configured})`);
             } else {
               lines.push(
-                'Configured identity: none (nobody has logged in and FACTORIAL_EMPLOYEE_ID is not set)'
+                'Configured identity: none (no login is used and FACTORIAL_EMPLOYEE_ID is not set)'
               );
             }
             if (open.length === 0) {

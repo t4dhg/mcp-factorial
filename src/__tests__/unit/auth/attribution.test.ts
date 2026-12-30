@@ -9,8 +9,8 @@ import {
   attributionPreviewNote,
   installAttribution,
   doubtLastWrite,
-  noteCompanyKeyWrite,
-  noteUnknownCompanyKeyWrite,
+  noteWriteMade,
+  noteUnknownWrite,
 } from '../../../auth/attribution.js';
 
 const login: StoredLogin = {
@@ -64,7 +64,7 @@ describe('attribution of writes', () => {
       installAttribution(server);
       server.registerTool('factorial_teams', { description: 'Teams.' }, async () => {
         await Promise.resolve();
-        noteCompanyKeyWrite();
+        noteWriteMade();
         return { content: [{ type: 'text', text: 'Team created' }] };
       });
 
@@ -90,14 +90,42 @@ describe('attribution of writes', () => {
       const server = fakeServer();
       installAttribution(server);
       server.registerTool('factorial_teams', { description: 'Teams.' }, () => {
-        for (let i = 0; i < made; i++) noteCompanyKeyWrite();
-        for (let i = 0; i < unknown; i++) noteUnknownCompanyKeyWrite();
+        for (let i = 0; i < made; i++) noteWriteMade();
+        for (let i = 0; i < unknown; i++) noteUnknownWrite();
         return { content: [{ type: 'text', text: 'Done' }], isError };
       });
       const answer = text(await server.tools.get('factorial_teams')!.handler({}));
       for (const part of said) expect(answer).toContain(part);
       if (made === 0) expect(answer).not.toContain('Factorial recorded');
     });
+
+    it.each([
+      [1, 0, false, 'Factorial recorded this action under WHO.'],
+      [
+        2,
+        1,
+        false,
+        'Factorial recorded these 2 actions under WHO. The same holds for 1 more, if Factorial made it.',
+      ],
+      [0, 1, true, 'Factorial records whatever this call changed under WHO.'],
+      [1, 0, true, 'Factorial records whatever this call changed under WHO.'],
+    ])(
+      'names the person after %i made and %i unknown (error: %s)',
+      async (made, unknown, isError, said) => {
+        const server = fakeServer();
+        installAttribution(server);
+        server.registerTool('factorial_teams', { description: 'Teams.' }, () => {
+          for (let i = 0; i < made; i++) noteWriteMade(login);
+          for (let i = 0; i < unknown; i++) noteUnknownWrite(login);
+          return { content: [{ type: 'text', text: 'Done' }], isError };
+        });
+        const { content } = await server.tools.get('factorial_teams')!.handler({});
+        const who = 'Test Person (employee 2), whose login this server uses';
+        expect(content.slice(1).map(c => c.text)).toEqual([
+          `Attribution: ${said.replace('WHO', who)}`,
+        ]);
+      }
+    );
 
     it('takes back a write whose answer cannot be read, and none that was not noted', async () => {
       const server = fakeServer();
@@ -111,10 +139,14 @@ describe('attribution of writes', () => {
         notes = next;
         return text(await server.tools.get('factorial_teams')!.handler({}));
       };
-      const answer = await ask(noteCompanyKeyWrite, noteCompanyKeyWrite, doubtLastWrite);
+      const answer = await ask(noteWriteMade, noteWriteMade, doubtLastWrite);
       expect(answer).toContain('recorded this action');
       expect(answer).toContain('The same holds for 1 more');
-      // As with a user login
+      // As one made with a user login
+      const mine = () => noteWriteMade(login);
+      expect(await ask(mine, mine, doubtLastWrite)).toContain('The same holds for 1 more');
+      expect(await ask(mine, doubtLastWrite)).toContain('records whatever this call changed under');
+      // Nothing was sent
       expect(await ask(doubtLastWrite)).toBe('Done');
     });
 
@@ -122,9 +154,9 @@ describe('attribution of writes', () => {
       const server = fakeServer();
       installAttribution(server);
       server.registerTool('factorial_attendance', {}, async () => {
-        noteCompanyKeyWrite();
-        noteCompanyKeyWrite();
-        noteCompanyKeyWrite();
+        noteWriteMade();
+        noteWriteMade();
+        noteWriteMade();
         return { content: [{ type: 'text', text: 'Logged 3 shifts' }] };
       });
       const result = await server.tools.get('factorial_attendance')!.handler({});
@@ -147,7 +179,7 @@ describe('attribution of writes', () => {
       const server = fakeServer();
       installAttribution(server);
       server.registerTool('factorial_attendance', {}, async () => {
-        noteCompanyKeyWrite();
+        noteWriteMade();
         return { content: [{ type: 'text', text: 'Error: second shift failed' }], isError: true };
       });
       const result = await server.tools.get('factorial_attendance')!.handler({});
@@ -162,7 +194,7 @@ describe('attribution of writes', () => {
       const held = new Promise<void>(resolve => (release = resolve));
       server.registerTool('writer', {}, async () => {
         await held;
-        noteCompanyKeyWrite();
+        noteWriteMade();
         return { content: [{ type: 'text', text: 'wrote' }] };
       });
       server.registerTool('reader', {}, async () => {
@@ -241,9 +273,16 @@ describe('attribution of writes', () => {
       expect(note).toContain('npx -y @t4dhg/mcp-factorial login');
     });
 
-    it('is empty when the write will be made as the logged-in user', () => {
-      writeStoredLogin(login);
-      expect(attributionPreviewNote()).toBe('');
+    it.each([
+      ['Test Person', 'Test Person (employee 2)'],
+      ['Test\nPerson', 'Test Person (employee 2)'],
+      [' ', 'employee 2'],
+      [null, 'employee 2'],
+    ])('names the person whose login the write will be made with (%j)', (employee_name, who) => {
+      writeStoredLogin({ ...login, employee_name });
+      expect(attributionPreviewNote()).toBe(
+        `Attribution: Factorial will record this action under ${who}, whose login this server uses.`
+      );
     });
 
     it('says nothing can be written in oauth mode without a login', () => {

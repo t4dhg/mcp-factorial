@@ -60,7 +60,8 @@ export async function readLine(
 /** Run one command; the return value is the process exit code */
 export async function runCli(args: string[], io: LoginIo = terminalIo): Promise<number> {
   try {
-    switch (args[0]) {
+    // Somebody who asks what a command does has not asked for it to be done
+    switch (args.some(arg => ['--help', '-h'].includes(arg)) ? 'help' : args[0]) {
       case 'login':
         await runLogin(io);
         return 0;

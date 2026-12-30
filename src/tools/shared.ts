@@ -276,12 +276,11 @@ export function checkConfirmation(
   const policy = getOperationPolicy(operationName);
   if (policy.requiresConfirmation && !confirm) {
     const warning = getWarningMessage(operationName);
-    // Under a company API key, say whose name the write will carry before asking.
-    const attribution = attributionPreviewNote();
     return {
       needsConfirmation: true,
       message:
-        `${warning}\n\n${attribution ? `${attribution}\n\n` : ''}` +
+        // Whose name the write will carry, before asking
+        `${warning}\n\n${attributionPreviewNote()}\n\n` +
         'To proceed, call this tool again with `confirm: true`.',
     };
   }

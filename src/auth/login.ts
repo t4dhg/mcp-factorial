@@ -16,7 +16,7 @@ import { credentialedFetch } from '../credentialed-fetch.js';
 import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { endpointUrl, foundEnvSource, LOOPBACK_HOSTS } from '../config.js';
+import { endpointUrl, foundEnvSource, loginUnusedNote, LOOPBACK_HOSTS } from '../config.js';
 import { ConfigurationError, FactorialError, quote } from '../errors.js';
 import { isRoundedId } from '../utils.js';
 import { getAuthMode, LOGIN_COMMAND, loginKey } from './mode.js';
@@ -424,7 +424,10 @@ export async function runLogin(io: LoginIo): Promise<StoredLogin> {
 
   const login = await completeLogin(settings, code, verifier);
   io.print(`Logged in as ${who(login)}.`);
-  io.print('Writes made through this server are now recorded in Factorial under this user.');
+  io.print(
+    loginUnusedNote().trim() ||
+      'Writes made through this server are now recorded in Factorial under this user.'
+  );
   io.print(`The login is stored in ${tokenFilePath()}, readable by you only.`);
   return login;
 }
@@ -536,7 +539,9 @@ export function describeLogin(): string {
             : `you. Run \`${LOGIN_COMMAND}\` to have them recorded under your own user.`)
       );
     } else {
-      lines.push(`No credential is configured. Set FACTORIAL_API_KEY or run \`${LOGIN_COMMAND}\`.`);
+      lines.push(
+        `No credential is configured. Set FACTORIAL_API_KEY or ${login ? 'use the login.' : `run \`${LOGIN_COMMAND}\`.`}${loginUnusedNote()}`
+      );
     }
   }
   lines.push(`Login file: ${tokenFilePath()}`);

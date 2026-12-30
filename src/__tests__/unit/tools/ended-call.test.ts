@@ -234,7 +234,10 @@ describe('a server that is told to stop', () => {
     void finishRefreshes(5_000);
     await finishWrites(5_000);
     expect(performance.now() - began).toBeLessThan(1_000);
-    expect((await answered).content).toEqual([{ type: 'text', text: 'one of two' }]);
+    expect((await answered).content).toEqual([
+      { type: 'text', text: 'one of two' },
+      { type: 'text', text: expect.stringContaining('recorded this action under employee 1') },
+    ]);
     expect(told).toEqual([
       'CallEndedError',
       'This request was not sent, because this server was told to stop.',

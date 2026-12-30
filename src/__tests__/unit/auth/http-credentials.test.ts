@@ -464,11 +464,13 @@ describe('which credential a request carries', () => {
       });
     });
 
-    it('does not flag a write made as the user', async () => {
+    it('names the user after a write made as the user', async () => {
       writeStoredLogin(loginWith());
       mockFetch.mockResolvedValue(json({ id: '1' }));
       const result = await run(() => postAction('/timeoff/leaves/approve', { id: 1 }));
-      expect(result.content).toEqual([{ type: 'text', text: 'done' }]);
+      expect(result.content.slice(1).map((c: { text: string }) => c.text)).toEqual([
+        'Attribution: Factorial recorded this action under Test Person (employee 2), whose login this server uses.',
+      ]);
     });
 
     it('counts a write whose result is not known apart from those that were made', async () => {
@@ -493,11 +495,13 @@ describe('which credential a request carries', () => {
       expect(result.content[1].text).toContain('for 4 more, if Factorial made them');
     });
 
-    it('says nothing after a write of the user whose result is not known', async () => {
+    it('names the user after a write whose result is not known', async () => {
       writeStoredLogin(loginWith());
       mockFetch.mockResolvedValue(json({ message: 'boom' }, 500));
       const result = await run(() => postAction('/x', { id: 1 }).catch(() => undefined));
-      expect(result.content).toEqual([{ type: 'text', text: 'done' }]);
+      expect(result.content.slice(1).map((c: { text: string }) => c.text)).toEqual([
+        'Attribution: Factorial records whatever this call changed under Test Person (employee 2), whose login this server uses.',
+      ]);
     });
 
     it('does not flag a write that failed', async () => {

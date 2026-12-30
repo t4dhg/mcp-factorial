@@ -34,6 +34,7 @@ import {
   LoginRequiredError,
   writeActor,
 } from '../auth/mode.js';
+import { loginUnusedNote } from '../config.js';
 import type { Employee, Leave } from '../schemas.js';
 import { leaveDays, plainLine, quotedValue, type Id, toId } from '../utils.js';
 
@@ -254,8 +255,8 @@ export async function checkLeaveApprover(
         `${decision} under the company API key's account, not under you. A decision on ` +
         "someone's leave should carry the name of the person who took it. Nothing was " +
         `written.\n\nLog in as yourself with \`${LOGIN_COMMAND}\` in a terminal and repeat ` +
-        'the call: the decision is then recorded under your own user. To decide under the ' +
-        "company key anyway, the server's operator can set " +
+        `the call: the decision is then recorded under your own user.${loginUnusedNote()} ` +
+        "To decide under the company key anyway, the server's operator can set " +
         'FACTORIAL_ALLOW_COMPANY_KEY_APPROVALS=true in its environment; that is a setting, ' +
         'not a parameter of this tool, and every such decision still says who it was ' +
         'recorded under.',
@@ -304,7 +305,7 @@ export async function checkLeaveApprover(
     return {
       allowed: false,
       message:
-        'Refused: nobody has logged in and FACTORIAL_EMPLOYEE_ID is not set, so the server ' +
+        'Refused: no login is used and FACTORIAL_EMPLOYEE_ID is not set, so the server ' +
         `does not know who you are and cannot tell whether ${subject} is yours to decide. ` +
         (approverLabel
           ? `It is routed to ${approverLabel}. `
@@ -314,7 +315,7 @@ export async function checkLeaveApprover(
         `Nothing was written.\n\nLog in as yourself with \`${LOGIN_COMMAND}\` in a ` +
         'terminal, or set FACTORIAL_EMPLOYEE_ID to your own employee id in the ' +
         "server's environment, and try again. No leave can be approved or rejected, with or " +
-        'without an override, until the server knows who you are.',
+        `without an override, until the server knows who you are.${loginUnusedNote()}`,
     };
   }
   // resolveEmployeeName fails loudly on an id that does not resolve, so a

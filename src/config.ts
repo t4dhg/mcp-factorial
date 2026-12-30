@@ -187,6 +187,19 @@ export function foundEnvSource(name: string): string | undefined {
 }
 
 /**
+ * What else is needed where a text says to log in: empty when a login would be
+ * used. It does not throw for a mode that is not known, because `login` says it
+ * after the login is stored.
+ */
+export function loginUnusedNote(): string {
+  const mode = process.env.FACTORIAL_AUTH_MODE?.trim().toLowerCase();
+  if (!mode || mode === 'auto' || mode === 'oauth') return '';
+  return mode === 'api_key'
+    ? ' FACTORIAL_AUTH_MODE is api_key here, so no login is used: remove that setting, or set it to auto.'
+    : ' FACTORIAL_AUTH_MODE is not auto, api_key or oauth here, so no login is used: remove or correct that setting.';
+}
+
+/**
  * Get the Factorial API key from environment variables
  * @throws Error if API key is not set
  */
@@ -196,7 +209,7 @@ export function getApiKey(): string {
     throw new Error(
       'FACTORIAL_API_KEY is not set. ' +
         'Please add it to your .env file or pass it via the MCP configuration, or log in as ' +
-        'yourself with `npx -y @t4dhg/mcp-factorial login`. ' +
+        `yourself with \`npx -y @t4dhg/mcp-factorial login\`.${loginUnusedNote()} ` +
         'See https://github.com/t4dhg/mcp-factorial for setup instructions.'
     );
   }

@@ -155,7 +155,9 @@ describe('the credential a preview was made under', () => {
       const preview = gate(request);
       expect(preview.proceed).toBe(false);
       const text = (preview as { message: string }).message;
-      expect(text).not.toContain('Attribution:');
+      expect(text).toContain(
+        'Attribution: Factorial will record this action under employee 2, whose'
+      );
       const token = /confirmation_token: ([0-9a-f]{32})/.exec(text)![1];
 
       // The login goes away; the same plan would now be written with the company key.

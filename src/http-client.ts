@@ -20,8 +20,8 @@ import { cache, unknownOutcome } from './cache.js';
 import {
   assertCallLogin,
   callHasEnded,
-  noteCompanyKeyWrite,
-  noteUnknownCompanyKeyWrite,
+  noteUnknownWrite,
+  noteWriteMade,
   noteWrite,
 } from './auth/attribution.js';
 import {
@@ -48,6 +48,7 @@ import {
   formatValidationErrors,
   isRecord,
 } from './errors.js';
+import type { StoredLogin } from './auth/token-store.js';
 import { type Id } from './utils.js';
 
 /**
@@ -229,11 +230,13 @@ export function reasonInText(body: string): string | undefined {
  */
 type Credential =
   | { kind: 'company'; headers: Record<string, string> }
-  | { kind: 'user'; token: string; headers: Record<string, string> };
+  | { kind: 'user'; token: string; login: StoredLogin; headers: Record<string, string> };
 
 async function userCredential(rejected?: string, after?: string): Promise<Credential> {
+  const login = getUserLogin();
   const token = await getUserAccessToken({ rejected, after });
-  return { kind: 'user', token, headers: { Authorization: `Bearer ${token}` } };
+  if (!login) throw loginChanged(); // Somebody logged in just now
+  return { kind: 'user', token, login, headers: { Authorization: `Bearer ${token}` } };
 }
 
 /**
@@ -327,14 +330,15 @@ async function handleResponse<T>(
   const refused = `Factorial refused this request (HTTP ${response.status}).`;
 
   // The path of one record ends with its ID
-  const ofOneRecord = method === 'GET' && /\d/.test(endpoint.split('?')[0].split('/').pop() ?? '');
+  const ofOneRecord =
+    ['GET', 'DELETE'].includes(method) && /\d/.test(endpoint.split('?')[0].split('/').pop() ?? '');
 
   switch (response.status) {
     case 400:
       throw new ValidationError(
         endpoint,
-        // Locations, folders and candidates are among those that answer 400 and not 404
-        `${refused} ${ofOneRecord ? 'For some kinds of record it answers so when none has this ID, so check the ID. ' : ''}${formatValidationErrors(validationBody, reason)}`,
+        // Locations, folders and candidates are among those that answer a read with 400 and not 404
+        `${refused} ${ofOneRecord ? `For some kinds of record ${method === 'GET' ? 'it answers so' : 'a read is answered so'} when none has this ID, so check the ID. ` : ''}${formatValidationErrors(validationBody, reason)}`,
         { raw: errorData }
       );
     case 401:
@@ -448,7 +452,7 @@ export async function factorialRequest<T>(
   // A user token Factorial has refused. Set once: the request is retried a
   // single time with a fresh token, as Factorial's own guidance says.
   let rejectedToken: string | undefined;
-  let sentAs: Credential['kind'] | undefined;
+  let sentAs: StoredLogin | undefined;
   let userToken: string | undefined;
 
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
@@ -469,7 +473,7 @@ export async function factorialRequest<T>(
     }
     if (credential.kind === 'user') userToken = credential.token;
     assertSendable(credential);
-    sentAs = credential.kind;
+    sentAs = credential.kind === 'user' ? credential.login : undefined;
     if (method !== 'GET') {
       if (callHasEnded()) {
         lastError ??= new CallEndedError();
@@ -517,7 +521,7 @@ export async function factorialRequest<T>(
       // Not one of our own error classes either
       const doubt = method !== 'GET' && options.doubt?.(unwrapRecord(result));
       if (doubt) throw new Error(doubt);
-      if (method !== 'GET' && credential.kind === 'company') noteCompanyKeyWrite();
+      if (method !== 'GET') noteWriteMade(sentAs);
       return result;
     } catch (error) {
       // A 401 means the request was not carried out, so repeating it is safe
@@ -574,7 +578,7 @@ export async function factorialRequest<T>(
   }
 
   if (lastError && method !== 'GET' && !wasRefused(lastError)) {
-    if (sentAs === 'company') noteUnknownCompanyKeyWrite();
+    noteUnknownWrite(sentAs);
     throw unknownOutcome(lastError);
   }
   // The record can be another one than what was read before, or gone

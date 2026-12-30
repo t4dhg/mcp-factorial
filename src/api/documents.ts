@@ -16,7 +16,13 @@ import {
   sleep,
 } from '../http-client.js';
 import { cached, CACHE_TTL } from '../cache.js';
-import { debug, endpointUrl, getApiVersion, getRequestSettings } from '../config.js';
+import {
+  debug,
+  endpointUrl,
+  getApiVersion,
+  getRequestSettings,
+  loginUnusedNote,
+} from '../config.js';
 import { assertCallLogin, callHasEnded } from '../auth/attribution.js';
 import {
   getAuthMode,
@@ -241,7 +247,9 @@ function assertCanDownload(): void {
         'To enable document downloads, log in as yourself:\n' +
         '  1. Create an OAuth application in Factorial (Settings, Advanced configuration,\n' +
         '     OAuth applications) and set FACTORIAL_OAUTH_CLIENT_ID to its client id\n' +
-        '  2. Run `npx -y @t4dhg/mcp-factorial login` in a terminal\n\n' +
+        '  2. Run `npx -y @t4dhg/mcp-factorial login` in a terminal\n' +
+        (loginUnusedNote() && `  3.${loginUnusedNote()}\n`) +
+        '\n' +
         'The older route still works: FACTORIAL_OAUTH_CLIENT_ID, FACTORIAL_OAUTH_CLIENT_SECRET\n' +
         'and FACTORIAL_OAUTH_REFRESH_TOKEN in the environment.\n\n' +
         'See the README for detailed OAuth2 setup instructions.'

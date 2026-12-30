@@ -62,6 +62,7 @@ import { halfDayAsked, leaveAlreadyThere } from '../already-there.js';
 import { resolveEmployeeName, ownEmployeeHint } from '../attendance/identity.js';
 import { hoursOf, hoursUnsaid } from '../attendance/planner.js';
 import { requireTargetConfirmation } from '../attendance/gate.js';
+import { loginUnusedNote } from '../config.js';
 import {
   checkLeaveApprover,
   displayName,
@@ -200,10 +201,10 @@ function routingNote(rows: Array<ReturnType<typeof leaveRow>>, callerKnown: bool
   if (pending.length === 0) return '';
   if (!callerKnown) {
     return (
-      '\n\nrouted_to_me is null on every pending row: nobody has logged in and FACTORIAL_EMPLOYEE_ID is ' +
+      '\n\nrouted_to_me is null on every pending row: no login is used and FACTORIAL_EMPLOYEE_ID is ' +
       'not set, so the server does not know who you are. Log in, or set it to your own ' +
       'employee id, to see which requests await your decision. Until then, do not approve or ' +
-      'reject on the strength of this list.'
+      `reject on the strength of this list.${loginUnusedNote()}`
     );
   }
   const mine = pending.filter(row => row.routed_to_me === true);
@@ -614,9 +615,9 @@ export function registerTimeOffTool(server: McpServer) {
             if (args.pending_for_me) {
               if (callerId === undefined) {
                 return refusalResponse(
-                  'Error: pending_for_me needs to know who you are: nobody has logged in and ' +
+                  'Error: pending_for_me needs to know who you are: no login is used and ' +
                     'FACTORIAL_EMPLOYEE_ID is not set. Log in, or set it to your own employee ' +
-                    "id in the server's environment. Nothing was read."
+                    `id in the server's environment.${loginUnusedNote()} Nothing was read.`
                 );
               }
               const me = `${await resolveEmployeeName(toId(callerId))} (employee ${callerId})`;

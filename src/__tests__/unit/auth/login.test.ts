@@ -436,6 +436,37 @@ describe('login', () => {
       expect(output).not.toContain('refresh-new');
     });
 
+    it.each([
+      [undefined, 'Writes made through this server are now recorded in Factorial under this user.'],
+      ['auto', 'Writes made through this server are now recorded in Factorial under this user.'],
+      ['oauth', 'Writes made through this server are now recorded in Factorial under this user.'],
+      [
+        ' API_KEY',
+        'FACTORIAL_AUTH_MODE is api_key here, so no login is used: remove that setting, or set it to auto.',
+      ],
+      [
+        'apikey',
+        'FACTORIAL_AUTH_MODE is not auto, api_key or oauth here, so no login is used: remove or correct that setting.',
+      ],
+    ])('says whether the login is used (mode: %s)', async (mode, said) => {
+      routeFetch();
+      vi.stubEnv('FACTORIAL_AUTH_MODE', mode);
+      process.env.FACTORIAL_OAUTH_REDIRECT_URI = 'https://example.test/cb';
+      let state = '';
+      const printed: string[] = [];
+      await runLogin({
+        print: line => printed.push(line),
+        openBrowser: url => {
+          state = new URL(url).searchParams.get('state') ?? '';
+        },
+        readLine: async () => `https://example.test/cb?code=code-1&state=${state}`,
+      });
+      expect(readStoredLogin()?.employee_id).toBe('2');
+      // Between who logged in and where it is stored
+      expect(printed.slice(-3)[0]).toMatch(/^Logged in as/);
+      expect(printed.slice(-3)[1]).toBe(said);
+    });
+
     it('asks for the redirect to be pasted when it cannot listen for it', async () => {
       routeFetch();
       process.env.FACTORIAL_OAUTH_REDIRECT_URI = 'https://example.test/cb';
@@ -945,6 +976,11 @@ describe('login', () => {
       expect(status).toContain('FACTORIAL_AUTH_MODE is api_key');
       expect(status).toContain("under the company API key's account");
       expect(status).not.toContain('Writes are recorded in Factorial under this user');
+      // Logging in again would change nothing
+      delete process.env.FACTORIAL_API_KEY;
+      expect(describeLogin()).toContain(
+        'Set FACTORIAL_API_KEY or use the login. FACTORIAL_AUTH_MODE is api_key here, so no login'
+      );
     });
   });
 });

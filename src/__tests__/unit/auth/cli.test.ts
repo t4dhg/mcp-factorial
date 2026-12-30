@@ -70,8 +70,28 @@ describe('command line', () => {
     expect(out.join('\n')).not.toContain('    at ');
   });
 
+  it.each([
+    ['logout', '--help'],
+    ['login', '-h'],
+    ['whoami', 'x', '--help'],
+  ])('only explains itself when asked for help: %s %s', async (...args) => {
+    expect(await runCli(args, io)).toBe(0);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatch(/^Usage: /);
+  });
+
+  it('says how a login comes into use when the mode ignores it and there is no key', async () => {
+    delete process.env.FACTORIAL_API_KEY;
+    process.env.FACTORIAL_AUTH_MODE = 'api_key';
+    expect(await runCli(['whoami'], io)).toBe(0);
+    expect(out[0]).toContain(
+      'Set FACTORIAL_API_KEY or run `npx -y @t4dhg/mcp-factorial login`. FACTORIAL_AUTH_MODE is api_key here, so no login is used'
+    );
+  });
+
   it('logs out', async () => {
-    expect(await runCli(['logout'], io)).toBe(0);
+    // Another argument is no question for help
+    expect(await runCli(['logout', 'now'], io)).toBe(0);
     expect(out.join('\n')).toContain('No login to remove');
   });
 });

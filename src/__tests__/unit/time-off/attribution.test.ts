@@ -240,8 +240,43 @@ describe('leave decisions under a company API key', () => {
   });
 });
 
+describe('where a text says to log in and the mode ignores a login', () => {
+  const NOTE = 'FACTORIAL_AUTH_MODE is api_key here, so no login is used: remove that setting';
+
+  it.each([
+    ['refused under a company key', 'false', '2', 'approve', 11],
+    ['asked before', 'true', '2', 'reject', 11],
+    ['answered after', 'true', '2', 'approve', 11],
+    ['refused without a caller', 'true', '', 'approve', 11],
+  ])('says so: %s', async (_when, allowed, caller, action, id) => {
+    vi.stubEnv('FACTORIAL_ALLOW_COMPANY_KEY_APPROVALS', allowed);
+    vi.stubEnv('FACTORIAL_EMPLOYEE_ID', caller);
+    const { handler } = capture();
+    const before = all(await handler({ action, id }));
+    expect(before).toContain('mcp-factorial login`');
+    expect(before).not.toContain('FACTORIAL_AUTH_MODE');
+    vi.stubEnv('FACTORIAL_AUTH_MODE', 'api_key');
+    const text = all(await handler({ action, id }));
+    expect(text).toContain('mcp-factorial login`');
+    expect(text).toContain(NOTE);
+  });
+
+  it.each([{ action: 'list_leaves' }, { action: 'list_leaves', pending_for_me: true }])(
+    'says so beside whose requests they are: %j',
+    async args => {
+      vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '');
+      const { handler } = capture();
+      const before = all(await handler(args));
+      expect(before).toContain('no login is used and FACTORIAL_EMPLOYEE_ID is not set');
+      expect(before).not.toContain('FACTORIAL_AUTH_MODE');
+      vi.stubEnv('FACTORIAL_AUTH_MODE', 'api_key');
+      expect(all(await handler(args))).toContain(NOTE);
+    }
+  );
+});
+
 describe('leave decisions as a logged-in user', () => {
-  it('approves as the user, with no opt-in and no notice', async () => {
+  it('approves as the user, with no opt-in, and names them', async () => {
     logInAs('2');
     const { handler } = capture();
     const result = await handler({ action: 'approve', id: 11 });
@@ -250,7 +285,8 @@ describe('leave decisions as a logged-in user', () => {
     expect(posts()).toHaveLength(1);
     expect(posts()[0].headers.Authorization).toBe('Bearer user-access-token');
     expect('x-api-key' in posts()[0].headers).toBe(false);
-    expect(all(result)).not.toContain('Attribution:');
+    expect(all(result)).toContain('Factorial recorded this action under employee 2, whose login');
+    expect(all(result)).not.toContain('API key');
   });
 
   it('takes the caller from the login, not from FACTORIAL_EMPLOYEE_ID', async () => {
@@ -294,12 +330,13 @@ describe('leave decisions as a logged-in user', () => {
     ]);
   });
 
-  it('asks to confirm a reject without an attribution warning', async () => {
+  it('asks to confirm a reject, and names who it will be recorded under', async () => {
     logInAs('2');
     const { handler } = capture();
     const result = await handler({ action: 'reject', id: 11 });
     expect(all(result)).toContain('confirm: true');
-    expect(all(result)).not.toContain('Attribution:');
+    expect(all(result)).toContain('will record this action under employee 2, whose login');
+    expect(all(result)).not.toContain('API key');
   });
 });
 

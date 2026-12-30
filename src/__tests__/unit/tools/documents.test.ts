@@ -1064,6 +1064,18 @@ describe('factorial_documents downloads', () => {
     expect(sent).toEqual([]);
   });
 
+  it('says that the mode keeps a login from being used for downloads', async () => {
+    const text = async () => call({ action: 'download', id: 201 });
+    vi.stubEnv('FACTORIAL_AUTH_MODE', 'api_key');
+    expect(await text()).toContain('  3. FACTORIAL_AUTH_MODE is api_key here, so no login is used');
+    vi.stubEnv('FACTORIAL_AUTH_MODE', 'auto');
+    rmSync(join(directory, 'config'), { recursive: true });
+    const other = await text();
+    expect(other).toContain('Run `npx -y @t4dhg/mcp-factorial login`');
+    expect(other).not.toContain('FACTORIAL_AUTH_MODE');
+    expect(other).not.toContain('  3.');
+  });
+
   it('shows the day a document was added', async () => {
     const [first, second] = company['/documents/documents'].slice(-3) as Array<
       Record<string, unknown>

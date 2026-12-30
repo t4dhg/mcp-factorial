@@ -463,12 +463,12 @@ FACTORIAL_OAUTH_REFRESH_TOKEN=your-refresh-token
 
 ### Who a Write Is Recorded Under
 
-Every write is recorded in Factorial under the credential that made it: you, once you have [logged in](#acting-as-yourself-user-login), or the company API key's account otherwise. Under a company API key the server says so wherever it matters:
+Every write is recorded in Factorial under the credential that made it: you, once you have [logged in](#acting-as-yourself-user-login), or the company API key's account otherwise. The server says which of the two it is wherever it matters:
 
 - the description of every tool that can write states the rule, so a client reads it before it acts;
-- every confirmation prompt and every confirmation-token preview says that Factorial will record the action under the company API key's account, not under you;
-- the result of every write that went out with the key says that it was recorded that way, including a bulk write that failed part of the way through;
-- `approve` and `reject` on leave requests are refused outright unless `FACTORIAL_ALLOW_COMPANY_KEY_APPROVALS=true`.
+- every confirmation prompt and every confirmation-token preview says who Factorial will record the action under: the person whose login the server uses, with employee ID and, where the login has one, name, or the company API key's account;
+- the result of every write says who it was recorded under, including a bulk write that failed part of the way through;
+- under a company API key `approve` and `reject` on leave requests are refused outright unless `FACTORIAL_ALLOW_COMPANY_KEY_APPROVALS=true`.
 
 A token previewed under one credential does not confirm a write under another.
 

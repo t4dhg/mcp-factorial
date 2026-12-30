@@ -241,8 +241,12 @@ describe('HTTP Client', () => {
       const said = 'answers so when none has this ID, so check the ID.';
       expect(await answer('/locations/locations/7', 'GET')).toContain(said);
       expect(await answer('/locations/locations?ids[]=7', 'GET')).not.toContain(said);
-      for (const method of ['POST', 'PATCH', 'DELETE'] as const) {
-        expect(await answer('/locations/locations/7', method)).not.toContain(said);
+      // Seen for a read only, so a deletion does not say that it is the reason
+      expect(await answer('/locations/locations/7', 'DELETE')).toContain(
+        'a read is answered so when none has this ID, so check the ID.'
+      );
+      for (const method of ['POST', 'PATCH'] as const) {
+        expect(await answer('/locations/locations/7', method)).not.toContain('none has this ID');
       }
     });
 

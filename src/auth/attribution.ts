@@ -5,7 +5,7 @@
  * the company's: Factorial shows it under the key's account, and nothing in
  * the response says so. A person who asked for "my" approval to be recorded
  * would never find out it was not, so every preview and every result of a
- * company-key write says it, in one place, here.
+ * write says who it is recorded under, in one place, here.
  *
  * The count of writes is kept per tool call in an AsyncLocalStorage, so the
  * HTTP client can report a write without knowing which tool it is serving. The
@@ -22,12 +22,16 @@ import {
   LoginRequiredError,
   writeActor,
 } from './mode.js';
+import { loginUnusedNote } from '../config.js';
 import type { StoredLogin } from './token-store.js';
+import { plainLine } from '../utils.js';
 
 interface CallScope {
-  companyWrites: number;
-  /** Sent with the company API key, and nobody knows what became of them */
-  unknownWrites: number;
+  made: number;
+  /** Sent, and nobody knows what became of them */
+  unknown: number;
+  /** Whose login the writes were sent with; none with the company API key. A call keeps to one */
+  by?: StoredLogin;
   /** Aborted when the client ends the call, for example because it waited too long */
   signal?: AbortSignal;
   /** The login that the call began with, or the first one used when that could not be read */
@@ -38,25 +42,24 @@ interface CallScope {
 
 const callScope = new AsyncLocalStorage<CallScope>();
 
-/** Called by the HTTP client after a write made with the company API key succeeded */
-export function noteCompanyKeyWrite(): void {
+/** Called by the HTTP client after a write succeeded, with the login that it was made with */
+export function noteWriteMade(by?: StoredLogin): void {
   const scope = callScope.getStore();
-  if (scope) scope.companyWrites += 1;
+  if (scope) Object.assign(scope, { made: scope.made + 1, by });
 }
 
-/** Called by the HTTP client when it does not know what became of a write made with the company API key */
-export function noteUnknownCompanyKeyWrite(): void {
+/** Called by the HTTP client when it does not know what became of a write */
+export function noteUnknownWrite(by?: StoredLogin): void {
   const scope = callScope.getStore();
-  if (scope) scope.unknownWrites += 1;
+  if (scope) Object.assign(scope, { unknown: scope.unknown + 1, by });
 }
 
 /** Called when the answer to the last write turns out not to be readable, after it was noted as made */
 export function doubtLastWrite(): void {
   const scope = callScope.getStore();
-  // None was noted when a user login made it
-  if (!scope || scope.companyWrites === 0) return;
-  scope.companyWrites -= 1;
-  scope.unknownWrites += 1;
+  if (!scope || scope.made === 0) return;
+  scope.made -= 1;
+  scope.unknown += 1;
 }
 
 /** The login that the tool call being served began with */
@@ -116,9 +119,9 @@ function loginAtStart(): string | undefined {
   }
 }
 
-const HOW_TO_FIX =
+const howToFix = () =>
   `To have writes recorded under your own user, log in once with \`${LOGIN_COMMAND}\` ` +
-  'in a terminal.';
+  `in a terminal.${loginUnusedNote()}`;
 
 /** The sentence every write-capable tool description carries */
 export const ATTRIBUTION_RULE =
@@ -143,10 +146,16 @@ function annotationsFor(name: string): { readOnlyHint: boolean; destructiveHint?
   return { readOnlyHint: false, destructiveHint: true };
 }
 
-/**
- * What a confirmation step says about attribution: empty when the write will
- * be the logged-in user's.
- */
+/** Whose name Factorial shows, as it was when that person logged in */
+const loggedIn = ({ employee_id, employee_name }: StoredLogin): string => {
+  const name = plainLine(employee_name ?? '').trim();
+  return (
+    (name ? `${name} (employee ${employee_id})` : `employee ${employee_id}`) +
+    ', whose login this server uses'
+  );
+};
+
+/** What a confirmation step says about attribution */
 export function attributionPreviewNote(): string {
   let actor;
   try {
@@ -155,30 +164,29 @@ export function attributionPreviewNote(): string {
     if (error instanceof LoginRequiredError) return `Attribution: ${error.message}`;
     throw error;
   }
-  if (actor.kind === 'user') return '';
+  if (actor.kind === 'user')
+    return `Attribution: Factorial will record this action under ${loggedIn(actor.login)}.`;
   return (
     'Attribution: this server is using a company API key, so Factorial will record this ' +
-    `action under the company API key's account, not under you. ${HOW_TO_FIX}`
+    `action under the company API key's account, not under you. ${howToFix()}`
   );
 }
 
-function resultNotice(count: number, unknown: number, failed: boolean): string {
+function resultNotice(count: number, unknown: number, failed: boolean, by?: StoredLogin): string {
+  const under = by
+    ? loggedIn(by)
+    : "the company API key's account, not under you, because this server is using a company API key";
+  const end = by ? '' : ` ${howToFix()}`;
   // After an error nobody knows what was recorded, only who it would be under
   if (failed || count === 0) {
-    return (
-      "Attribution: Factorial records whatever this call changed under the company API key's account, " +
-      `not under you, because this server is using a company API key. ${HOW_TO_FIX}`
-    );
+    return `Attribution: Factorial records whatever this call changed under ${under}.${end}`;
   }
   const what = count === 1 ? 'this action' : `these ${count} actions`;
   const rest =
     unknown > 0
       ? ` The same holds for ${unknown} more, if Factorial made ${unknown === 1 ? 'it' : 'them'}.`
       : '';
-  return (
-    `Attribution: Factorial recorded ${what} under the company API key's account, not ` +
-    `under you, because this server is using a company API key.${rest} ${HOW_TO_FIX}`
-  );
+  return `Attribution: Factorial recorded ${what} under ${under}.${rest}${end}`;
 }
 
 interface ToolResultLike {
@@ -194,22 +202,22 @@ function withAttribution(handler: AnyHandler): AnyHandler {
     // The SDK gives the arguments, if the tool takes any, and then this
     const extra = handlerArgs.at(-1) as { signal?: AbortSignal } | undefined;
     const scope: CallScope = {
-      companyWrites: 0,
-      unknownWrites: 0,
+      made: 0,
+      unknown: 0,
       signal: extra?.signal,
       login: loginAtStart(),
     };
     const call = callScope.run(scope, async () => {
       const result = (await handler(...handlerArgs)) as ToolResultLike;
-      const { companyWrites, unknownWrites } = scope;
-      if (companyWrites + unknownWrites === 0 || !Array.isArray(result?.content)) return result;
+      const { made, unknown, by } = scope;
+      if (made + unknown === 0 || !Array.isArray(result?.content)) return result;
       return {
         ...result,
         content: [
           ...result.content,
           {
             type: 'text',
-            text: resultNotice(companyWrites, unknownWrites, result.isError === true),
+            text: resultNotice(made, unknown, result.isError === true, by),
           },
         ],
       };
@@ -229,7 +237,7 @@ function withAttribution(handler: AnyHandler): AnyHandler {
 export function withLogin(handler: AnyHandler, compareAtEnd: boolean): AnyHandler {
   return (...handlerArgs: unknown[]) => {
     const login = loginAtStart();
-    return callScope.run({ companyWrites: 0, unknownWrites: 0, login }, async () => {
+    return callScope.run({ made: 0, unknown: 0, login }, async () => {
       const result = await handler(...handlerArgs);
       const now = compareAtEnd ? loginAtStart() : login;
       // One that cannot be read is not known to be another

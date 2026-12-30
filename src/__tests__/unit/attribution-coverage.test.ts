@@ -125,9 +125,9 @@ describe('attribution coverage', () => {
     expect(plain).toEqual(['fetch(next', 'fetch(url']);
   });
 
-  it('reports a company-key write in exactly one place', () => {
+  it('reports a write in exactly one place', () => {
     const callers = sourceFiles(srcDir)
-      .filter(file => readFileSync(file, 'utf8').includes('noteCompanyKeyWrite()'))
+      .filter(file => readFileSync(file, 'utf8').includes('noteWriteMade('))
       .map(file => path.relative(srcDir, file).split(path.sep).join('/'))
       .sort();
     expect(callers).toEqual(['auth/attribution.ts', 'http-client.ts']);
