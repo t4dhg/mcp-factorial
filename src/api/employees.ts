@@ -300,22 +300,33 @@ export async function searchEmployees(query: string): Promise<Employee[]> {
 /**
  * The people on record who have an email of a new employee, or their name.
  * Read from Factorial, not from the cache: somebody may just have been added.
+ * `missing` names what Factorial sent of nobody, so that nobody can be found by it.
  */
 export async function searchSamePerson(
   wanted: Pick<CreateEmployeeInput, 'first_name' | 'last_name' | 'email'>,
   options?: RequestOptions
-): Promise<{ byEmail: Employee[]; byName: Employee[] }> {
+): Promise<{ byEmail: Employee[]; byName: Employee[]; missing: string[] }> {
   const nameOf = (...parts: Array<string | null | undefined>) =>
     parts.flatMap(part => wordsOf(part ?? '')).join(' ');
   const email = wanted.email.trim().toLowerCase();
   const name = nameOf(wanted.first_name, wanted.last_name);
   const people = await fetchList<Employee>(ENDPOINTS.employees, options);
+  // Factorial sends an empty field as null, so one that nobody has was renamed
+  const nobodyHas = (...fields: Array<keyof Employee>) =>
+    people.length > 0 && people.every(person => fields.every(field => person[field] === undefined));
+  const missing = [
+    ...(nobodyHas('email', 'login_email', 'personal_email', 'communications_email')
+      ? ['email']
+      : []),
+    ...(nobodyHas('full_name', 'first_name', 'last_name') ? ['name'] : []),
+  ];
   const hasEmail = (person: Employee) =>
     email !== '' &&
     [person.email, person.login_email, person.personal_email, person.communications_email].some(
       address => address?.trim().toLowerCase() === email
     );
   return {
+    missing,
     byEmail: people.filter(hasEmail),
     byName: people.filter(
       person =>

@@ -33,18 +33,43 @@ const SHOWN: unknown[] = ['todo', 'done'];
 
 const recordField = { description: 'content', ends_on: 'due_on' };
 
+const oneSpace = (text: string) => text.replace(/\s+/g, ' ').trim();
+
+/**
+ * What a text with tags says without them, or nothing when it has more than plain
+ * formatting: a link, an image, a struck out word or an attribute can say something of its own.
+ */
+function wordsOf(html: string): string | undefined {
+  const bare = html
+    .replace(/<\/?(?:p|div|br|ul|ol|li) ?\/?>/gi, ' ')
+    .replace(/<\/?(?:strong|b|em|i|u|span)>/gi, '');
+  if (bare.includes('<') || /&(?!(?:nbsp|lt|gt|quot|#39|amp);)#?\w+;/.test(bare)) return undefined;
+  const sign: Record<string, string> = {
+    nbsp: ' ',
+    lt: '<',
+    gt: '>',
+    quot: '"',
+    '#39': "'",
+    amp: '&',
+  };
+  return oneSpace(bare.replace(/&(nbsp|lt|gt|quot|#39|amp);/g, (_, name: string) => sign[name]));
+}
+
 /** The task as it is now, which of the values it can confirm, and what to say about the others */
 async function confirm(answer: ProjectTask, { starts_on, description, status, ...asked }: Asked) {
   const held = await getTaskValues(answer);
   // The task itself is only todo or done, so another status may be saved and not be seen
   const unseen = held && status && !SHOWN.includes(status) && held.status !== status;
   // Factorial's own editor writes a description with tags, which cannot be compared
-  const formatted = typeof held?.content === 'string' && /<\w/.test(held.content);
+  const text = typeof held?.content === 'string' ? held.content : '';
+  const formatted = /<\w/.test(text);
+  const sameWords = wordsOf(text) === oneSpace(description ?? '');
   const others = [
     starts_on !== undefined &&
       'Factorial does not show the start date of a task, so starts_on is not confirmed.',
     description !== undefined &&
       formatted &&
+      !sameWords &&
       'The description has formatting tags, so compare it with the one you gave.',
     unseen &&
       `Factorial shows a task only as todo or done, and this one as ${plainLine(String(held.status))}, so the status ${status} is not confirmed.`,

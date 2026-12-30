@@ -329,14 +329,15 @@ export function parseHHMM(value: string): number {
 
 /**
  * A time of the clock as Factorial may write it, as "HH:MM": with seconds, or
- * on the placeholder day of open shifts, `2000-01-01T09:00:00.000Z`. Anything
+ * on the placeholder day of open shifts, `2000-01-01T09:00:00.000Z`, where the
+ * Z can also be written +00:00. Anything
  * else comes back as it is: what a time with an offset says on the clock at
  * the person's location is not known here.
  */
 export function clockOfRecord(time: string): string {
   const match =
     /^((?:[01]\d|2[0-3]):[0-5]\d):\d{2}(?:\.\d+)?$/.exec(time) ??
-    /^2000-01-01T((?:[01]\d|2[0-3]):[0-5]\d)(?::\d{2}(?:\.\d+)?)?Z$/.exec(time);
+    /^2000-01-01T((?:[01]\d|2[0-3]):[0-5]\d)(?::\d{2}(?:\.\d+)?)?(?:Z|\+00:00)$/.exec(time);
   return match ? match[1] : time;
 }
 

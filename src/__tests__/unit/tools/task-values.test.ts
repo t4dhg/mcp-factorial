@@ -99,10 +99,42 @@ describe('a new task', () => {
   });
 
   it('does not call a description with tags another one', async () => {
-    saves = body => ({ ...body, content: '<p>What to do</p>' });
-    const { text } = await call('create_task', NEW);
-    expect(text).toMatch(/^Task created\. The desc/);
-    expect(text).toContain('The description has formatting tags');
+    for (const [description, content] of [
+      [NEW.description, '<p>Something else</p>'],
+      ['<b>What to do</b>', '<p>What to do</p>'],
+      ['Pay 10 500 euros', '<p>Pay 10500 euros</p>'],
+      ['Do not pay', '<p>Do <s>not</s> pay</p>'],
+      ['&euro;5', '<p>&euro;5</p>'],
+      ['One\ntwo', '<p>Onetwo</p>'],
+      ['Keep if x < 5 and y > 3', '<p>Keep if x  3</p>'],
+      ['Write &amp; so', '<p>Write &amp; so</p>'],
+      ['See it', '<p>See <a href="https://other.test">it</a></p>'],
+      ['See it', '<p>See it<img src="https://other.test/x"></p>'],
+      ['See it', '<p title="not">See it</p>'],
+      ['All files', '<p>All <!-- but one --> files</p>'],
+    ]) {
+      saves = body => ({ ...body, content });
+      const { text } = await call('create_task', { ...NEW, description });
+      expect(text).toMatch(/^Task created\. The desc/);
+      expect(text).toContain('The description has formatting tags');
+    }
+  });
+
+  it('asks nobody to compare a description that differs in its tags only', async () => {
+    for (const [description, content] of [
+      [NEW.description, `<p>${NEW.description}</p>`],
+      [
+        '1 < 2 > 0 & "so"\n\non',
+        '<p>1 &lt; 2 &gt; 0 &amp; &quot;so&quot;</p><p><b>o</b>n&nbsp;</p>',
+      ],
+      ['a\nb', 'a<br>b<br />'],
+      ['&lt;', '<p>&amp;lt;</p>'],
+    ]) {
+      saves = body => ({ ...body, content });
+      const { text } = await call('create_task', { ...NEW, description });
+      expect(text).not.toContain('formatting tags');
+      expect(text.split('\n')[0]).not.toContain('description');
+    }
   });
 
   it('is said to be created when it cannot be read', async () => {

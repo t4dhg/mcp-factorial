@@ -39,7 +39,7 @@ const minutesOf = (time: string | null | undefined): number | null => {
 
 /** Factorial can write a time of the clock as `2000-01-01T09:00:00Z`; one with an offset stays whole */
 const clockTime = (time: string | null | undefined): string | null | undefined =>
-  time?.replace(/^2000-01-01T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?Z?$/, '$1');
+  time?.replace(/^2000-01-01T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(?:Z|\+00:00)?$/, '$1');
 
 const dayAfter = (date: string): string => {
   const day = new Date(`${date}T00:00:00Z`);
@@ -287,8 +287,15 @@ export async function employeeAlreadyThere(
     ...said(found.byEmail, 'email'),
     ...said(found.byName, 'name', found.byEmail.length > 0 ? 'other ' : ''),
   ];
-  if (parts.length === 0) return '';
-  return `${parts.join(' ')} If that is the same person, they may now be in Factorial more than once: tell the user.`;
+  if (parts.length > 0)
+    parts.push(
+      'If that is the same person, they may now be in Factorial more than once: tell the user.'
+    );
+  if (found.missing.length > 0)
+    parts.push(
+      `Factorial sent no ${found.missing.join(' and no ')} of anybody, so whether somebody with this ${found.missing.join(' or ')} was already there is not known.`
+    );
+  return parts.join(' ');
 }
 
 const ALIKE: Record<RecordKind | 'task', string> = {

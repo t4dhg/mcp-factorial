@@ -55,6 +55,11 @@ beforeEach(() => {
 describe.each([
   ['with seconds', '09:10:00', '16:50:30'],
   ['on the placeholder day', '2000-01-01T09:10:00.000Z', '2000-01-01T16:50:00Z'],
+  [
+    'on that day with an offset of nothing',
+    '2000-01-01T09:10:00.000+00:00',
+    '2000-01-01T16:50:00+00:00',
+  ],
 ])('a shift %s', (_form, clockIn, clockOut) => {
   it('is in the audit', async () => {
     const text = await ask(clockIn, clockOut, audit);
@@ -110,6 +115,7 @@ it('reads only what is plainly a time of the clock', () => {
     '9:00',
     '2000-01-01T09:00:00+02:00',
     '2026-03-02T09:00:00Z',
+    '2026-03-02T09:00:00+00:00',
     'x09:00:00',
   ])
     expect(clockOfRecord(other)).toBe(other);
@@ -118,6 +124,7 @@ it('reads only what is plainly a time of the clock', () => {
 it.each([
   ['2000-01-01T09:00:00.000Z', '09:00'],
   ['2000-01-01T09:00:30Z', '09:00:30'],
+  ['2000-01-01T09:00:30+00:00', '09:00:30'],
   ['09:00:00', '09:00'],
   ['2027-01-01T09:00:30Z', '2027-01-01T09:00:30Z'],
   ['2000-01-01T09:00:30+01:00', '2000-01-01T09:00:30+01:00'],

@@ -117,7 +117,7 @@ it.each([
   ['open on that day', shift('5', '2026-03-03', '16:00', null), '2026-03-03 16:00-open'],
   [
     'written on a placeholder day',
-    shift('5', '2026-03-03', '2000-01-01T16:00:00Z', '2000-01-01T18:00:00Z'),
+    shift('5', '2026-03-03', '2000-01-01T16:00:00Z', '2000-01-01T18:00:00+00:00'),
     '2026-03-03 16:00-18:00',
   ],
 ])('names a shift in the way of a new one: %s', async (_, existing, line) => {
@@ -482,6 +482,47 @@ describe('a new employee', () => {
       vi.useRealTimers();
     }
     expect(posted).toBe(2);
+  });
+
+  it.each([
+    ['email', ['email', 'login_email', 'personal_email', 'communications_email']],
+    ['name', ['full_name', 'first_name', 'last_name']],
+  ])('says that it is not known when Factorial sends no %s of anybody', async (what, fields) => {
+    const unknown = `Factorial sent no ${what} of anybody, so whether somebody with this ${what} was already there is not known.`;
+    const { first_name, last_name, email } = given;
+    const there = {
+      ...records[PEOPLE][0],
+      ...{ first_name, last_name, full_name: `${first_name} ${last_name}` },
+      ...{ email, login_email: email, personal_email: email, communications_email: email },
+    } as Record<string, unknown>;
+    const told = async (people: object[]) => {
+      records[PEOPLE] = people as (typeof records)[string];
+      return create();
+    };
+    for (const field of fields) {
+      expect(await told([{ ...there }])).not.toContain('not known');
+      delete there[field];
+    }
+    const text = await told([{ ...there }]);
+    expect(text).toContain(unknown);
+    // Who is found by the other one is still named
+    const other = what === 'email' ? 'name' : 'email';
+    expect(text).toContain(`already an employee with this ${other}: employee 1,`);
+    const stranger = { ...there, [other === 'name' ? 'full_name' : 'email']: 'x', first_name: 'x' };
+    if (what === 'name') delete (stranger as Record<string, unknown>).first_name;
+    Object.assign(
+      stranger,
+      what === 'name' && { login_email: 'x', personal_email: 'x', communications_email: 'x' }
+    );
+    expect(await told([stranger])).toBe(`Employee created. ${unknown}`);
+    expect(await told([])).toBe('Employee created:');
+  });
+
+  it('says it once when Factorial sends neither of anybody', async () => {
+    records[PEOPLE] = [{ id: 1, active: true }] as (typeof records)[string];
+    expect(await create()).toBe(
+      'Employee created. Factorial sent no email and no name of anybody, so whether somebody with this email or name was already there is not known.'
+    );
   });
 
   it('keeps the warning beside a value that was not saved', async () => {

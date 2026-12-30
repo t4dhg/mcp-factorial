@@ -42,6 +42,9 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- When Factorial sends no email, or no name, of anybody, the answer to `factorial_employees` `create` says that it is not known whether somebody with it was already there. It said nothing, as if nobody were.
+- A clock time that Factorial writes with `+00:00` instead of `Z` is read as the same time. A shift with it could not be compared.
+- The answer to a new or changed task no longer asks to compare the description when Factorial saved the same words and only put them in paragraphs, lines, lists, bold, italics or underlines. Line breaks are not compared.
 - When Factorial does not say whether a person is active, the answers say that this is not known: `active`, `employee_active` or `timeoff_manager_active` is null in the organization chart and in leaves, and a sentence says it in the list of employee resources, in the time off report and when a leave is created. They read as if the person were active.
 - `FACTORIAL_BASE_URL` may end in a slash or have a query. The endpoint was written behind it as it was, which gave a double slash or an address that does not exist.
 - An attendance prompt that could not read its data first asks the model to read it, and to use that answer where the steps speak of what was read.
