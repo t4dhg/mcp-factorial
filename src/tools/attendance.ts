@@ -1297,8 +1297,16 @@ export function registerAttendanceTool(server: McpServer) {
                     `request or the connection rather than the records. ${result.notAttempted.length} record${result.notAttempted.length === 1 ? '' : 's'} not attempted.`
                 );
               }
-              if (differing.length === 0) lines.push('', RETRY_NOTE);
             }
+            if (result.callEnded) {
+              lines.push(
+                '',
+                'Stopped there, because the client had ended the call or this server was told to stop: ' +
+                  `${countOf(result.notAttempted.length, 'record')} not attempted.`
+              );
+            }
+            const unfinished = result.failed.length > 0 || result.callEnded;
+            if (unfinished && differing.length === 0) lines.push('', RETRY_NOTE);
             if (asPlanned.length > 0) {
               lines.push('');
               if (differing.length > 0) lines.push(`As planned, ${hours(writtenMinutes)}:`);
@@ -1309,7 +1317,7 @@ export function registerAttendanceTool(server: McpServer) {
               lines.push(ENTRY_TIME_NOTE);
             }
             const answer = lines.join('\n');
-            return result.written.length === 0 && result.failed.length > 0
+            return result.written.length === 0 && unfinished
               ? refusalResponse(answer)
               : textResponse(answer);
           }

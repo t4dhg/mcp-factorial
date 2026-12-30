@@ -221,6 +221,39 @@ try {
     );
     assert(!existsSync(`${loginFile}.lock`), 'A refresh left its lock behind');
   }
+  // A write that is under way when the client stops the server may have been made: it is told so
+  for (const answers of [true, false]) {
+    let stopped;
+    const saving = createServer((asked, response) => {
+      response.setHeader('content-type', 'application/json');
+      if (asked.method === 'GET')
+        return void response.end('{"data":[],"meta":{"has_next_page":false}}');
+      stopped = performance.now();
+      writing.kill('SIGTERM');
+      if (answers) setTimeout(() => response.end('{"id":"7","name":"Smoke"}'), 300);
+    });
+    await new Promise(resolveListen => saving.listen(0, '127.0.0.1', resolveListen));
+    const writing = spawn(process.execPath, [entry], {
+      cwd: directory,
+      env: { ...env, FACTORIAL_BASE_URL: `http://127.0.0.1:${saving.address().port}` },
+      stdio: ['pipe', 'pipe', 'inherit'],
+    });
+    let told = '';
+    writing.stdout.on('data', data => (told += data));
+    const stoppedCode = new Promise(resolveExit => writing.once('close', resolveExit));
+    const tooLong = setTimeout(() => writing.kill('SIGKILL'), 10000);
+    const create = { name: 'factorial_teams', arguments: { action: 'create', name: 'Smoke' } };
+    writing.stdin.write(
+      `${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: create })}\n`
+    );
+    assert.equal(await stoppedCode, 0, 'The server did not end well during a write');
+    clearTimeout(tooLong);
+    assert(performance.now() - stopped < 3000, 'The server ended too late during a write');
+    if (answers) assert.match(told, /Team created/);
+    else assert.equal(told, '');
+    saving.close();
+    saving.closeAllConnections();
+  }
   // A client that goes away without a signal closes only the pipe
   const abandoned = spawnSync(process.execPath, [entry], {
     cwd: directory,
@@ -252,7 +285,7 @@ try {
   assert.match(unanswered.stdout, /input was closed before an answer/);
   assert.doesNotMatch(unanswered.stdout, /Open this address|Opening Factorial/);
   console.log(
-    `MCP smoke test passed on ${process.version}: initialize, 14 tools, bounded validation, discovery, shutdown, shutdown during a refresh, closed pipe, whoami`
+    `MCP smoke test passed on ${process.version}: initialize, 14 tools, bounded validation, discovery, shutdown, shutdown during a refresh and a write, closed pipe, whoami`
   );
 } finally {
   server.kill();

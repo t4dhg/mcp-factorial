@@ -87,6 +87,36 @@ describe('which credential a request carries', () => {
     });
   });
 
+  it.each([
+    ['whose token has run out', -1000, []],
+    ['whose token is refused', 30 * 60 * 1000, ['access-old']],
+  ])('renews no login %s for a write that is not sent', async (_which, left, sent) => {
+    writeStoredLogin(loginWith({ expires_at: Date.now() + left }));
+    const stop = new AbortController();
+    if (sent.length === 0) stop.abort();
+    mockFetch.mockImplementation(async () => {
+      stop.abort();
+      return json({ error: 'refused' }, 401);
+    });
+    let call: (extra: unknown) => Promise<unknown>;
+    const server = {
+      registerTool: (_name: string, _config: unknown, fn: typeof call) => {
+        call = fn;
+      },
+    };
+    installAttribution(server);
+    server.registerTool('write', {}, () =>
+      factorialRequest('/teams/teams', { method: 'POST', body: { name: 'a' } })
+    );
+    await expect(call!({ signal: stop.signal })).rejects.toMatchObject({
+      name: 'CallEndedError',
+    });
+    expect(mockFetch.mock.calls.map(([url]) => String(url))).not.toContain(TOKEN_URL);
+    expect(apiCalls().map(({ headers }) => headers.Authorization)).toEqual(
+      sent.map(token => `Bearer ${token}`)
+    );
+  });
+
   it('does not repeat a read as the next person after a wait', async () => {
     delete process.env.FACTORIAL_API_KEY;
     writeStoredLogin(loginWith());

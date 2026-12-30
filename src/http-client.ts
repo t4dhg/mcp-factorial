@@ -22,6 +22,7 @@ import {
   callHasEnded,
   noteCompanyKeyWrite,
   noteUnknownCompanyKeyWrite,
+  noteWrite,
 } from './auth/attribution.js';
 import {
   CallEndedError,
@@ -431,15 +432,23 @@ export async function factorialRequest<T>(
   let userToken: string | undefined;
 
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
+    // Asked before the login is renewed too, which a server that is ending does not do
+    if (method !== 'GET' && callHasEnded()) {
+      // After an attempt that may have been carried out, that error stands
+      lastError ??= new CallEndedError();
+      break;
+    }
     // Resolved outside the timed section: a token refresh is its own request.
     const credential = await credentialFor(method, rejectedToken, userToken);
     if (credential.kind === 'user') userToken = credential.token;
     assertSendable(credential);
     sentAs = credential.kind;
-    if (method !== 'GET' && callHasEnded()) {
-      // After an attempt that may have been carried out, that error stands
-      lastError ??= new CallEndedError();
-      break;
+    if (method !== 'GET') {
+      if (callHasEnded()) {
+        lastError ??= new CallEndedError();
+        break;
+      }
+      noteWrite();
     }
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), timeout);

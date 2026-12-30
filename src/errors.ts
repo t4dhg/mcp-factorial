@@ -399,7 +399,9 @@ export class WriteOutcomeUnknownError extends FactorialError {
  */
 export class CallEndedError extends FactorialError {
   constructor() {
-    super('This change was not sent to Factorial: the client had already ended the call.');
+    super(
+      'This change was not sent to Factorial: the client had already ended the call, or this server was told to stop.'
+    );
     this.name = 'CallEndedError';
   }
 }

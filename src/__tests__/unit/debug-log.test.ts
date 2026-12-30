@@ -363,6 +363,7 @@ describe('the debug log', () => {
       // Prints nothing: the client can no longer read
       "tools/index.ts: process.stdout.on('error', shutDown);",
       "tools/index.ts: process.stdout.write('', () => process.exit(code));",
+      "tools/index.ts: setImmediate(() => process.stdout.write('', exit))",
     ]);
   });
 

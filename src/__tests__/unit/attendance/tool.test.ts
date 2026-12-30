@@ -11,6 +11,7 @@ const mockFetch = vi.fn();
 vi.stubGlobal('fetch', mockFetch);
 
 const { registerAttendanceTool } = await import('../../../tools/attendance.js');
+const { installAttribution } = await import('../../../auth/attribution.js');
 const { confirmationManager } = await import('../../../confirmation.js');
 const { clearResolvedNames } = await import('../../../attendance/identity.js');
 const { clearCache } = await import('../../../api.js');
@@ -1365,6 +1366,40 @@ describe('factorial_attendance tool', () => {
     const { text } = (await call({ ...args, confirmation_token: token })).content[0];
     expect(text).toContain('Stopped after 10 failures in a row');
     expect(text).toContain('Wait a minute before running this again');
+  });
+
+  it.each([1, 2])('says why a run stops when its call ends after %i records', async saved => {
+    const days = Array.from({ length: 15 }, (_, i) => ({
+      date: `2026-12-${String(i + 1).padStart(2, '0')}`,
+      segments: [{ clock_in: '09:00', clock_out: '17:00' }],
+    }));
+    const stop = new AbortController();
+    routeFetch({
+      onPost: body => {
+        if (posts().length === saved) stop.abort();
+        return { ...shiftsFixture.data[0], ...body, id: '999', minutes: 480 };
+      },
+    });
+    let ending: (args: unknown, extra: unknown) => ReturnType<Handler>;
+    const server = {
+      registerTool: (_name: string, _config: unknown, fn: typeof ending) => {
+        ending = fn;
+      },
+    };
+    installAttribution(server);
+    registerAttendanceTool(server as unknown as McpServer);
+    const args = { action: 'log_days', employee_id: 2, days };
+    const token = TOKEN.exec((await call(args)).content[0].text)?.[1];
+    const result = await ending!({ ...args, confirmation_token: token }, { signal: stop.signal });
+    const { text } = result.content[0];
+    expect(posts()).toHaveLength(saved);
+    expect(text).toContain(`Wrote ${saved} of 15 shift records`);
+    expect(text).toContain(
+      'Stopped there, because the client had ended the call or this server was told to stop: ' +
+        `${15 - saved} records not attempted.\n\nRe-running the identical call is safe`
+    );
+    expect(text).not.toMatch(/failed|in a row/);
+    expect((result as { isError?: boolean }).isError).toBeUndefined();
   });
 
   it('surfaces abortedEarly and notAttempted when failures abort the run', async () => {

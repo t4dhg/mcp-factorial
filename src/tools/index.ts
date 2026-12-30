@@ -44,7 +44,7 @@ import { registerPayrollTool } from './payroll.js';
 import { registerEmployeeResources } from '../resources/employees.js';
 import { registerAttendancePrompts, GUIDE_URI } from '../prompts/attendance.js';
 import { installUnusedArguments } from './unused-arguments.js';
-import { installAttribution } from '../auth/attribution.js';
+import { finishWrites, installAttribution } from '../auth/attribution.js';
 import { finishRefreshes } from '../auth/user-token.js';
 import { isCliCommand, runCli } from '../cli.js';
 
@@ -159,7 +159,16 @@ async function main() {
   // Clear cache on shutdown
   const shutDown = () => {
     cache.clear();
-    void finishRefreshes(SHUTDOWN_WAIT_MS).finally(() => process.exit(0));
+    const exit = () => process.exit(0);
+    // Also when nobody reads what is written below
+    setTimeout(exit, SHUTDOWN_WAIT_MS);
+    void Promise.allSettled([
+      finishRefreshes(SHUTDOWN_WAIT_MS),
+      finishWrites(SHUTDOWN_WAIT_MS),
+    ]).then(() =>
+      // An answer that is ready is sent after this, and has to leave the program
+      setImmediate(() => process.stdout.write('', exit))
+    );
   };
   process.on('SIGINT', shutDown);
   process.on('SIGTERM', shutDown);

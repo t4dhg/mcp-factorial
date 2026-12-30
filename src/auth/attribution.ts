@@ -9,7 +9,8 @@
  *
  * The count of writes is kept per tool call in an AsyncLocalStorage, so the
  * HTTP client can report a write without knowing which tool it is serving. The
- * same scope tells it when the client has ended the call.
+ * same scope tells it when the client has ended the call, and the end of the
+ * server which calls are writing.
  */
 
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -31,6 +32,8 @@ interface CallScope {
   signal?: AbortSignal;
   /** The login that the call began with, or the first one used when that could not be read */
   login?: string;
+  /** Whether it has come to a write */
+  writes?: boolean;
 }
 
 const callScope = new AsyncLocalStorage<CallScope>();
@@ -59,9 +62,35 @@ export function doubtLastWrite(): void {
 /** The login that the tool call being served began with */
 export const callLogin = (): string => callScope.getStore()?.login ?? '';
 
-/** Whether the client has ended the tool call that is being served */
+/** The tool calls being served, each until its answer is ready */
+const calls = new Map<CallScope, Promise<unknown>>();
+let ending = false;
+
+/**
+ * Whether the tool call that is being served may send nothing more: its client
+ * has ended it, or the server is ending
+ */
 export function callHasEnded(): boolean {
-  return callScope.getStore()?.signal?.aborted ?? false;
+  return ending || (callScope.getStore()?.signal?.aborted ?? false);
+}
+
+/** Called by the HTTP client before it sends a write */
+export function noteWrite(): void {
+  const scope = callScope.getStore();
+  if (scope) scope.writes = true;
+}
+
+/**
+ * Called when the server ends: no other write is sent, and the calls that have
+ * sent one can say what became of it, for as long as `limitMs`
+ */
+export async function finishWrites(limitMs: number): Promise<void> {
+  ending = true;
+  const writing = [...calls].filter(([scope]) => scope.writes).map(([, call]) => call);
+  let timer: NodeJS.Timeout | undefined;
+  const limit = new Promise(resolve => (timer = setTimeout(resolve, limitMs)));
+  await Promise.race([Promise.allSettled(writing), limit]);
+  clearTimeout(timer);
 }
 
 /**
@@ -167,7 +196,7 @@ function withAttribution(handler: AnyHandler): AnyHandler {
       signal: extra?.signal,
       login: loginAtStart(),
     };
-    return callScope.run(scope, async () => {
+    const call = callScope.run(scope, async () => {
       const result = (await handler(...handlerArgs)) as ToolResultLike;
       const { companyWrites, unknownWrites } = scope;
       if (companyWrites + unknownWrites === 0 || !Array.isArray(result?.content)) return result;
@@ -182,6 +211,10 @@ function withAttribution(handler: AnyHandler): AnyHandler {
         ],
       };
     });
+    calls.set(scope, call);
+    const over = () => calls.delete(scope);
+    call.then(over, over);
+    return call;
   };
 }
 

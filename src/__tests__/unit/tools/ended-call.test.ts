@@ -120,8 +120,77 @@ describe('a call that the client ended', () => {
     await expect(call).rejects.toThrow();
     await vi.waitFor(() => expect(result).toBeDefined());
     expect(writes()).toHaveLength(1);
-    expect(result?.failed.slice(-2).map(({ error }) => error)).toEqual(
-      Array(2).fill('This change was not sent to Factorial: the client had already ended the call.')
+    expect(result?.callEnded).toBe(true);
+    expect(result?.notAttempted.map(({ date }) => date).slice(-2)).toEqual(days.slice(1));
+    expect(result?.failed.map(({ error }) => error).join()).not.toContain('not sent');
+  });
+});
+
+describe('a server that is told to stop', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  it('waits for the call that is writing, and for no other, and sends no other write', async () => {
+    // Being told to stop is for good, so this module is one of its own
+    vi.resetModules();
+    const { installAttribution, finishWrites } = await import('../../../auth/attribution.js');
+    const { factorialRequest } = await import('../../../http-client.js');
+    vi.stubEnv('FACTORIAL_API_KEY', 'test-placeholder');
+    const sent: string[] = [];
+    const answers: Array<() => void> = [];
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+      sent.push(`${init.method} ${new URL(url).pathname.split('/').at(-1)}`);
+      return new Promise<Response>(resolve =>
+        answers.push(() => resolve(Response.json({ id: '1' })))
+      );
+    });
+    const told: string[] = [];
+    const client = await connect(installAttribution, server => {
+      server.registerTool('write', { inputSchema: {} }, async () => {
+        await factorialRequest('/teams/first', { method: 'POST', body: { name: 'a' } });
+        told.push('first saved');
+        await factorialRequest('/teams/second', { method: 'POST', body: { name: 'a' } }).catch(
+          (e: Error) => told.push(e.message)
+        );
+        return { content: [] };
+      });
+      server.registerTool('read', { inputSchema: {} }, async () => {
+        await factorialRequest('/teams/read');
+        return { content: [] };
+      });
+    });
+    void client.callTool({ name: 'write', arguments: {} }).catch(() => undefined);
+    void client.callTool({ name: 'read', arguments: {} }).catch(() => undefined);
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    let over = false;
+    const finished = finishWrites(60_000).then(() => (over = true));
+    await new Promise(resolve => setTimeout(resolve, 20));
+    expect(over).toBe(false);
+    answers[sent.indexOf('POST first')]();
+    await finished;
+    expect(told).toEqual([
+      'first saved',
+      expect.stringMatching(/^This change was not sent to Factorial: .* told to stop\.$/),
+    ]);
+    expect(sent.sort()).toEqual(['GET read', 'POST first']);
+  });
+
+  it('waits no longer than it is given', async () => {
+    vi.resetModules();
+    const { installAttribution, finishWrites, noteWrite } =
+      await import('../../../auth/attribution.js');
+    const client = await connect(installAttribution, server =>
+      server.registerTool('write', { inputSchema: {} }, () => {
+        noteWrite();
+        return new Promise(() => undefined);
+      })
     );
+    void client.callTool({ name: 'write', arguments: {} }).catch(() => undefined);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    const began = performance.now();
+    await finishWrites(50);
+    expect(performance.now() - began).toBeGreaterThan(40);
   });
 });

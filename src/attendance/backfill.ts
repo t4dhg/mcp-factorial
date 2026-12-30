@@ -8,7 +8,12 @@
  */
 
 import { cache } from '../cache.js';
-import { AuthorizationError, UnknownEmployeeError, WriteOutcomeUnknownError } from '../errors.js';
+import {
+  AuthorizationError,
+  CallEndedError,
+  UnknownEmployeeError,
+  WriteOutcomeUnknownError,
+} from '../errors.js';
 import { employmentNote } from './employment.js';
 import { clockOf, type LocalClock } from './zone.js';
 import {
@@ -344,6 +349,8 @@ export interface BackfillResult {
   abortedEarly: boolean;
   /** The run stopped because the last record was saved on another day than the one sent */
   otherDay: boolean;
+  /** The run stopped because its call was ended, or this server was told to stop */
+  callEnded: boolean;
 }
 
 /**
@@ -369,6 +376,7 @@ export async function executeBackfill(
     notAttempted: [],
     abortedEarly: false,
     otherDay: false,
+    callEnded: false,
   };
   let consecutiveFailures = 0;
   try {
@@ -396,6 +404,11 @@ export async function executeBackfill(
           break;
         }
       } catch (error) {
+        if (error instanceof CallEndedError) {
+          result.notAttempted = writes.slice(index);
+          result.callEnded = true;
+          break;
+        }
         const unknown = error instanceof WriteOutcomeUnknownError;
         // The reason alone: what an unknown result means is said once for all of them
         result.failed.push({
