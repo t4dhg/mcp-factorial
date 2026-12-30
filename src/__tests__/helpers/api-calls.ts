@@ -250,6 +250,7 @@ export const CALLS: Record<string, () => Promise<unknown>> = {
   getFamilySituation: () => api.getFamilySituation(7),
   listProjects: () => api.listProjects(page),
   getProject: () => api.getProject(7),
+  getRecordedMinutes: () => api.getRecordedMinutes('projects', [7]),
   createProject: () => api.createProject({ ...project, status: 'active' }),
   updateProject: () => api.updateProject(7, project),
   changeProjectStatus: () => api.changeProjectStatus(7, 'closed'),

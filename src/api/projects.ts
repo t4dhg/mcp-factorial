@@ -36,7 +36,7 @@ import type {
   UpdateTimeRecordInput,
 } from '../schemas.js';
 import { AuditAction, auditedOperation } from '../audit.js';
-import { inTime, validateId, type Id } from '../utils.js';
+import { inTime, toId, validateId, type Id } from '../utils.js';
 import {
   fetchFilteredList,
   NO_OTHER,
@@ -48,6 +48,62 @@ import {
 } from './filtered-list.js';
 import { ProjectSchema } from '../schemas/projects.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
+
+/** A number of minutes or cents, also when Factorial writes them as text */
+const numberOf = (value: unknown): number | undefined => {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  return typeof value === 'string' && /^\d+(\.\d+)?$/.test(value) ? Number(value) : undefined;
+};
+
+/** What Factorial calculates only when a list asks for it. The fixed cost is a value that somebody gives */
+const CALCULATED = [
+  'inputed_minutes',
+  'labor_cost_cents',
+  'company_labor_cost_cents',
+  'spending_cost_cents',
+  'total_cost_cents',
+];
+
+/**
+ * The record with null for what was not calculated. Factorial answers 0 for it,
+ * says its reference, and that would be read as "nobody worked on it".
+ */
+function calculated<T extends object>(record: T): T {
+  const zeros = Object.entries(record ?? {}).filter(
+    ([field, value]) => numberOf(value) === 0 && CALCULATED.includes(field)
+  );
+  return zeros.length === 0
+    ? record
+    : { ...record, ...Object.fromEntries(zeros.map(([field]) => [field, null])) };
+}
+
+/** Longest wait for what only helps the reader */
+const EXTRA_READ_MS = 5_000;
+
+/**
+ * The minutes recorded on projects or by project workers, by ID. Only the lists
+ * take the parameter that has them calculated, so a single record never has them,
+ * and only for the records named, because Factorial has to add them up.
+ */
+export async function getRecordedMinutes(
+  of: 'projects' | 'projectWorkers',
+  ids: ReadonlyArray<number | string>
+): Promise<Map<string, number>> {
+  if (ids.length === 0) return new Map();
+  ids.forEach(id => validateId(toId(id), of === 'projects' ? 'project' : 'project worker'));
+  const records = await inTime(
+    fetchList<Project | ProjectWorker>(ENDPOINTS[of], {
+      params: { ids: ids.map(String), include_inputed_minutes: true },
+    }),
+    EXTRA_READ_MS
+  );
+  return new Map(
+    records.flatMap(record => {
+      const minutes = numberOf(record.inputed_minutes);
+      return minutes === undefined ? [] : [[String(record.id), minutes] as const];
+    })
+  );
+}
 
 // ============================================================================
 // Projects - READ endpoints
@@ -79,7 +135,7 @@ export async function getProject(id: Id, options?: { fresh?: boolean }): Promise
   if (options?.fresh) cache.invalidate(`project:${id}`);
   return cached(
     `project:${id}`,
-    () => fetchOne<Project>(endpointWithId(ENDPOINTS.projects, id)),
+    async () => calculated(await fetchOne<Project>(endpointWithId(ENDPOINTS.projects, id))),
     CACHE_TTL.default
   );
 }
@@ -221,11 +277,25 @@ export async function listProjectWorkers(
   projectId?: Id,
   options?: PaginationInput & { employee_id?: Id }
 ): Promise<PaginatedResponse<ProjectWorker>> {
-  return fetchFilteredList(
+  const page = await fetchFilteredList(
     ENDPOINTS.projectWorkers,
     workerFilters(projectId, options?.employee_id),
     options
   );
+  const minutes = await getRecordedMinutes(
+    'projectWorkers',
+    page.data.flatMap(({ id }) => id ?? [])
+  ).catch(() => new Map<string, number>());
+  return {
+    ...page,
+    data: page.data.map(read => {
+      const worker = calculated(read);
+      return {
+        ...worker,
+        inputed_minutes: minutes.get(String(worker.id)) ?? worker.inputed_minutes ?? null,
+      };
+    }),
+  };
 }
 
 /**
@@ -233,7 +303,7 @@ export async function listProjectWorkers(
  */
 export async function getProjectWorker(id: Id): Promise<ProjectWorker> {
   validateId(id, 'project worker');
-  return fetchOne<ProjectWorker>(endpointWithId(ENDPOINTS.projectWorkers, id));
+  return calculated(await fetchOne<ProjectWorker>(endpointWithId(ENDPOINTS.projectWorkers, id)));
 }
 
 export interface TimeRecordFilters {
@@ -243,9 +313,6 @@ export interface TimeRecordFilters {
   starts_on?: string;
   ends_on?: string;
 }
-
-/** Longest wait for what only helps the reader */
-const EXTRA_READ_MS = 5_000;
 
 /** The time of one person on one project, or of a project worker that is not known */
 export interface WorkerTime {
@@ -259,12 +326,6 @@ export interface WorkerTime {
   /** Records that give no minutes, so they are not in the sum */
   without: number;
 }
-
-/** Minutes as a number, also when Factorial writes them as text */
-const minutesOf = (value: unknown): number | undefined => {
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  return typeof value === 'string' && /^\d+(\.\d+)?$/.test(value) ? Number(value) : undefined;
-};
 
 /** Add up records for each person on each project */
 function addUp(records: TimeRecord[], workers: Map<string, ProjectWorker>): WorkerTime[] {
@@ -286,7 +347,7 @@ function addUp(records: TimeRecord[], workers: Map<string, ProjectWorker>): Work
     };
     if (!sum.project_worker_ids.includes(id)) sum.project_worker_ids.push(id);
     sum.records += 1;
-    const minutes = minutesOf(record.imputed_minutes);
+    const minutes = numberOf(record.imputed_minutes);
     if (minutes !== undefined) sum.minutes += minutes;
     else sum.without += 1;
     sums.set(key, sum);
@@ -377,7 +438,7 @@ export async function createProject(input: CreateProjectInput): Promise<Project>
   return auditedOperation(AuditAction.CREATE, 'project', undefined, async () => {
     const project = await postOne<Project>(ENDPOINTS.projects, input);
     cache.invalidatePrefix('projects');
-    return project;
+    return calculated(project);
   });
 }
 
@@ -391,7 +452,7 @@ export async function updateProject(id: Id, input: UpdateProjectInput): Promise<
     const project = await patchOne<Project>(endpointWithId(ENDPOINTS.projects, id), input);
     cache.invalidate(`project:${id}`);
     cache.invalidatePrefix('projects');
-    return project;
+    return calculated(project);
   });
 }
 
@@ -409,7 +470,7 @@ export async function changeProjectStatus(id: Id, status: string): Promise<Proje
     );
     cache.invalidate(`project:${id}`);
     cache.invalidatePrefix('projects');
-    return project;
+    return calculated(project);
   });
 }
 
@@ -493,7 +554,7 @@ export async function deleteProjectTask(id: Id): Promise<void> {
  */
 export async function assignProjectWorker(input: AssignProjectWorkerInput): Promise<ProjectWorker> {
   return auditedOperation(AuditAction.ASSIGN, 'project_worker', undefined, async () => {
-    return postOne<ProjectWorker>(ENDPOINTS.projectWorkers, input);
+    return calculated(await postOne<ProjectWorker>(ENDPOINTS.projectWorkers, input));
   });
 }
 

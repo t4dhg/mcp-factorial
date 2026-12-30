@@ -244,7 +244,9 @@ describe('the actions of the record tools', () => {
     expect(text).toContain('the one');
     expect(text).not.toContain('another');
     expect(isError).toBe(false);
-    expect(sent()).toEqual([`GET ${detail}/7`]);
+    // The minutes of a project are only in the list
+    const minutes = detail === '/project_management/projects' ? [`GET ${detail}`] : [];
+    expect(sent().sort()).toEqual([...minutes, `GET ${detail}/7`]);
   });
 
   it.each(rows('gets'))('$tool $action says when there is none', async ({ tool, action }) => {

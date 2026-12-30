@@ -160,8 +160,8 @@ describe.each(lists)('%s %s', (tool, action, argument, field, path, parameter) =
 
   it('sends the filter under the name Factorial documents', async () => {
     await call({ [argument]: 5 });
-    // Not the requests that only read names for the answer
-    const lists = requests.filter(r => r.path === path);
+    // Not the requests that only read names or the minutes recorded for the answer
+    const lists = requests.filter(r => r.path === path && !r.query.has('include_inputed_minutes'));
     expect(lists.map(r => r.query.get('page'))).toEqual([null, '1', '2']);
     expect(lists.map(r => r.query.getAll(parameter))).toEqual([['5'], ['5'], ['5']]);
   });

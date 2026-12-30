@@ -560,7 +560,7 @@ Some larger lists are given shorter with `fields: "compact"`, and in full withou
 - `factorial_time_off` `list_leaves`: without what is empty and the type ID. Only a pending leave keeps `routed_to_me` and, unless it is routed to you, the name of its approver.
 - `factorial_payroll` `list_supplements`: without what is empty (but for a name that could not be read), `company_id`, `created_at` and `updated_at`.
 
-`factorial_projects` `list_time` adds up the minutes of every record found, whatever the `limit`, so `limit: 1` is enough when only the totals matter.
+`factorial_projects` `list_time` adds up the minutes of every record found, whatever the `limit`, so `limit: 1` is enough when only the totals matter. `get` and `list_workers` show the minutes recorded on a project and by each project worker. Costs are not asked for: a cost shown as `null` was not calculated.
 
 ### Audit Logging
 

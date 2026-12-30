@@ -14,6 +14,7 @@ import {
   getLeave,
   getLocation,
   getProject,
+  getRecordedMinutes,
   getProjectTask,
   getTaskNames,
   getProjectWorker,
@@ -86,6 +87,13 @@ const training = (id: string | null | undefined) =>
 
 const minutes = (n: number | null | undefined): Fact =>
   n ? `${plural(n, 'minute')} recorded` : null;
+
+/** The minutes recorded on a project or by a project worker, which its own record does not have */
+async function recorded(of: 'projects' | 'projectWorkers', id: Id): Promise<Fact> {
+  const found = await getRecordedMinutes(of, [id]).catch(() => null);
+  const total = found?.get(String(id));
+  return total === undefined ? { text: 'recorded time not read', is: undefined } : minutes(total);
+}
 
 /** The person and the project that a project worker stands for */
 async function whose(projectWorker: string | number): Promise<Fact[]> {
@@ -171,8 +179,11 @@ const TARGETS: Partial<
   delete_project: {
     what: 'Project',
     facts: async id => {
-      const record = await getProject(id, { fresh: true });
-      return [quoted(record.name), record.status, minutes(record.inputed_minutes)];
+      const [record, time] = await Promise.all([
+        getProject(id, { fresh: true }),
+        recorded('projects', id),
+      ]);
+      return [quoted(record.name), record.status, time];
     },
   },
   delete_task: {
@@ -194,10 +205,13 @@ const TARGETS: Partial<
   remove_project_worker: {
     what: 'Project worker',
     facts: async id => {
-      const record = await getProjectWorker(id);
+      const [record, time] = await Promise.all([
+        getProjectWorker(id),
+        recorded('projectWorkers', id),
+      ]);
       return [
         ...(await Promise.all([employee(record.employee_id), project(record.project_id)])),
-        minutes(record.inputed_minutes),
+        time,
         record.assigned === false && 'already removed from it',
       ];
     },

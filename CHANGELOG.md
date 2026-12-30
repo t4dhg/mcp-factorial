@@ -43,6 +43,8 @@ What may need a change in how you use the server. Each point is described furthe
 ### Fixed
 
 - A server whose client went away and left an answer unread, or whose terminal was closed, ends as it does when it is told to stop: it saves a login that is being renewed first. It ended at once, and the next start could ask for a new `login`.
+- `factorial_projects` `get` and `list_workers`, and the question before a project is deleted or a person is taken off it, give the minutes recorded. Factorial calculates them only when asked, and this server did not ask, so they were 0 or missing whatever had been recorded. When they cannot be read, the answer says so.
+- A labor, spending or total cost of a project or of a project worker is `null` and no longer 0 when Factorial did not calculate it. `get` and `list_workers` say that this server does not ask for costs.
 - When Factorial sends no email, or no name, of anybody, the answer to `factorial_employees` `create` says that it is not known whether somebody with it was already there. It said nothing, as if nobody were.
 - A clock time that Factorial writes with `+00:00` instead of `Z` is read as the same time. A shift with it could not be compared.
 - The answer to a new or changed task no longer asks to compare the description when Factorial saved the same words and only put them in paragraphs, lines, lists, bold, italics or underlines. Line breaks are not compared.

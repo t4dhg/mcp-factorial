@@ -109,6 +109,7 @@ export { listJobRoles, getJobRole, listJobLevels, getJobLevel } from './job-cata
 export {
   listProjects,
   getProject,
+  getRecordedMinutes,
   listProjectTasks,
   getProjectTask,
   getTaskNames,

@@ -32,6 +32,7 @@ import { formatPaginationInfo } from '../pagination.js';
 import {
   listProjects,
   getProject,
+  getRecordedMinutes,
   listProjectTasks,
   getPeople,
   getTaskNames,
@@ -81,6 +82,22 @@ async function otherPersonNote(workerId: Id, shiftId: Id): Promise<string | unde
 
 /** Longest wait for what only helps the reader */
 const EXTRA_READ_MS = 5_000;
+
+/** What Factorial calculates only when asked is null here, and that is no zero */
+function notCalculated(records: Array<{ inputed_minutes?: number | null }>): string {
+  const minutes = records.some(({ inputed_minutes }) => inputed_minutes === null);
+  const cost = records.some(record =>
+    Object.entries(record).some(([field, value]) => /_cost_cents$/.test(field) && value === null)
+  );
+  return (
+    (minutes
+      ? '\n\nWhere inputed_minutes is null, the minutes recorded could not be read: use list_time.'
+      : '') +
+    (cost
+      ? '\n\nA cost that is null was not calculated: this server does not ask Factorial for costs.'
+      : '')
+  );
+}
 
 /** The time of every record found, in all and for each person on each project */
 async function timeInAll(sums: WorkerTime[]): Promise<string> {
@@ -206,8 +223,14 @@ export function registerProjectsTool(server: McpServer) {
 
           case 'get': {
             if (!args.id) return textResponse('Error: id is required');
-            const project = await getProject(args.id);
-            return textResponse(`Project details:\n\n${asJson(project)}`);
+            const [project, minutes] = await Promise.all([
+              getProject(args.id),
+              getRecordedMinutes('projects', [args.id]).catch(() => null),
+            ]);
+            const inputed_minutes =
+              minutes?.get(String(args.id)) ?? project.inputed_minutes ?? null;
+            const record = { ...project, inputed_minutes };
+            return textResponse(`Project details:\n\n${asJson(record)}${notCalculated([record])}`);
           }
 
           case 'create': {
@@ -397,7 +420,7 @@ export function registerProjectsTool(server: McpServer) {
             });
             const { rows, marks, note } = await withPeople(result.data);
             return textResponse(
-              `Found ${result.data.length} project workers${narrowedBy({ project_id: args.project_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}`
+              `Found ${result.data.length} project workers${narrowedBy({ project_id: args.project_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}${notCalculated(result.data)}`
             );
           }
 
