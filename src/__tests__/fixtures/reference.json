@@ -12,12 +12,19 @@
     "DELETE /payroll/supplements/{id}": { "query": {}, "body": {}, "required": [] },
     "DELETE /payroll_employees/identifiers/{id}": { "query": {}, "body": {}, "required": [] },
     "DELETE /project_management/time_records/{id}": { "query": {}, "body": {}, "required": [] },
+    "DELETE /tasks/tasks/{id}": { "query": {}, "body": {}, "required": [] },
     "DELETE /teams/teams/{id}": { "query": {}, "body": {}, "required": [] },
     "DELETE /timeoff/allowances/{id}": { "query": {}, "body": {}, "required": [] },
     "DELETE /timeoff/leaves/{id}": { "query": {}, "body": {}, "required": [] },
     "DELETE /trainings/sessions/{id}": { "query": {}, "body": {}, "required": [] },
     "DELETE /trainings/trainings/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /api_public/credentials": { "query": {}, "body": {}, "required": [] },
+    "GET /ats/application_phases": {
+      "query": { "ats_job_posting_ids[]": "array<string>", "ids[]": "array<string>" },
+      "body": {},
+      "required": []
+    },
+    "GET /ats/application_phases/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /ats/applications": {
       "query": {
         "ats_application_phase_id": "string",
@@ -320,6 +327,21 @@
       "required": []
     },
     "GET /project_management/time_records/{id}": { "query": {}, "body": {}, "required": [] },
+    "GET /tasks/tasks": {
+      "query": {
+        "already_due": "boolean",
+        "assignee_id": "string",
+        "category": "string(benefits|complaints|compensation|documents|engagement|finance|organization|performance|policies|recruitment|software|spending|surveys|timeoff|time_planning|time_tracking|training)",
+        "company_id": "string",
+        "due_on": "string",
+        "ids[]": "array<string>",
+        "involvee_id": "string",
+        "task_status": "string(todo|in_progress|done|discarded)"
+      },
+      "body": {},
+      "required": []
+    },
+    "GET /tasks/tasks/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /teams/teams": { "query": { "ids[]": "array<string>" }, "body": {}, "required": [] },
     "GET /teams/teams/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /timeoff/allowance_stats": {
@@ -787,6 +809,17 @@
       },
       "required": ["project_worker_id"]
     },
+    "POST /tasks/tasks": {
+      "query": {},
+      "body": {
+        "assignee_ids": "array<string>",
+        "content": "string",
+        "due_on": "string",
+        "name": "string",
+        "status": "string(todo|in_progress|done|discarded)"
+      },
+      "required": ["name", "status"]
+    },
     "POST /teams/teams": {
       "query": {},
       "body": { "description": "string", "name": "string" },
@@ -1230,6 +1263,18 @@
         "start_date": "string"
       },
       "required": ["id", "name"]
+    },
+    "PUT /tasks/tasks/{id}": {
+      "query": {},
+      "body": {
+        "assignee_ids": "array<string>",
+        "content": "string",
+        "due_on": "string",
+        "id": "string",
+        "name": "string",
+        "status": "string(todo|in_progress|done|discarded)"
+      },
+      "required": ["id"]
     },
     "PUT /teams/teams/{id}": {
       "query": {},

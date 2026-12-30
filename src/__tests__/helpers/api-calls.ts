@@ -180,7 +180,11 @@ export const CALLS: Record<string, () => Promise<unknown>> = {
   deleteCandidate: () => api.deleteCandidate(7),
   listApplications: () => api.listApplications(3, page),
   getNames: () =>
-    Promise.all([api.getNames('candidate', ['8']), api.getNames('job posting', ['8'])]),
+    Promise.all([
+      api.getNames('candidate', ['8']),
+      api.getNames('job posting', ['8']),
+      api.getNames('application phase', ['8']),
+    ]),
   getPeople: () => api.getPeople(),
   getApplication: () => api.getApplication(7),
   createApplication: () =>

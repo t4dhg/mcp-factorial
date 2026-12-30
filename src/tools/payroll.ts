@@ -15,6 +15,7 @@ import {
   getFamilySituation,
 } from '../api/index.js';
 import { idParam } from '../schemas/shared.js';
+import { withPeople } from './with-people.js';
 
 export function registerPayrollTool(server: McpServer) {
   server.registerTool(
@@ -53,8 +54,9 @@ export function registerPayrollTool(server: McpServer) {
               page: args.page,
               limit: args.limit,
             });
+            const { rows, marks, note } = await withPeople(result.data);
             return textResponse(
-              `Found ${result.data.length} payroll supplements${narrowedBy({ employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data)}`
+              `Found ${result.data.length} payroll supplements${narrowedBy({ employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}`
             );
           }
 
@@ -73,8 +75,9 @@ export function registerPayrollTool(server: McpServer) {
               },
               args.country
             );
+            const { rows, marks, note } = await withPeople(result.data);
             return textResponse(
-              `Found ${result.data.length} tax identifiers${narrowedBy({ employee_id: args.employee_id, country: args.country })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data)}`
+              `Found ${result.data.length} tax identifiers${narrowedBy({ employee_id: args.employee_id, country: args.country })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}`
             );
           }
 
@@ -89,8 +92,9 @@ export function registerPayrollTool(server: McpServer) {
               page: args.page,
               limit: args.limit,
             });
+            const { rows, marks, note } = await withPeople(result.data);
             return textResponse(
-              `Found ${result.data.length} family situations${narrowedBy({ employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data)}`
+              `Found ${result.data.length} family situations${narrowedBy({ employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}`
             );
           }
 

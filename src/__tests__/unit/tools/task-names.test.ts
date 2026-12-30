@@ -1,7 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearCache } from '../../../api/index.js';
 import { registerProjectsTool } from '../../../tools/projects.js';
-import { callText, connect, standInFetch, type StandInRequest } from '../../helpers/stand-in.js';
+import {
+  callText,
+  connect,
+  inventEmployees,
+  standInFetch,
+  type StandInRequest,
+} from '../../helpers/stand-in.js';
 
 const TASKS = '/tasks/tasks';
 const projectTask = (id: string, task_id: string | null) => ({
@@ -62,6 +68,55 @@ describe('the name of a task of a project', () => {
       ['11', 'Dig'],
     ]);
     expect(asked().map(({ query }) => query.getAll('ids[]'))).toEqual([['21', '20', '99']]);
+  });
+
+  const assigned = (text: string) =>
+    (JSON.parse(/\[\n[\s\S]*?\n\]/.exec(text)?.[0] ?? '[]') as Array<Record<string, unknown>>)
+      .slice(0, 3)
+      .map(row => [row.due_on, row.assignees]);
+
+  it('comes with the day it is due and who it is assigned to, by the access and not the employee ID', async () => {
+    const [ann, bob, cy] = inventEmployees(3);
+    company['/employees/employees'] = [
+      { ...ann, id: '1', access_id: '51', full_name: 'Ann Example' },
+      { ...bob, id: '51', access_id: '52', full_name: 'Bob Example', active: false },
+      { ...cy, id: '9', access_id: null, full_name: 'Cy Example' },
+    ];
+    company[TASKS] = [
+      { id: '21', name: 'Dig', due_on: '2026-03-01', assignee_ids: ['51', '9'] },
+      { id: '20', name: 'Paint', due_on: '', assignee_ids: ['52'] },
+    ];
+    const text = await projects({ action: 'list_tasks' });
+    expect(assigned(text)).toEqual([
+      [
+        '2026-03-01',
+        [
+          { employee_id: '1', name: 'Ann Example' },
+          { access_id: '9', name: null },
+        ],
+      ],
+      [null, [{ employee_id: '51', name: 'Bob Example', active: false }]],
+      [null, null],
+    ]);
+    expect(text).toContain('That ID is not an employee ID.');
+  });
+
+  it('says nothing of an unknown assignee when each one is known or there is none', async () => {
+    company['/employees/employees'] = [{ ...inventEmployees(1)[0], id: '1', access_id: '51' }];
+    company[TASKS] = [
+      { id: '21', name: 'Dig', assignee_ids: ['51'] },
+      { id: '20', name: 'Paint', assignee_ids: [] },
+    ];
+    const text = await projects({ action: 'list_tasks' });
+    expect(assigned(text)[1]).toEqual([null, []]);
+    expect(text).not.toContain('access_id');
+  });
+
+  it('gives the tasks when nobody can be read', async () => {
+    company[TASKS] = [{ id: '21', name: 'Dig', assignee_ids: ['51'] }];
+    const text = await projects({ action: 'list_tasks' });
+    expect(assigned(text)[0]).toEqual([null, [{ access_id: '51', name: null }]]);
+    expect(text).toContain('could not be found among the employees');
   });
 
   it('comes with the status, which is null when it is not known', async () => {

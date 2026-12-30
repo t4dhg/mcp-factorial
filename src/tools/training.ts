@@ -29,6 +29,7 @@ import {
   unenrollFromTraining,
 } from '../api/index.js';
 import { idParam } from '../schemas/shared.js';
+import { withPeople } from './with-people.js';
 
 const NO_ENROLMENT =
   'Nobody was enrolled. Factorial does not have the request that this server sends (404), so to ' +
@@ -227,8 +228,9 @@ export function registerTrainingTool(server: McpServer) {
               page: args.page,
               limit: args.limit,
             });
+            const { rows, marks, note } = await withPeople(result.data);
             return textResponse(
-              `Found ${result.data.length} enrollments${narrowedBy({ training_id: args.training_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data)}`
+              `Found ${result.data.length} enrollments${narrowedBy({ training_id: args.training_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}`
             );
           }
 

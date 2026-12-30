@@ -82,6 +82,7 @@ export const ENDPOINTS = {
   candidates: '/ats/candidates',
   applications: '/ats/applications',
   hiringStages: '/ats/hiring_stages',
+  applicationPhases: '/ats/application_phases',
 
   // Payroll endpoints
   payrollSupplements: '/payroll/supplements',

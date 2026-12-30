@@ -10,7 +10,7 @@ import { ownEmployeeHint } from '../attendance/identity.js';
 import { checkConfirmation } from './shared.js';
 import { aboutTarget, whatItWas, whoseTime } from './targets.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
-import { ProjectSchema, UpdateProjectTaskInputSchema } from '../schemas.js';
+import { ProjectSchema, UpdateProjectTaskInputSchema, type Employee } from '../schemas.js';
 import { inTime, isCalendarDate, plainLine, quotedValue, type Id } from '../utils.js';
 import { displayName, loadEmployeeDirectory } from '../time-off/approver.js';
 import {
@@ -27,6 +27,7 @@ import {
   listProjects,
   getProject,
   listProjectTasks,
+  getPeople,
   getTaskNames,
   listProjectWorkers,
   getProjectWorker,
@@ -48,6 +49,7 @@ import {
   deleteTimeRecord,
 } from '../api/index.js';
 import { idParam } from '../schemas/shared.js';
+import { withPeople } from './with-people.js';
 
 const taskStatus = UpdateProjectTaskInputSchema.shape.status;
 const PROJECT_STATUSES = ['active', 'closed', 'draft'];
@@ -293,13 +295,42 @@ export function registerProjectsTool(server: McpServer) {
               page: args.page,
               limit: args.limit,
             });
-            const named = await getTaskNames(result.data);
+            const [named, people] = await Promise.all([
+              getTaskNames(result.data),
+              result.data.some(task => task?.task_id) ? getPeople() : new Map<string, Employee>(),
+            ]);
+            // A task is assigned to the access of a person, which has another ID than the employee
+            const byAccess = new Map(
+              [...people.values()]
+                .filter(person => person.access_id != null)
+                .map(person => [String(person.access_id), person])
+            );
+            const assignee = (access_id: string) => {
+              const person = byAccess.get(access_id);
+              return person
+                ? {
+                    employee_id: person.id,
+                    name: displayName(person),
+                    ...(person.active === false && { active: false }),
+                  }
+                : { access_id, name: null };
+            };
             const rows = result.data.map(task => {
-              const { name = null, status = null } = named.get(String(task?.task_id)) ?? {};
-              return { ...task, name, status };
+              const found = named.get(String(task?.task_id));
+              return {
+                ...task,
+                name: found?.name ?? null,
+                status: found?.status ?? null,
+                due_on: found?.due_on ?? null,
+                assignees: found?.assignee_ids?.map(assignee) ?? null,
+              };
             });
+            const unread = rows.some(row => row.assignees?.some(one => 'access_id' in one));
+            const whom = unread
+              ? '\n\nAn assignee with an access_id could not be found among the employees. That ID is not an employee ID.'
+              : '';
             return textResponse(
-              `Found ${result.data.length} tasks${narrowedBy({ project_id: args.project_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows)}${rows.some(row => row.status) ? `\n\n${STATUS_AS_SHOWN}` : ''}`
+              `Found ${result.data.length} tasks${narrowedBy({ project_id: args.project_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows)}${rows.some(row => row.status) ? `\n\n${STATUS_AS_SHOWN}` : ''}${whom}`
             );
           }
 
@@ -366,8 +397,9 @@ export function registerProjectsTool(server: McpServer) {
               page: args.page,
               limit: args.limit,
             });
+            const { rows, marks, note } = await withPeople(result.data);
             return textResponse(
-              `Found ${result.data.length} project workers${narrowedBy({ project_id: args.project_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(result.data)}`
+              `Found ${result.data.length} project workers${narrowedBy({ project_id: args.project_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}`
             );
           }
 

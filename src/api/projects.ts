@@ -117,12 +117,16 @@ export interface TaskValues {
   content?: unknown;
   due_on?: unknown;
   status?: unknown;
+  assignee_ids?: unknown;
 }
 
 /** Null for what Factorial does not say. Only `todo` and `done` were seen as a status */
 export interface NamedTask {
   name: string | null;
   status: string | null;
+  due_on: string | null;
+  /** `access_id` of the people, not their employee ID. Undefined when Factorial does not say */
+  assignee_ids?: string[];
 }
 
 /** The tasks with these IDs that can be read in time. Not checked by a schema: another shape must not stop the answer */
@@ -168,11 +172,13 @@ export async function getTaskNames(
   if (ids.length === 0) return new Map();
   const found = await readTasks(ids, options);
   return new Map(
-    found.map(({ id, name, status }): [string, NamedTask] => [
+    found.map(({ id, name, status, due_on, assignee_ids }): [string, NamedTask] => [
       String(id),
       {
         name: typeof name === 'string' && name !== '' ? name : null,
         status: typeof status === 'string' ? status : null,
+        due_on: typeof due_on === 'string' && due_on !== '' ? due_on : null,
+        ...(Array.isArray(assignee_ids) && { assignee_ids: assignee_ids.map(String) }),
       },
     ])
   );

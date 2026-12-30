@@ -37,6 +37,10 @@ beforeEach(() => {
       { id: '7', title: 'Baker' },
       { id: '8', title: 'Cook' },
     ],
+    '/ats/application_phases': [
+      { id: '1', name: 'Screening' },
+      { id: '2', name: 'Taste test' },
+    ],
     '/employees/employees': inventEmployees(4).map((person, i) => ({
       ...person,
       full_name: `Person ${person.id}`,
@@ -68,7 +72,7 @@ describe('applications', () => {
   const ats = async (args: object) =>
     callText(await connect(registerAtsTool), 'factorial_ats', { ...args });
 
-  it('have the name of the candidate and the title of the posting, in two reads', async () => {
+  it('have the names of the candidate, the posting and the phase, in three reads', async () => {
     const text = await ats({ action: 'list_applications' });
     expect(rowsOf(text).map(r => [r.id, r.candidate_name, r.job_posting_title])).toEqual([
       ['1', 'Ann Example', 'Baker'],
@@ -80,7 +84,10 @@ describe('applications', () => {
     expect(reads.map(({ path, query }) => [path, query.getAll('ids[]')])).toEqual([
       ['/ats/candidates', ['30', '31']],
       ['/ats/job_postings', ['7', '8']],
+      ['/ats/application_phases', ['2']],
     ]);
+    expect(rowsOf(text).map(r => r.phase_name)).toEqual(['Taste test', null, null]);
+    expect(text).toContain('ats_application_phase_id is not the ID of a hiring stage');
   });
 
   it('asks for the names of the page only, and for none when there is no application', async () => {
@@ -93,11 +100,14 @@ describe('applications', () => {
     expect(requests.map(({ path }) => path)).toEqual(['/ats/applications']);
   });
 
-  it.each(['/ats/candidates', '/ats/job_postings'])('say so without %s', async path => {
+  it.each([
+    ['/ats/candidates', 'candidate_name', [null, null, null]],
+    ['/ats/job_postings', 'job_posting_title', [null, null, null]],
+    ['/ats/application_phases', 'phase_name', [null, null, null]],
+  ])('say so without %s', async (path, field, none) => {
     unreadable = path;
-    const field = path === '/ats/candidates' ? 'candidate_name' : 'job_posting_title';
     const text = await ats({ action: 'list_applications' });
-    expect(rowsOf(text).map(r => r[field])).toEqual([null, null, null]);
+    expect(rowsOf(text).map(r => r[field])).toEqual(none);
     expect(rowsOf(text)[0]).toMatchObject({ ats_candidate_id: '30', ats_job_posting_id: '7' });
     expect(text).toContain(
       'A name or title that is null beside an ID could not be read; the ID is right.'
@@ -123,6 +133,7 @@ describe('applications', () => {
       candidate_name: 'Ann Example',
       job_posting_title: null,
     });
+    expect(text).not.toContain('hiring stage');
     expect(text).not.toContain('could not be read');
   });
 

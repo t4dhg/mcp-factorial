@@ -14,6 +14,7 @@ const NAMES_WAIT_MS = 5_000;
 /** Records that Factorial gives by their IDs, a page at a time, and the field that names them */
 const NAMED = {
   candidate: { endpoint: ENDPOINTS.candidates, field: 'full_name' },
+  'application phase': { endpoint: ENDPOINTS.applicationPhases, field: 'name' },
   'job posting': { endpoint: ENDPOINTS.jobPostings, field: 'title' },
 } as const;
 

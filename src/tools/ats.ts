@@ -37,10 +37,13 @@ const NOT_MOVED =
   'the application was not changed, and nothing was sent. Factorial moves an application between the phases of its own job posting, not to a hiring stage, and this server cannot do that yet. Move it in Factorial.';
 
 /** The applications, each with the name of its candidate and the title of its posting */
-async function withNames<T extends Pick<Application, 'ats_candidate_id' | 'ats_job_posting_id'>>(
-  applications: T[]
-) {
-  const [candidates, postings] = await Promise.all([
+async function withNames<
+  T extends Pick<
+    Application,
+    'ats_candidate_id' | 'ats_job_posting_id' | 'ats_application_phase_id'
+  >,
+>(applications: T[]) {
+  const [candidates, postings, phases] = await Promise.all([
     getNames(
       'candidate',
       applications.map(a => a.ats_candidate_id)
@@ -49,24 +52,35 @@ async function withNames<T extends Pick<Application, 'ats_candidate_id' | 'ats_j
       'job posting',
       applications.map(a => a.ats_job_posting_id)
     ),
+    getNames(
+      'application phase',
+      applications.map(a => a.ats_application_phase_id)
+    ),
   ]);
   const rows = applications.map(a => ({
     ...a,
     candidate_name: candidates.get(String(a.ats_candidate_id)) ?? null,
     job_posting_title: postings.get(String(a.ats_job_posting_id)) ?? null,
+    phase_name: phases.get(String(a.ats_application_phase_id)) ?? null,
   }));
   const unnamed = rows.some(
     a =>
       (a.candidate_name === null && a.ats_candidate_id != null) ||
-      (a.job_posting_title === null && a.ats_job_posting_id != null)
+      (a.job_posting_title === null && a.ats_job_posting_id != null) ||
+      (a.phase_name === null && a.ats_application_phase_id != null)
   );
   return {
     rows,
-    note: unnamed
-      ? '\n\nA name or title that is null beside an ID could not be read; the ID is right.'
-      : '',
+    note:
+      (unnamed
+        ? '\n\nA name or title that is null beside an ID could not be read; the ID is right.'
+        : '') + (rows.some(a => a.ats_application_phase_id != null) ? PHASES : ''),
   };
 }
+
+/** Without it the ID of a phase could be taken for one of the stages */
+const PHASES =
+  '\n\nA phase is a step of its own job posting: ats_application_phase_id is not the ID of a hiring stage of list_stages.';
 
 export function registerAtsTool(server: McpServer) {
   server.registerTool(

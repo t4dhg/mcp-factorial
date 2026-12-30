@@ -52,6 +52,7 @@ Each category is one tool; the names below are values of its `action` parameter.
 
 ### Projects (`factorial_projects`, 16 actions)
 - list, get, create, update, delete, list_tasks, create_task, update_task, delete_task, list_workers, assign_worker, remove_worker, list_time, create_time, update_time, delete_time
+- list_tasks gives due_on and assignees of each task, and list_workers the name of each person
 - list_time also adds up the minutes of every record found, on all pages, for each person on each project
 
 ### Training (`factorial_training`, 12 actions)
@@ -63,6 +64,7 @@ Each category is one tool; the names below are values of its `action` parameter.
 
 ### ATS/Recruiting (`factorial_ats`, 17 actions)
 - list_postings, get_posting, create_posting, update_posting, delete_posting, list_candidates, get_candidate, create_candidate, update_candidate, delete_candidate, list_applications, get_application, create_application, update_application, delete_application, advance_application, list_stages
+- Applications have candidate_name, job_posting_title and phase_name beside the IDs. A phase is a step of its own posting, not one of the stages of list_stages
 - update_application and advance_application do not work at present and answer with an error
 
 ### Payroll (`factorial_payroll`, 6 actions, read-only)
