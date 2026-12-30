@@ -21,6 +21,7 @@
  * the existing token gate in attendance/gate.ts.
  */
 
+import { goneWords, leftUnsaid } from '../api/contracts.js';
 import { getEmployee, listAllEmployees } from '../api/employees.js';
 import { withField } from '../api/filtered-list.js';
 import { getLeave, getLeaveTypeNames, type ApproverOverride } from '../api/time-off.js';
@@ -42,8 +43,11 @@ export interface LeaveRouting {
   timeoff_manager_name: string | null;
   /** Only when the person whose leave it is is not active, such as one who has left, or null when Factorial does not say it */
   employee_active?: false | null;
-  /** The same of the approver */
+  /** Only when their last day has passed, though Factorial does not say that they are not active */
+  employee_has_left?: true;
+  /** The same two of the approver */
   timeoff_manager_active?: false | null;
+  timeoff_manager_has_left?: true;
   /** true or false when it can be told; null when the caller, the employee or the approver is unknown */
   routed_to_me: boolean | null;
 }
@@ -94,10 +98,12 @@ export function routeLeave(
   const approver = approverId ? directory.get(approverId) : undefined;
   return {
     ...(employee.active !== true && { employee_active: employee.active ?? null }),
+    ...(leftUnsaid(employee) && { employee_has_left: true }),
     timeoff_manager_id: approverId,
     timeoff_manager_name: displayName(approver),
     ...(approver &&
       approver.active !== true && { timeoff_manager_active: approver.active ?? null }),
+    ...(leftUnsaid(approver) && { timeoff_manager_has_left: true }),
     routed_to_me: routedTo(callerId, employee),
   };
 }
@@ -121,10 +127,10 @@ async function nameOrNull(employeeId: string): Promise<string | null> {
   }
 }
 
-/** Whether somebody is active; null when Factorial does not say it, undefined when they cannot be read */
-async function isActive(employeeId: string): Promise<boolean | null | undefined> {
+/** The record of somebody, undefined when they cannot be read */
+async function employeeIfRead(employeeId: string): Promise<Employee | undefined> {
   try {
-    return (await getEmployee(toId(employeeId))).active ?? null;
+    return await getEmployee(toId(employeeId));
   } catch {
     return undefined;
   }
@@ -139,12 +145,15 @@ export async function routeSingleLeave(leave: Leave): Promise<LeaveRouting> {
     return { timeoff_manager_id: null, timeoff_manager_name: null, routed_to_me: null };
   }
   const approverId = employee.timeoff_manager_id ?? null;
-  const active = approverId ? await isActive(approverId) : undefined;
+  const approver = approverId ? await employeeIfRead(approverId) : undefined;
   return {
     ...(employee.active !== true && { employee_active: employee.active ?? null }),
+    ...(leftUnsaid(employee) && { employee_has_left: true }),
     timeoff_manager_id: approverId,
     timeoff_manager_name: approverId ? await nameOrNull(approverId) : null,
-    ...((active === false || active === null) && { timeoff_manager_active: active }),
+    ...(approver &&
+      approver.active !== true && { timeoff_manager_active: approver.active ?? null }),
+    ...(leftUnsaid(approver) && { timeoff_manager_has_left: true }),
     routed_to_me: routedTo(getCallerEmployeeId(), employee),
   };
 }
@@ -174,7 +183,7 @@ export interface PendingOverride extends ApproverOverride {
 
 export type ApproverCheck =
   | { allowed: false; message: string }
-  /** `before`: when the person is not active, or the leave was cancelled or decided already */
+  /** `before`: when the person is not active or has left, or the leave was cancelled or decided already */
   | { allowed: true; before: string; override?: PendingOverride };
 
 export interface ApproverCheckOptions {
@@ -266,19 +275,19 @@ export async function checkLeaveApprover(
     String(leave.employee_id),
     leave.employee_full_name || displayName(employee)
   );
-  const isGone = employee.active === false;
-  const before = [isGone && `${employeeName} is not active.`, settledState(leave)]
+  const gone = goneWords(employee);
+  const before = [gone && `${employeeName} ${gone}.`, settledState(leave)]
     .filter(Boolean)
     .join(' ');
   if (callerId !== null && approverId === callerId) return { allowed: true, before };
 
-  const employeeLabel = employeeName + (isGone ? ', who is not active' : '');
+  const employeeLabel = employeeName + (gone && `, who ${gone}`);
   const dates =
     leave.finish_on === leave.start_on ? leave.start_on : `${leave.start_on} to ${leave.finish_on}`;
   const subject = `leave ${leave.id} of ${employeeLabel}, ${dates}`;
+  const approverGone = approverId ? goneWords(await employeeIfRead(approverId)) : '';
   const approverLabel = approverId
-    ? label(approverId, await nameOrNull(approverId)) +
-      ((await isActive(approverId)) === false ? ', who is not active' : '')
+    ? label(approverId, await nameOrNull(approverId)) + (approverGone && `, who ${approverGone}`)
     : null;
   // An unidentified caller can neither be the approver nor override one: the
   // override records who took the decision, and there would be nobody to record.

@@ -161,6 +161,12 @@ describe('factorial_documents lists', () => {
     const text = await call({ action: 'search', employee_name: 'Person' });
     const rows = JSON.parse(/\[\n[^]*\n\]/.exec(text)![0]) as Array<{ employee_active?: false }>;
     expect(rows.map(row => row.employee_active)).toEqual([undefined, false, undefined]);
+    expect(text).not.toContain('employee_has_left');
+    Object.assign(people[0], { terminated_on: '2020-01-31' });
+    clearCache();
+    const later = await call({ action: 'search', employee_name: 'Person' });
+    expect(later.match(/"employee_id":"1".*"employee_has_left":true/g)).toHaveLength(1);
+    expect(later.match(/employee_has_left/g)).toHaveLength(1);
   });
 
   it('search applies the pattern before it counts', async () => {

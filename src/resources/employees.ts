@@ -9,7 +9,7 @@
 import { asJson, onOneLine } from '../tool-utils.js';
 import { ResourceTemplate, type McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { debug } from '../config.js';
-import { getEmployee, listAllEmployees } from '../api/index.js';
+import { getEmployee, goneWords, leftUnsaid, listAllEmployees } from '../api/index.js';
 import { withField } from '../api/filtered-list.js';
 import type { Employee } from '../schemas.js';
 import { displayName } from '../time-off/approver.js';
@@ -22,6 +22,8 @@ interface OrgNode {
   manager_id: string | null;
   /** Only on somebody who is not active, such as one who has left, or null when Factorial does not say it */
   active?: false | null;
+  /** Only on somebody whose last day has passed, though Factorial does not say that they are not active */
+  has_left?: true;
   reports: OrgNode[];
 }
 
@@ -34,10 +36,13 @@ interface OrgNode {
  * what Factorial has.
  */
 export function buildOrgChart(
-  employees: Array<Pick<Employee, 'id' | 'full_name' | 'email' | 'manager_id' | 'active'>>
+  employees: Array<
+    Pick<Employee, 'id' | 'full_name' | 'email' | 'manager_id' | 'active'> &
+      Partial<Pick<Employee, 'terminated_on'>>
+  >
 ): OrgNode[] {
   const nodes = new Map<string, OrgNode>(
-    employees.map(({ id, full_name: name, email, manager_id, active }) => [
+    employees.map(({ id, full_name: name, email, manager_id, active, terminated_on }) => [
       String(id),
       {
         id,
@@ -45,6 +50,7 @@ export function buildOrgChart(
         email,
         manager_id,
         ...(active !== true && { active: active ?? null }),
+        ...(leftUnsaid({ active, terminated_on }) && { has_left: true as const }),
         reports: [],
       },
     ])
@@ -95,7 +101,7 @@ export function registerEmployeeResources(server: McpServer) {
     'factorial://org-chart',
     {
       description:
-        'View the organizational hierarchy of employees and their managers. Somebody who is not active, such as one who has left, has active: false, or null when that is not known. When the list of resources holds no employees, they may not have been readable: this one then gives the reason',
+        'View the organizational hierarchy of employees and their managers. Somebody who is not active, such as one who has left, has active: false, or null when that is not known, and has_left: true when their last day has passed and Factorial does not say it otherwise. When the list of resources holds no employees, they may not have been readable: this one then gives the reason',
       mimeType: 'application/json',
     },
     async () => {
@@ -136,7 +142,7 @@ export function registerEmployeeResources(server: McpServer) {
             return {
               name,
               uri: `factorial://employees/${e.id}`,
-              description: `Employee: ${name} (${plainLine(e.email ?? '') || 'no email'}${e.active === false ? ', not active' : e.active ? '' : ', not known whether active'})`,
+              description: `Employee: ${name} (${plainLine(e.email ?? '') || 'no email'}${e.active === false ? ', not active' : leftUnsaid(e) ? `, ${goneWords(e)}` : e.active ? '' : ', not known whether active'})`,
               mimeType: 'application/json',
             };
           }),

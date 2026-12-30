@@ -74,6 +74,14 @@ describe.each(LISTS)('%s %s', (tool, action, path, fields) => {
     expect(text).toContain('An employee_name that is null beside an ID could not be read');
   });
 
+  it('marks one who has left though called active', async () => {
+    records[PEOPLE].forEach(person => Object.assign(person, { terminated_on: '2020-01-31' }));
+    expect(rows(await list()).map(r => r.employee_has_left)).toEqual([true, undefined, undefined]);
+    records[PEOPLE].forEach(person => Object.assign(person, { terminated_on: '2099-01-31' }));
+    clearCache();
+    expect(await list()).not.toContain('employee_has_left');
+  });
+
   it('has nothing to say when each one is named', async () => {
     records[path].pop();
     const text = await list();

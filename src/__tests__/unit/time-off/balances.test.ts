@@ -322,7 +322,13 @@ describe('time-off balances and half days', () => {
       expect(await report()).toContain(`for Person 2 (employee 2${unsaid}):\n\nBalances today`);
     }
     clearCache();
-    Object.assign(company['/employees/employees'][1], { active: false });
+    Object.assign(company['/employees/employees'][1], {
+      active: true,
+      terminated_on: '2020-01-31',
+    });
+    expect(await report()).toContain('(employee 2, left the company on 2020-01-31):');
+    clearCache();
+    Object.assign(company['/employees/employees'][1], { active: false, terminated_on: null });
     company['/timeoff/allowance_stats'] = [];
     const text = await report();
     expect(text).toContain('for Person 2 (employee 2, no longer active):');

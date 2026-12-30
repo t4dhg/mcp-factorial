@@ -12,7 +12,7 @@ import {
   type PaginationInput,
 } from '../pagination.js';
 import type { Employee, Contract } from '../schemas.js';
-import { isCalendarDate, validateId, type Id } from '../utils.js';
+import { isCalendarDate, plainLine, validateId, type Id } from '../utils.js';
 import { ENDPOINTS } from '../endpoints.js';
 import { localToday } from './attendance.js';
 import { getEmployee, listAllEmployees } from './employees.js';
@@ -188,13 +188,33 @@ export interface EmployeeWithContract {
   contract: Contract | null;
 }
 
+/** What a record says of whether somebody still works there */
+type Employment = Partial<Pick<Employee, 'active' | 'terminated_on'>>;
+
 /**
  * Whether somebody's last day at the company is past, or 'not active' when
- * Factorial gives no last day of somebody who is not active
+ * Factorial gives no last day of somebody who is not active. A last day that is no
+ * date cannot be compared, and counts as none.
  */
-export function hasLeft(employee: Employee, today = localToday()): boolean | 'not active' {
-  if (has(employee.terminated_on)) return employee.terminated_on < today;
+export function hasLeft(employee: Employment, today = localToday()): boolean | 'not active' {
+  const last = employee.terminated_on?.slice(0, 10);
+  if (last && isCalendarDate(last)) return last < today;
   return employee.active === false && 'not active';
+}
+
+/**
+ * Whether somebody's last day is past though Factorial does not say that they are
+ * not active: it can go on calling somebody active after it
+ */
+export const leftUnsaid = (person: Employment | null | undefined): boolean =>
+  person != null && person.active !== false && hasLeft(person) === true;
+
+/** What a sentence says of somebody who is not active or has left, else empty */
+export function goneWords(person: Employment | null | undefined): string {
+  if (person?.active === false) return 'is not active';
+  return person && leftUnsaid(person)
+    ? `left the company on ${plainLine(person.terminated_on ?? '')}`
+    : '';
 }
 
 /**

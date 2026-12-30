@@ -78,7 +78,7 @@ describe('the name of a task of a project', () => {
   it('comes with the day it is due and who it is assigned to, by the access and not the employee ID', async () => {
     const [ann, bob, cy] = inventEmployees(3);
     company['/employees/employees'] = [
-      { ...ann, id: '1', access_id: '51', full_name: 'Ann Example' },
+      { ...ann, id: '1', access_id: '51', full_name: 'Ann Example', terminated_on: '2020-01-31' },
       { ...bob, id: '51', access_id: '52', full_name: 'Bob Example', active: false },
       { ...cy, id: '9', access_id: null, full_name: 'Cy Example' },
     ];
@@ -91,7 +91,7 @@ describe('the name of a task of a project', () => {
       [
         '2026-03-01',
         [
-          { employee_id: '1', name: 'Ann Example' },
+          { employee_id: '1', name: 'Ann Example', has_left: true },
           { access_id: '9', name: null },
         ],
       ],

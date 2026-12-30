@@ -25,6 +25,7 @@ import {
   getTrainingEnrollment,
   getTrainingSession,
   getLeaveTypeNames,
+  goneWords,
 } from '../api/index.js';
 import { shiftLine } from '../attendance/planner.js';
 import { readerKey } from '../auth/mode.js';
@@ -72,14 +73,15 @@ async function named(
   };
 }
 
-/** An employee, by the name that the record gives or else their own, and whether they are not active */
+/** An employee, by the name that the record gives or else their own, and whether they are not active or have left */
 async function employee(id: string | null | undefined, known?: string | null): Promise<Fact> {
   if (!id) return null;
   const reading = getEmployee(toId(id), { fresh: true });
   const person = await inTime(reading, NAME_WAIT_MS).catch(() => null);
   const name = quoted(known || person?.full_name);
   const who = name ? `employee ${name} (ID ${id})` : `employee ID ${id} (name not read)`;
-  return { text: person?.active === false ? `${who}, who is not active` : who, is: String(id) };
+  const gone = goneWords(person);
+  return { text: gone ? `${who}, who ${gone}` : who, is: String(id) };
 }
 const project = (id: string | null | undefined) =>
   named('project', id, async n => (await getProject(n, { fresh: true })).name);

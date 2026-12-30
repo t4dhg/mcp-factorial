@@ -130,6 +130,17 @@ describe('a person who is not active', () => {
       if (active === false) expect(question).toContain(text);
       else expect(question).not.toContain('active');
     }
+    // Factorial can call somebody active after their last day
+    for (const [terminated_on, left] of [
+      ['2020-01-31', true],
+      ['2099-01-31', false],
+    ] as const) {
+      for (const one of company['/employees/employees'])
+        Object.assign(one, { active: true, terminated_on });
+      clearCache();
+      const said = text.replace('is not active', 'left the company on 2020-01-31');
+      expect((await aboutTarget(operation, 7, '')).includes(said)).toBe(left);
+    }
   });
 });
 

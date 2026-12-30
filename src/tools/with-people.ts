@@ -1,12 +1,12 @@
 /** Who each record of a list is about, for a list that Factorial gives with employee IDs only */
-import { getPeople } from '../api/index.js';
+import { getPeople, leftUnsaid } from '../api/index.js';
 import { displayName } from '../time-off/approver.js';
 import type { Employee } from '../schemas.js';
 
 const UNREAD =
   '\n\nAn employee_name that is null beside an ID could not be read or is not on record; the ID is right.';
 
-/** The records with the name beside `employee_id`, and a mark on those of people who are not active */
+/** The records with the name beside `employee_id`, and a mark on those of people who are not active or have left */
 export async function withPeople<T extends { employee_id?: unknown }>(records: T[]) {
   const named = records.some(record => record.employee_id != null);
   const people = named ? await getPeople() : new Map<string, Employee>();
@@ -23,6 +23,7 @@ export async function withPeople<T extends { employee_id?: unknown }>(records: T
       ...record,
       employee_name: displayName(person),
       ...(person?.active === false && { employee_active: false }),
+      ...(leftUnsaid(person) && { employee_has_left: true }),
     };
   });
   const unread = rows.some(row => row.employee_name === null && row.employee_id != null);
@@ -50,4 +51,5 @@ export const whoIs = (person: Employee) => ({
   employee_id: person.id,
   name: displayName(person),
   ...(person.active === false && { active: false }),
+  ...(leftUnsaid(person) && { has_left: true }),
 });

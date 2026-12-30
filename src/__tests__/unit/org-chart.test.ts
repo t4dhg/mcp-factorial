@@ -109,6 +109,19 @@ it('says who is not active and of whom that is not known, and nothing of the oth
   expect(chartAsJson([one])).toContain('"active":false');
 });
 
+it('marks who has left though they are called active, and nobody else', () => {
+  const left = (id: string, active: boolean | null, terminated_on: string | null) => ({
+    ...{ id, full_name: id, email: null, manager_id: null, active, terminated_on },
+  });
+  const chart = buildOrgChart([
+    left('1', true, '2020-01-31'),
+    left('2', true, '2099-01-31'),
+    left('3', false, '2020-01-31'),
+    left('4', null, '2020-01-31'),
+  ]);
+  expect(chart.map(node => node.has_left)).toEqual([true, undefined, undefined, true]);
+});
+
 describe('chartAsJson', () => {
   it('gives each person a line, further in for each manager above', () => {
     const nodes = chart({ 1: null, 2: '1', 3: '2', 4: '1', 5: null });

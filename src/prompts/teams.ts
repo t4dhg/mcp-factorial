@@ -4,7 +4,7 @@
 
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
-import { getTeam } from '../api/index.js';
+import { getTeam, goneWords, leftUnsaid } from '../api/index.js';
 import type { Employee, Team } from '../schemas.js';
 import { plainLine, toId } from '../utils.js';
 import { displayName, loadEmployeeDirectory } from '../time-off/approver.js';
@@ -27,7 +27,8 @@ export function registerTeamPrompts(server: McpServer) {
       const line = (id: string | number): string => {
         const person = directory.get(String(id));
         if (!person) return `- Employee ${id} (not in the list of employees that can be read)`;
-        const left = person.active === false ? ', no longer active' : '';
+        const gone = goneWords(person);
+        const left = person.active === false ? ', no longer active' : gone && `, ${gone}`;
         return `- ${displayName(person) ?? 'No name'} (${plainLine(person.email ?? '') || 'no email'}, employee ${id}${left})`;
       };
       const people = (title: string, ids: Array<string | number> | null | undefined): string =>
@@ -38,7 +39,12 @@ export function registerTeamPrompts(server: McpServer) {
       const unknown = new Set(
         [...(team.lead_ids ?? []), ...(team.employee_ids ?? [])]
           .map(String)
-          .filter(id => directory.has(id) && directory.get(id)?.active == null)
+          .filter(
+            id =>
+              directory.has(id) &&
+              directory.get(id)?.active == null &&
+              !leftUnsaid(directory.get(id))
+          )
       );
       const unsaid = unknown.size
         ? `\n\nWhether these are still active is not in Factorial's answer: employee ${[...unknown].join(', ')}.`

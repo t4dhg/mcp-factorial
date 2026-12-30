@@ -41,6 +41,8 @@ export {
   contractState,
   countContractsInForce,
   hasLeft,
+  leftUnsaid,
+  goneWords,
   getEmployeeWithContract,
   listEmployeesByJobRole,
   listEmployeesByJobLevel,

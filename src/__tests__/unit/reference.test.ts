@@ -32,6 +32,8 @@ const SILENT = [
   'formatLocalIso',
   'hasHalfDay',
   'hasLeft',
+  'leftUnsaid',
+  'goneWords',
   'invalidateCache',
   'localToday',
 ];

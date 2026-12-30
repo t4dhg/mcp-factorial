@@ -14,7 +14,16 @@ import { createdResponse, noted, requireChange, updateNoted } from './saved.js';
 import { formatPaginationInfo } from '../pagination.js';
 import type { Employee, Team } from '../schemas.js';
 import { displayName } from '../time-off/approver.js';
-import { listTeams, getPeople, getTeam, createTeam, updateTeam, deleteTeam } from '../api/index.js';
+import {
+  listTeams,
+  getPeople,
+  getTeam,
+  createTeam,
+  updateTeam,
+  deleteTeam,
+  goneWords,
+  leftUnsaid,
+} from '../api/index.js';
 
 /** Who the members and leads of a team are, a line each */
 async function peopleOf(team: Team): Promise<string> {
@@ -37,6 +46,7 @@ async function peopleOf(team: Team): Promise<string> {
       ...(leads?.includes(id) && { lead: true }),
       ...(members && !members.includes(id) && { member: false }),
       ...(person?.active === false && { active: false }),
+      ...(leftUnsaid(person) && { has_left: true }),
     };
   });
   const unlisted = ids.filter(id => !people.has(id)).join(', ');
@@ -85,7 +95,7 @@ export function registerTeamsTool(server: McpServer) {
             const anybody = result.data.some(t => t.employee_ids?.length || t.lead_ids?.length);
             const people = anybody ? await getPeople() : new Map<string, Employee>();
             const notActive = (ids: Team['employee_ids'] | null | undefined) =>
-              (ids ?? []).filter(id => people.get(String(id))?.active === false);
+              (ids ?? []).filter(id => goneWords(people.get(String(id))) !== '');
             const summary = result.data.map(t => {
               const [gone, leads] = [notActive(t.employee_ids), notActive(t.lead_ids)];
               return {
@@ -101,11 +111,13 @@ export function registerTeamsTool(server: McpServer) {
               result.data
                 .flatMap(t => [...(t.employee_ids ?? []), ...(t.lead_ids ?? [])])
                 .map(String)
-                .filter(id => typeof people.get(id)?.active !== 'boolean')
+                .filter(
+                  id => typeof people.get(id)?.active !== 'boolean' && !leftUnsaid(people.get(id))
+                )
             ).size;
             const counted =
               (summary.some(t => 'inactive_count' in t)
-                ? '\n\nemployee_count is everybody on record in the team. inactive_count of them are not active.'
+                ? '\n\nemployee_count is everybody on record in the team. inactive_count of them are not active, or their last day has passed.'
                 : '') +
               (unread > 0
                 ? `\n\nNo answer from Factorial says of ${unread} of the people and leads of these teams whether they are active, so inactive_count and inactive_lead_ids may leave somebody out.`

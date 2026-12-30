@@ -299,6 +299,48 @@ describe('list_leaves approver fields', () => {
     expect(done).toMatch(/^Leave approved\. [^.]+ \(employee \d+\) is not active\.\n/);
   });
 
+  it('says who has left though called active, of the person and of the approver', async () => {
+    const { handler } = capture();
+    const ask = async (args: Record<string, unknown>) => (await handler(args)).content[0].text;
+    const of12 = leaves.find(one => one.id === '12')!.employee_id;
+    const all = async (terminated_on: string) => {
+      clearCache();
+      employees = employees.map(one =>
+        one.id === '5' || one.id === of12 ? { ...one, active: true, terminated_on } : one
+      );
+      return {
+        lists: [
+          await ask({ action: 'list_leaves' }),
+          await ask({ action: 'list_leaves', fields: 'compact' }),
+        ],
+        texts: [
+          await ask({ action: 'get_leave', id: 12 }),
+          await ask({ action: 'approve', id: 12 }),
+          await ask({
+            ...{ action: 'approve', id: 12, override_approver: true, override_reason: 'Asked' },
+          }),
+        ],
+      };
+    };
+    const before = await all('2099-01-31');
+    expect([...before.lists, ...before.texts].join()).not.toMatch(/has_left|left the company/);
+    const { lists, texts } = await all('2020-01-31');
+    for (const list of lists) {
+      const row = rows(list).find(({ id }) => id === '12');
+      expect(row).toMatchObject({ employee_has_left: true, timeoff_manager_has_left: true });
+      expect(row).not.toHaveProperty('employee_active');
+      const marked = rows(list).filter(r => 'employee_has_left' in r);
+      expect(marked.every(r => r.employee_id === of12)).toBe(true);
+    }
+    expect(texts[0]).toMatch(/"employee_has_left": ?true/);
+    expect(texts[0]).toMatch(/"timeoff_manager_has_left": ?true/);
+    for (const text of texts.slice(1)) {
+      expect(text).toMatch(/leave 12 of [^,]+, who left the company on 2020-01-31, 2026/);
+      expect(text).toContain('Other Approver (employee 5), who left the company on 2020-01-31');
+    }
+    expect(decisions()).toEqual([]);
+  });
+
   it('does not call an approver who cannot be read not active', async () => {
     employees = employees.filter(({ id }) => id !== '5');
     const { handler } = capture();

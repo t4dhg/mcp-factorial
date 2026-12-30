@@ -39,6 +39,7 @@ import {
   getEmployee,
   getLeave,
   hasLeft,
+  leftUnsaid,
   listLeaveTypes,
   getLeaveType,
   getLeaveTypeNames,
@@ -122,6 +123,7 @@ function leaveRows(given: Array<ReturnType<typeof leaveRow>>, compact: boolean):
     employee_id: row.employee_id,
     employee_name: row.employee_name,
     ...(row.employee_active !== undefined && { employee_active: row.employee_active }),
+    ...(row.employee_has_left && { employee_has_left: true }),
     ...(row.leave_type_name
       ? { leave_type_name: row.leave_type_name }
       : { leave_type_id: row.leave_type_id }),
@@ -141,6 +143,7 @@ function leaveRows(given: Array<ReturnType<typeof leaveRow>>, compact: boolean):
         ...(row.timeoff_manager_active !== undefined && {
           timeoff_manager_active: row.timeoff_manager_active,
         }),
+        ...(row.timeoff_manager_has_left && { timeoff_manager_has_left: true }),
       }),
   }));
   return asJson(short);
@@ -401,7 +404,7 @@ async function balancesOf(ids: Id[]): Promise<string> {
       employee_name: displayName(person),
       ...(person?.active === false && { active: false }),
       // Factorial can call somebody active after their last day
-      ...(person?.active !== false && gone(person) && { has_left: true }),
+      ...(leftUnsaid(person) && { has_left: true }),
       ...balance,
     };
   });

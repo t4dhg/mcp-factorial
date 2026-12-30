@@ -133,15 +133,17 @@ describe('factorial_employees list, for a company of 300', () => {
 
   it('says who in the directory is not active', async () => {
     clearCache();
-    const [first, second, third] = inventEmployees(3);
+    const [first, second, third, fourth] = inventEmployees(4);
+    const left = { ...fourth, terminated_on: '2020-01-31' };
     const unsaid = { ...third, active: null };
-    const people = { '/employees/employees': [{ ...first, active: false }, second, unsaid] };
+    const people = { '/employees/employees': [{ ...first, active: false }, second, unsaid, left] };
     vi.stubGlobal('fetch', standInFetch(people));
     const { resources } = await (await connect(registerEmployeeResources)).listResources();
     expect(resources.slice(1).map(r => r.description)).toEqual([
       'Employee: Person 1 (person1@example.com, not active)',
       'Employee: Person 2 (person2@example.com)',
       'Employee: Person 3 (person3@example.com, not known whether active)',
+      'Employee: Person 4 (person4@example.com, left the company on 2020-01-31)',
     ]);
   });
 

@@ -11,6 +11,7 @@
 import { dayBefore } from './attendance/planner.js';
 import { listEditTimesheetRequests, listOpenShifts, listShiftsInRange } from './api/attendance.js';
 import { withField } from './api/filtered-list.js';
+import { goneWords, leftUnsaid } from './api/contracts.js';
 import { searchSamePerson } from './api/employees.js';
 import {
   listSameRecords,
@@ -270,7 +271,7 @@ export async function employeeAlreadyThere(
   }
   const line = (person: Employee) =>
     `employee ${person.id}, ${quotedValue(person.full_name ?? '')}` +
-    (person.active === false ? ', not active' : '');
+    (person.active === false ? ', not active' : leftUnsaid(person) ? `, ${goneWords(person)}` : '');
   const said = (people: Employee[], what: string, other = '') => {
     if (people.length === 0) return [];
     const more = people.length - 5;

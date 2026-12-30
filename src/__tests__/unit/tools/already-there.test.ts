@@ -444,6 +444,9 @@ describe('a new employee', () => {
     expect(await create()).toContain(
       'There were already 2 employees with this name: employee 2, "ana  garcia", not active; employee 3, "Person 3".'
     );
+    Object.assign(records[PEOPLE][1], { active: true, terminated_on: '2020-01-31' });
+    clearCache();
+    expect(await create()).toContain('"ana  garcia", left the company on 2020-01-31; employee 3,');
     expect(await create({ last_name: 'Garcí', email: 'other@example.com' })).toBe(
       'Employee created:'
     );

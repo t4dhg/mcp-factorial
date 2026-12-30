@@ -111,3 +111,24 @@ it('does not say that a person left, or that a team is empty, when the answer la
     "Leads: not in Factorial's answer\n\nMembers: not in Factorial's answer"
   );
 });
+
+it('says who has left though called active', async () => {
+  const [, two] = inventEmployees(2);
+  const people = [
+    { ...two, active: true, terminated_on: '2020-01-31' },
+    { ...two, id: '3', active: null, terminated_on: '2020-01-31' },
+    { ...two, id: '4', active: true, terminated_on: '2099-01-31' },
+  ];
+  vi.stubGlobal(
+    'fetch',
+    standInFetch({
+      '/employees/employees': people,
+      '/teams/teams': [team('1', { employee_ids: ['2', '3', '4'] })],
+    })
+  );
+  const text = await summary('1');
+  expect(text).toContain('employee 2, left the company on 2020-01-31)');
+  expect(text).toContain('employee 3, left the company on 2020-01-31)');
+  expect(text).toContain('employee 4)');
+  expect(text).not.toContain('not in Factorial');
+});

@@ -12,6 +12,8 @@ import { plainLine, toId } from '../utils.js';
 import {
   getEmployee,
   getLeaveTypeNames,
+  goneWords,
+  leftUnsaid,
   listAllowanceBalances,
   listLeavesInRange,
 } from '../api/index.js';
@@ -49,7 +51,7 @@ export function registerTimeOffPrompts(server: McpServer) {
             content: {
               type: 'text',
               text:
-                `Generate a time off report for ${displayName(employee) ?? 'employee'} (employee ${id}${employee.active === false ? ', no longer active' : employee.active ? '' : ', not known whether active'}):\n\n` +
+                `Generate a time off report for ${displayName(employee) ?? 'employee'} (employee ${id}${employee.active === false ? ', no longer active' : leftUnsaid(employee) ? `, ${goneWords(employee)}` : employee.active ? '' : ', not known whether active'}):\n\n` +
                 (typeof balances === 'string'
                   ? `The balances could not be read, so say that they are missing: ${plainLine(balances)}\n\n`
                   : balances.length === 0

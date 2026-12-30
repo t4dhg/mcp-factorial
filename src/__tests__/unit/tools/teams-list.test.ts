@@ -65,6 +65,28 @@ describe('people of a team who are not active', () => {
     expect(text).not.toContain('No answer');
   });
 
+  it('are those too whose last day has passed, also when they are called active', async () => {
+    const gone = (id: number, active: boolean | null, terminated_on: string) => ({
+      ...person(id, active),
+      terminated_on,
+    });
+    const people = [
+      gone(5, true, '2099-01-31'),
+      gone(6, true, '2020-01-31'),
+      gone(7, null, '2020-01-31'),
+    ];
+    const { text, rows } = await list(people);
+    expect(rows[0]).toMatchObject({ inactive_lead_ids: ['6'], inactive_count: 2 });
+    expect(rows[1]).not.toHaveProperty('inactive_count');
+    expect(text).toContain('or their last day has passed');
+    expect(text).not.toContain('No answer');
+    const one = await callText(await connect(registerTeamsTool), 'factorial_teams', {
+      ...{ action: 'get', id: 1 },
+    });
+    expect(one.match(/"id":"[67]".*"has_left":true/g)).toHaveLength(2);
+    expect(one.match(/has_left/g)).toHaveLength(2);
+  });
+
   it('are not said to be there when all are active', async () => {
     const { text } = await list([person(5, true), person(6, true), person(7, true)]);
     expect(text).not.toMatch(/inactive|No answer/);
