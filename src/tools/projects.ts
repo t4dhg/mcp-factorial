@@ -15,6 +15,7 @@ import {
   formatToolError,
   narrowedBy,
   otherStatusNote,
+  type ToolResult,
 } from '../tool-utils.js';
 import { ProjectSchema, UpdateProjectTaskInputSchema, type Employee } from '../schemas.js';
 import { inTime, isCalendarDate, plainLine, quotedValue, type Id } from '../utils.js';
@@ -94,9 +95,22 @@ function notCalculated(records: Array<{ inputed_minutes?: number | null }>): str
       ? '\n\nWhere inputed_minutes is null, the minutes recorded could not be read: use list_time.'
       : '') +
     (cost
-      ? '\n\nA cost that is null was not calculated: this server does not ask Factorial for costs.'
+      ? '\n\nA cost that is null, other than the fixed one, was not calculated: this server does not ask Factorial for costs.'
       : '')
   );
+}
+
+/** The answer to a write, which reads no minutes and no costs, with what a null in it means */
+function saidOfWrite(result: ToolResult, record: object | undefined): ToolResult {
+  const [first] = result.content;
+  const uncounted = Object.entries(record ?? {}).some(
+    ([field, value]) => value === null && /^inputed_minutes$|(?<!^fixed)_cost_cents$/.test(field)
+  );
+  return uncounted
+    ? textResponse(
+        `${first.text}\n\nWhere inputed_minutes or a cost other than the fixed one is null, it was not calculated: that is no zero.`
+      )
+    : result;
 }
 
 /** The time of every record found, in all and for each person on each project */
@@ -254,13 +268,14 @@ export function registerProjectsTool(server: McpServer) {
               }),
               () => note
             );
-            return createdResponse({
+            const created = createdResponse({
               what: 'Project',
               record,
               asked,
               note,
               recordField: { starts_on: 'start_date', ends_on: 'due_date' },
             });
+            return saidOfWrite(created, record);
           }
 
           case 'update': {
@@ -274,7 +289,8 @@ export function registerProjectsTool(server: McpServer) {
             }
 
             const others = Object.values(fields).some(value => value !== undefined);
-            return await updateNoted(
+            let saved: object | undefined;
+            const updated = await updateNoted(
               {
                 what: 'Project',
                 asked: { ...fields, status },
@@ -290,10 +306,12 @@ export function registerProjectsTool(server: McpServer) {
                       due_date: ends_on,
                     })
                   : undefined;
+                saved = record;
                 if (status === undefined) return record;
                 try {
                   // An empty answer must not hide what the first request saved
-                  return { ...record, ...(await changeProjectStatus(id, status)) };
+                  saved = { ...record, ...(await changeProjectStatus(id, status)) };
+                  return saved;
                 } catch (error) {
                   if (!others) throw error;
                   const reason = error instanceof Error ? error.message : 'unknown error';
@@ -304,6 +322,7 @@ export function registerProjectsTool(server: McpServer) {
                 }
               }
             );
+            return saidOfWrite(updated, saved);
           }
 
           case 'delete': {
@@ -435,9 +454,10 @@ export function registerProjectsTool(server: McpServer) {
               missing.length > 0
                 ? `, but Factorial's answer does not show the value given for: ${missing.join(', ')}. Do not assign it again; check with list_workers`
                 : '';
-            return textResponse(
+            const assigned = textResponse(
               `Worker assigned${other}${note ? `. ${note}` : other ? '.' : ':'}\n\n${asJson(worker)}`
             );
+            return saidOfWrite(assigned, worker);
           }
 
           case 'remove_worker': {

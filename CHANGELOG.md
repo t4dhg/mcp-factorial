@@ -44,6 +44,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- The answer to a project that was created or updated, and to a worker who was assigned, says that minutes or costs shown as null were not calculated, so that they are not read as zero.
 - A leave whose leave type is empty (`null`; Factorial's reference does not promise one) no longer makes every list of leaves, `audit` and `gaps` fail for the people in it.
 - The prompt `time_off_report` gives the balances also when the leaves could not be read, and says that the leaves are missing. It failed.
 - `factorial_teams` `get` says so when Factorial sends no leads for a team. Its members were listed as if none of them led it.

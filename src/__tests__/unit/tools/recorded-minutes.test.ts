@@ -189,6 +189,7 @@ describe('a cost that was not calculated', () => {
     { action: 'create', name: 'Pier' },
     { action: 'update', id: 7, name: 'Pier' },
     { action: 'update', id: 7, status: 'closed' },
+    { action: 'update', id: 7, name: 'Pier', status: 'closed' },
     { action: 'assign_worker', project_id: 7, employee_id: 1 },
   ])('is no 0 in the answer to a write: %j', async args => {
     const zero = { inputed_minutes: 0, labor_cost_cents: 0, fixed_cost_cents: 0 };
@@ -204,6 +205,21 @@ describe('a cost that was not calculated', () => {
     expect(text).toMatch(/"labor_cost_cents": ?null/);
     expect(text).toMatch(/"inputed_minutes": ?null/);
     expect(text).toMatch(/"fixed_cost_cents": ?0/);
+    expect(text).toContain('is null, it was not calculated');
+    expect(text).not.toContain('use list_time');
+
+    // One of the two is enough
+    for (const given of [{ inputed_minutes: 45 }, { labor_cost_cents: 9 }]) {
+      written = { ...written, ...zero, ...given };
+      expect(await ask(args)).toContain('is null, it was not calculated');
+    }
+
+    // Nothing to explain when Factorial did calculate them, or sends none of them
+    written = { ...written, id: '7', inputed_minutes: 45, labor_cost_cents: 9 };
+    expect(await ask(args)).not.toContain('not calculated');
+    const { inputed_minutes: _minutes, labor_cost_cents: _cost, ...rest } = written;
+    written = { ...rest, description: null, fixed_cost_cents: null };
+    expect(await ask(args)).not.toContain('not calculated');
   });
 });
 
