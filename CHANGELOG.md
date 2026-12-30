@@ -43,6 +43,8 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- A prompt answers within a minute also when Factorial does not: it gives the procedure without what was to be read first, the leaves without the balances, or the IDs of a team without the names, and says so. Otherwise the error names what did not come. `attendance_today` took a minute and a half, when most clients have given up. `summarize_team` no longer fails when only the list of employees cannot be read.
+- The procedure of `attendance_today` says that its unattended confirmation is for the logged-in user. It named only the employee in `FACTORIAL_EMPLOYEE_ID`, which a login replaces.
 - `factorial_documents` `download` and `download_payslips` name a saved file that begins as a web page or an error message does, though Factorial lists the document as another kind or as none, where they gave it as the document without a word when no size was listed.
 - A server that is told to stop while it sends a change waits up to 1.5 seconds for the answer of Factorial and gives it to the client, and sends no further change. It ended at once, so a client was never told what became of a change that Factorial may have saved.
 - `factorial_employees` `list` and `search` with `left_from`, `left_to`, `joined_from` or `joined_to` leave out a person whose date from Factorial cannot be read, and count them, where they compared it as text. A list whose people all come without `identifier` says so and no longer shows it as `null`.

@@ -34,7 +34,7 @@ import {
   shiftTimes,
 } from '../attendance/planner.js';
 import { formatAudit, formatGaps, ledgerRow } from '../attendance/report.js';
-import { isPossibleId, toId, type Id } from '../utils.js';
+import { inTime, isPossibleId, PROMPT_WAIT_MS, toId, type Id } from '../utils.js';
 
 export const GUIDE_URI = 'factorial://guides/registro-horario';
 
@@ -177,7 +177,7 @@ function userMessage(text: string) {
 /** Pre-read the data a procedure starts from, under its intro; on failure, say so instead of failing the prompt */
 async function preRead(label: string, intro: string, read: () => Promise<string>): Promise<string> {
   try {
-    return `${intro}\n\n${await read()}`;
+    return `${intro}\n\n${await inTime(read(), PROMPT_WAIT_MS)}`;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     return (
@@ -235,7 +235,7 @@ const TODAY_PROCEDURE = [
   '3. If the status is no_contract_data, write nothing and report that Factorial has no contract data for today. Also write nothing, and report that sentence, if the Data read line says that the last day of the person is past or that they are not active.',
   '4. If the status is half_day_leave, write nothing and report it; the worked half needs a person to say which half it was. Do the same if the day shows leave for some hours (as in leave:90min): a person says which hours were worked.',
   '5. If the status is short (some hours already tracked, not enough), write nothing and report the partial day; a person decides how to complete it.',
-  '6. If the status is missing, no leave is shown and no shift is on record, preview the write with log_days. If the preview says that records end after now, write nothing and report it: those hours were not worked yet. Otherwise, in this same session, repeat the identical call adding the confirmation_token from the preview. This unattended confirmation is allowed only when the employee is the configured identity (FACTORIAL_EMPLOYEE_ID).',
+  '6. If the status is missing, no leave is shown and no shift is on record, preview the write with log_days. If the preview says that records end after now, write nothing and report it: those hours were not worked yet. Otherwise, in this same session, repeat the identical call adding the confirmation_token from the preview. This unattended confirmation is allowed only when the employee is the configured identity (the logged-in user, or FACTORIAL_EMPLOYEE_ID when this server uses no login).',
   '7. If the status is missing but a shift is already on record for today, write nothing and report the partial day; a person decides how to complete it.',
   '8. Verify with audit and report in one line what was written or why nothing was.',
 ].join('\n');
@@ -395,7 +395,7 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
     },
     async ({ start_on, end_on, employee_id }) => {
       const employeeId = resolveTargetEmployeeId(parseOptionalId(employee_id, 'employee_id'));
-      const name = await resolveEmployeeName(employeeId);
+      const name = await inTime(resolveEmployeeName(employeeId), PROMPT_WAIT_MS, 'the employee');
       const window = resolveWindow(start_on, end_on, await today(employeeId));
       const report = await preRead(
         'the audit',
@@ -487,7 +487,7 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
       variation_minutes,
     }) => {
       const employeeId = resolveTargetEmployeeId(parseOptionalId(employee_id, 'employee_id'));
-      const name = await resolveEmployeeName(employeeId);
+      const name = await inTime(resolveEmployeeName(employeeId), PROMPT_WAIT_MS, 'the employee');
       const window = resolveWindow(start_on, end_on, await today(employeeId));
       const pattern = parseSegmentsArg(segments);
       const jitter = parseOptionalInt(jitter_minutes, 'jitter_minutes') ?? 8;
@@ -575,7 +575,7 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
     async ({ segments, employee_id, observations, jitter_minutes }) => {
       const explicit = parseOptionalId(employee_id, 'employee_id');
       const employeeId = resolveTargetEmployeeId(explicit);
-      const name = await resolveEmployeeName(employeeId);
+      const name = await inTime(resolveEmployeeName(employeeId), PROMPT_WAIT_MS, 'the employee');
       const date = await today(employeeId);
       const pattern = parseSegmentsArg(segments);
       const jitter = parseOptionalInt(jitter_minutes, 'jitter_minutes') ?? 8;
@@ -613,7 +613,7 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
           TODAY_PROCEDURE,
           '',
           `Status call: ${toolCall({ action: 'status', employee_id: employeeId })}`,
-          `Preview call for a missing day with no shift on record: ${toolCall(daysCall)}. The confirmation_token from that preview is reused in the identical call, in this same session, only when the employee is the configured identity (FACTORIAL_EMPLOYEE_ID)${explicit !== undefined ? '; an explicit employee_id was given, so confirm that it is the configured identity before proceeding, and otherwise stop and ask' : ''}.`,
+          `Preview call for a missing day with no shift on record: ${toolCall(daysCall)}. The confirmation_token from that preview is reused in the identical call, in this same session, only when the employee is the configured identity (the logged-in user, or FACTORIAL_EMPLOYEE_ID when this server uses no login)${explicit !== undefined ? '; an explicit employee_id was given, so confirm that it is the configured identity before proceeding, and otherwise stop and ask' : ''}.`,
           `Verify call: ${toolCall({ action: 'audit', employee_id: employeeId, start_on: date, end_on: date })}`,
           '',
           `Full guide: ${GUIDE_URI}`,
@@ -646,7 +646,7 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
     },
     async ({ known_absences, start_on, end_on, employee_id }) => {
       const employeeId = resolveTargetEmployeeId(parseOptionalId(employee_id, 'employee_id'));
-      const name = await resolveEmployeeName(employeeId);
+      const name = await inTime(resolveEmployeeName(employeeId), PROMPT_WAIT_MS, 'the employee');
       const window = resolveWindow(start_on, end_on, await today(employeeId));
       const report = await preRead(
         'the audit',
@@ -716,7 +716,7 @@ export function registerAttendancePrompts(server: McpServer, deps: AttendancePro
     async ({ days, employee_id, observations, jitter_minutes }) => {
       const entries = parseDaysArg(days);
       const employeeId = resolveTargetEmployeeId(parseOptionalId(employee_id, 'employee_id'));
-      const name = await resolveEmployeeName(employeeId);
+      const name = await inTime(resolveEmployeeName(employeeId), PROMPT_WAIT_MS, 'the employee');
       const jitter = parseOptionalInt(jitter_minutes, 'jitter_minutes') ?? 8;
       const note =
         observations && observations.trim() !== ''

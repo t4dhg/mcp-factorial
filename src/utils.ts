@@ -336,11 +336,20 @@ export function dayIn(value: string | null | undefined): string | undefined {
   return day && isCalendarDate(day) ? day : undefined;
 }
 
+/**
+ * How long a prompt waits for one read. Most clients give up on a request after
+ * a minute, and one that is never answered tells the person nothing.
+ */
+export const PROMPT_WAIT_MS = 20_000;
+
 /** The result of a read, or an error when it takes longer than `longest` milliseconds */
-export async function inTime<T>(read: Promise<T>, longest: number): Promise<T> {
+export async function inTime<T>(read: Promise<T>, longest: number, what = ''): Promise<T> {
   let timer: NodeJS.Timeout | undefined;
   const late = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => reject(new Error('Factorial took too long.')), longest);
+    timer = setTimeout(
+      () => reject(new Error(`Factorial took too long${what && ` to give ${what}`}.`)),
+      longest
+    );
   });
   try {
     return await Promise.race([read, late]);

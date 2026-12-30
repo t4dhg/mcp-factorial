@@ -8,7 +8,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { balanceNote, whoseBalance } from '../tools/time-off.js';
 import { getUserMessage } from '../errors.js';
-import { plainLine, toId } from '../utils.js';
+import { inTime, plainLine, PROMPT_WAIT_MS, toId } from '../utils.js';
 import {
   getEmployee,
   getLeaveTypeNames,
@@ -33,9 +33,9 @@ export function registerTimeOffPrompts(server: McpServer) {
     async ({ employee_id }) => {
       const id = toId(employee_id);
       const [employee, balances, all] = await Promise.all([
-        getEmployee(id),
-        listAllowanceBalances([id]).catch(getUserMessage),
-        listLeavesInRange([id]),
+        inTime(getEmployee(id), PROMPT_WAIT_MS, 'the employee'),
+        inTime(listAllowanceBalances([id]), PROMPT_WAIT_MS).catch(getUserMessage),
+        inTime(listLeavesInRange([id]), PROMPT_WAIT_MS, 'the leaves'),
       ]);
       const leaves = all
         .filter(leave => leave.employee_id === String(id) && leave.deleted_at === null)
