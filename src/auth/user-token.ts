@@ -16,7 +16,7 @@ import { randomBytes } from 'node:crypto';
 import { readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { addressSetting, debug, getBaseUrl } from '../config.js';
 import { ConfigurationError, FactorialError, neverQuote, quote } from '../errors.js';
-import { assertCallLogin } from './attribution.js';
+import { assertCallLogin, callHasWritten } from './attribution.js';
 import { getUserLogin, LOGIN_COMMAND, loginChanged, loginKey, LoginRequiredError } from './mode.js';
 import { tokenFilePath, writeStoredLogin, type StoredLogin } from './token-store.js';
 
@@ -322,12 +322,23 @@ function sameLogin(began: StoredLogin): StoredLogin {
 
 /** Whether the process has been told to end: from then on nothing new is begun with the login */
 let ending = false;
+let stop: () => void;
+/** Settled when `ending` becomes true */
+const stopped = new Promise<undefined>(resolve => (stop = () => resolve(undefined)));
 
 /** The renewals that have the lock and may have sent the refresh token */
 const renewals = new Set<Promise<string>>();
 
 /** For what waits for a token in a process that ends: neither an answer nor a request follows */
 const never = (): Promise<never> => new Promise(() => undefined);
+
+/** The same, but a tool call that has changed something goes on, to say so */
+const noToken = (): Promise<never> =>
+  callHasWritten()
+    ? Promise.reject(
+        new FactorialError('This request was not sent, because this server was told to stop.')
+      )
+    : never();
 
 /**
  * Wait for the renewals that are under way, before the process ends, but not for
@@ -338,6 +349,7 @@ const never = (): Promise<never> => new Promise(() => undefined);
  */
 export async function finishRefreshes(limitMs: number): Promise<void> {
   ending = true;
+  stop();
   let timer: NodeJS.Timeout | undefined;
   const limit = new Promise(resolve => (timer = setTimeout(resolve, limitMs)));
   await Promise.race([Promise.allSettled(renewals), limit]);
@@ -429,7 +441,7 @@ export interface AccessTokenOptions {
  * @throws LoginRequiredError when nobody has logged in or the login has ended
  */
 export async function getUserAccessToken(options: AccessTokenOptions = {}): Promise<string> {
-  if (ending) return never();
+  if (ending) return noToken();
   const login = getUserLogin();
   if (!login) throw loginRequired();
   assertLoginDestinations(login);
@@ -448,8 +460,8 @@ export async function getUserAccessToken(options: AccessTokenOptions = {}): Prom
     refreshing = refresh(login, options.rejected).finally(() => inFlight.delete(id));
     inFlight.set(id, refreshing);
   }
-  const token = await refreshing;
-  if (ending) return never();
+  const token = await Promise.race([refreshing, stopped]);
+  if (ending || token === undefined) return noToken();
   givenFor.set(token, id);
   return token;
 }

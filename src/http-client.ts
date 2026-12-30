@@ -439,7 +439,14 @@ export async function factorialRequest<T>(
       break;
     }
     // Resolved outside the timed section: a token refresh is its own request.
-    const credential = await credentialFor(method, rejectedToken, userToken);
+    let credential: Credential;
+    try {
+      credential = await credentialFor(method, rejectedToken, userToken);
+    } catch (error) {
+      if (method === 'GET' || !callHasEnded()) throw error;
+      lastError ??= new CallEndedError();
+      break;
+    }
     if (credential.kind === 'user') userToken = credential.token;
     assertSendable(credential);
     sentAs = credential.kind;

@@ -80,6 +80,9 @@ export function noteWrite(): void {
   if (scope) scope.writes = true;
 }
 
+/** Whether the tool call that is being served has come to a write, so that its answer matters */
+export const callHasWritten = (): boolean => callScope.getStore()?.writes ?? false;
+
 /**
  * Called when the server ends: no other write is sent, and the calls that have
  * sent one can say what became of it, for as long as `limitMs`

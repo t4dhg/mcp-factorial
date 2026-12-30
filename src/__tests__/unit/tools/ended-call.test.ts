@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
@@ -5,6 +8,7 @@ import type { PlannedWrite } from '../../../attendance/planner.js';
 import { clearCache } from '../../../api.js';
 import { auditLogger } from '../../../audit.js';
 import { installAttribution } from '../../../auth/attribution.js';
+import { writeStoredLogin } from '../../../auth/token-store.js';
 import { executeBackfill, type BackfillResult } from '../../../attendance/backfill.js';
 import { registerEmployeesTool } from '../../../tools/employees.js';
 import { registerTeamsTool } from '../../../tools/teams.js';
@@ -175,6 +179,71 @@ describe('a server that is told to stop', () => {
       expect.stringMatching(/^This change was not sent to Factorial: .* told to stop\.$/),
     ]);
     expect(sent.sort()).toEqual(['GET read', 'POST first']);
+  });
+
+  it('answers a call that has written while the login is renewed for its next write', async () => {
+    vi.resetModules();
+    const { installAttribution, finishWrites } = await import('../../../auth/attribution.js');
+    const { finishRefreshes } = await import('../../../auth/user-token.js');
+    const { factorialRequest } = await import('../../../http-client.js');
+    const directory = mkdtempSync(join(tmpdir(), 'ended-'));
+    vi.stubEnv('FACTORIAL_TOKEN_FILE', join(directory, 'login.json'));
+    const login = {
+      version: 1 as const,
+      client_id: 'test-id',
+      access_token: 'access-old',
+      refresh_token: 'refresh-old',
+      expires_at: Date.now() + 3_600_000,
+      scope: null,
+      employee_id: '1',
+      employee_name: null,
+      email: null,
+      obtained_at: '2026-01-01T00:00:00.000Z',
+    };
+    writeStoredLogin(login);
+    const sent: string[] = [];
+    vi.stubGlobal('fetch', (url: string, init: RequestInit) => {
+      sent.push(`${init.method} ${new URL(url).pathname.split('/').at(-1)}`);
+      // The token has run out when the first change is saved, and its renewal takes long
+      if (url.includes('/oauth/token')) return new Promise(() => undefined);
+      writeStoredLogin({ ...login, expires_at: 1 });
+      return Promise.resolve(Response.json({ id: '1' }));
+    });
+    const told: unknown[] = [];
+    const client = await connect(installAttribution, server => {
+      server.registerTool('write', { inputSchema: {} }, async () => {
+        await factorialRequest('/teams/first', { method: 'POST', body: { name: 'a' } });
+        await factorialRequest('/teams/second', { method: 'POST', body: { name: 'a' } }).catch(
+          (e: Error) => told.push(e.name)
+        );
+        // The same for a read that follows a change, which does not say that the change was not sent
+        await factorialRequest('/teams/third').catch((e: Error) => told.push(e.message));
+        return { content: [{ type: 'text', text: 'one of two' }] };
+      });
+      server.registerTool('read', { inputSchema: {} }, async () => {
+        await factorialRequest('/teams/read');
+        return { content: [] };
+      });
+    });
+    const answered = client.callTool({ name: 'write', arguments: {} });
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    const read = vi.fn();
+    void client.callTool({ name: 'read', arguments: {} }).then(read, read);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    const began = performance.now();
+    void finishRefreshes(5_000);
+    await finishWrites(5_000);
+    expect(performance.now() - began).toBeLessThan(1_000);
+    expect((await answered).content).toEqual([{ type: 'text', text: 'one of two' }]);
+    expect(told).toEqual([
+      'CallEndedError',
+      'This request was not sent, because this server was told to stop.',
+    ]);
+    expect(sent).toEqual(['POST first', 'POST token']);
+    // One that has changed nothing is not answered, as before
+    expect(read).not.toHaveBeenCalled();
+    process.emit('exit', 0);
+    rmSync(directory, { recursive: true });
   });
 
   it('waits no longer than it is given', async () => {
