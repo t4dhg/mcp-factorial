@@ -360,6 +360,8 @@ describe('the debug log', () => {
       'config.ts: console.log = log;',
       'config.ts: const { log } = console;',
       'tools/index.ts: console.error(`Fatal error: ${withoutCredentials(reason)}`);',
+      // Prints nothing: the client can no longer read
+      "tools/index.ts: process.stdout.on('error', shutDown);",
       "tools/index.ts: process.stdout.write('', () => process.exit(code));",
     ]);
   });

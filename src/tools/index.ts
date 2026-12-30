@@ -163,6 +163,9 @@ async function main() {
   };
   process.on('SIGINT', shutDown);
   process.on('SIGTERM', shutDown);
+  process.on('SIGHUP', shutDown);
+  // A client that has gone away can no longer read an answer
+  process.stdout.on('error', shutDown);
 }
 
 main().catch(error => {

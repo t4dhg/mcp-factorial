@@ -42,6 +42,7 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- A server whose client went away and left an answer unread, or whose terminal was closed, ends as it does when it is told to stop: it saves a login that is being renewed first. It ended at once, and the next start could ask for a new `login`.
 - When Factorial sends no email, or no name, of anybody, the answer to `factorial_employees` `create` says that it is not known whether somebody with it was already there. It said nothing, as if nobody were.
 - A clock time that Factorial writes with `+00:00` instead of `Z` is read as the same time. A shift with it could not be compared.
 - The answer to a new or changed task no longer asks to compare the description when Factorial saved the same words and only put them in paragraphs, lines, lists, bold, italics or underlines. Line breaks are not compared.

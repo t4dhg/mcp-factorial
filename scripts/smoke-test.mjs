@@ -119,14 +119,36 @@ try {
   assert.equal(whoami.status, 0, `whoami did not exit cleanly: ${whoami.stderr}`);
   assert.match(whoami.stdout, /Not logged in/);
   assert.match(whoami.stdout, /under the company API key's account/);
-  // A refresh token is spent once it is used: a signal may not lose the one that follows
+  // The settings of the file that the client names are read by the server and by a command
+  const settings = join(directory, 'settings.env');
+  writeFileSync(settings, 'FACTORIAL_AUTH_MODE=oauth\nDEBUG=true\n');
+  const named = input =>
+    spawnSync(process.execPath, input ? [entry] : [entry, 'whoami'], {
+      cwd: directory,
+      env: { ...env, ENV_FILE_PATH: settings },
+      input,
+      encoding: 'utf8',
+      timeout: 10000,
+    });
+  assert.match(named().stdout, /Nothing can be written until you run/);
+  const listTeams = { name: 'factorial_teams', arguments: { action: 'list' } };
+  const call = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: listTeams };
+  assert.match(named(`${JSON.stringify(call)}\n`).stderr, /GET .*teams/);
+  // A refresh token is spent once it is used: a client that stops the server, or that goes
+  // away and leaves an answer unread, may not lose the one that follows
   for (const [signal, answers] of [
     ['SIGTERM', true],
     ['SIGINT', true],
+    ['SIGHUP', true],
+    ['closed output', true],
     ['SIGTERM', false],
   ]) {
     const renewal = createServer((_request, response) => {
-      refreshing.kill(signal);
+      if (signal === 'closed output') {
+        refreshing.stdout.destroy();
+        refreshing.stderr.destroy();
+        send({ id: 3, method: 'tools/list' });
+      } else refreshing.kill(signal);
       signalled = performance.now();
       if (!answers) return;
       setTimeout(() => {
@@ -159,9 +181,13 @@ try {
         FACTORIAL_BASE_URL: address,
         FACTORIAL_OAUTH_TOKEN_URL: `${address}/token`,
         FACTORIAL_TOKEN_FILE: loginFile,
+        // What it logs goes to a closed pipe too
+        DEBUG: String(signal === 'closed output'),
       },
-      stdio: ['pipe', 'ignore', 'inherit'],
+      stdio: ['pipe', 'pipe', 'pipe'],
     });
+    refreshing.stdout.resume();
+    refreshing.stderr.pipe(process.stderr);
     const refreshed = new Promise(resolveExit => refreshing.once('exit', resolveExit));
     const tooLong = setTimeout(() => refreshing.kill('SIGKILL'), 10000);
     let signalled;
