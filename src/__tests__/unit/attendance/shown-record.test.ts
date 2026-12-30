@@ -79,7 +79,13 @@ beforeEach(() => {
         })
       );
     }
-    return Promise.resolve(Response.json({ data: people, meta: { has_next_page: false } }));
+    const open = /^\/attendance\/(open_)?shifts$/.test(path) && shift.clock_out === null;
+    return Promise.resolve(
+      Response.json({
+        data: open ? [{ ...shift, status: 'opened' }] : people,
+        meta: { has_next_page: false },
+      })
+    );
   });
 });
 
@@ -166,6 +172,59 @@ describe('a shift that changed after the preview', () => {
     });
     expect(writes).toHaveLength(1);
   });
+});
+
+describe('a token of another call', () => {
+  const day = { employee_id: 3, date: '2026-03-03' };
+  const update = { action: 'update', id: 555, clock_out: '18:00' };
+  const create = { action: 'create', ...day, clock_in: '09:00', clock_out: '13:00' };
+  const request = { ...shiftCalls[2][1], request_type: 'update_shift', clock_out: '18:00' };
+  const clockIn = { action: 'clock_in', ...day, time: '09:00' };
+  const clockOut = { action: 'clock_out', employee_id: 3, date: '2026-03-02', time: '18:00' };
+  const cases: Array<[Record<string, unknown>, Array<Record<string, unknown>>]> = [
+    [
+      update,
+      [
+        { clock_out: '23:00' },
+        { clock_in: '07:00' },
+        { date: '2026-03-04' },
+        { observations: 'x' },
+        { location_type: 'work_from_home' },
+        { workable: false },
+        { reference_date: '2026-03-04' },
+      ],
+    ],
+    [
+      create,
+      [
+        { clock_out: '23:00' },
+        { clock_in: '07:00' },
+        { date: '2026-03-04' },
+        { employee_id: 2 },
+        { observations: 'x' },
+        { workable: false },
+      ],
+    ],
+    [request, [{ clock_out: '23:00' }, { reason: 'x' }, { employee_id: 2 }, { observations: 'x' }]],
+    [clockIn, [{ time: '07:00' }, { date: '2026-03-04' }, { employee_id: 2 }]],
+    [clockOut, [{ time: '23:00' }, { observations: 'x' }]],
+  ];
+
+  it.each(cases.flatMap(([args, others]) => others.map(other => ({ args, other }))))(
+    'confirms nothing: $args.action with $other',
+    async ({ args, other }) => {
+      if (args.action === 'clock_out') shift.clock_out = null;
+      const client = await connect(registerAttendanceTool);
+      const preview = await callText(client, 'factorial_attendance', args);
+      const confirmation_token = TOKEN.exec(preview)?.[1];
+      expect(confirmation_token, preview).toBeDefined();
+      const changed = { ...args, ...other, confirmation_token };
+      const answer = await callText(client, 'factorial_attendance', changed);
+      expect(TOKEN.exec(answer)?.[1]).not.toBe(confirmation_token);
+      expect(answer).toMatch(TOKEN);
+      expect(writes).toEqual([]);
+    }
+  );
 });
 
 it('asks before a shift is deleted, and says what it was, with the clock time', async () => {

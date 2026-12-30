@@ -49,7 +49,7 @@ import {
   type ClockInput,
 } from '../schemas.js';
 import { parseData, parseArray, parseWritten } from '../schemas/shared.js';
-import { ofEmployees } from './filtered-list.js';
+import { ofEmployees, withField } from './filtered-list.js';
 import { AuditAction, auditedOperation } from '../audit.js';
 import { isCalendarDate, validateId, type Id } from '../utils.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
@@ -149,7 +149,9 @@ export async function listShifts(
   const wanted = new Set(ids?.map(String));
   // Factorial applies all of these. One that it stopped knowing would be ignored
   // without an error, and the answer would still say that it was applied.
-  const parsed = parseArray('Shift', ShiftSchema, shifts).filter(
+  const read = parseArray('Shift', ShiftSchema, shifts);
+  if (updated_at) withField(read, 'updated_at');
+  const parsed = read.filter(
     shift =>
       (half_day === undefined || half(shift.half_day) === half_day) &&
       (wanted.size === 0 || wanted.has(shift.id)) &&

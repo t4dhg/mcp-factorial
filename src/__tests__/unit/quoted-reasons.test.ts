@@ -220,3 +220,15 @@ it('takes a record that names a request for a record', async () => {
   answer(JSON.stringify({ id: 5, leave_request_id: 3, message: written }), 409);
   expect(await failure()).not.toContain(written);
 });
+
+it.each([401, 403, 404, 409, 500])('repeats a reason that is one text (HTTP %i)', async status => {
+  answer('{"errors":"This key has no access to recruiting"}', status);
+  expect(await failure()).toContain('This key has no access to recruiting');
+  answer(JSON.stringify({ id: 5, employee_id: 3, message: written, errors: 'No access' }), status);
+  expect(await failure()).toContain('No access');
+  expect(await failure()).not.toContain(written);
+  answer('{"errors":"  "}', status);
+  const empty = await failure();
+  answer('{}', status);
+  expect(empty).toBe(await failure());
+});

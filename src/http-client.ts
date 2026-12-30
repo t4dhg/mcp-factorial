@@ -169,7 +169,7 @@ function parseErrorBody(errorText: string): unknown {
 /**
  * Pull a quotable sentence out of an error body. Factorial uses these shapes:
  * `{errors: {errors: [...]}}` for DTO validation, `{errors: [...]}` for missing
- * resources, and `{message: "..."}` elsewhere. `{title, detail}` is what the
+ * resources, and `{errors: "..."}` or `{message: "..."}` elsewhere. `{title, detail}` is what the
  * standard for errors of an API asks for (RFC 9457). A title alone is no reason,
  * and neither is a detail beside an ID: a record can have them.
  */
@@ -181,6 +181,7 @@ export function extractApiMessage(body: unknown): string | undefined {
   if (typeof record.message === 'string' && record.message !== '') return record.message;
   if (typeof record.error === 'string' && record.error !== '') return record.error;
   const errors = record.errors;
+  if (typeof errors === 'string' && errors.trim() !== '') return errors;
   if (Array.isArray(errors) && errors.length > 0) {
     const [first] = errors as unknown[];
     if (typeof first === 'string') return first;
