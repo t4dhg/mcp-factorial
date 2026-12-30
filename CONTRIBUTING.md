@@ -111,7 +111,7 @@ describe('listEmployees', () => {
 
 Before submitting dependency changes, also run `npm run typecheck`, `npm run format:check`, `npm run test:coverage`, `npm run build`, `npm run audit`, and `npm run check:package`. The package check rejects install lifecycle scripts and missing entry points in the actual tarball. CI and release staging run both the dependency audit and the package check.
 
-The scoped minimatch overrides move ESLint's config matching and typescript-eslint's project matching from vulnerable 10.x releases to patched 11.x releases (GHSA-g3hv-75wg-m249). These consumers use the named `Minimatch` API, retained in 11.x. Keep lint/typecheck validation when changing the overrides, and remove them once upstream dependency ranges accept a patched version. Do not apply this override to older minimatch consumers that expect its former default-function export.
+The scoped minimatch overrides move ESLint's config matching and typescript-eslint's project matching from vulnerable 10.x releases to patched 11.x releases, from 11.0.25 on (GHSA-g3hv-75wg-m249, GHSA-p9q2-3w37-w9wr). These consumers use the named `Minimatch` API, retained in 11.x. Keep lint/typecheck validation when changing the overrides, and remove them once upstream dependency ranges accept a patched version. Do not apply this override to older minimatch consumers that expect its former default-function export.
 
 ## Project Structure
 
