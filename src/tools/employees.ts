@@ -59,7 +59,7 @@ export function registerEmployeesTool(server: McpServer) {
         joined_from: dateString
           .optional()
           .describe(
-            'list, search: only who joined on this day or later, by the date their seniority counts from, which can precede the contract'
+            'list, search: only who joined on this day or later, by seniority date, which can precede the contract'
           ),
         joined_to: dateString.optional().describe('list, search: only who joined up to this day'),
         left_from: dateString

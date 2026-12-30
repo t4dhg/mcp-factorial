@@ -100,6 +100,22 @@ function absentFrom(records: unknown[]): string[] {
   );
 }
 
+/**
+ * The records of a list for its short form: without the fields named in `drop`
+ * and those that are empty, but for the ones in `keep`, whose being empty is said.
+ */
+function withoutEmpty(records: unknown[], drop: readonly string[], keep: readonly string[]) {
+  const empty = (value: unknown) =>
+    value == null || value === '' || (Array.isArray(value) && value.length === 0);
+  return records.map(record =>
+    Object.fromEntries(
+      Object.entries(record as object).filter(
+        ([field, value]) => keep.includes(field) || (!drop.includes(field) && !empty(value))
+      )
+    )
+  );
+}
+
 /** What a record without its mark would hide */
 const UNSAID: Record<string, string> = {
   active: 'are not active',
@@ -131,13 +147,18 @@ const SAME_MARK: Record<string, string> = {
  * `marks` are the fields that a row has only when they say something, with the
  * records they come from: without them, no row would be marked and none would
  * say why.
+ *
+ * `short` writes a list in its short form. What no record has is looked for in the
+ * whole records, so that a renamed field is not taken for an empty one.
  */
 export function asJson(
   value: unknown,
-  marks: { of: readonly object[]; fields: readonly string[] } = { of: [], fields: [] }
+  marks: { of: readonly object[]; fields: readonly string[] } = { of: [], fields: [] },
+  short?: { drop: readonly string[]; keep: readonly string[] }
 ): string {
   if (!Array.isArray(value) || value.length === 0) return JSON.stringify(value, null, 2);
-  const list = `[\n${value.map(onOneLine).join(',\n')}\n]`;
+  const written = short ? withoutEmpty(value, short.drop, short.keep) : value;
+  const list = `[\n${written.map(onOneLine).join(',\n')}\n]`;
   const absent = absentFrom(value);
   const unmarked = marks.fields.filter(field =>
     marks.of.every(record => (record as Record<string, unknown>)[field] === undefined)

@@ -408,7 +408,7 @@ export function registerAttendanceTool(server: McpServer) {
           .optional()
           .default(true)
           .describe(
-            'Skip days covered by approved leave. A day with leave for a part of it is skipped by log_range, and written by log_days with the leave named in the preview'
+            'Skip days covered by approved leave. A day with partial leave is skipped by log_range, and written by log_days with the leave named in the preview'
           ),
         jitter_minutes: z
           .number()
@@ -418,7 +418,7 @@ export function registerAttendanceTool(server: McpServer) {
           .optional()
           .default(0)
           .describe(
-            'log_range/log_days: move each segment on its own by up to this many minutes, keeping its length unless it would run into its neighbour or past midnight. 5 to 10 suits approximate hours. The preview shows the exact times. To move whole days use variation_minutes'
+            'log_range/log_days: move each segment on its own by up to this many minutes, keeping its length unless it would run into its neighbour or past midnight. 5 to 10 suits approximate hours. To move whole days use variation_minutes'
           ),
         format: z
           .enum(['summary', 'table', 'json'])
@@ -458,9 +458,7 @@ export function registerAttendanceTool(server: McpServer) {
           ),
         exclude_dates: inputArray(z.string())
           .optional()
-          .describe(
-            'log_range: dates (YYYY-MM-DD) in the range that were not worked. The preview lists them'
-          ),
+          .describe('log_range: dates (YYYY-MM-DD) in the range that were not worked'),
         variation_minutes: z
           .number()
           .int()
@@ -469,7 +467,7 @@ export function registerAttendanceTool(server: McpServer) {
           .optional()
           .default(0)
           .describe(
-            'log_range/log_days: move each whole day by up to this many minutes, its segments together. The preview shows the exact times, as for jitter_minutes'
+            'log_range/log_days: move each whole day by up to this many minutes, its segments together'
           ),
         fields: z
           .enum(['full', 'compact'])

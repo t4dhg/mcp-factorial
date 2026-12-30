@@ -677,6 +677,55 @@ describe('supplements between two days and enrolments with a status', () => {
     expect(await supplements({ starts_on: '2026-01-01' })).toContain('without effective_on');
   });
 
+  it('gives the short form without what is empty, and says no less around the list', async () => {
+    Object.assign(company['/employees/employees'][1], { id: '2', active: false });
+    company['/payroll/supplements'] = [
+      {
+        id: '1',
+        employee_id: '2',
+        company_id: '1',
+        amount_in_cents: 0,
+        currency: 'EUR',
+        minutes_in_cents: null,
+        description: '',
+        employee_observations: [],
+        effective_on: '2026-01-01',
+        created_at: '2026-01-01T00:00:00Z',
+        updated_at: '2026-01-01T00:00:00Z',
+      },
+      { id: '2', employee_id: '88', description: 'Bonus', effective_on: null },
+    ];
+    const list = /\[\n[\s\S]*\n\]/;
+    const [whole, short] = [await supplements({}), await supplements({ fields: 'compact' })];
+    expect(whole).toContain('"minutes_in_cents":null');
+    expect(await supplements({ fields: 'full' })).toBe(whole);
+    expect(short.replace(list, '')).toBe(whole.replace(list, ''));
+    expect(short).toContain('An employee_name that is null');
+    const [first, second] = JSON.parse(list.exec(short)?.[0] ?? '') as object[];
+    expect(first).toEqual({
+      id: '1',
+      employee_id: '2',
+      amount_in_cents: 0,
+      currency: 'EUR',
+      effective_on: '2026-01-01',
+      employee_name: company['/employees/employees'][1].full_name,
+      employee_active: false,
+    });
+    expect(second).toEqual({
+      id: '2',
+      employee_id: '88',
+      description: 'Bonus',
+      employee_name: null,
+    });
+  });
+
+  it('says in the short form too when Factorial no longer says who is active', async () => {
+    company['/employees/employees'].forEach(person => delete person.active);
+    expect(await supplements({ fields: 'compact' })).toContain(
+      'So nothing here says which records are of somebody who is not active.'
+    );
+  });
+
   it('shows only the enrolments with the status', async () => {
     const text = await enrolments({ status: 'completed' });
     expect(listedIds(text)).toEqual(['1', '4']);

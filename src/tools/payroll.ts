@@ -17,6 +17,9 @@ import {
 import { dateString, idParam } from '../schemas/shared.js';
 import { withPeople } from './with-people.js';
 
+/** The short form of a supplement. A name that is null is explained below the list. */
+const SHORT = { drop: ['company_id', 'created_at', 'updated_at'], keep: ['employee_name'] };
+
 export function registerPayrollTool(server: McpServer) {
   server.registerTool(
     'factorial_payroll',
@@ -38,16 +41,19 @@ export function registerPayrollTool(server: McpServer) {
           .describe('Action'),
         id: idParam.optional().describe('Item ID'),
         employee_id: idParam.optional().describe('Employee ID filter'),
-        country: z
-          .enum(['pt', 'de', 'it'])
-          .optional()
-          .describe('Country of the tax identifiers (list_tax_ids; default: all three)'),
+        country: z.enum(['pt', 'de', 'it']).optional().describe('list_tax_ids: default all three'),
         starts_on: dateString
           .optional()
           .describe('list_supplements: only with effective_on this day or later'),
         ends_on: dateString
           .optional()
           .describe('list_supplements: only with effective_on up to this day'),
+        fields: z
+          .enum(['full', 'compact'])
+          .optional()
+          .describe(
+            'list_supplements: "compact" leaves out what is empty, company_id, created_at and updated_at'
+          ),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
       },
@@ -74,7 +80,7 @@ export function registerPayrollTool(server: McpServer) {
                 ? `Left out because Factorial gives them no day (effective_on): ${result.undated}.\n\n`
                 : '';
             return textResponse(
-              `${undated}Found ${result.data.length} payroll supplements${narrowedBy({ employee_id, starts_on, ends_on })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks)}${note}`
+              `${undated}Found ${result.data.length} payroll supplements${narrowedBy({ employee_id, starts_on, ends_on })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows, marks, args.fields === 'compact' ? SHORT : undefined)}${note}`
             );
           }
 

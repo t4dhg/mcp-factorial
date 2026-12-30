@@ -107,7 +107,7 @@ export function registerProjectsTool(server: McpServer) {
     {
       title: 'FactorialHR Projects',
       description:
-        'Project management: projects, tasks, workers, time records. list_time also adds up the minutes of every record found, on all pages, for each person on each project. Factorial documents no request to change the time, date or description of a time record, so check the answer of update_time.',
+        'Project management: projects, tasks, workers, time records. list_time also adds up the minutes of every record found, on all pages, for each person on each project: limit 1 is enough for these totals. Factorial documents no request to change the time, date or description of a time record, so check the answer of update_time.',
       inputSchema: {
         action: z
           .enum([

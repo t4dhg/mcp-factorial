@@ -35,6 +35,15 @@ describe('the JSON of an answer', () => {
     }
   );
 
+  it('does not take a renamed field for an empty one in the short form', () => {
+    const none = { of: [], fields: [] };
+    const text = asJson([{ id: '1', renamed: undefined, empty: null, zero: 0 }], none, {
+      drop: ['id'],
+      keep: [],
+    });
+    expect(text).toMatch(/^\[\n\{"zero":0\}\n\]\n\nNo record of this list has: renamed\./);
+  });
+
   it.each(['tools', 'resources', 'prompts'])('is written one way in %s', folder => {
     const directory = new URL(`../../../${folder}/`, import.meta.url);
     const files = readdirSync(directory).filter(name => name.endsWith('.ts'));

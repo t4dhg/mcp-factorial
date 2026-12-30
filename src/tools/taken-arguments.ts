@@ -228,7 +228,7 @@ const TABLE = {
     delete: ['confirm', 'id'],
   },
   factorial_payroll: {
-    list_supplements: ['employee_id', 'ends_on', 'limit', 'page', 'starts_on'],
+    list_supplements: ['employee_id', 'ends_on', 'fields', 'limit', 'page', 'starts_on'],
     get_supplement: ['id'],
     list_tax_ids: ['country', 'employee_id', 'limit', 'page'],
     get_tax_id: ['id'],

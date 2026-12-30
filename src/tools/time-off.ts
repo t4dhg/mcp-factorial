@@ -469,7 +469,7 @@ export function registerTimeOffTool(server: McpServer) {
           .optional()
           .default('full')
           .describe(
-            'list_leaves: "compact" leaves out what is empty, the type ID and, unless the leave is pending, the approver'
+            'list_leaves: "compact" leaves out what is empty, the type ID and the approver of a decided leave'
           ),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
