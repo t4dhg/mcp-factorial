@@ -14,10 +14,12 @@ import {
   validateId,
   withoutAccents,
   type Id,
+  plainLine,
 } from '../utils.js';
 import * as z from 'zod';
 import type { Document, Employee } from '../schemas.js';
 import { byAccess, whoIs } from './with-people.js';
+import { peopleAsNamed } from './people-named.js';
 import { displayName } from '../time-off/approver.js';
 import { buildPaginationParams, formatPaginationInfo, sliceForPagination } from '../pagination.js';
 import { asJson, textResponse, formatToolError, narrowedBy } from '../tool-utils.js';
@@ -359,8 +361,14 @@ export function registerDocumentsTool(server: McpServer) {
             if (!args.output_dir)
               return textResponse('Error: output_dir is required for downloads');
             const saved = await downloadEmployeeDocument(args.id, args.output_dir);
+            // The ID alone does not say it, and neither may the name of the file
+            const owner = saved.document.employee_id;
+            const name = owner ? (await peopleAsNamed()).get(String(owner)) : '';
+            const whose = owner
+              ? `\n\nIt is a document of employee ${plainLine(String(owner))}${name ? `, ${name}` : ''}.`
+              : '';
             return textResponse(
-              `Downloaded document to: ${saved.path}${renamedNote([saved])}${sizeNote([saved])}${otherPageNote([saved])}${deletedNote([saved])}${folderNote(args.output_dir)}`
+              `Downloaded document to: ${saved.path}${whose}${renamedNote([saved])}${sizeNote([saved])}${otherPageNote([saved])}${deletedNote([saved])}${folderNote(args.output_dir)}`
             );
           }
         }

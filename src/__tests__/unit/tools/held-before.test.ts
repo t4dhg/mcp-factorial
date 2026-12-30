@@ -460,3 +460,23 @@ it('does not blame the ID when a record that was just read is not found by its c
   expect(unknown).toContain('The requested record may not exist.');
   expect(unknown).not.toContain('is right');
 });
+
+it('says of a refused change that the ID may be wrong only when the record was not read', async () => {
+  const refuse = () => Response.json({ errors: [{ error: 'It went wrong' }] }, { status: 400 });
+  const real = globalThis.fetch;
+  let there = false;
+  vi.stubGlobal('fetch', async (address: string, init: RequestInit = {}) =>
+    init.method === 'PUT' || init.method === 'PATCH' || !there ? refuse() : real(address, init)
+  );
+  records['/locations/locations/9'] = { id: '9', name: 'Old' };
+  const client = await connect(registerLocationsTool);
+  const change = { action: 'update', id: 9, name: 'New' };
+  const said = 'The location could not be read before the change either, so check its ID.';
+  const unread = await callText(client, 'factorial_locations', change);
+  expect(unread).toContain(said);
+  expect(unread).toContain('It went wrong');
+  there = true;
+  const read = await callText(client, 'factorial_locations', change);
+  expect(read).toContain('It went wrong');
+  expect(read).not.toContain('check its ID');
+});

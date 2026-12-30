@@ -480,7 +480,7 @@ export function registerProjectsTool(server: McpServer) {
               missing.length > 0
                 ? `, but Factorial's answer does not show the value given for: ${missing.join(', ')}. Do not assign it again; check with list_workers`
                 : '';
-            if (worker.assigned === false) {
+            if (String(worker.assigned) === 'false') {
               const doubt = [
                 `Factorial recorded this with assigned: false${missing.length > 0 ? `, and its answer does not show the value given for: ${missing.join(', ')}` : ''}, so nothing shows that the person is on the project. Do not assign them again; check with list_workers.`,
                 note,

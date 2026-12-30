@@ -10,7 +10,13 @@ import {
 } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import { callText, connect, standInFetch, type StandInRequest } from '../../helpers/stand-in.js';
+import {
+  callText,
+  connect,
+  inventEmployees,
+  standInFetch,
+  type StandInRequest,
+} from '../../helpers/stand-in.js';
 
 import { deleteStoredLogin, writeStoredLogin } from '../../../auth/token-store.js';
 import { clearOAuth2Cache } from '../../../oauth.js';
@@ -134,7 +140,9 @@ describe('factorial_documents downloads', () => {
     expect((post[0].init?.headers as Record<string, string>).Authorization).toBe(
       'Bearer login-token-0'
     );
-    expect(text).toBe(`Downloaded document to: ${join(directory, 'document-201.pdf')}`);
+    expect(text).toBe(
+      `Downloaded document to: ${join(directory, 'document-201.pdf')}\n\nIt is a document of employee 5.`
+    );
     expect(readFileSync(join(directory, 'document-201.pdf'), 'utf8')).toBe('contents of 201');
   });
 
@@ -152,11 +160,22 @@ describe('factorial_documents downloads', () => {
       const asked = sent.map(s => s.url).filter(url => url.startsWith(base));
       expect(asked.length).toBeGreaterThan(1);
       for (const url of asked) {
-        expect(new URL(url).pathname).toMatch(/^\/api\/2026-07-01\/resources\/documents\/[^?]+$/);
+        expect(new URL(url).pathname).toMatch(
+          /^\/api\/2026-07-01\/resources\/(documents\/[^?]+|employees\/employees)$/
+        );
         expect(url).toContain(query);
       }
       expect(asked).toContain(link + (query && `?${query}`));
     }
+  });
+
+  it('says whose document it saved, and nothing when it is of nobody', async () => {
+    company['/employees/employees'] = inventEmployees(6);
+    expect(await call({ action: 'download', id: 203 })).toContain(
+      'It is a document of employee 6, "Person 6".'
+    );
+    Object.assign(company['/documents/documents'][0], { employee_id: null });
+    expect(await call({ action: 'download', id: 1 })).not.toContain('of employee');
   });
 
   it('says that a file cannot be the folder, and leaves the file alone', async () => {
@@ -831,7 +850,7 @@ describe('factorial_documents downloads', () => {
       const text = await call({ action: 'download', id: 201, output_dir: '~/payslips' });
       expect(readdirSync(join(directory, 'payslips'))).toEqual(['document-201-zshenv']);
       expect(text).toBe(
-        `Downloaded document to: ${join(directory, 'payslips', 'document-201-zshenv')}\n\n` +
+        `Downloaded document to: ${join(directory, 'payslips', 'document-201-zshenv')}\n\nIt is a document of employee 5.\n\n` +
           'Saved under another name than in Factorial:\ndocument 201, ".zshenv": "document-201-zshenv"'
       );
     }

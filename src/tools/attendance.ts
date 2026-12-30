@@ -648,9 +648,10 @@ export function registerAttendanceTool(server: McpServer) {
             if (refused) return textResponse(refused);
             // The day that it counts for can be another one
             const [first, last] = [args.date, input.reference_date ?? args.date].sort();
+            const seen: string[] = [];
             const [there, onLeave, clock, employment] = await Promise.all([
               shiftAlreadyThere({ ...input, date: args.date }),
-              leaveOnDay(employeeId, args.date),
+              leaveOnDay(employeeId, args.date, seen),
               clockOf(employeeId, arrived),
               employmentNote(employeeId, first, last, { fresh: true }),
             ]);
@@ -669,6 +670,7 @@ export function registerAttendanceTool(server: McpServer) {
               readsWhatIsThere: true,
               // With what is there, so that a shift which appeared after the preview is shown first
               fingerprint: payloadFingerprint({ input, there, employment }),
+              warnings: seen,
               preview: `Create shift for ${name} (${employeeId}) on ${args.date} ${args.clock_in ?? '?'}-${args.clock_out ?? 'open'}${detailLines(details)}${note}`,
               token: args.confirmation_token,
             });
@@ -708,9 +710,10 @@ export function registerAttendanceTool(server: McpServer) {
             };
             // The day that it counts for can be another one
             const [first, last] = [then.date, input.reference_date ?? then.date].sort();
+            const seen: string[] = [];
             const [there, onLeave, clock, employment] = await Promise.all([
               moved && shiftAlreadyThere(then, args.id),
-              moved && leaveOnDay(employeeId, then.date),
+              moved && leaveOnDay(employeeId, then.date, seen),
               moved && clockOf(employeeId, arrived),
               (moved ?? input.reference_date) &&
                 employmentNote(employeeId, first, last, { fresh: true }),
@@ -744,6 +747,7 @@ export function registerAttendanceTool(server: McpServer) {
                 there,
                 employment,
               }),
+              warnings: seen,
               readsWhatIsThere: true,
               preview: `Update shift ${args.id} of ${name} (${employeeId}), currently ${shiftRecord(existing)}: ${changes}${ahead}${stays}`,
               token: args.confirmation_token,
@@ -888,10 +892,11 @@ export function registerAttendanceTool(server: McpServer) {
             const isNow = closing
               ? shiftRecord(closing)
               : 'not known, because the shift could not be read. A detail given now replaces what it holds';
+            const seen: string[] = [];
             // Read beside the shifts, and it never fails
             const leaveThen =
               args.action === 'clock_in' && declaredDate !== undefined
-                ? leaveOnDay(employeeId, declaredDate)
+                ? leaveOnDay(employeeId, declaredDate, seen)
                 : '';
             const there =
               args.action === 'clock_in' && declaredDate !== undefined
@@ -913,7 +918,7 @@ export function registerAttendanceTool(server: McpServer) {
                   : '';
             // Said, and not bound to the token: it never decides what is written
             const open =
-              args.action === 'clock_in' && !declared ? await openAlready(employeeId) : '';
+              args.action === 'clock_in' && !declared ? await openAlready(employeeId, seen) : '';
             const isOwnNow =
               !declared &&
               isConfiguredIdentity(employeeId) &&
@@ -958,6 +963,7 @@ export function registerAttendanceTool(server: McpServer) {
                 closesNow,
                 employment,
               }),
+              warnings: seen,
               preview:
                 `${verb} ${name} (${employeeId}) ${declared ? moment : `now (${moment}); what is recorded is the moment of the confirming call`}` +
                 (openShift

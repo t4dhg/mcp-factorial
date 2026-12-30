@@ -181,6 +181,26 @@ describe('audit of several people', () => {
     expect(await audit({ employee_ids: [2] })).toContain('Days short: 2026-03-05.');
   });
 
+  it('says once for each zone that today is not over, when it is in the window of all', async () => {
+    for (const [id, location_id] of [
+      [2, '7'],
+      [3, '8'],
+      [4, '8'],
+    ] as const) {
+      people[id] = { id: String(id), full_name: `Person ${id}`, active: true, location_id };
+    }
+    company['/locations/locations/7'] = { id: '7', timezone: 'Atlantic/Canary' };
+    company['/locations/locations/8'] = { id: '8', timezone: 'Europe/Madrid' };
+    const text = await audit({ employee_ids: [2, 3, 4] });
+    const [top, ...rows] = text.split('\n- ');
+    expect(top.match(/is not over: it is \d\d:00 in [\w/]+/g)).toEqual([
+      'is not over: it is 18:00 in Atlantic/Canary',
+      'is not over: it is 19:00 in Europe/Madrid',
+    ]);
+    expect(rows).toHaveLength(3);
+    for (const row of rows) expect(row).not.toContain('is not over');
+  });
+
   it('says of whom a day is not over, when they are in different places', async () => {
     people[3] = { id: '3', full_name: 'Person Three', active: true, location_id: '7' };
     people[4] = { id: '4', full_name: 'Person Four', active: true, location_id: '8' };

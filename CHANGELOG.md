@@ -47,6 +47,12 @@ What may need a change in how you use the server. Each point is described furthe
 
 ### Fixed
 
+- An `audit` of several people in more than one time zone says once for each zone that today is not over, when it is in the window of all of them. It stood under every person.
+- The answer to one record that is asked for by its ID and does not exist (404) names the address that was asked, so that it is clear which of several IDs is wrong.
+- The preview of a shift or of a clock-in with `date` and `time` is shown again when leave was approved after it, and the one of a clock-in now when a shift was opened after it. The write was sent, and only its answer said so. Where the warning went away in the meantime the token still holds.
+- Two terminations of one person at the same moment run one after the other, so that the second says which date it replaced.
+- `factorial_documents` with `download` says whose document it saved.
+- An update of a location, folder, candidate or another record that is refused says to check the ID when the record could not be read before it either.
 - An empty list says when the project, project worker, training, job posting, candidate, location or leave type that it was narrowed to does not exist. "Found 0" read as "this project has no tasks" for a mistyped ID.
 - Reading a location, work area, folder, document, candidate, leave type or pay supplement that does not exist says to check the ID. Factorial answers 400 for these, not 404, so the answer read as a refused request. `factorial_documents` with `get` now looks in the list of documents, and says what to do when the document is not there either.
 - The `log_days` example of the `attendance_fill` prompt names a day that is over, when the window has one.

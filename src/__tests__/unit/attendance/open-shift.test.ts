@@ -166,6 +166,54 @@ describe('clock_in now', () => {
     expect(text).not.toContain('open shift');
   });
 
+  it('shows one that was opened after the preview before anything is written', async () => {
+    const clockIn = (more = {}) => attendance({ action: 'clock_in', employee_id: 2, ...more });
+    const tokenOf = (text: string) => /confirmation_token[^\w]+([\w-]{8,})/.exec(text)?.[1];
+    const preview = await clockIn();
+    expect(preview).not.toContain('open shift');
+    open = [opened('61', '2')];
+    const again = await clockIn({ confirmation_token: tokenOf(preview) });
+    expect(again).toMatch(/^Something is there now that the preview did not show/);
+    expect(again).toContain('There was already an open shift: shift 61');
+    expect(sent()).toEqual([]);
+    expect(await clockIn({ confirmation_token: tokenOf(preview) })).toContain('Nothing has been');
+    const text = await clockIn({ confirmation_token: tokenOf(again) });
+    expect(text).toMatch(/^Clock in recorded for Person 2/);
+    expect(sent()).toHaveLength(1);
+  });
+
+  it('holds when one of two went away or they come in another order, not when one is new', async () => {
+    const [a, b, c] = ['61', '62', '63'].map(id => opened(id, '2'));
+    for (const [then, now, holds] of [
+      [[a, b], [a], true],
+      [[a, b], [b, a], true],
+      [[a], [a, b], false],
+      [[a, b], [b, c], false],
+    ] as const) {
+      requests = [];
+      open = [...then];
+      const preview = await attendance({ action: 'clock_in', employee_id: 2 });
+      const [, token] = /confirmation_token[^\w]+([\w-]{8,})/.exec(preview) ?? [];
+      open = [...now];
+      const confirmed = { action: 'clock_in', employee_id: 2, confirmation_token: token };
+      expect(await attendance(confirmed)).toMatch(holds ? /^Clock in rec/ : /^Something is there/);
+      expect(sent()).toHaveLength(holds ? 1 : 0);
+    }
+  });
+
+  it('writes when only the second read of what is open failed', async () => {
+    const preview = await attendance({ action: 'clock_in', employee_id: 2 });
+    const [, token] = /confirmation_token[^\w]+([\w-]{8,})/.exec(preview) ?? [];
+    refuseOpen = true;
+    const text = await attendance({
+      action: 'clock_in',
+      employee_id: 2,
+      confirmation_token: token,
+    });
+    expect(text).toMatch(/^Clock in recorded for Person 2/);
+    expect(text).toContain('could not be read');
+  });
+
   it('clocks in all the same when that cannot be read, and says so', async () => {
     refuseOpen = true;
     const text = await attendance({ action: 'clock_in' });

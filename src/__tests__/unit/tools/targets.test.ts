@@ -232,6 +232,25 @@ describe('a question for a confirmation', () => {
     expect(writes()).toEqual([]);
   });
 
+  it.each(questions)('%s: is an error when Factorial refuses it', async (...row) => {
+    const [, tool, action, , more] = row;
+    const read = globalThis.fetch;
+    let refused = 0;
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
+      if ((init?.method ?? 'GET') === 'GET') return read(input, init);
+      refused += 1;
+      return Promise.resolve(Response.json({ errors: ['In use'] }, { status: 422 }));
+    });
+    const client = await connect(TOOLS[tool]);
+    const answer = await client.callTool({
+      name: `factorial_${tool}`,
+      arguments: { action, id: 7, confirm: true, ...more },
+    });
+    expect(refused).toBe(1);
+    expect(answer.isError).toBe(true);
+    expect(JSON.stringify(answer.content)).toContain('In use');
+  });
+
   it('covers every operation that asks, so a new one needs its row', () => {
     // A backfill shows its plan, and no tool deletes a document
     const elsewhere = new Set(['backfill_shifts', 'delete_document']);

@@ -150,7 +150,12 @@ describe('Error Classes', () => {
       expect(error.name).toBe('NotFoundError');
       expect(error.statusCode).toBe(404);
       expect(error.endpoint).toBe('/api/employees/123');
-      expect(error.message).toContain('Resource not found');
+      expect(error.message).toBe(
+        'Resource not found: /api/employees/123. The requested record may not exist.'
+      );
+      expect(new NotFoundError('/teams/teams/9?page=1').message).toMatch(
+        /^Resource not found: \/teams\/teams\/9\. The/
+      );
       expect(error.isRetryable).toBe(false);
     });
 

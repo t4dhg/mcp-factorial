@@ -36,7 +36,7 @@ beforeEach(async () => {
   vi.stubEnv('FACTORIAL_API_KEY', 'test-key');
   vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '');
   vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(new Date('2027-01-15T12:00:00Z'));
+  vi.setSystemTime(new Date('2027-01-15T20:00:00Z'));
   vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
     const path = new URL(input).pathname.replace(/^.*\/resources/, '');
     const json = (body: unknown) => Promise.resolve(Response.json(body));

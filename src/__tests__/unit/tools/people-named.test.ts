@@ -105,11 +105,11 @@ describe('a write that names people says who they are', () => {
     );
   });
 
-  it('does not call somebody assigned when the answer says that they are not', async () => {
+  it.each([false, 'false'])('does not call somebody assigned with assigned: %j', async assigned => {
     const usual = fetch;
     vi.stubGlobal('fetch', async (input: string, init?: RequestInit) =>
       init?.method === 'POST'
-        ? Response.json({ id: '7', project_id: '5', employee_id: '2', assigned: false })
+        ? Response.json({ id: '7', project_id: '5', employee_id: '2', assigned })
         : usual(input, init)
     );
     const args = { action: 'assign_worker', project_id: 5, employee_id: 2 };

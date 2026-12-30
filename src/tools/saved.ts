@@ -7,7 +7,7 @@
  */
 
 import { formatJson, textResponse, type ToolResult } from '../tool-utils.js';
-import { NotFoundError, WriteOutcomeUnknownError } from '../errors.js';
+import { NotFoundError, ValidationError, WriteOutcomeUnknownError } from '../errors.js';
 import { inTime, MISLEADING_CHARACTERS, plainLine } from '../utils.js';
 
 /** Fields where upper and lower case mean the same */
@@ -191,10 +191,19 @@ const notTaken = (what: string, error: NotFoundError): Error =>
     { cause: error }
   );
 
-/** A change of a record that was read just before, so that its ID is not what is wrong */
+/** A 400 on the change of a record that could not be read: some kinds answer so when there is none */
+const perhapsNoSuch = (what: string, error: ValidationError): Error =>
+  new Error(
+    `${error.message.replace(/\.?$/, '.')} The ${what.toLowerCase()} could not be read before the change either, so check its ID.`,
+    { cause: error }
+  );
+
+/** The refusal of a change, with what reading the record just before tells about its ID */
 export const ofRead = <T>(what: string, before: unknown, write: Promise<T>): Promise<T> =>
   write.catch(error => {
-    throw before && error instanceof NotFoundError ? notTaken(what, error) : error;
+    if (before && error instanceof NotFoundError) throw notTaken(what, error);
+    if (!before && error instanceof ValidationError) throw perhapsNoSuch(what, error);
+    throw error;
   });
 
 /**

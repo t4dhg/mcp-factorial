@@ -521,6 +521,57 @@ describe('a shift on a day of leave', () => {
     expect(await createShift({ confirmation_token: token })).toMatch(/^Shift created/);
   });
 
+  it('holds the token when one of two leaves went away, not when another came', async () => {
+    const [one, two, three] = ['5', '6', '8'].map(id =>
+      leave(id, '2026-03-02', '2026-03-03', { approved: true })
+    );
+    for (const [then, now, holds] of [
+      [[one, two], [two], true],
+      [[one, two], [two, one], true],
+      [[one], [one, three], false],
+    ] as const) {
+      records[SHIFTS] = [];
+      records[LEAVES] = [...then];
+      clearCache();
+      const token = tokenIn(await createShift());
+      records[LEAVES] = [...now];
+      clearCache();
+      const text = await createShift({ confirmation_token: token });
+      expect(text).toMatch(holds ? /^Shift created/ : /^Something is there now/);
+      expect(records[SHIFTS]).toHaveLength(holds ? 1 : 0);
+    }
+  });
+
+  it.each<[string, object]>([
+    ['a new shift', { action: 'create', clock_in: '09:00', clock_out: '17:00' }],
+    ['a declared clock-in', { action: 'clock_in', time: '09:00' }],
+    ['a changed shift', { action: 'update', id: 7, employee_id: undefined }],
+  ])('is shown first when it was approved after the preview of %s', async (_, args) => {
+    savesChanges();
+    records[SHIFTS] = [shift('7', '2026-03-05', '09:00', '17:00')];
+    const approved = records[LEAVES];
+    records[LEAVES] = [];
+    const call = (more = {}) =>
+      callText(client, 'factorial_attendance', {
+        employee_id: 2,
+        date: '2026-03-03',
+        ...args,
+        ...more,
+      });
+    const writes = () => requests.filter(({ method }) => method !== 'GET').length;
+    const preview = await call();
+    expect(preview).not.toContain('approved leave');
+    records[LEAVES] = approved;
+    clearCache();
+    const again = await call({ confirmation_token: tokenIn(preview) });
+    expect(again).toMatch(/^Something is there now that the preview did not show/);
+    expect(again).toContain(said);
+    expect(records[SHIFTS]).toEqual([shift('7', '2026-03-05', '09:00', '17:00')]);
+    expect(writes()).toBe(0);
+    const text = await call({ confirmation_token: tokenIn(again) });
+    expect(text).toMatch(/^(Shift (created|updated|\d+ .*updated)|Clock in recorded)/);
+  });
+
   it('says when the leave could not be read, and writes', async () => {
     vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '2');
     broken = [LEAVES];

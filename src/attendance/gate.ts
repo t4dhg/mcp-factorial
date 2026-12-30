@@ -34,6 +34,11 @@ export interface GateRequest {
   always?: boolean;
   /** The fingerprint has what is already there, or that it could not be read */
   readsWhatIsThere?: boolean;
+  /**
+   * Each record that the preview warns of beside the plan. Not bound: one that went away since
+   * stops nothing, and one that the preview did not show is shown first.
+   */
+  warnings?: string[];
   /** What the stored preview describes; a shift being created unless stated */
   entityType?: string;
   previewOperation?: OperationPreview['operation'];
@@ -68,7 +73,11 @@ const boundFingerprint = (request: GateRequest): string =>
 function issue(request: GateRequest, prefix = ''): GateResult {
   const token = confirmationManager.createConfirmation(
     request.operation,
-    { fingerprint: boundFingerprint(request), employeeId: request.employeeId },
+    {
+      fingerprint: boundFingerprint(request),
+      employeeId: request.employeeId,
+      warnings: request.warnings ?? [],
+    },
     {
       operation: request.previewOperation ?? 'create',
       entityType: request.entityType ?? 'shift',
@@ -133,6 +142,15 @@ export function requireTargetConfirmation(request: GateRequest): GateResult {
           : '') +
         'or the credential the write would use changed). The old token has ' +
         'been discarded. Here is the current plan.\n\n'
+    );
+  }
+
+  const shown = pending.payload.warnings as string[];
+  if (request.warnings?.some(warning => !shown.includes(warning))) {
+    return issue(
+      request,
+      'Something is there now that the preview did not show. The old token has been discarded. ' +
+        'Here is the current plan.\n\n'
     );
   }
 

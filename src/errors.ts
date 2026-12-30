@@ -240,7 +240,7 @@ export class NotFoundError extends HttpError {
           ? 'Not found. Factorial does not have a record that this request names, or does not take this request.'
           : listed
             ? `Not found. Factorial does not answer for ${endpoint.split('?')[0]}, which is a list and not one record. If FACTORIAL_API_VERSION or FACTORIAL_BASE_URL is set, check it.`
-            : 'Resource not found. The requested record may not exist.',
+            : `Resource not found: ${endpoint.split('?')[0]}. The requested record may not exist.`,
         reason
       ),
       {

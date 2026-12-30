@@ -38,7 +38,8 @@ beforeEach(async () => {
       await gates[path]?.();
       // Under this name in the record
       if (/time_records/.test(path)) body.observations = body.description;
-      const at = id ? path : /archive$/.test(path) ? `/locations/work_areas/${body.id}` : path;
+      const action = /^(.*)\/(archive|terminate)$/.exec(path);
+      const at = id || !action ? path : `${action[1]}/${body.id}`;
       held[at] = { ...held[at], ...body };
       return Response.json({ id: id ?? '900', ...held[at], ...answered });
     }
@@ -76,6 +77,23 @@ describe.each<[string, string, string, string, string?]>([
     expect(second).toContain(`Before: ${param} "First".`);
     expect(held[path][field]).toBe('Second');
   });
+});
+
+it('says to the second of two terminations which day the first one gave', async () => {
+  const path = '/employees/employees/7';
+  held[path] = { full_name: 'Person 7', email: 'person7@example.com' };
+  const [first, second] = await Promise.all(
+    ['2026-01-31', '2026-02-28'].map(terminated_on =>
+      callText(client, 'factorial_employees', {
+        action: 'terminate',
+        id: 7,
+        terminated_on,
+        confirm: true,
+      })
+    )
+  );
+  expect(first).not.toContain('2026-02-28');
+  expect(second).toContain('already has the termination date 2026-01-31');
 });
 
 describe('calls about different records', () => {

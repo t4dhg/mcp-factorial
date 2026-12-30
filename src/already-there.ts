@@ -202,7 +202,12 @@ export const shiftAlreadyThere = (wanted: NewShift, changed?: Id): Promise<strin
   );
 
 /** One line on the approved leave of the day on which work is recorded, or nothing */
-export async function leaveOnDay(employeeId: Id, day: string): Promise<string> {
+export async function leaveOnDay(
+  employeeId: Id,
+  day: string,
+  /** Gets a line for each leave, to compare a preview by */
+  seen: string[] = []
+): Promise<string> {
   let found: Leave[];
   try {
     const leaves = await inTime(listLeavesInRange([employeeId], day, day, ONCE), READ_LIMIT_MS);
@@ -212,8 +217,10 @@ export async function leaveOnDay(employeeId: Id, day: string): Promise<string> {
   }
   const approved = found.filter(leave => leave.approved === true);
   if (approved.length === 0) return '';
+  const lines = approved.map(leaveLine);
+  seen.push(...lines);
   return (
-    `There is approved leave on ${day}: ${approved.map(leaveLine).join('; ')}. ` +
+    `There is approved leave on ${day}: ${lines.join('; ')}. ` +
     'Check that this person worked on that day.'
   );
 }
@@ -288,11 +295,15 @@ export async function openToClose(employeeId: Id): Promise<string> {
     : `${one} Factorial decides which one this closes: to close a certain one, use action update with its id.`;
 }
 
-/** One line on the shifts that somebody has not clocked out of, or nothing */
-export async function openAlready(employeeId: Id): Promise<string> {
+/**
+ * One line on the shifts that somebody has not clocked out of, or nothing.
+ * `seen` gets a line for each of them, to compare a preview by.
+ */
+export async function openAlready(employeeId: Id, seen: string[] = []): Promise<string> {
   const open = await openLines(employeeId);
   if (!open) return 'Whether a shift was already open could not be read: look at status.';
   if (open.length === 0) return '';
+  seen.push(...open);
   const one = open.length === 1;
   return (
     `There ${one ? 'was already an open shift' : `were already ${open.length} open shifts`}: ${open.join('; ')}. ` +

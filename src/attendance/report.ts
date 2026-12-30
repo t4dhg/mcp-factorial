@@ -180,11 +180,14 @@ export function formatAudits(
   people: PersonLedger[],
   { startOn, endOn, toleranceMinutes }: { startOn: string; endOn: string; toleranceMinutes: number }
 ): string {
+  // A line for each zone and not for each person, when today is in the window of everybody
+  const notOver = people.map(({ coverage }) => coverage.not_over);
+  const allInToday = notOver.every(Boolean);
   const general = people.map(({ coverage }) =>
     [
       coverage.reviews_error && `Signed-off days could not be read (${coverage.reviews_error}).`,
       coverage.clock_fallback,
-      coverage.not_over,
+      !allInToday && coverage.not_over,
     ].filter((remark): remark is string => Boolean(remark))
   );
   // Said once when it holds for everybody, else with the people it is about
@@ -211,6 +214,7 @@ export function formatAudits(
       `A day within ${toleranceMinutes} minute${toleranceMinutes === 1 ? '' : 's'} of its expected total counts as complete. ` +
       'For each day of one person, call audit with employee_id.',
     ...shared,
+    ...(allInToday ? new Set(notOver) : []),
     '',
     ...rows,
   ].join('\n');
