@@ -86,6 +86,7 @@ Follow conventional commits:
 - **Coverage**: Aim for >80% on new code
 - **Fixtures**: Use mock data in `src/__tests__/fixtures/`
 - **Requests**: `src/__tests__/unit/reference.test.ts` compares one request of every API function with the published Factorial reference. For another API version, run `node scripts/reference.mjs YYYY-MM-DD` and read the diff of the file it writes. A difference that is meant goes on the list in that test
+- **Upgrades**: `src/__tests__/unit/released-surface.test.ts` fails when a tool, action, parameter, prompt, resource or environment variable of the last released version is gone, or when the schema of a tool refuses what it took. It does not see what a handler or a custom check of a schema (`refine`) refuses. A break that is meant goes on the list in that test and under "Before you update" in the changelog. After a release, write the new list from its build with the two commands at the top of `scripts/surface.mjs`, and empty the list in the test
 
 Example test structure:
 

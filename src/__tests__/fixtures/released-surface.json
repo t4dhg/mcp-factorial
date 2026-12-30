@@ -1,0 +1,897 @@
+{
+  "version": "13.0.2",
+  "tools": {
+    "factorial_discover": {
+      "type": "object",
+      "properties": {
+        "category": {
+          "type": "string"
+        }
+      }
+    },
+    "factorial_employees": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": ["list", "get", "search", "create", "update", "terminate"]
+        },
+        "id": {
+          "type": "number"
+        },
+        "query": {
+          "type": "string"
+        },
+        "team_id": {
+          "type": "number"
+        },
+        "location_id": {
+          "type": "number"
+        },
+        "page": {
+          "default": 1,
+          "type": "number"
+        },
+        "limit": {
+          "default": 100,
+          "type": "number"
+        },
+        "first_name": {
+          "type": "string"
+        },
+        "last_name": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "birthday_on": {
+          "type": "string"
+        },
+        "gender": {
+          "type": "string",
+          "enum": ["male", "female", "other"]
+        },
+        "nationality": {
+          "type": "string"
+        },
+        "manager_id": {
+          "type": "number"
+        },
+        "terminated_on": {
+          "type": "string"
+        },
+        "termination_reason": {
+          "type": "string"
+        },
+        "confirm": {
+          "type": "boolean"
+        }
+      },
+      "required": ["action"]
+    },
+    "factorial_teams": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": ["list", "get", "create", "update", "delete"]
+        },
+        "id": {
+          "type": "number"
+        },
+        "page": {
+          "default": 1,
+          "type": "number"
+        },
+        "limit": {
+          "default": 100,
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "lead_ids": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "employee_ids": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "confirm": {
+          "type": "boolean"
+        }
+      },
+      "required": ["action"]
+    },
+    "factorial_locations": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": ["list", "get", "create", "update", "delete"]
+        },
+        "id": {
+          "type": "number"
+        },
+        "page": {
+          "default": 1,
+          "type": "number"
+        },
+        "limit": {
+          "default": 100,
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        },
+        "address_line_1": {
+          "type": "string"
+        },
+        "address_line_2": {
+          "type": "string"
+        },
+        "city": {
+          "type": "string"
+        },
+        "state": {
+          "type": "string"
+        },
+        "postal_code": {
+          "type": "string"
+        },
+        "country": {
+          "type": "string"
+        },
+        "phone_number": {
+          "type": "string"
+        },
+        "confirm": {
+          "type": "boolean"
+        }
+      },
+      "required": ["action"]
+    },
+    "factorial_contracts": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": ["list", "get_with_employee", "by_job_role", "by_job_level"]
+        },
+        "employee_id": {
+          "type": "number"
+        },
+        "job_role_id": {
+          "type": "number"
+        },
+        "job_level_id": {
+          "type": "number"
+        },
+        "page": {
+          "default": 1,
+          "type": "number"
+        },
+        "limit": {
+          "default": 100,
+          "type": "number"
+        }
+      },
+      "required": ["action"]
+    },
+    "factorial_time_off": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "list_leaves",
+            "get_leave",
+            "list_types",
+            "get_type",
+            "list_allowances",
+            "create",
+            "update",
+            "cancel",
+            "approve",
+            "reject"
+          ]
+        },
+        "id": {
+          "type": "number"
+        },
+        "employee_id": {
+          "type": "number"
+        },
+        "leave_type_id": {
+          "type": "number"
+        },
+        "start_on": {
+          "type": "string"
+        },
+        "finish_on": {
+          "type": "string"
+        },
+        "half_day": {
+          "type": "string",
+          "enum": ["all_day", "start", "finish"]
+        },
+        "description": {
+          "type": "string"
+        },
+        "page": {
+          "default": 1,
+          "type": "number"
+        },
+        "limit": {
+          "default": 100,
+          "type": "number"
+        },
+        "confirm": {
+          "type": "boolean"
+        },
+        "pending_for_me": {
+          "type": "boolean"
+        },
+        "override_approver": {
+          "type": "boolean"
+        },
+        "override_reason": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "confirmation_token": {
+          "type": "string"
+        }
+      },
+      "required": ["action"]
+    },
+    "factorial_attendance": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "list",
+            "get",
+            "create",
+            "update",
+            "delete",
+            "clock_in",
+            "clock_out",
+            "status",
+            "gaps",
+            "audit",
+            "log_range",
+            "log_days",
+            "list_edit_requests",
+            "create_edit_request"
+          ]
+        },
+        "id": {
+          "type": "number"
+        },
+        "employee_id": {
+          "type": "number"
+        },
+        "employee_ids": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "start_on": {
+          "type": "string"
+        },
+        "end_on": {
+          "type": "string"
+        },
+        "ids": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "number"
+          }
+        },
+        "updated_at": {
+          "type": "string"
+        },
+        "workable": {
+          "type": "boolean"
+        },
+        "half_day": {
+          "type": "string",
+          "enum": ["beggining_of_day", "end_of_day"]
+        },
+        "date": {
+          "type": "string"
+        },
+        "time": {
+          "type": "string"
+        },
+        "reference_date": {
+          "type": "string"
+        },
+        "clock_in": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+            },
+            {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:\\d{2})$"
+            }
+          ]
+        },
+        "clock_out": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+            },
+            {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:\\d{2})$"
+            }
+          ]
+        },
+        "observations": {
+          "type": "string"
+        },
+        "location_type": {
+          "type": "string",
+          "enum": ["office", "business_trip", "work_from_home"]
+        },
+        "workplace_id": {
+          "type": "number"
+        },
+        "segments": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "clock_in": {
+                "type": "string",
+                "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+              },
+              "clock_out": {
+                "type": "string",
+                "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+              }
+            },
+            "required": ["clock_in", "clock_out"]
+          }
+        },
+        "days": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "date": {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+              },
+              "segments": {
+                "minItems": 1,
+                "maxItems": 1000,
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "clock_in": {
+                      "type": "string",
+                      "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                    },
+                    "clock_out": {
+                      "type": "string",
+                      "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+                    }
+                  },
+                  "required": ["clock_in", "clock_out"]
+                }
+              }
+            },
+            "required": ["date", "segments"]
+          }
+        },
+        "skip_leave": {
+          "default": true,
+          "type": "boolean"
+        },
+        "jitter_minutes": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 30
+        },
+        "format": {
+          "default": "summary",
+          "type": "string",
+          "enum": ["summary", "table", "json"]
+        },
+        "tolerance_minutes": {
+          "default": 15,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 120
+        },
+        "statuses": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "future",
+              "weekend",
+              "bank_holiday",
+              "not_workable",
+              "no_contract_data",
+              "on_leave",
+              "half_day_leave",
+              "complete",
+              "missing",
+              "short",
+              "over"
+            ]
+          }
+        },
+        "exclude_dates": {
+          "maxItems": 1000,
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "variation_minutes": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 120
+        },
+        "fields": {
+          "default": "full",
+          "type": "string",
+          "enum": ["full", "compact"]
+        },
+        "confirmation_token": {
+          "type": "string"
+        },
+        "page": {
+          "default": 1,
+          "type": "number"
+        },
+        "limit": {
+          "default": 100,
+          "type": "number"
+        },
+        "confirm": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "request_type": {
+          "type": "string",
+          "enum": ["create_shift", "delete_shift", "update_shift"]
+        },
+        "attendance_shift_id": {
+          "type": "number"
+        }
+      },
+      "required": ["action"]
+    },
+    "factorial_documents": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "list_folders",
+            "get_folder",
+            "list",
+            "get",
+            "get_by_employee",
+            "search",
+            "download_payslips",
+            "download"
+          ]
+        },
+        "id": {
+          "type": "number"
+        },
+        "employee_id": {
+          "type": "number"
+        },
+        "folder_id": {
+          "type": "number"
+        },
+        "employee_name": {
+          "type": "string"
+        },
+        "document_pattern": {
+          "type": "string"
+        },
+        "output_dir": {
+          "type": "string"
+        },
+        "page": {
+          "default": 1,
+          "type": "number"
+        },
+        "limit": {
+          "default": 100,
+          "type": "number"
+        }
+      },
+      "required": ["action"]
+    },
+    "factorial_job_catalog": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": ["list_roles", "get_role", "list_levels"]
+        },
+        "id": {
+          "type": "number"
+        }
+      },
+      "required": ["action"]
+    },
+    "factorial_projects": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "list",
+            "get",
+            "create",
+            "update",
+            "delete",
+            "list_tasks",
+            "create_task",
+            "update_task",
+            "delete_task",
+            "list_workers",
+            "assign_worker",
+            "remove_worker",
+            "list_time",
+            "create_time",
+            "update_time",
+            "delete_time"
+          ]
+        },
+        "id": {
+          "type": "number"
+        },
+        "project_id": {
+          "type": "number"
+        },
+        "employee_id": {
+          "type": "number"
+        },
+        "project_worker_id": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "starts_on": {
+          "type": "string"
+        },
+        "ends_on": {
+          "type": "string"
+        },
+        "minutes": {
+          "type": "number"
+        },
+        "date": {
+          "type": "string"
+        },
+        "page": {
+          "default": 1,
+          "type": "number"
+        },
+        "limit": {
+          "default": 100,
+          "type": "number"
+        },
+        "confirm": {
+          "type": "boolean"
+        }
+      },
+      "required": ["action"]
+    },
+    "factorial_training": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "list",
+            "get",
+            "create",
+            "update",
+            "delete",
+            "list_sessions",
+            "create_session",
+            "update_session",
+            "delete_session",
+            "list_enrollments",
+            "enroll",
+            "unenroll"
+          ]
+        },
+        "id": {
+          "type": "number"
+        },
+        "training_id": {
+          "type": "number"
+        },
+        "employee_id": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "starts_on": {
+          "type": "string"
+        },
+        "ends_on": {
+          "type": "string"
+        },
+        "location": {
+          "type": "string"
+        },
+        "max_attendees": {
+          "type": "number"
+        },
+        "page": {
+          "default": 1,
+          "type": "number"
+        },
+        "limit": {
+          "default": 100,
+          "type": "number"
+        },
+        "confirm": {
+          "type": "boolean"
+        }
+      },
+      "required": ["action"]
+    },
+    "factorial_work_areas": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": ["list", "get", "create", "update", "archive", "unarchive"]
+        },
+        "id": {
+          "type": "number"
+        },
+        "location_id": {
+          "type": "number"
+        },
+        "name": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "page": {
+          "default": 1,
+          "type": "number"
+        },
+        "limit": {
+          "default": 100,
+          "type": "number"
+        }
+      },
+      "required": ["action"]
+    },
+    "factorial_ats": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "list_postings",
+            "get_posting",
+            "create_posting",
+            "update_posting",
+            "delete_posting",
+            "list_candidates",
+            "get_candidate",
+            "create_candidate",
+            "update_candidate",
+            "delete_candidate",
+            "list_applications",
+            "get_application",
+            "create_application",
+            "update_application",
+            "delete_application",
+            "advance_application",
+            "list_stages"
+          ]
+        },
+        "id": {
+          "type": "number"
+        },
+        "job_posting_id": {
+          "type": "number"
+        },
+        "candidate_id": {
+          "type": "number"
+        },
+        "hiring_stage_id": {
+          "type": "number"
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["archived", "draft", "published", "closed"]
+        },
+        "first_name": {
+          "type": "string"
+        },
+        "last_name": {
+          "type": "string"
+        },
+        "email": {
+          "type": "string"
+        },
+        "phone": {
+          "type": "string"
+        },
+        "page": {
+          "default": 1,
+          "type": "number"
+        },
+        "limit": {
+          "default": 100,
+          "type": "number"
+        },
+        "confirm": {
+          "type": "boolean"
+        }
+      },
+      "required": ["action"]
+    },
+    "factorial_payroll": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "type": "string",
+          "enum": [
+            "list_supplements",
+            "get_supplement",
+            "list_tax_ids",
+            "get_tax_id",
+            "list_family",
+            "get_family"
+          ]
+        },
+        "id": {
+          "type": "number"
+        },
+        "employee_id": {
+          "type": "number"
+        },
+        "page": {
+          "default": 1,
+          "type": "number"
+        },
+        "limit": {
+          "default": 100,
+          "type": "number"
+        }
+      },
+      "required": ["action"]
+    }
+  },
+  "prompts": {
+    "summarize_team": {
+      "team_id": true
+    },
+    "time_off_report": {
+      "employee_id": true
+    },
+    "attendance_audit": {
+      "start_on": false,
+      "end_on": false,
+      "employee_id": false
+    },
+    "attendance_fill": {
+      "segments": true,
+      "start_on": false,
+      "end_on": false,
+      "employee_id": false,
+      "observations": false,
+      "jitter_minutes": false,
+      "variation_minutes": false
+    },
+    "attendance_today": {
+      "segments": true,
+      "employee_id": false,
+      "observations": false,
+      "jitter_minutes": false
+    },
+    "attendance_reconcile": {
+      "known_absences": true,
+      "start_on": false,
+      "end_on": false,
+      "employee_id": false
+    },
+    "attendance_fill_days": {
+      "days": true,
+      "employee_id": false,
+      "observations": false,
+      "jitter_minutes": false
+    }
+  },
+  "resources": [
+    "factorial://employees/{id}",
+    "factorial://guides/registro-horario",
+    "factorial://org-chart",
+    "factorial://prompts/attendance_audit",
+    "factorial://prompts/attendance_fill",
+    "factorial://prompts/attendance_fill_days",
+    "factorial://prompts/attendance_reconcile",
+    "factorial://prompts/attendance_today"
+  ],
+  "settings": [
+    "APPDATA",
+    "DEBUG",
+    "ENV_FILE_PATH",
+    "FACTORIAL_ALLOW_COMPANY_KEY_APPROVALS",
+    "FACTORIAL_API_KEY",
+    "FACTORIAL_API_VERSION",
+    "FACTORIAL_AUTH_MODE",
+    "FACTORIAL_BASE_URL",
+    "FACTORIAL_EMPLOYEE_ID",
+    "FACTORIAL_MAX_RETRIES",
+    "FACTORIAL_OAUTH_AUTHORIZE_URL",
+    "FACTORIAL_OAUTH_CLIENT_ID",
+    "FACTORIAL_OAUTH_CLIENT_SECRET",
+    "FACTORIAL_OAUTH_REDIRECT_URI",
+    "FACTORIAL_OAUTH_REFRESH_TOKEN",
+    "FACTORIAL_OAUTH_REVOKE_URL",
+    "FACTORIAL_OAUTH_SCOPES",
+    "FACTORIAL_OAUTH_TOKEN_URL",
+    "FACTORIAL_TIMEOUT_MS",
+    "FACTORIAL_TOKEN_FILE",
+    "HOME",
+    "USERPROFILE",
+    "XDG_CONFIG_HOME"
+  ]
+}
