@@ -104,6 +104,15 @@ describe('time-off balances and half days', () => {
     expect(asked?.query.getAll('employee_ids[]')).toEqual(['2']);
   });
 
+  it.each(['', '2/../3', '0'])('reports on nobody for the ID %j, and asks nothing', async id => {
+    const report = (await connect(registerTimeOffPrompts)).getPrompt({
+      name: 'time_off_report',
+      arguments: { employee_id: id },
+    });
+    await expect(report).rejects.toThrow('Invalid employee ID');
+    expect(requests).toEqual([]);
+  });
+
   it.each([
     [{ active: true }, null],
     [{ active: true, terminated_on: '2099-01-01' }, null],

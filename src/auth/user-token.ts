@@ -375,10 +375,13 @@ export async function finishRefreshes(limitMs: number): Promise<void> {
   clearTimeout(timer);
 }
 
+/** The login is there and could not be renewed, which the next request would meet as well */
+export class LoginNotRenewedError extends FactorialError {}
+
 /** The same error for somebody who only asked for a record */
 function notRefreshed(error: unknown): unknown {
   if (!(error instanceof NoTokenAnswerError)) return error;
-  return new FactorialError(
+  return new LoginNotRenewedError(
     `The Factorial login could not be renewed at ${error.host}: ${error.why}. ` +
       'The request that needed it was not carried out. Try again later.'
   );

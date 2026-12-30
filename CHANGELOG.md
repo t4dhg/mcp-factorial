@@ -49,6 +49,9 @@ What may need a change in how you use the server. Each point is described furthe
 
 - `factorial_time_off` `update` says when it moved a leave that was already approved that the approval was for the days before, and that its approver should know of the new ones.
 - An error whose answer is a list gives the reason in its first entry, also for 401, 403, 404, 409 and 500, and an error with an OAuth code (`invalid_token`) also gives the description beside it.
+- `download_payslips` and `download` stop when the client ends the call. The remaining payslips were still asked for and saved, by a call that nobody waited for any more.
+- `download` and `download_payslips` ask again when their request for a link cannot reach Factorial, and say when it could not be reached or did not answer, also for the request for an access token. They gave `fetch failed` or `The operation was aborted due to timeout`, and tried every other payslip as well.
+- `time_off_report` sends nothing for an employee ID that is no ID, and `login` does not quote an unreadable answer about who has logged in.
 - An entry of `exclude_dates` that is no day of the range, such as `06/01/2027` or a day of another year, left nothing out without a word, so that hours could be written on a day that somebody had ruled out. The preview of `log_range` now names it.
 - The preview of `log_days` names the bank holidays among the days to write.
 - `create_edit_request` says when the shift that it asks for ends before it starts, as `create` and `update` do.

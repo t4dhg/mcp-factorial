@@ -253,6 +253,21 @@ describe('login', () => {
       expect(existsSync(tokenFilePath())).toBe(false);
     });
 
+    it('does not quote an answer about who has logged in that cannot be read', async () => {
+      routeFetch(userIdentity);
+      const routed = mockFetch.getMockImplementation() as typeof fetch;
+      mockFetch.mockImplementation((url: string, init?: RequestInit) =>
+        url.endsWith(CREDENTIALS_PATH)
+          ? Promise.resolve(new Response('{"data":[{"email":zq@example.com"}]}'))
+          : routed(url, init)
+      );
+      const failure = await completeLogin(settings, 'code-1', 'verifier-1').catch((e: Error) => e);
+      expect((failure as Error).message).toBe(
+        'Factorial would not say who the new token belongs to: its answer could not be read. Nothing was stored.'
+      );
+      expect(existsSync(tokenFilePath())).toBe(false);
+    });
+
     it('refuses a company token and stores nothing', async () => {
       routeFetch(companyIdentity);
       await expect(completeLogin(settings, 'code-1', 'verifier-1')).rejects.toThrow(

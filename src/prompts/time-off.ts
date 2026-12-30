@@ -9,7 +9,7 @@ import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { balanceNote, hoursNotSaid, whoseBalance } from '../tools/time-off.js';
 import { getUserMessage } from '../errors.js';
-import { inTime, plainLine, PROMPT_WAIT_MS, toId } from '../utils.js';
+import { inTime, plainLine, PROMPT_WAIT_MS, toId, validateId } from '../utils.js';
 import {
   getEmployee,
   getLeaveTypeNames,
@@ -32,7 +32,8 @@ export function registerTimeOffPrompts(server: McpServer) {
       },
     },
     async ({ employee_id }) => {
-      const id = toId(employee_id);
+      // Before the reads: a filter by nothing could be read as no filter
+      const id = validateId(toId(employee_id), 'employee');
       const [employee, balances, all] = await Promise.all([
         inTime(getEmployee(id), PROMPT_WAIT_MS, 'the employee'),
         inTime(listAllowanceBalances([id]), PROMPT_WAIT_MS).catch(getUserMessage),

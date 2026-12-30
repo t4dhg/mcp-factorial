@@ -16,7 +16,7 @@
 
 import { credentialedFetch } from './credentialed-fetch.js';
 import { debug, getRequestSettings } from './config.js';
-import { neverQuote, quote } from './errors.js';
+import { FactorialError, neverQuote, noAnswer, quote } from './errors.js';
 import { getUserLogin } from './auth/mode.js';
 import { assertCallLogin } from './auth/attribution.js';
 import { getUserAccessToken } from './auth/user-token.js';
@@ -139,13 +139,17 @@ async function refreshAccessToken(config: OAuth2Config): Promise<CachedToken> {
     grant_type: 'refresh_token',
   });
 
+  const { timeout } = getRequestSettings();
   const response = await credentialedFetch(OAUTH_TOKEN_URL, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',
     },
     body: params.toString(),
-    signal: AbortSignal.timeout(getRequestSettings().timeout),
+    signal: AbortSignal.timeout(timeout),
+  }).catch((error: unknown) => {
+    if (error instanceof FactorialError) throw error;
+    throw noAnswer('Factorial gave no access token', error, timeout);
   });
 
   if (!response.ok) {

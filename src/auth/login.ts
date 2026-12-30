@@ -110,7 +110,12 @@ async function fetchIdentity(accessToken: string): Promise<Identity> {
         'The OAuth application may be missing the read scope.'
     );
   }
-  const body = (await response.json()) as { data?: Array<Record<string, unknown>> };
+  // An error of the JSON parser would quote the body, which holds a name and an address
+  const body = (await response.json().catch(() => {
+    throw new FactorialError(
+      'Factorial would not say who the new token belongs to: its answer could not be read. Nothing was stored.'
+    );
+  })) as { data?: Array<Record<string, unknown>> };
   const credential = body.data?.[0] ?? {};
   const text = (value: unknown): string | null =>
     typeof value === 'string' && value !== '' ? value : null;

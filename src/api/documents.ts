@@ -17,7 +17,7 @@ import {
 } from '../http-client.js';
 import { cached, CACHE_TTL } from '../cache.js';
 import { debug, endpointUrl, getApiVersion, getRequestSettings } from '../config.js';
-import { assertCallLogin } from '../auth/attribution.js';
+import { assertCallLogin, callHasEnded } from '../auth/attribution.js';
 import {
   getAuthMode,
   getUserLogin,
@@ -46,8 +46,17 @@ import {
   writeWithoutOverwriting,
   type Id,
 } from '../utils.js';
+import { LoginNotRenewedError } from '../auth/user-token.js';
 import { ENDPOINTS, endpointWithId } from '../endpoints.js';
-import { NotFoundError, quote, RateLimitError, withReason } from '../errors.js';
+import {
+  FactorialError,
+  NetworkError,
+  noAnswer,
+  NotFoundError,
+  quote,
+  RateLimitError,
+  withReason,
+} from '../errors.js';
 import type { ListDocumentsOptions } from '../types.js';
 
 /**
@@ -230,6 +239,14 @@ function assertCanDownload(): void {
   }
 }
 
+/** Stops a download that nobody waits for any more: its files would be found by surprise */
+function assertStillAsked(): void {
+  if (!callHasEnded()) return;
+  throw new Error(
+    'The download was stopped: the client had already ended the call, or this server was told to stop.'
+  );
+}
+
 /**
  * Get download URLs for documents using the download_urls/bulk_create endpoint
  *
@@ -258,7 +275,8 @@ export async function getDocumentDownloadUrls(
 
   debug('Requesting document download URLs with OAuth2', { documentIds });
 
-  const request = async (accessToken: string): Promise<Response> => {
+  const request = async (accessToken: string): Promise<Response | NetworkError> => {
+    assertStillAsked();
     const headers = { Authorization: `Bearer ${accessToken}` };
     assertSendable({ kind: 'user', headers });
     return credentialedFetch(address, {
@@ -266,6 +284,13 @@ export async function getDocumentDownloadUrls(
       headers: { ...headers, 'Content-Type': 'application/json', Accept: 'application/json' },
       body: JSON.stringify({ ids: documentIds }),
       signal: AbortSignal.timeout(timeout),
+    }).catch((error: unknown) => {
+      // One of our own, such as a redirect that was not followed, says enough
+      if (error instanceof FactorialError) throw error;
+      const failed = noAnswer('Factorial gave no download link', error, timeout);
+      // Asking again after a full wait would outlast the patience of most clients
+      if ((error as { name?: string }).name === 'TimeoutError') throw failed;
+      return failed;
     });
   };
 
@@ -274,14 +299,20 @@ export async function getDocumentDownloadUrls(
   let refreshed = false;
   let attempt = 1;
   for (;;) {
-    if (response.status === 401 && !refreshed) {
+    if (response instanceof NetworkError) {
+      // Asking for a link changes nothing, so it can be asked for again
+      const delay = attempt < maxRetries ? getRetryDelay(attempt++) : undefined;
+      if (delay === undefined) throw response;
+      await sleep(delay);
+      if ((getUserLogin() !== undefined) !== hasLogin) throw loginChanged();
+      accessToken = await getOAuth2AccessToken(accessToken);
+    } else if (response.status === 401 && !refreshed) {
       // As for every other request: one more try with a fresh token.
       refreshed = true;
       if ((getUserLogin() !== undefined) !== hasLogin) throw loginChanged();
       accessToken = await getOAuth2AccessToken(undefined, accessToken);
     } else if (response.status === 429 && attempt < maxRetries) {
-      // Asking for a link changes nothing, so it can be asked for again. Many
-      // payslips are many requests, and Factorial limits those.
+      // Many payslips are many requests, and Factorial limits those
       const delay = getRetryDelay(attempt++, retryAfterSeconds(response));
       if (delay === undefined) break;
       await sleep(delay);
@@ -470,6 +501,7 @@ export async function downloadDocument(
   );
 
   // Download the file from the signed URL
+  assertStillAsked();
   const buffer = await fetchSignedFile(urlInfo.url, id);
   if (buffer.length === 0 && document.file_size) {
     throw new Error(
@@ -489,6 +521,7 @@ export async function downloadDocument(
   // otherwise land on an existing file the caller cares about, and two documents
   // sharing a name would silently collapse into one. The `wx` flag fails if the
   // path exists, so the loop settles on the first free "name (n).ext".
+  assertStillAsked();
   const writtenPath = await writeWithoutOverwriting(outputPath, buffer);
 
   // The name of the file is often the name of a person
@@ -649,6 +682,13 @@ export async function downloadEmployeePayslips(
   const results: DownloadedDocument[] = [];
   const reasons = new Map<string, Document['id']>();
   for (const [index, doc] of payslipDocs.entries()) {
+    if (callHasEnded()) {
+      // Named, not thrown: files may have been saved already
+      for (const left of payslipDocs.slice(index)) {
+        failures.push(`document ${left.id}: not asked for, because the download was stopped`);
+      }
+      break;
+    }
     try {
       const result = await downloadDocument(doc, outputDir);
       results.push(result);
@@ -665,9 +705,11 @@ export async function downloadEmployeePayslips(
       const refusal =
         error instanceof RateLimitError
           ? 'limit'
-          : error instanceof LoginRequiredError
+          : error instanceof LoginRequiredError || error instanceof LoginNotRenewedError
             ? 'problem with the login'
-            : undefined;
+            : error instanceof NetworkError
+              ? 'problem with the connection'
+              : undefined;
       if (refusal) {
         for (const left of payslipDocs.slice(index + 1)) {
           failures.push(`document ${left.id}: not asked for, because of the same ${refusal}`);

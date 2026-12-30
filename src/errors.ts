@@ -732,3 +732,17 @@ export function formatValidationErrors(
 
 /** No employee has the ID, neither when it is read alone nor in the whole list */
 export class UnknownEmployeeError extends Error {}
+
+/**
+ * A request that failed on the way, in words: the runtime says "fetch failed".
+ * The original error is not kept, because it can hold the address.
+ */
+export function noAnswer(what: string, error: unknown, timeoutMs: number): NetworkError {
+  const { name, cause } = error as { name?: string; cause?: { code?: unknown } };
+  const code = typeof cause?.code === 'string' ? ` (${cause.code})` : '';
+  const reason =
+    name === 'TimeoutError'
+      ? `it did not answer within ${timeoutMs / 1000} seconds`
+      : `it could not be reached${code}`;
+  return new NetworkError(`${what}: ${reason}. Please try again later.`);
+}

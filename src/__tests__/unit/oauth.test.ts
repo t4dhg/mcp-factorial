@@ -251,6 +251,24 @@ describe('OAuth2 Module', () => {
     });
   });
 
+  it.each([
+    [
+      Object.assign(new TypeError('fetch failed'), { cause: { code: 'ENOTFOUND' } }),
+      'it could not be reached (ENOTFOUND)',
+    ],
+    [new DOMException('aborted', 'TimeoutError'), 'it did not answer within 30 seconds'],
+  ])('says why no token came: %s', async (error, reason) => {
+    vi.stubEnv('FACTORIAL_OAUTH_CLIENT_ID', 'test-client-id');
+    vi.stubEnv('FACTORIAL_OAUTH_CLIENT_SECRET', 'test-client-secret');
+    vi.stubEnv('FACTORIAL_OAUTH_REFRESH_TOKEN', 'test-refresh-token');
+    const fetch = vi.fn(() => Promise.reject(error));
+    vi.stubGlobal('fetch', fetch);
+    await expect(getOAuth2AccessToken()).rejects.toThrow(
+      `Factorial gave no access token: ${reason}. Please try again later.`
+    );
+    expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
   describe('clearOAuth2Cache', () => {
     it('should clear cached token', async () => {
       vi.stubEnv('FACTORIAL_OAUTH_CLIENT_ID', 'test-client-id');

@@ -580,6 +580,64 @@ describe('factorial_documents downloads', () => {
       expect(posts()).toBe(3);
     });
 
+    it('asks again when the link request fails on the way', async () => {
+      const answer = links;
+      let asked = 0;
+      links = ids => {
+        if (++asked === 1) throw new TypeError('fetch failed');
+        return answer(ids);
+      };
+      const text = await call({ action: 'download_payslips', employee_id: 5 });
+      expect(text).toContain('Downloaded 2 payslips');
+      expect(text).not.toContain('not saved');
+      expect(posts()).toBe(3);
+    });
+
+    it.each([
+      [
+        Object.assign(new TypeError('fetch failed'), { cause: { code: 'ECONNRESET' } }),
+        'it could not be reached (ECONNRESET)',
+        3,
+      ],
+      [new TypeError('fetch failed'), 'it could not be reached.', 3],
+      // Not asked again: three full waits are more than a client allows
+      [new DOMException('aborted', 'TimeoutError'), 'it did not answer within 30 seconds', 1],
+    ])('stops at the first payslip whose link does not come: %s', async (error, reason, times) => {
+      links = () => {
+        throw error;
+      };
+      const text = await call({ action: 'download_payslips', employee_id: 5 });
+      expect(text).toContain('No payslip of employee 5 was saved');
+      expect(text).toContain(`document 201: Factorial gave no download link: ${reason}`);
+      expect(text).toContain(
+        'document 202: not asked for, because of the same problem with the connection'
+      );
+      expect(text).not.toMatch(/fetch failed|aborted/);
+      expect(posts()).toBe(times);
+      expect(saved()).toEqual([]);
+    });
+
+    it('does not follow the link request to another host, and does not repeat it', async () => {
+      links = () =>
+        new Response(null, { status: 302, headers: { location: 'https://other.example.com/x' } });
+      const text = await call({ action: 'download', id: 201 });
+      expect(text).toContain('redirect');
+      expect(text).not.toContain('could not be reached');
+      expect(posts()).toBe(1);
+    });
+
+    it('does not ask for a link as the next person after a failed request', async () => {
+      let asked = 0;
+      links = () => {
+        asked += 1;
+        deleteStoredLogin();
+        throw new TypeError('fetch failed');
+      };
+      const text = await call({ action: 'download', id: 201 });
+      expect(text).toContain('It was not carried out');
+      expect(asked).toBe(1);
+    });
+
     it('does not go on as the next person after the wait', async () => {
       let asked = 0;
       links = () => {
@@ -902,6 +960,44 @@ describe('factorial_documents downloads', () => {
     expect(saved()).toEqual([]);
   });
 
+  it.each([[new TypeError('fetch failed')], [new DOMException('aborted', 'TimeoutError')]])(
+    'stops at the first payslip when the login cannot be renewed: %s',
+    async error => {
+      const respond = fetch;
+      let asked = 0;
+      links = () => new Response('{}', { status: 401 });
+      vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+        if (!url.endsWith('/oauth/token')) return respond(url, init);
+        asked += 1;
+        return Promise.reject(error);
+      });
+      const text = await call({ action: 'download_payslips', employee_id: 5 });
+      expect(text).toContain('document 201: The Factorial login could not be renewed');
+      expect(text).toContain(
+        'document 202: not asked for, because of the same problem with the login'
+      );
+      expect(asked).toBe(1);
+    }
+  );
+
+  it('keeps the reason of a token request that was redirected', async () => {
+    rmSync(join(directory, 'config'), { recursive: true });
+    vi.stubEnv('FACTORIAL_OAUTH_CLIENT_ID', 'client-2');
+    vi.stubEnv('FACTORIAL_OAUTH_CLIENT_SECRET', 'placeholder');
+    vi.stubEnv('FACTORIAL_OAUTH_REFRESH_TOKEN', 'placeholder');
+    const respond = fetch;
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      url.endsWith('/oauth/token')
+        ? Promise.resolve(
+            new Response(null, { status: 302, headers: { location: 'https://other.example.com/' } })
+          )
+        : respond(url, init)
+    );
+    const text = await call({ action: 'download', id: 201 });
+    expect(text).toContain('answered with a redirect (302) to https://other.example.com');
+    expect(text).not.toContain('gave no access token');
+  });
+
   it('gives the same reason once, however many payslips it stops', async () => {
     links = () => new Response('{}', { status: 403 });
     company['/documents/documents'].push(document(207, PAYSLIPS, '5'));
@@ -1035,6 +1131,56 @@ describe('factorial_documents downloads', () => {
     expect(text).toContain(`The file of document 201 could not be fetched: HTTP ${status}.`);
     expect(text).not.toContain('files.example.com');
   });
+
+  it.each(['one', 'list', 'link', 'file'])(
+    'saves nothing more once the client has ended the call: %s',
+    async at => {
+      const client = await connect(installAttribution, registerDocumentsTool);
+      const stop = new AbortController();
+      let release = () => {};
+      let arrived = false;
+      const held = new Promise<void>(resolve => (release = resolve));
+      const reached = () =>
+        sent.filter(s => s.init?.method === 'POST' || s.url.includes('/signed/'));
+      const before = globalThis.fetch;
+      vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+        const response = await before(url, init);
+        const here = {
+          one: '/documents/documents/201',
+          list: '/documents/documents',
+          link: 'download_urls',
+          file: '/signed/',
+        }[at];
+        if (url.includes(here!)) {
+          arrived = true;
+          await held;
+        }
+        return response;
+      });
+      const ended = client.callTool(
+        {
+          name: 'factorial_documents',
+          arguments: {
+            ...(at === 'one'
+              ? { action: 'download', id: 201 }
+              : { action: 'download_payslips', employee_id: 5 }),
+            output_dir: directory,
+          },
+        },
+        undefined,
+        { signal: stop.signal }
+      );
+      await vi.waitFor(() => expect(arrived).toBe(true));
+      stop.abort('waited too long');
+      await expect(ended).rejects.toThrow();
+      // The notice travels after the abort; another call is answered after it
+      await callText(client, 'factorial_documents', { action: 'list_folders' });
+      release();
+      await new Promise(resolve => setTimeout(resolve, 50));
+      expect(saved()).toEqual([]);
+      expect(reached()).toHaveLength({ one: 0, list: 0, link: 1, file: 2 }[at]!);
+    }
+  );
 
   it('saves nothing when the file host sends only a part', async () => {
     file = () => Promise.resolve(new Response('first half', { status: 206 }));
