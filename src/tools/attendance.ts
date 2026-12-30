@@ -52,7 +52,7 @@ import {
   CreateEditTimesheetRequestInputSchema,
   type Shift,
 } from '../schemas.js';
-import { isCalendarDate, plainLine, quotedValue, toId, type Id } from '../utils.js';
+import { isCalendarDate, plainLine, quotedValue, toId, type Id, validateId } from '../utils.js';
 import { employmentNote } from '../attendance/employment.js';
 import { clockOf } from '../attendance/zone.js';
 import {
@@ -68,9 +68,10 @@ import {
   shownTime,
 } from '../attendance/planner.js';
 import type { PlanRequest, PlannedWrite } from '../attendance/planner.js';
-import { formatAudit, formatGaps, ENTRY_TIME_NOTE } from '../attendance/report.js';
+import { formatAudit, formatAudits, formatGaps, ENTRY_TIME_NOTE } from '../attendance/report.js';
 import {
   buildLedger,
+  buildLedgers,
   CONSECUTIVE_FAILURE_ABORT,
   executeBackfill,
   findGaps,
@@ -340,7 +341,7 @@ export function registerAttendanceTool(server: McpServer) {
         employee_ids: inputArray(idParam)
           .optional()
           .describe(
-            'Employee IDs (list, list_edit_requests). Defaults to you; pass [] for the whole company'
+            'Employee IDs. list, list_edit_requests: defaults to you, [] is the whole company. audit: the totals of each of these people'
           ),
         start_on: z
           .string()
@@ -987,6 +988,33 @@ export function registerAttendanceTool(server: McpServer) {
           case 'audit': {
             if (!args.start_on || !args.end_on) {
               return textResponse('Error: start_on and end_on (YYYY-MM-DD) are required');
+            }
+            if (args.employee_ids) {
+              if (args.employee_id !== undefined) {
+                return textResponse(
+                  'Error: give employee_ids or employee_id, not both. Nothing was read.'
+                );
+              }
+              const people = [...new Map(args.employee_ids.map(id => [String(id), id])).values()];
+              if (people.length === 0) {
+                return textResponse(
+                  'Error: employee_ids is empty, so it names nobody. Nothing was read.'
+                );
+              }
+              people.forEach(id => validateId(id, 'employee'));
+              const window = { startOn: args.start_on, endOn: args.end_on };
+              const { tolerance_minutes: toleranceMinutes } = args;
+              const ledgers = await buildLedgers(
+                people,
+                window.startOn,
+                window.endOn,
+                toleranceMinutes
+              );
+              return textResponse(
+                (args.statuses?.length || (args.format && args.format !== 'summary')
+                  ? 'format and statuses are not used: they are for the audit of one person.\n\n'
+                  : '') + formatAudits(ledgers, { ...window, toleranceMinutes })
+              );
             }
             const employeeId = resolveTargetEmployeeId(args.employee_id);
             const name = await resolveEmployeeName(employeeId);

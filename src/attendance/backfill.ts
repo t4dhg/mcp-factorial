@@ -10,7 +10,7 @@
 import { cache } from '../cache.js';
 import { AuthorizationError, WriteOutcomeUnknownError } from '../errors.js';
 import { employmentNote } from './employment.js';
-import { clockOf } from './zone.js';
+import { clockOf, type LocalClock } from './zone.js';
 import {
   createShift,
   listEstimatedTimes,
@@ -46,15 +46,12 @@ import {
   type PlannedWrite,
 } from './planner.js';
 import { type Id } from '../utils.js';
+import { resolveEmployeeName } from './identity.js';
 
-/** Read everything the planner needs for one employee and date window */
-export async function gatherFacts(
-  employeeId: Id,
-  startOn: string,
-  endOn: string,
-  now: Date = new Date()
-): Promise<PlanFacts> {
-  [startOn, endOn].forEach(assertDate);
+/** What Factorial holds about the attendance of some people in a date window */
+type WindowReads = Awaited<ReturnType<typeof readWindow>>;
+
+async function readWindow(employeeIds: Id[], startOn: string, endOn: string) {
   // A plan must never reason from a shift list older than the call. None of
   // the reads below is cached today; this keeps that true if one becomes so.
   cache.invalidatePrefix('shifts');
@@ -71,15 +68,13 @@ export async function gatherFacts(
   // endpoint into a hard outage of every attendance read (audit, gaps,
   // log_range, log_days and all five prompts), not just the signed-off
   // signal it actually carries.
-  const range = { employee_ids: [employeeId], start_on: startOn, end_on: endOn };
-  const [clock, employment, worked, estimated, shifts, leaves, reviewsResult] = await Promise.all([
-    clockOf(employeeId, now),
-    employmentNote(employeeId, startOn, endOn),
+  const range = { employee_ids: employeeIds, start_on: startOn, end_on: endOn };
+  const [worked, estimated, shifts, leaves, reviewsResult] = await Promise.all([
     listWorkedTimes(range),
     listEstimatedTimes(range),
     // The day before as well: a shift that began then can end on the first day
-    listShiftsInRange([employeeId], dayBefore(startOn), endOn),
-    listLeavesInRange([employeeId], startOn, endOn),
+    listShiftsInRange(employeeIds, dayBefore(startOn), endOn),
+    listLeavesInRange(employeeIds, startOn, endOn),
     listReviews(range).then(
       (reviews): { reviews: AttendanceReview[]; error: string | null } => ({
         reviews,
@@ -91,6 +86,33 @@ export async function gatherFacts(
       })
     ),
   ]);
+  return { worked, estimated, shifts, leaves, reviewsResult };
+}
+
+/** Read everything the planner needs for one employee and date window */
+export async function gatherFacts(
+  employeeId: Id,
+  startOn: string,
+  endOn: string,
+  now: Date = new Date()
+): Promise<PlanFacts> {
+  [startOn, endOn].forEach(assertDate);
+  const [clock, employment, reads] = await Promise.all([
+    clockOf(employeeId, now),
+    employmentNote(employeeId, startOn, endOn),
+    readWindow([employeeId], startOn, endOn),
+  ]);
+  return factsFrom(reads, startOn, endOn, clock, employment);
+}
+
+/** The facts of the one employee that these reads are about */
+function factsFrom(
+  { worked, estimated, shifts, leaves, reviewsResult }: WindowReads,
+  startOn: string,
+  endOn: string,
+  clock: LocalClock,
+  employment: string
+): PlanFacts {
   const reviews = reviewsResult.reviews;
   const reviewsError = reviewsResult.error;
 
@@ -210,6 +232,67 @@ export async function buildLedger(
     ledger: computeLedger(enumerateDates(startOn, endOn), facts, toleranceMinutes),
     coverage: coverageOf(facts),
   };
+}
+
+/** How many people are looked up at the same time */
+const PEOPLE_AT_ONCE = 5;
+
+export interface PersonLedger {
+  id: Id;
+  name: string;
+  ledger: LedgerDay[];
+  coverage: FactsCoverage;
+}
+
+/** The ledgers of several people, in the order asked for, from one read of the window */
+export async function buildLedgers(
+  employeeIds: Id[],
+  startOn: string,
+  endOn: string,
+  toleranceMinutes?: number
+): Promise<PersonLedger[]> {
+  [startOn, endOn].forEach(assertDate);
+  const dates = enumerateDates(startOn, endOn);
+  const now = new Date();
+  const reads = await readWindow(employeeIds, startOn, endOn);
+  const ledgerOf = async (id: Id): Promise<PersonLedger> => {
+    const theirs = <T extends { employee_id: string | number }>(records: T[]) =>
+      records.filter(record => String(record.employee_id) === String(id));
+    // First, because it keeps the record that the other two look up as well
+    const name = await resolveEmployeeName(id);
+    const [clock, employment] = await Promise.all([
+      clockOf(id, now),
+      employmentNote(id, startOn, endOn),
+    ]);
+    const facts = factsFrom(
+      {
+        worked: theirs(reads.worked),
+        estimated: theirs(reads.estimated),
+        shifts: theirs(reads.shifts),
+        leaves: theirs(reads.leaves),
+        reviewsResult: {
+          reviews: theirs(reads.reviewsResult.reviews),
+          error: reads.reviewsResult.error,
+        },
+      },
+      startOn,
+      endOn,
+      clock,
+      employment
+    );
+    return {
+      id,
+      name,
+      ledger: computeLedger(dates, facts, toleranceMinutes),
+      coverage: coverageOf(facts),
+    };
+  };
+  const ledgers: PersonLedger[] = [];
+  for (let first = 0; first < employeeIds.length; first += PEOPLE_AT_ONCE) {
+    const some = employeeIds.slice(first, first + PEOPLE_AT_ONCE);
+    ledgers.push(...(await Promise.all(some.map(ledgerOf))));
+  }
+  return ledgers;
 }
 
 /**

@@ -5,6 +5,7 @@
  */
 
 import { plainLine, type Id } from '../utils.js';
+import type { PersonLedger } from './backfill.js';
 import {
   DEFAULT_TOLERANCE_MINUTES,
   formatCoverage,
@@ -143,6 +144,74 @@ export function formatAudit(input: AuditReportInput): string {
   // An empty choice of days says nothing about the days that were left out
   const none = statusFilter && format !== 'table' ? 'no day listed' : 'nothing needs attention';
   return `${header}\n\n${rows.length > 0 ? rows.join('\n') : `  (${none})`}${footer}`;
+}
+
+/** The statuses that say on which days somebody should look */
+const DATED_STATUSES: LedgerDay['status'][] = ['missing', 'short'];
+
+/** What the totals of one person do not say by themselves */
+function remarksOn({ ledger, coverage }: PersonLedger, toleranceMinutes: number): string[] {
+  const dated = DATED_STATUSES.map(status => {
+    const dates = ledger.filter(d => d.status === status).map(d => d.date);
+    return dates.length > 0 && `Days ${status}: ${dates.join(', ')}.`;
+  });
+  const lacking = ledger.filter(
+    d => d.status === 'half_day_leave' && d.delta_minutes < -toleranceMinutes
+  );
+  const unknown = ledger.filter(d => d.status === 'no_contract_data');
+  return [
+    ...dated,
+    lacking.length > 0 &&
+      `Fewer hours than the half that is left of a day with half a day of leave: ${lacking.map(d => d.date).join(', ')}.`,
+    unknown.length > 0 &&
+      `Factorial gives no expected hours for ${unknown.length} past ${unknown.length === 1 ? 'day' : 'days'}, which the target leaves out (tracked on them: ${hours(unknown.reduce((sum, d) => sum + d.tracked_minutes, 0))}).`,
+    coverage.first_uncovered !== null &&
+      `Days without contract data (${coverage.first_uncovered} to ${coverage.last_uncovered}) are usually before the start or after the end of employment. If that is not the case here, the read is incomplete and these totals must not be trusted.`,
+    coverage.employment,
+    coverage.not_known,
+    coverage.still_open,
+  ].filter((remark): remark is string => Boolean(remark));
+}
+
+/** Text rendering of an audit of several people: the totals of each, and what they do not say */
+export function formatAudits(
+  people: PersonLedger[],
+  { startOn, endOn, toleranceMinutes }: { startOn: string; endOn: string; toleranceMinutes: number }
+): string {
+  const general = people.map(({ coverage }) =>
+    [
+      coverage.reviews_error && `Signed-off days could not be read (${coverage.reviews_error}).`,
+      coverage.clock_fallback,
+      coverage.not_over,
+    ].filter((remark): remark is string => Boolean(remark))
+  );
+  // Said once when it holds for everybody, else with the people it is about
+  const shared = (general[0] ?? []).filter(remark => general.every(all => all.includes(remark)));
+  const rows = people.map((person, i) => {
+    const { ledger } = person;
+    const sum = (minutes: (d: LedgerDay) => number) =>
+      hours(ledger.reduce((all, d) => all + minutes(d), 0));
+    const days = [...countStatuses(ledger)].map(([status, count]) => `${count} ${status}`);
+    const signedOff = ledger.filter(d => d.signed_off).length;
+    return [
+      `- ${plainLine(person.name)} (${person.id}): target ${sum(minutesOwed)}, tracked ${sum(d => d.tracked_minutes)}; ` +
+        `days: ${days.join(', ')}${signedOff > 0 ? `; ${signedOff} signed off` : ''}`,
+      ...[
+        ...remarksOn(person, toleranceMinutes),
+        ...general[i].filter(remark => !shared.includes(remark)),
+      ].map(remark => `  ${remark}`),
+    ].join('\n');
+  });
+  return [
+    `Attendance of ${people.length} ${people.length === 1 ? 'person' : 'people'}, ${startOn} to ${endOn}`,
+    'The target is what the contract asks for on the days up to today, without bank holidays and approved leave. ' +
+      'More hours on one day make up for fewer on another in these totals, so look at the days too. ' +
+      `A day within ${toleranceMinutes} minute${toleranceMinutes === 1 ? '' : 's'} of its expected total counts as complete. ` +
+      'For each day of one person, call audit with employee_id.',
+    ...shared,
+    '',
+    ...rows,
+  ].join('\n');
 }
 
 export interface GapsReportInput {

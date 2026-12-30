@@ -88,7 +88,15 @@ const TABLE = {
     ],
     status: ['employee_id'],
     gaps: ['employee_id', 'end_on', 'start_on', 'tolerance_minutes'],
-    audit: ['employee_id', 'end_on', 'format', 'start_on', 'statuses', 'tolerance_minutes'],
+    audit: [
+      'employee_id',
+      'employee_ids',
+      'end_on',
+      'format',
+      'start_on',
+      'statuses',
+      'tolerance_minutes',
+    ],
     list_edit_requests: ['employee_id', 'employee_ids'],
     create_edit_request: [
       'attendance_shift_id',
