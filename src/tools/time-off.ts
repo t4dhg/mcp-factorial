@@ -14,7 +14,7 @@ import * as z from 'zod';
 import { checkConfirmation, notDays } from './shared.js';
 import { idParam, inputArray } from '../schemas/shared.js';
 import { aboutTarget, forgetQuestion, whatItWas } from './targets.js';
-import { nothingNew, notShown, notUpdated, ofRead, requireChange } from './saved.js';
+import { noted, nothingNew, notShown, notUpdated, ofRead, requireChange } from './saved.js';
 import {
   inTime,
   dayIn,
@@ -807,14 +807,17 @@ export function registerTimeOffTool(server: McpServer) {
               }),
             ]);
             const there = found.filter(Boolean).join(' ');
-            const leave = await createLeave({
-              employee_id: args.employee_id,
-              leave_type_id: args.leave_type_id,
-              start_on: args.start_on,
-              finish_on: args.finish_on,
-              half_day: args.half_day,
-              description: args.description,
-            });
+            const leave = await noted(
+              createLeave({
+                employee_id: args.employee_id,
+                leave_type_id: args.leave_type_id,
+                start_on: args.start_on,
+                finish_on: args.finish_on,
+                half_day: args.half_day,
+                description: args.description,
+              }),
+              () => there
+            );
             const { employee_id, leave_type_id, start_on, finish_on, half_day, description } = args;
             // The type promises a record, and an answer can come without one
             if (!(leave as Leave | undefined)?.id) {

@@ -18,7 +18,7 @@ let named: ((ids: string[]) => Response) | undefined;
 /** The tasks of projects that a new one is compared with */
 let links: Json[];
 /** Whether a write is answered with an error of the server, and whether the task is gone after it */
-let refusesWrites: boolean;
+let refusesWrites: number | undefined;
 let vanishes: boolean;
 let client: Awaited<ReturnType<typeof connect>>;
 
@@ -27,7 +27,8 @@ beforeEach(async () => {
   writes = [];
   links = [];
   named = undefined;
-  refusesWrites = vanishes = false;
+  refusesWrites = undefined;
+  vanishes = false;
   task = { id: '9', name: 'Old', content: 'Before', due_on: '2026-03-02', status: 'todo' };
   saves = body => body;
   vi.stubEnv('FACTORIAL_API_KEY', 'test-key');
@@ -37,7 +38,7 @@ beforeEach(async () => {
     if (method !== 'GET') {
       const body = JSON.parse(init.body as string) as Json;
       writes.push({ method, path, body });
-      if (refusesWrites) return new Response('{}', { status: 500 });
+      if (refusesWrites) return new Response('{}', { status: refusesWrites });
       const { name, content, due_on, status } = { ...task, ...saves(body) } as Json;
       if (task) task = { id: '9', name, content, due_on, status };
       if (vanishes) task = undefined;
@@ -53,6 +54,7 @@ beforeEach(async () => {
     if (path === '/project_management/project_tasks')
       return Response.json({ data: links, meta: { has_next_page: false } });
     if (path === '/project_management/project_tasks/7') return Response.json(link);
+    if (path === '/project_management/project_tasks/8') return Response.json({}, { status: 403 });
     return Response.json({ data: [], meta: { has_next_page: false } });
   });
   client = await connect(registerProjectsTool);
@@ -283,6 +285,20 @@ describe('a changed task', () => {
     expect(writes).toHaveLength(1);
   });
 
+  it('is not given another ID when Factorial does not find what was just read', async () => {
+    refusesWrites = 404;
+    const { text, isError } = await call('update_task', { id: 7, name: 'New' });
+    expect(isError).toBe(true);
+    expect(text).toContain('was read just before, so the ID of the task is right');
+    expect(text).toContain('Do not look for another ID for the task.');
+    // The link was read, and what it points to was not
+    task = undefined;
+    clearCache();
+    expect((await call('update_task', { id: 7, name: 'New' })).text).toContain('is right');
+    // Not read before: the ID may be wrong
+    expect((await call('update_task', { id: 8, name: 'New' })).text).not.toContain('is right');
+  });
+
   it('is an error when Factorial changed nothing', async () => {
     saves = () => ({});
     const { text, isError } = await call('update_task', { id: 7, name: 'New' });
@@ -339,7 +355,7 @@ describe('a changed task', () => {
     const both = await call('update_task', { id: 7, name: 'Old', status: 'todo' });
     expect(both.text).toContain(doubt);
     expect(both.text).not.toContain('held these values before');
-    refusesWrites = true;
+    refusesWrites = 500;
     const unknown = await call('update_task', { id: 7, status: 'done' });
     expect(unknown.text).toMatch(/may have made this change.*Before: status "todo"\. A task/s);
     expect(unknown.text).toContain(doubt);
@@ -359,7 +375,7 @@ describe('a changed task', () => {
     expect(unseen.text).toContain('What it held before could not be read. A task');
     expect(unseen.text).toContain(doubt);
     writes = [];
-    refusesWrites = true;
+    refusesWrites = 500;
     expect((await call('update_task', { id: 7, status: 'done' })).text).toContain(doubt);
     refusesWrites = false;
     named = undefined;

@@ -140,6 +140,42 @@ describe('factorial_documents lists', () => {
     );
   });
 
+  it.each([
+    { action: 'list' },
+    { action: 'get_by_employee', employee_id: 1 },
+    { action: 'search', employee_name: 'Person' },
+  ])('$action does not take an empty list for a folder that is not there', async args => {
+    const said = 'There is no folder';
+    expect(await call({ ...args, folder_id: 77 })).toContain(`${said} 77 in the list.`);
+    // One that is there and empty, and one with documents
+    expect(await call({ ...args, folder_id: 9 })).toMatch(/Found 0 documents(?![^]*There is no)/);
+    expect(await call({ ...args, folder_id: 10 })).not.toContain(said);
+    // Not known to be missing when the folders have no ID, do not come or cannot be read
+    const real = globalThis.fetch;
+    const nothing = /Found 0 documents(?![^]*There is no)/;
+    const folders = (answer: () => Promise<Response>) => {
+      clearCache();
+      vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+        url.includes('/documents/folders') ? answer() : real(url, init)
+      );
+    };
+    folders(() => Promise.resolve(Response.json({ data: [{ uuid: '77' }], meta: {} })));
+    expect(await call({ ...args, folder_id: 77 })).toMatch(nothing);
+    folders(() => new Promise(() => undefined));
+    vi.useFakeTimers();
+    const pending = call({ ...args, folder_id: 77 });
+    await vi.advanceTimersByTimeAsync(5_001);
+    vi.useRealTimers();
+    expect(await pending).toMatch(nothing);
+    clearCache();
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+      url.includes('/documents/folders')
+        ? Promise.resolve(Response.json({}, { status: 403 }))
+        : real(url, init)
+    );
+    expect(await call({ ...args, folder_id: 77 })).toMatch(/Found 0 documents(?![^]*There is no)/);
+  });
+
   it('list_folders gives the folders of every page', async () => {
     const folders = range(1, 130).map(id => ({ id, name: `Folder ${id}`, parent_folder_id: null }));
     vi.stubGlobal('fetch', standInFetch({ '/documents/folders': folders }));

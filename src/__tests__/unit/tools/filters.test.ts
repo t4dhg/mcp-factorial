@@ -574,6 +574,38 @@ describe('filters applied here', () => {
     });
 
     it.each([
+      [{ active: false }, ', who is not active'],
+      [{ active: true, terminated_on: '2020-01-31' }, ', who left the company on 2020-01-31'],
+      [{ active: true }, ''],
+    ])('says in the sums who has gone: %j', async (more, said) => {
+      serve({
+        '/employees/employees': inventEmployees(2).map(one => ({ ...one, ...more })),
+        '/project_management/project_workers': [{ id: '11', project_id: '1', employee_id: '2' }],
+        [path]: records,
+      });
+      const sums = await text({});
+      expect(sums).toContain(`"Person 2" (employee 2${said}) on project 1`);
+      expect(sums).not.toContain('who has left');
+      clearCache();
+      const nameless = { full_name: null, first_name: null, last_name: null };
+      serve({
+        '/employees/employees': inventEmployees(2).map(one => ({ ...one, ...nameless, ...more })),
+        '/project_management/project_workers': [{ id: '11', project_id: '1', employee_id: '2' }],
+        [path]: records,
+      });
+      expect(await text({})).toContain(`- employee 2${said} on project 1`);
+      clearCache();
+      serve({
+        '/employees/employees': [],
+        '/project_management/project_workers': [{ id: '11', project_id: '1', employee_id: '2' }],
+        [path]: records,
+      });
+      expect(await text({})).toContain(
+        'The employees could not be read, so nothing here says who has left.\n- employee 2 on'
+      );
+    });
+
+    it.each([
       ['are refused', () => Promise.resolve(new Response('{}', { status: 403 }))],
       ['do not come', () => new Promise<Response>(() => undefined)],
     ])('still lists and adds up when the project workers and names %s', async (_, other) => {
@@ -588,6 +620,7 @@ describe('filters applied here', () => {
       vi.useRealTimers();
       expect(listedIds(answer)).toHaveLength(6);
       expect(answer).toContain('In all 6 records found');
+      expect(answer).not.toContain('nothing here says who has left');
       expect(answer).toContain('- project worker 11: ');
       expect(answer).toContain('The list of project workers could not be read');
       expect(answer).toContain('They are not known to be missing: list_workers gives the list');

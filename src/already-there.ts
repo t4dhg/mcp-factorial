@@ -172,7 +172,7 @@ async function described<T>(
     const one = sure.length === 1;
     parts.push(
       `There ${one ? `is already a ${what}` : `are already ${sure.length} ${what}s`} at that time: ` +
-        `${sure.map(line).join('; ')}. The ${which} one does not replace ${one ? 'it' : 'them'}.`
+        `${sure.map(line).join('; ')}. ${which === 'new' ? 'A new' : `The ${which}`} one does not replace ${one ? 'it' : 'them'}.`
     );
   }
   if (unsure.length > 0)
@@ -327,7 +327,7 @@ export async function requestAlreadyThere(
     `${clockTime(request.clock_in) ?? '?'}-${clockTime(request.clock_out) ?? '?'}`;
   return (
     `There ${one ? 'is already a request' : `are already ${found.length} requests`} about this, not decided yet: ` +
-    `${found.map(line).join('; ')}. The new one does not replace ${one ? 'it' : 'them'}.`
+    `${found.map(line).join('; ')}. A new one does not replace ${one ? 'it' : 'them'}.`
   );
 }
 

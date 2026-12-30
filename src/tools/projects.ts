@@ -37,6 +37,7 @@ import {
   getRecordedMinutes,
   listProjectTasks,
   getPeople,
+  goneWords,
   getTaskNames,
   type NamedTask,
   listProjectWorkers,
@@ -129,10 +130,12 @@ async function timeInAll(sums: WorkerTime[], workersUnread: boolean): Promise<st
   const lines = sums.map(one => {
     const { employee_id, project_id, project_worker_ids, records } = one;
     const worker = `project worker ${project_worker_ids.join(' and ')}`;
-    const name = displayName(people?.get(employee_id ?? ''));
+    const known = people?.get(employee_id ?? '');
+    const name = displayName(known);
+    const gone = goneWords(known) && `, who ${goneWords(known)}`;
     const person = name
-      ? `${quotedValue(name)} (employee ${employee_id})`
-      : `employee ${employee_id}`;
+      ? `${quotedValue(name)} (employee ${employee_id}${gone})`
+      : `employee ${employee_id}${gone}`;
     const who = employee_id
       ? `${person} on project ${project_id}, ${worker}`
       : `${worker}${workersUnread ? '' : ', whose project and person could not be found'}`;
@@ -141,7 +144,11 @@ async function timeInAll(sums: WorkerTime[], workersUnread: boolean): Promise<st
   const unread = workersUnread
     ? 'The list of project workers could not be read, so nothing here says which project and person each of them is. They are not known to be missing: list_workers gives the list, or the reason.\n'
     : '';
-  return `In all ${total} records found, not only those on this page: ${said({ minutes: sum('minutes'), without: sum('without') })}.\n${unread}${lines.join('\n')}\n\n`;
+  const unnamed =
+    people?.size || !sums.some(({ employee_id }) => employee_id)
+      ? ''
+      : 'The employees could not be read, so nothing here says who has left.\n';
+  return `In all ${total} records found, not only those on this page: ${said({ minutes: sum('minutes'), without: sum('without') })}.\n${unread}${unnamed}${lines.join('\n')}\n\n`;
 }
 
 export function registerProjectsTool(server: McpServer) {
@@ -304,12 +311,15 @@ export function registerProjectsTool(server: McpServer) {
               getProject(id, { fresh: true }),
               async replaced => {
                 const record = others
-                  ? await updateProject(id, {
-                      name,
-                      description,
-                      start_date: starts_on,
-                      due_date: ends_on,
-                    })
+                  ? await noted(
+                      updateProject(id, {
+                        name,
+                        description,
+                        start_date: starts_on,
+                        due_date: ends_on,
+                      }),
+                      () => status && `The change of the status was not sent. ${replaced}`
+                    )
                   : undefined;
                 saved = record;
                 if (status === undefined) return record;
@@ -368,11 +378,18 @@ export function registerProjectsTool(server: McpServer) {
               };
             });
             const unread = rows.some(row => row.assignees?.some(one => 'access_id' in one));
-            const whom = unread
-              ? '\n\nAn assignee with an access_id could not be found among the employees. That ID is not an employee ID.'
-              : '';
+            const whom = !unread
+              ? ''
+              : people.size === 0
+                ? '\n\nThe employees could not be read, so an assignee is given by the access_id only. That ID is not an employee ID.'
+                : '\n\nAn assignee with an access_id could not be found among the employees. That ID is not an employee ID.';
+            const unknown = result.data.filter(task => !named.has(String(task?.task_id))).length;
+            const missing =
+              unknown > 0
+                ? `\n\nWhat Factorial holds about ${unknown} of these tasks could not be read, so their name, status, due_on and assignees are not known: null there does not mean that there is none.`
+                : '';
             return textResponse(
-              `Found ${result.data.length} tasks${narrowedBy({ project_id: args.project_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows)}${rows.some(row => row.status) ? `\n\n${STATUS_AS_SHOWN}` : ''}${whom}`
+              `Found ${result.data.length} tasks${narrowedBy({ project_id: args.project_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(rows)}${rows.some(row => row.status) ? `\n\n${STATUS_AS_SHOWN}` : ''}${whom}${missing}`
             );
           }
 

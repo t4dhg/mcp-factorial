@@ -450,6 +450,8 @@ export async function terminateEmployee(
           { doubt: unlessTerminated(id, terminatedOn) }
         );
       } finally {
+        // A last day can end the contract too
+        cache.invalidatePrefix('contracts');
         cache.invalidate(`employee:${id}`);
         cache.invalidatePrefix('employees');
       }

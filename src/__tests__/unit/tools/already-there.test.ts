@@ -124,7 +124,7 @@ it.each([
   records[SHIFTS].push(existing);
   const preview = await createShift();
   expect(preview).toContain(
-    `There is already a shift at that time: shift 5, ${line}. The new one does not replace it.`
+    `There is already a shift at that time: shift 5, ${line}. A new one does not replace it.`
   );
   expect(await createShift({ confirmation_token: tokenIn(preview) })).toMatch(
     /^Shift created .*\n\nThere is already a shift at that time: shift 5/
@@ -176,7 +176,7 @@ it('names the leaves that share a day with a new one', async () => {
     'Leave created for "Person 2" (employee 2). There are already 2 leaves at that time: ' +
       'leave 1, 2026-02-20 to 2026-03-03, approved; ' +
       'leave 2, 2026-03-05, half a day (end_of_day), pending. ' +
-      'The new one does not replace them.'
+      'A new one does not replace them.'
   );
 });
 
@@ -1241,4 +1241,17 @@ describe('a change that is not found, of a record that was just read', () => {
     expect(text).toContain('so the ID of the shift is right');
     expect(text).not.toContain('may not exist');
   });
+});
+
+it('names the leave that was there when nobody knows what became of the new one', async () => {
+  records[LEAVES] = [leave('5', '2026-03-03', '2026-03-05')];
+  const real = globalThis.fetch;
+  vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+    init?.method === 'POST'
+      ? Promise.resolve(Response.json({}, { status: 500 }))
+      : real(input, init)
+  );
+  expect(await createLeave()).toMatch(
+    /may have made this change all the same.* There is already a leave at that time: leave 5,/
+  );
 });

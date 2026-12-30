@@ -414,6 +414,27 @@ it('says it for a project whose status was refused after the other changes', asy
   expect(text).toMatch(/what was saved\. Before: name "Old"; status "active"\.$/);
 });
 
+it.each([
+  [{ status: 'closed' }, true],
+  [{}, false],
+])(
+  'says that the status was not sent after a change nobody knows about: %j',
+  async (more, said) => {
+    const path = '/project_management/projects/5';
+    records[path] = { id: '5', name: 'Old', status: 'active' };
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', async (address: string, init: RequestInit = {}) =>
+      (init.method ?? 'GET') === 'GET' ? real(address, init) : Response.json({}, { status: 500 })
+    );
+    const client = await connect(registerProjectsTool);
+    const change = { action: 'update', id: 5, name: 'New', ...more };
+    const text = await callText(client, 'factorial_projects', change);
+    expect(text).toContain('Factorial may have made this change all the same');
+    expect(text.includes('The change of the status was not sent.')).toBe(said);
+    expect(text.match(/Before: name "Old"/g)).toHaveLength(1);
+  }
+);
+
 it('does not blame the ID when a record that was just read is not found by its change', async () => {
   const path = '/project_management/time_records/5';
   records[path] = { id: '5', project_worker_id: '7', imputed_minutes: 45 };

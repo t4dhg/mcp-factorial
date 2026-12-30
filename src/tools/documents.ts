@@ -8,6 +8,7 @@ import { basename, isAbsolute, resolve } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import {
   dayAdded,
+  inTime,
   MISLEADING_CHARACTERS,
   resolveOutputDir,
   validateId,
@@ -103,6 +104,18 @@ function deletedNote(saved: DownloadedDocument[]): string {
     );
   return deleted.length > 0
     ? `\n\nDeleted in Factorial, so perhaps replaced or wrong:\n${deleted.join('\n')}`
+    : '';
+}
+
+/** Longest wait for what only helps the reader */
+const EXTRA_READ_MS = 5_000;
+
+/** Under an empty list: a folder that is not there reads like an empty one */
+async function unknownFolder(id: Id | undefined): Promise<string> {
+  const read = async () => withField(await listFolders(), 'id');
+  const folders = id === undefined ? [] : await inTime(read(), EXTRA_READ_MS).catch(() => []);
+  return folders.length > 0 && !folders.some(folder => String(folder.id) === String(id))
+    ? `\n\nThere is no folder ${id} in the list.`
     : '';
 }
 
@@ -219,7 +232,7 @@ export function registerDocumentsTool(server: McpServer) {
               ...(d.deleted_at && { deleted_at: d.deleted_at }),
             }));
             return textResponse(
-              `Found ${result.data.length} documents${narrowedBy({ folder_id: args.folder_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary, { of: result.data, fields: ['deleted_at'] })}${result.data.length === 0 ? await getUnknownIdNote(args.employee_id) : ''}`
+              `Found ${result.data.length} documents${narrowedBy({ folder_id: args.folder_id, employee_id: args.employee_id })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary, { of: result.data, fields: ['deleted_at'] })}${result.data.length === 0 ? (await getUnknownIdNote(args.employee_id)) + (await unknownFolder(args.folder_id)) : ''}`
             );
           }
 
@@ -266,7 +279,7 @@ export function registerDocumentsTool(server: McpServer) {
               ...(d.deleted_at && { deleted_at: d.deleted_at }),
             }));
             return textResponse(
-              `Found ${result.data.length} documents for employee ${args.employee_id}${inFolder(args.folder_id)} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary, { of: result.data, fields: ['deleted_at'] })}${result.data.length === 0 ? await getUnknownIdNote(args.employee_id) : ''}`
+              `Found ${result.data.length} documents for employee ${args.employee_id}${inFolder(args.folder_id)} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary, { of: result.data, fields: ['deleted_at'] })}${result.data.length === 0 ? (await getUnknownIdNote(args.employee_id)) + (await unknownFolder(args.folder_id)) : ''}`
             );
           }
 
@@ -309,7 +322,7 @@ export function registerDocumentsTool(server: McpServer) {
             // Two people can share a name: say how many were looked at.
             const people = `${employees.length} ${employees.length === 1 ? 'employee matches' : 'employees match'} "${args.employee_name}".`;
             return textResponse(
-              `${people} Found ${result.data.length} documents${inFolder(folder)}${narrowedBy({ document_pattern: args.document_pattern })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary, { of: shown, fields: ['deleted_at', 'employee_active'] })}`
+              `${people} Found ${result.data.length} documents${inFolder(folder)}${narrowedBy({ document_pattern: args.document_pattern })} (${formatPaginationInfo(result.meta)}):\n\n${asJson(summary, { of: shown, fields: ['deleted_at', 'employee_active'] })}${result.data.length === 0 ? await unknownFolder(folder) : ''}`
             );
           }
 

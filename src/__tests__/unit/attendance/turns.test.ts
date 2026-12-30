@@ -275,7 +275,7 @@ describe('a record that is already there', () => {
 
     const said =
       `There is already a request about this, not decided yet: request 90, create_shift on ${DAY} 09:00-?. ` +
-      'The new one does not replace it.';
+      'A new one does not replace it.';
     const old = await ask({ ...request, confirmation_token: token });
     expect(old).toContain('The plan changed');
     expect(old).toContain(said);
@@ -323,7 +323,7 @@ describe('a record that is already there', () => {
     expect(await ask(request)).toContain(
       'There are already 2 requests about this, not decided yet: ' +
         `request 1, new kind on ${DAY} 08:00-?; request 2, create_shift on ${DAY} ?-18:30. ` +
-        'The new one does not replace them.'
+        'A new one does not replace them.'
     );
     expect(await ask({ action: 'list_edit_requests' })).toContain('new kind');
     const update = { request_type: 'update_shift', attendance_shift_id: 7 };

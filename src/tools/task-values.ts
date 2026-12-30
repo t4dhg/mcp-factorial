@@ -12,6 +12,7 @@ import { plainLine, type Id } from '../utils.js';
 import {
   createdResponse,
   noted,
+  ofRead,
   readBefore,
   replacedBy,
   SAME_BEFORE,
@@ -132,14 +133,18 @@ export async function changeTask(
   given: Asked,
   write: () => Promise<ProjectTask>
 ): Promise<ToolResult> {
+  let seen: ProjectTask | undefined;
   const before = await readBefore(
     getProjectTask(id).then(async task => {
+      seen = task;
       const held = await getTaskValues(task);
       if (!held) throw new Error('The task could not be read');
       return { ...task, ...held };
     })
   );
-  const answer = await noted(write(), () => heldBefore(before, given));
+  const answer = await noted(ofRead('Task', before ?? seen, write()), () =>
+    heldBefore(before, given)
+  );
   const { held, record, asked, others } = await confirm(answer, given);
   const note = [others, heldBefore(before, given, record)].filter(Boolean).join(' ');
   if (!held) return textResponse(formatJson(answer, `Task update sent. ${NOT_READ} ${note}`));

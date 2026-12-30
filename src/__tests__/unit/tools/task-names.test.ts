@@ -110,13 +110,33 @@ describe('the name of a task of a project', () => {
     const text = await projects({ action: 'list_tasks' });
     expect(assigned(text)[1]).toEqual([null, []]);
     expect(text).not.toContain('access_id');
+    // One employee that can be read is enough to miss another one
+    company['/employees/employees'] = company['/employees/employees'].slice(0, 1);
+    company[TASKS][0].assignee_ids = ['999'];
+    clearCache();
+    expect(await projects({ action: 'list_tasks' })).toContain('could not be found among the emp');
   });
 
   it('gives the tasks when nobody can be read', async () => {
     company[TASKS] = [{ id: '21', name: 'Dig', due_on: null, assignee_ids: ['51'] }];
     const text = await projects({ action: 'list_tasks' });
     expect(assigned(text)[0]).toEqual([null, [{ access_id: '51', name: null }]]);
-    expect(text).toContain('could not be found among the employees');
+    expect(text).toContain(
+      'The employees could not be read, so an assignee is given by the access_id'
+    );
+    expect(text).not.toContain('could not be found among');
+  });
+
+  it('says of how many tasks nothing could be read', async () => {
+    company['/project_management/project_tasks'].splice(3, 1);
+    const said = 'of these tasks could not be read, so their name, status, due_on and assignees';
+    expect(await projects({ action: 'list_tasks' })).toContain(`holds about 1 ${said}`);
+    company[TASKS].push({ id: '99', name: '' });
+    clearCache();
+    expect(await projects({ action: 'list_tasks' })).not.toContain(said);
+    company[TASKS] = [];
+    clearCache();
+    expect(await projects({ action: 'list_tasks' })).toContain(`holds about 4 ${said}`);
   });
 
   it('comes with the status, which is null when it is not known', async () => {

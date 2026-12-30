@@ -51,6 +51,12 @@ What may need a change in how you use the server. Each point is described furthe
 - The preview of `log_days` names the bank holidays among the days to write.
 - `create_edit_request` says when the shift that it asks for ends before it starts, as `create` and `update` do.
 - A leave whose dates came with a time stopped the audit, the gaps and the bulk entry of hours, with an error about a date.
+- `list_tasks` says when what Factorial holds about a task could not be read, so that an empty `due_on` or `assignees` is not taken for none, and does not say that an assignee is no employee when the employees could not be read.
+- A list of documents that is empty says when the folder that was asked for is not there.
+- The sums of `list_time` say who is not active or has left, or that the employees could not be read.
+- A new leave whose outcome is not known names the leave that was there before, so that it is not taken for the new one.
+- The contracts are read again after a last day was set for somebody.
+- A change of a project whose outcome is not known says that its status was not sent, and a change of a task that Factorial answers with 404 says that the ID of the task is right.
 - `list_edit_requests` in `factorial_attendance` says which shift a request is about. Two requests to delete a shift looked the same.
 - `clock_out` at this moment says when it closed a shift that began a day or more ago, and when the answer shows no end of the shift. It said only that the clock-out was recorded.
 - `create` and `update` in `factorial_attendance` say when a shift ends before it starts: on the next day, with its length, or, when a time was given with its day, that the times should be checked. They also name an approved leave on the day of the shift, as a `clock_in` with `date` and `time` does.

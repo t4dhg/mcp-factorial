@@ -11,6 +11,7 @@ vi.stubEnv('FACTORIAL_API_KEY', 'test-api-key');
 const {
   createEmployee,
   updateEmployee,
+  listContracts,
   terminateEmployee,
   createTeam,
   updateTeam,
@@ -154,6 +155,24 @@ describe('Write Operations', () => {
 
       expect(mockFetch).toHaveBeenCalledOnce();
       expect(result.terminated_on).toBe('2025-01-31');
+    });
+
+    it('reads the contracts again after a last day was set', async () => {
+      const answer = (data: unknown) =>
+        Promise.resolve(Response.json({ data, meta: { has_next_page: false } }));
+      let contracts = 0;
+      mockFetch.mockImplementation((url: string) => {
+        if (!url.includes('contract-versions'))
+          return answer({ id: '1', terminated_on: '2025-01-31' });
+        contracts++;
+        return answer([]);
+      });
+      await listContracts(1);
+      await listContracts(1);
+      expect(contracts).toBe(1);
+      await terminateEmployee(1, '2025-01-31', 'Resigned');
+      await listContracts(1);
+      expect(contracts).toBe(2);
     });
   });
 
