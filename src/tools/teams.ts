@@ -31,9 +31,9 @@ async function peopleOf(team: Team): Promise<string> {
   const [members, leads] = [team.employee_ids, team.lead_ids].map(ids =>
     Array.isArray(ids) ? ids.map(String) : undefined
   );
-  const unsent = members
-    ? ''
-    : '\n\nFactorial sent no members for this team, so who is in it is not known.';
+  const unsent =
+    (members ? '' : '\n\nFactorial sent no members for this team, so who is in it is not known.') +
+    (leads ? '' : '\n\nFactorial sent no leads for this team, so who leads it is not known.');
   const ids = [...new Set([...(members ?? []), ...(leads ?? [])])];
   if (ids.length === 0) return unsent;
   const people = await getPeople();

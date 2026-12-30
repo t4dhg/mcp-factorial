@@ -44,6 +44,8 @@ const answerOnly = (answered: RegExp) => {
       { id: '1', name: 'Team 1', description: null, lead_ids: [], employee_ids: ['2'] },
     ],
     '/timeoff/leaves': [leave],
+    '/timeoff/allowance_stats': [],
+    '/timeoff/allowances': [],
   });
   vi.stubGlobal('fetch', (...args: Parameters<typeof fetch>) =>
     answered.test(String(args[0])) ? answer(...args) : new Promise(() => {})
@@ -104,6 +106,23 @@ describe('a prompt while Factorial does not answer', () => {
     );
     expect(came).toContain('(1 of 1;');
     expect(seconds).toBeLessThan(50);
+  });
+
+  it('time_off_report says that the leaves are missing', async () => {
+    answerOnly(/\/employees\/employees|\/timeoff\/allowance/);
+    const { came, seconds } = await ask('time_off_report', { employee_id: '2' });
+    expect(came).toContain(
+      'The leaves could not be read, so say that they are missing, and not that there are none: Factorial took too long to give the leaves.'
+    );
+    expect(came).not.toContain('0 of 0');
+    expect(came).not.toContain('The balances could not be read');
+    expect(seconds).toBeLessThan(22);
+
+    // With neither of them there is nothing to report
+    answerOnly(/\/employees\/employees/);
+    expect((await ask('time_off_report', { employee_id: '2' })).came).toMatch(
+      /^Error: .*Factorial took too long to give the leaves\./
+    );
   });
 
   it.each([

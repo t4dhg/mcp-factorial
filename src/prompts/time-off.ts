@@ -35,13 +35,18 @@ export function registerTimeOffPrompts(server: McpServer) {
       const [employee, balances, all] = await Promise.all([
         inTime(getEmployee(id), PROMPT_WAIT_MS, 'the employee'),
         inTime(listAllowanceBalances([id]), PROMPT_WAIT_MS).catch(getUserMessage),
-        inTime(listLeavesInRange([id]), PROMPT_WAIT_MS, 'the leaves'),
+        inTime(listLeavesInRange([id]), PROMPT_WAIT_MS, 'the leaves').catch((e: unknown) => ({
+          e,
+        })),
       ]);
-      const leaves = all
+      const missing = 'e' in all ? getUserMessage(all.e) : undefined;
+      // With neither of them read there is nothing to report
+      if ('e' in all && typeof balances === 'string') throw all.e;
+      const leaves = ('e' in all ? [] : all)
         .filter(leave => leave.employee_id === String(id) && leave.deleted_at === null)
         .sort((a, b) => b.start_on.localeCompare(a.start_on));
       const latest = leaves.slice(0, LEAVES_IN_REPORT);
-      const typeNames = await getLeaveTypeNames(latest);
+      const typeNames = latest.length > 0 ? await getLeaveTypeNames(latest) : [];
       const shown = latest.map((leave, i) => ({ ...leave, leave_type_name: typeNames[i] }));
 
       return {
@@ -57,7 +62,9 @@ export function registerTimeOffPrompts(server: McpServer) {
                   : balances.length === 0
                     ? 'Factorial gives no balance of this person, which is not a balance of 0.\n\n'
                     : `Balances today. ${[whoseBalance(employee), balanceNote(balances)].filter(Boolean).join(' ')}\n${asJson(balances)}\n\n`) +
-                `Leaves, latest start first (${shown.length} of ${leaves.length}; approved is null while a leave is pending, leave_type_name when there is no type or it could not be read, finish_on while a leave has no end):\n${asJson(shown)}`,
+                (missing !== undefined
+                  ? `The leaves could not be read, so say that they are missing, and not that there are none: ${plainLine(missing)}`
+                  : `Leaves, latest start first (${shown.length} of ${leaves.length}; approved is null while a leave is pending, leave_type_name when there is no type or it could not be read, finish_on while a leave has no end):\n${asJson(shown)}`),
             },
           },
         ],

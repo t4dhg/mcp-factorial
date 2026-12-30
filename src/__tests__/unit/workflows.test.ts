@@ -71,7 +71,7 @@ describe('a release', () => {
     const checks = commands(text('ci.yml'));
     const before = commands(release);
     expect(before.pop()).toBe('npm stage publish --access public');
-    expect(checks).toContain('npm run lint');
+    expect(checks).toEqual(expect.arrayContaining(['npm run lint', 'npm run audit']));
     expect(checks.length).toBeGreaterThanOrEqual(11);
     expect(before).toEqual(expect.arrayContaining(checks));
   });

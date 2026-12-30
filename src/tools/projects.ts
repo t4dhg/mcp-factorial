@@ -162,7 +162,7 @@ export function registerProjectsTool(server: McpServer) {
           .describe('Employee ID. list_workers, list_time: only that person'),
         project_worker_id: idParam.optional().describe('Project worker ID'),
         name: z.string().optional().describe('Name'),
-        description: z.string().optional().describe('Description'),
+        description: z.string().optional().describe('Description. Not saved by create_time'),
         status: z
           .string()
           .optional()
@@ -184,11 +184,8 @@ export function registerProjectsTool(server: McpServer) {
         attendance_shift_id: idParam
           .optional()
           .describe('Shift whose time create_time records on the project'),
-        minutes: z
-          .number()
-          .optional()
-          .describe('Minutes. Not saved: Factorial takes the time from the shift'),
-        date: z.string().optional().describe('Date (YYYY-MM-DD)'),
+        minutes: z.number().optional().describe('create_time does not save it'),
+        date: z.string().optional().describe('YYYY-MM-DD. create_time does not save it'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
         confirm: z.boolean().optional().describe('Confirm delete'),

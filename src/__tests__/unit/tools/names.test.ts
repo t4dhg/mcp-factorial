@@ -203,6 +203,18 @@ describe('a team', () => {
     expect(requests.map(({ path }) => path)).toEqual(['/teams/teams/2']);
   });
 
+  it('says that the leads are not known when Factorial sent none', async () => {
+    const unknown = 'Factorial sent no leads for this team, so who leads it is not known.';
+    records['/teams/teams'] = [
+      { id: '1', name: 'Crew', employee_ids: ['1'] },
+      { id: '2', name: 'New', employee_ids: ['1'], lead_ids: [] },
+    ];
+    const text = await team(1);
+    expect(text).toContain(unknown);
+    expect(rowsOf(text)).toEqual([{ id: '1', name: 'Person 1' }]);
+    expect(await team(2)).not.toContain('no leads');
+  });
+
   it('says who is a member only when Factorial sent the members', async () => {
     records['/teams/teams'] = [{ id: '1', name: 'Crew', lead_ids: ['1'] }];
     const text = await team(1);

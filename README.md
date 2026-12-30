@@ -421,7 +421,7 @@ FACTORIAL_OAUTH_REFRESH_TOKEN=your-refresh-token
 
 - Onboard new employees with full data entry
 - Manage job postings and recruiting pipeline
-- Track candidate applications through hiring stages
+- List candidates and their applications, and the hiring stages
 - Generate org structure analysis
 - Manage training programs and enrollments
 
