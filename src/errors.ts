@@ -167,6 +167,8 @@ export class AuthorizationError extends HttpError {
     const reason = apiMessage
       ? `Factorial said: ${quote(apiMessage)}.`
       : 'It returned no explanation.';
+    // An answer can need several reads, and the others may be allowed
+    const what = reading ? `It was the read of ${endpoint}. ` : '';
     const causes = [
       ...(credential === 'user'
         ? [
@@ -182,7 +184,7 @@ export class AuthorizationError extends HttpError {
     super(
       403,
       endpoint,
-      `Factorial refused this request (HTTP 403). ${reason} Common causes: ${causes.join('; ')}.`,
+      `Factorial refused this request (HTTP 403). ${what}${reason} Common causes: ${causes.join('; ')}.`,
       {
         isRetryable: false,
         context,

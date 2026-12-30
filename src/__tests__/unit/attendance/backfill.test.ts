@@ -120,7 +120,9 @@ describe('gatherFacts', () => {
         ? { ok: false, status: 403, text: async () => 'Forbidden', json: async () => ({}) }
         : { ok: true, status: 200, json: async () => ({ data: [] }) }
     );
-    await expect(gatherFacts(7, '2025-02-03', '2025-02-03')).rejects.toThrow(AuthorizationError);
+    const plan = gatherFacts(7, '2025-02-03', '2025-02-03');
+    await expect(plan).rejects.toThrow(AuthorizationError);
+    await expect(plan).rejects.toThrow(`It was the read of ${refused}`);
   });
 });
 

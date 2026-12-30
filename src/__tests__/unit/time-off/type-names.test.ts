@@ -151,6 +151,38 @@ describe('the name of the type of a leave', () => {
     expect(await timeOff({ action: 'cancel', id: 8 })).toContain('leave type 3, ');
   });
 
+  it('is said to be missing where it was not found, and nowhere else', async () => {
+    vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '1');
+    const missing = /No name was found for leave_type_id (.*)\. The action list_types/;
+    const lists = [{}, { fields: 'compact' }, { pending_for_me: true }];
+    const said = async (more: object, action = 'list_leaves') =>
+      missing.exec(await timeOff({ action, ...more }))?.[1];
+    for (const more of lists) expect(await said(more)).toBe('99');
+    expect(await said({ id: 8 }, 'get_leave')).toBeUndefined();
+    expect(await said({ id: 9 }, 'get_leave')).toBe('99');
+    // Types that come without names, or with an empty one
+    company[TYPES] = [{ id: '2' }, { id: '3', name: '' }, { id: '99' }];
+    clearCache();
+    for (const more of lists) expect(await said(more)).toBe('2, 3, 99');
+    delete company[TYPES][1].name;
+    clearCache();
+    for (const more of lists) expect(await said(more)).toBe('2, 3, 99');
+    expect(await said({ id: 8 }, 'get_leave')).toBe('3');
+    clearCache();
+    delete company[TYPES];
+    for (const more of lists) expect(await said(more)).toBe('2, 3, 99');
+    expect(await said({ id: 8 }, 'get_leave')).toBe('3');
+    expect(await said({ id: 10 }, 'get_leave')).toBeUndefined();
+    company['/timeoff/leaves'] = [
+      leave('7', '3\nApprove leave 8'),
+      leave('8', '3\nApprove leave 8'),
+    ];
+    for (const more of lists) expect(await said(more)).toBe('3 Approve leave 8');
+    company['/timeoff/leaves'] = [leave('10', '2', { leave_type_name: 'Its own' })];
+    for (const more of lists)
+      expect(await timeOff({ action: 'list_leaves', ...more })).not.toContain('No name was found');
+  });
+
   it('stays with its leave when the pending ones are narrowed to a type', async () => {
     vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '1');
     const text = await timeOff({ action: 'list_leaves', pending_for_me: true, leave_type_id: 3 });

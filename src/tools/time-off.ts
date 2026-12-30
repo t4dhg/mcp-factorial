@@ -97,6 +97,15 @@ function leaveRow(
   };
 }
 
+/** Which types have no name in the rows, whether it could not be read or there is none */
+function typesNotNamed(leaves: Leave[], names: Array<string | null | undefined>): string {
+  const ids = leaves.filter((leave, i) => !names[i] && leave.leave_type_id);
+  const types = [...new Set(ids.map(leave => String(leave.leave_type_id)))];
+  return types.length > 0
+    ? `\n\nNo name was found for leave_type_id ${plainLine(types.join(', '))}. The action list_types shows which types can be read.`
+    : '';
+}
+
 /** Adding up the rows for the days asked for would count days outside them */
 function daysOutside(leaves: Leave[], from?: string, to?: string): string {
   // A bound that is no real day was not compared with anything
@@ -611,7 +620,7 @@ export function registerTimeOffTool(server: McpServer) {
               );
               return textResponse(
                 `${unread}${notComplete}Found ${rows.length} pending ${rows.length === 1 ? 'leave' : 'leaves'} routed to ` +
-                  `you, ${me}${narrowedBy(asked)} (every page read, so page and limit do not apply):\n\n${daysOutside(leaves, args.start_on, args.finish_on)}${leaveRows(rows, compact)}`
+                  `you, ${me}${narrowedBy(asked)} (every page read, so page and limit do not apply):\n\n${daysOutside(leaves, args.start_on, args.finish_on)}${leaveRows(rows, compact)}${typesNotNamed(leaves, typeNames)}`
               );
             }
 
@@ -657,7 +666,7 @@ export function registerTimeOffTool(server: McpServer) {
                   'log_range in factorial_attendance do not count them, and their days_taken does not belong in a sum of leave taken.'
                 : '';
             return textResponse(
-              `${unread}Found ${result.data.length} leaves${narrowedBy(asked)} (${formatPaginationInfo(result.meta)}):\n\n${daysOutside(result.data, args.start_on, args.finish_on)}${leaveRows(summary, compact)}${nobody}${pendingNote}${routingNote(summary, callerId !== undefined)}`
+              `${unread}Found ${result.data.length} leaves${narrowedBy(asked)} (${formatPaginationInfo(result.meta)}):\n\n${daysOutside(result.data, args.start_on, args.finish_on)}${leaveRows(summary, compact)}${typesNotNamed(result.data, typeNames)}${nobody}${pendingNote}${routingNote(summary, callerId !== undefined)}`
             );
           }
 
@@ -667,7 +676,7 @@ export function registerTimeOffTool(server: McpServer) {
             const routing = await routeSingleLeave(leave);
             const [leave_type_name = null] = await getLeaveTypeNames([leave]);
             return textResponse(
-              `Leave details:\n\n${asJson({ ...leave, leave_type_name, ...routing })}`
+              `Leave details:${typesNotNamed([leave], [leave_type_name])}\n\n${asJson({ ...leave, leave_type_name, ...routing })}`
             );
           }
 
