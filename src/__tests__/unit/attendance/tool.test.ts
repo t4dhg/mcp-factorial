@@ -1677,6 +1677,37 @@ describe('create_edit_request and list_edit_requests', () => {
     expect(text).toContain('pending');
   });
 
+  it('says which shift each request is about', async () => {
+    const request = (id: string, request_type: string, more = {}) => ({
+      id,
+      request_type,
+      employee_id: '2',
+      date: null,
+      clock_in: null,
+      clock_out: null,
+      approved: null,
+      workable: null,
+      reason: 'Wrong',
+      ...more,
+    });
+    mockFetch.mockImplementation(async () =>
+      jsonResponse({
+        data: [
+          request('6', 'delete_shift', { attendance_shift_id: '501' }),
+          request('7', 'delete_shift', { attendance_shift_id: '502' }),
+          request('8', 'update_shift'),
+          request('9', 'create_shift'),
+        ],
+      })
+    );
+    const text = (await call({ action: 'list_edit_requests', employee_id: 2 })).content[0].text;
+    expect(text).toContain('(request, employee, day, what, shift, state, hours, reason)');
+    expect(text).toMatch(/ 6 {2}employee 2 .*delete_shift shift 501 pending/);
+    expect(text).toMatch(/ 7 {2}employee 2 .*delete_shift shift 502 pending/);
+    expect(text).toMatch(/ 8 {2}employee 2 .*update_shift shift not said pending/);
+    expect(text).toMatch(/ 9 {2}employee 2 .*create_shift - pending/);
+  });
+
   it('uses the plural for more than one edit timesheet request', async () => {
     mockFetch.mockImplementation(async (input: string) => {
       const path = new URL(input).pathname;

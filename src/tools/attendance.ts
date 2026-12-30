@@ -25,6 +25,9 @@ import {
   notSent,
 } from '../tool-utils.js';
 import {
+  closedLongAgo,
+  overMidnight,
+  leaveOnDay,
   openAlready,
   openToClose,
   requestAlreadyThere,
@@ -58,10 +61,11 @@ import {
   UpdateShiftInputSchema,
   CreateEditTimesheetRequestInputSchema,
   type Shift,
+  type EditTimesheetRequest,
 } from '../schemas.js';
 import { isCalendarDate, plainLine, quotedValue, toId, type Id, validateId } from '../utils.js';
 import { employmentNote } from '../attendance/employment.js';
-import { clockOf } from '../attendance/zone.js';
+import { clockOf, type LocalClock } from '../attendance/zone.js';
 import {
   declaredMoment,
   enumerateDates,
@@ -303,6 +307,12 @@ function whoseRecords(ids: Id[] | undefined, configured: Id | undefined): string
 
 /** What a line about an edit request is made of, so that a renamed field is not read as an empty one */
 const REQUEST_FIELDS = ['approved', 'date', 'clock_in', 'clock_out', 'workable', 'reason'];
+
+/** Which shift a request is about: two requests to delete one look the same without it */
+function shiftOfRequest(request: EditTimesheetRequest): string {
+  if (request.attendance_shift_id) return `shift ${request.attendance_shift_id}`;
+  return request.request_type === 'create_shift' ? '-' : 'shift not said';
+}
 
 /** Factorial sends null while nobody has decided. Without the field, nobody knows whether somebody has */
 function stateOfRequest({ approved }: { approved?: boolean | null }): string {
@@ -638,14 +648,17 @@ export function registerAttendanceTool(server: McpServer) {
             if (refused) return textResponse(refused);
             // The day that it counts for can be another one
             const [first, last] = [args.date, input.reference_date ?? args.date].sort();
-            const [there, clock, employment] = await Promise.all([
+            const [there, onLeave, clock, employment] = await Promise.all([
               shiftAlreadyThere({ ...input, date: args.date }),
+              leaveOnDay(employeeId, args.date),
               clockOf(employeeId, arrived),
               employmentNote(employeeId, first, last, { fresh: true }),
             ]);
             const note = [
               notWorkedYet(clock, arrived, { ...input, date: args.date }),
               employment,
+              onLeave,
+              overMidnight(args.date, input),
               there,
             ]
               .map(text => text && `\n\n${text}`)
@@ -695,13 +708,20 @@ export function registerAttendanceTool(server: McpServer) {
             };
             // The day that it counts for can be another one
             const [first, last] = [then.date, input.reference_date ?? then.date].sort();
-            const [there, clock, employment] = await Promise.all([
+            const [there, onLeave, clock, employment] = await Promise.all([
               moved && shiftAlreadyThere(then, args.id),
+              moved && leaveOnDay(employeeId, then.date),
               moved && clockOf(employeeId, arrived),
               (moved ?? input.reference_date) &&
                 employmentNote(employeeId, first, last, { fresh: true }),
             ]);
-            const ahead = [clock && notWorkedYet(clock, arrived, then), employment, there]
+            const ahead = [
+              clock && notWorkedYet(clock, arrived, then),
+              employment,
+              onLeave,
+              (clock_in ?? clock_out) && overMidnight(then.date, then),
+              there,
+            ]
               .map(text => text && `\n\n${text}`)
               .join('');
             const counted = existing.reference_date ?? existing.date;
@@ -868,6 +888,11 @@ export function registerAttendanceTool(server: McpServer) {
             const isNow = closing
               ? shiftRecord(closing)
               : 'not known, because the shift could not be read. A detail given now replaces what it holds';
+            // Read beside the shifts, and it never fails
+            const leaveThen =
+              args.action === 'clock_in' && declaredDate !== undefined
+                ? leaveOnDay(employeeId, declaredDate)
+                : '';
             const there =
               args.action === 'clock_in' && declaredDate !== undefined
                 ? await shiftAlreadyThere({
@@ -900,17 +925,20 @@ export function registerAttendanceTool(server: McpServer) {
                 : '';
             // The clock at the person's location, which is the one Factorial shows
             let moment = `${args.date} ${args.time}`;
+            let clockThere: LocalClock | undefined;
             // A shift that ends after midnight is one of the day on which it began
             let day = openShift?.date ?? args.date;
             if (!declared) {
               const clock = await clockOf(employeeId, now);
               moment = `${clock.today} ${clock.time} in ${clock.zone}`;
               day = clock.today;
+              clockThere = clock;
             }
             // Not for one's own clocking now, which waits for as little as possible
             const employment =
               day && !isOwnNow ? await employmentNote(employeeId, day, day, { fresh: true }) : '';
-            const note = [there || open, employment]
+            const onLeave = await leaveThen;
+            const note = [there || open, onLeave, employment]
               .filter(Boolean)
               .map(text => `\n\n${text}`)
               .join('');
@@ -984,6 +1012,12 @@ export function registerAttendanceTool(server: McpServer) {
                 ? await clockIn(input, now)
                 : await clockOut(input, now);
             const counts = shift.workable ?? openShift?.workable;
+            const long =
+              args.action === 'clock_out' && !declared
+                ? shift.clock_out
+                  ? clockThere && closedLongAgo(shift, clockThere)
+                  : "Factorial's answer shows no end of the shift, so it may still be open. Look at status before you report it or clock out again."
+                : '';
             // Somebody who forgot to end a break would lose the hours worked after it
             const brokeOff =
               args.action === 'clock_out' && counts === false
@@ -993,7 +1027,7 @@ export function registerAttendanceTool(server: McpServer) {
                   'record the work after it with action create. '
                 : '';
             return textResponse(
-              `${verb} recorded for ${name} (${employeeId}) at ${moment}:${unsavedNote(shift, { ...details, ...declaredValues })}${note}` +
+              `${verb} recorded for ${name} (${employeeId}) at ${moment}:${unsavedNote(shift, { ...details, ...declaredValues })}${long && `\n\n${long}`}${note}` +
                 `${before && `\n\n${before}`}\n\n` +
                 `${asJson(shift)}\n\n${CLOCK_NOTE}\n\n${brokeOff}${entryTimeNote(counts)}`
             );
@@ -1133,12 +1167,10 @@ export function registerAttendanceTool(server: McpServer) {
             }
             const lines = requests.map(
               r =>
-                `  ${r.id}  employee ${r.employee_id}  ${r.date ?? '-'}  ${quotedValue(r.request_type).slice(1, -1).padEnd(12)} ${stateOfRequest(
-                  r
-                )}  ${r.clock_in ? shownTime(r.clock_in) : '-'}-${r.clock_out ? shownTime(r.clock_out) : '-'}${r.workable === false ? ' (not counted as work)' : ''}  ${plainLine(r.reason ?? '').replace(/\s+/g, ' ')}`
+                `  ${r.id}  employee ${r.employee_id}  ${r.date ?? '-'}  ${quotedValue(r.request_type).slice(1, -1).padEnd(12)} ${shiftOfRequest(r)} ${stateOfRequest(r)}  ${r.clock_in ? shownTime(r.clock_in) : '-'}-${r.clock_out ? shownTime(r.clock_out) : '-'}${r.workable === false ? ' (not counted as work)' : ''}  ${plainLine(r.reason ?? '').replace(/\s+/g, ' ')}`
             );
             return textResponse(
-              `${both}${requests.length} edit timesheet request${requests.length === 1 ? '' : 's'} ${scope} (request, employee, day, what, state, hours, reason):\n\n${lines.join('\n')}${notSent(requests, REQUEST_FIELDS)}`
+              `${both}${requests.length} edit timesheet request${requests.length === 1 ? '' : 's'} ${scope} (request, employee, day, what, shift, state, hours, reason):\n\n${lines.join('\n')}${notSent(requests, REQUEST_FIELDS)}`
             );
           }
 

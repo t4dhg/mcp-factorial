@@ -56,7 +56,7 @@ import {
   rejectLeave,
   getUnknownIdNote,
 } from '../api/index.js';
-import { leaveAlreadyThere } from '../already-there.js';
+import { halfDayAsked, leaveAlreadyThere } from '../already-there.js';
 import { resolveEmployeeName, ownEmployeeHint } from '../attendance/identity.js';
 import { hoursOf, hoursUnsaid } from '../attendance/planner.js';
 import { requireTargetConfirmation } from '../attendance/gate.js';
@@ -868,13 +868,24 @@ export function registerTimeOffTool(server: McpServer) {
             const employeeId = leave.employee_id ?? before?.employee_id;
             // The name from before belongs to the employee from before
             const samePerson = String(employeeId) === String(before?.employee_id);
-            const [person, check] = await Promise.all([
+            const newDays = args.start_on || args.finish_on || args.half_day;
+            const [person, check, there] = await Promise.all([
               personOf(
                 employeeId,
                 textIn(leave.employee_full_name) || (samePerson ? before?.employee_full_name : null)
               ),
-              args.start_on || args.finish_on || args.half_day
-                ? daysToCheck(employeeId, leave)
+              newDays ? daysToCheck(employeeId, leave) : '',
+              // One without an end shares a day with every later leave
+              newDays && employeeId && leave.start_on
+                ? leaveAlreadyThere(
+                    {
+                      employee_id: employeeId,
+                      start_on: leave.start_on,
+                      finish_on: leave.finish_on ?? '9999-12-31',
+                      half_day: halfDayAsked(leave.half_day),
+                    },
+                    args.id
+                  )
                 : '',
             ]);
             const missing = unsaved(leave, changes);
@@ -890,7 +901,7 @@ export function registerTimeOffTool(server: McpServer) {
               throw notUpdated(`leave ${args.id} of ${person}`, missing, since);
             }
             return textResponse(
-              `Leave ${args.id} of ${person} updated${unsavedNote(leave, changes)}. ${changesSince(before, leave)}${state ? ` ${state}` : ''}${check && ` ${check}`}\n\n${asJson(leave)}`
+              `Leave ${args.id} of ${person} updated${unsavedNote(leave, changes)}. ${changesSince(before, leave)}${state ? ` ${state}` : ''}${check && ` ${check}`}${there && ` ${there}`}\n\n${asJson(leave)}`
             );
           }
 

@@ -8,7 +8,7 @@
  * records are right is for the person to say.
  */
 
-import { dayBefore, HOURS_UNSAID, hoursOf, hoursUnsaid } from './attendance/planner.js';
+import { dayBefore, hours, HOURS_UNSAID, hoursOf, hoursUnsaid } from './attendance/planner.js';
 import { listEditTimesheetRequests, listOpenShifts, listShiftsInRange } from './api/attendance.js';
 import { withField } from './api/filtered-list.js';
 import { goneWords, leftUnsaid } from './api/contracts.js';
@@ -27,9 +27,19 @@ import type {
   EditTimesheetRequest,
   Employee,
   Leave,
+  OpenShift,
   Shift,
 } from './schemas.js';
-import { halfDayIn, inTime, leaveDays, plainLine, quotedValue, toId, type Id } from './utils.js';
+import {
+  halfDayIn,
+  inTime,
+  isCalendarDate,
+  leaveDays,
+  plainLine,
+  quotedValue,
+  toId,
+  type Id,
+} from './utils.js';
 
 const DAY = 24 * 60;
 
@@ -122,6 +132,10 @@ export interface NewLeave {
   half_day?: 'all_day' | 'start' | 'finish';
 }
 
+/** The half of a day of a leave that is there, as the tool takes it */
+export const halfDayAsked = (half: string | null | undefined): NewLeave['half_day'] =>
+  (['start', 'finish'] as const).find(name => HALF_DAYS[name] === halfDayIn(half)) ?? 'all_day';
+
 /** The leaves, pending or approved, that share a day with the new one */
 export function leavesOnTop(leaves: Leave[], wanted: NewLeave): Leave[] {
   const half = HALF_DAYS[wanted.half_day ?? 'all_day'];
@@ -186,6 +200,65 @@ export const shiftAlreadyThere = (wanted: NewShift, changed?: Id): Promise<strin
       ),
     changed === undefined ? 'new' : 'changed'
   );
+
+/** One line on the approved leave of the day on which work is recorded, or nothing */
+export async function leaveOnDay(employeeId: Id, day: string): Promise<string> {
+  let found: Leave[];
+  try {
+    const leaves = await inTime(listLeavesInRange([employeeId], day, day, ONCE), READ_LIMIT_MS);
+    found = leavesOnTop(leaves, { employee_id: employeeId, start_on: day, finish_on: day });
+  } catch {
+    return `Whether there is approved leave on ${day} could not be read: look at the list of leaves.`;
+  }
+  const approved = found.filter(leave => leave.approved === true);
+  if (approved.length === 0) return '';
+  return (
+    `There is approved leave on ${day}: ${approved.map(leaveLine).join('; ')}. ` +
+    'Check that this person worked on that day.'
+  );
+}
+
+/** One line on a shift that ends before it starts, so on the next day, or nothing */
+export function overMidnight(date: string, times: Times): string {
+  const [began, ended] = [clockTime(times.clock_in) ?? '', clockTime(times.clock_out) ?? ''];
+  // With its day: what Factorial makes of an end before the start is not known
+  if (began && ended && (began + ended).includes('T')) {
+    const at = (time: string) => (time.includes('T') ? time : `${date}T${time}`).slice(0, 16);
+    const before =
+      began.includes('T') && ended.includes('T')
+        ? Date.parse(ended) < Date.parse(began)
+        : at(ended) < at(began);
+    return before
+      ? `The end ${plainLine(ended)} is before the start ${plainLine(began)}: check the times.`
+      : '';
+  }
+  const [start, end] = [minutesOf(began), minutesOf(ended)];
+  if (start === null || end === null || end >= start) return '';
+  return (
+    `The end is before the start, so this shift ends on the next day, ${dayAfter(date)}, ` +
+    `and is ${hours(end + DAY - start)} long. Check that this is meant.`
+  );
+}
+
+/**
+ * One line on a clock-out at this moment that closed a shift of another day, or nothing.
+ * The clock of another zone can be more than a day away from the one of the person.
+ */
+export function closedLongAgo(
+  shift: Shift | OpenShift,
+  now: { today: string; time: string; fallback: boolean }
+): string {
+  const began = /^\d{2}:\d{2}/.exec(clockTime(shift.clock_in) ?? '')?.[0];
+  if (!began || !isCalendarDate(shift.date)) return '';
+  const next = dayAfter(shift.date);
+  const over = now.fallback ? dayAfter(dayAfter(next)) : next;
+  if (`${over}T${began}` > `${now.today}T${now.time}`) return '';
+  return (
+    `This closed shift ${shift.id}, which began on ${shift.date} at ${began}, a day or more ago. A shift keeps only ` +
+    'the time of day of its end, so its hours are probably wrong: ask when that work ended, and correct ' +
+    'clock_out with action update. Look at status too, because another shift may still be open.'
+  );
+}
 
 /** The shifts that somebody has not clocked out of, or null when they could not be read */
 async function openLines(employeeId: Id): Promise<string[] | null> {
@@ -264,8 +337,12 @@ function hoursThere(leave: Leave): string {
   return hoursUnsaid(leave) ? `, ${HOURS_UNSAID}` : '';
 }
 
-/** One line on the leaves that a new leave would share a day with, or nothing */
-export const leaveAlreadyThere = (wanted: NewLeave): Promise<string> =>
+const leaveLine = (leave: Leave): string =>
+  `leave ${leave.id}, ${leaveDays(leave)}` +
+  `${leave.half_day ? `, half a day (${leave.half_day})` : ''}${hoursThere(leave)}, ${leave.approved ? 'approved' : 'pending'}`;
+
+/** One line on the other leaves that a new or a changed leave shares a day with, or nothing */
+export const leaveAlreadyThere = (wanted: NewLeave, changed?: Id): Promise<string> =>
   described(
     'leave',
     async () => {
@@ -278,11 +355,11 @@ export const leaveAlreadyThere = (wanted: NewLeave): Promise<string> =>
         wanted.finish_on,
         ONCE
       );
-      return { sure: leavesOnTop(leaves, wanted), unsure: [] };
+      const others = leaves.filter(({ id }) => changed === undefined || toId(id) !== toId(changed));
+      return { sure: leavesOnTop(others, wanted), unsure: [] };
     },
-    leave =>
-      `leave ${leave.id}, ${leaveDays(leave)}` +
-      `${leave.half_day ? `, half a day (${leave.half_day})` : ''}${hoursThere(leave)}, ${leave.approved ? 'approved' : 'pending'}`
+    leaveLine,
+    changed === undefined ? 'new' : 'changed'
   );
 
 /** One line on the people who may be the new employee, or nothing */

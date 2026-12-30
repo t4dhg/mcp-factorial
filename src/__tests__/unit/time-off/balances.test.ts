@@ -457,7 +457,8 @@ describe('time-off balances and half days', () => {
     start_on: '2026-06-15',
     finish_on: '2026-06-15',
   };
-  const sentHalf = () => (requests.at(-1)?.body as Record<string, unknown>).half_day;
+  const sentHalf = () =>
+    (requests.findLast(({ body }) => body)?.body as Record<string, unknown>).half_day;
 
   it.each([
     ['start', 'beggining_of_day'],

@@ -334,7 +334,8 @@ it('waits five seconds and one request for each read, then writes', async () => 
     await vi.advanceTimersByTimeAsync(5000);
     expect(await shiftText).toContain('could not be read: look at the list of shifts');
     await vi.advanceTimersByTimeAsync(60_000);
-    expect(reads).toBe(2);
+    // One for the new leave, and two for the shift: the other shifts and the leave of its day
+    expect(reads).toBe(3);
   } finally {
     vi.useRealTimers();
   }
@@ -373,12 +374,259 @@ it('writes and says so when what is there cannot be read', async () => {
 it('reads only the days and the person that matter', async () => {
   await createShift();
   await createLeave();
-  const query = (path: string) => requests.find(r => r.path === path)?.query;
+  const query = (path: string) => requests.findLast(r => r.path === path)?.query;
   expect(query(SHIFTS)?.get('start_on')).toBe('2026-03-02');
   expect(query(SHIFTS)?.get('end_on')).toBe('2026-03-04');
   expect(query(SHIFTS)?.getAll('employee_ids[]')).toEqual(['2']);
   expect(query(LEAVES)?.get('from')).toBe('2026-03-03');
   expect(query(LEAVES)?.get('to')).toBe('2026-03-05');
+});
+
+/** Changes are saved, and an update answers with the record as it is now */
+const savesChanges = () => {
+  const read = globalThis.fetch;
+  vi.stubGlobal('fetch', (input: string, init?: RequestInit) => {
+    if (init?.method !== 'PATCH') return read(input, init);
+    const path = input.includes(SHIFTS) ? SHIFTS : LEAVES;
+    const record = records[path].find(({ id }) => input.endsWith(`/${id}`))!;
+    return Promise.resolve(
+      Response.json(Object.assign(record, JSON.parse(String(init.body)), { id: record.id }))
+    );
+  });
+};
+
+describe('a leave that is moved', () => {
+  const update = (more: Record<string, unknown>) =>
+    callText(client, 'factorial_time_off', { action: 'update', id: 5, ...more });
+  beforeEach(() => {
+    savesChanges();
+    records[LEAVES] = [
+      leave('5', '2026-03-03', '2026-03-05'),
+      leave('6', '2026-04-01', '2026-04-03', { approved: true }),
+      leave('7', '2026-05-04', '2026-05-04', { half_day: 'end_of_day' }),
+    ];
+  });
+
+  it('names the leave that it now shares a day with, and not itself', async () => {
+    const text = await update({ start_on: '2026-04-03', finish_on: '2026-04-06' });
+    expect(text).toMatch(/^Leave 5 of "Person 2" \(employee 2\) updated/);
+    expect(text).toContain(
+      'There is already a leave at that time: leave 6, 2026-04-01 to 2026-04-03, approved. The changed one does not replace it.'
+    );
+    expect(await update({ start_on: '2026-04-04' })).not.toContain('already');
+  });
+
+  it.each([
+    ['start', false],
+    ['finish', true],
+    ['all_day', true],
+  ])('goes by the half of the day that it has now: %s', async (half_day, meets) => {
+    const text = await update({ start_on: '2026-05-04', finish_on: '2026-05-04', half_day });
+    expect(text.includes('already a leave at that time: leave 7,')).toBe(meets);
+    // Also when only the day is changed, and the half was there before
+    Object.assign(records[LEAVES][0], { start_on: '2026-05-05', finish_on: '2026-05-05' });
+    clearCache();
+    const moved = await update({ start_on: '2026-05-04', finish_on: '2026-05-04' });
+    expect(moved.includes('already a leave at that time: leave 7,')).toBe(meets);
+  });
+
+  it('knows the first half of the day in both spellings', async () => {
+    Object.assign(records[LEAVES][0], { half_day: 'beginning_of_day' });
+    expect(await update({ start_on: '2026-05-04', finish_on: '2026-05-04' })).not.toContain(
+      'already'
+    );
+  });
+
+  it('names a later leave when this one has no end', async () => {
+    Object.assign(records[LEAVES][0], { finish_on: null });
+    expect(await update({ start_on: '2026-03-10' })).toContain('leave 6,');
+  });
+
+  it('tells itself from a leave with nearly the same large ID', async () => {
+    const [mine, other] = ['9007199254740993', '9007199254740992'];
+    records[LEAVES] = [mine, other].map(id => leave(id, '2026-03-03', '2026-03-05'));
+    const text = await update({ id: mine, finish_on: '2026-03-06' });
+    expect(text).toContain(`already a leave at that time: leave ${other},`);
+    expect(text).not.toContain(`leave ${mine},`);
+  });
+
+  it('reads no other leaves when only the text changes', async () => {
+    broken = ['employee_ids'];
+    expect(await update({ description: 'New' })).not.toContain('could not be read');
+    expect(await update({ finish_on: '2026-03-06' })).toContain('could not be read');
+  });
+});
+
+describe('a shift on a day of leave', () => {
+  const said =
+    'There is approved leave on 2026-03-03: leave 5, 2026-03-02 to 2026-03-03, approved. Check that this person worked on that day.';
+  beforeEach(() => {
+    records[LEAVES] = [leave('5', '2026-03-02', '2026-03-03', { approved: true })];
+  });
+
+  it('is said before a new one for somebody else is written, and after', async () => {
+    const preview = await createShift();
+    expect(preview).toContain('Nothing has been written');
+    expect(preview).toContain(said);
+    const text = await createShift({ confirmation_token: tokenIn(preview) });
+    expect(text).toMatch(/^Shift created/);
+    expect(text).toContain(said);
+  });
+
+  it.each([
+    ['on another day', { start_on: '2026-03-04', finish_on: '2026-03-04' }],
+    ['not decided', { approved: null }],
+    ['rejected', { approved: false }],
+    ['cancelled', { deleted_at: '2026-03-01' }],
+    ['of somebody else', { employee_id: '3' }],
+  ])('is not said for a leave %s', async (_, more) => {
+    Object.assign(records[LEAVES][0], more);
+    expect(await createShift()).not.toMatch(/approved leave/);
+  });
+
+  it('is said of one that is moved to that day or gets other hours', async () => {
+    vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '2');
+    savesChanges();
+    records[SHIFTS] = [shift('7', '2026-03-05', '09:00', '17:00')];
+    const update = (more: object) =>
+      callText(client, 'factorial_attendance', { action: 'update', id: 7, ...more });
+    expect(await update({ date: '2026-03-03' })).toContain(said);
+    expect(await update({ clock_out: '18:00' })).toContain(said);
+    expect(await update({ observations: 'New' })).not.toContain(said);
+    expect(await update({ date: '2026-03-05' })).not.toContain(said);
+  });
+
+  it('is said of a declared clock-in, and does not make a preview old', async () => {
+    const clockIn = (more = {}) =>
+      callText(client, 'factorial_attendance', {
+        action: 'clock_in',
+        employee_id: 2,
+        date: '2026-03-03',
+        time: '09:00',
+        ...more,
+      });
+    const preview = await clockIn();
+    expect(preview).toContain(said);
+    records[LEAVES] = [];
+    clearCache();
+    const text = await clockIn({ confirmation_token: tokenIn(preview) });
+    expect(text).toMatch(/^Clock in recorded/);
+    expect(text).not.toContain('approved leave');
+  });
+
+  it('is not bound to the token of a new shift', async () => {
+    const token = tokenIn(await createShift());
+    records[LEAVES] = [];
+    clearCache();
+    expect(await createShift({ confirmation_token: token })).toMatch(/^Shift created/);
+  });
+
+  it('says when the leave could not be read, and writes', async () => {
+    vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '2');
+    broken = [LEAVES];
+    const text = await createShift();
+    expect(text).toMatch(/^Shift created/);
+    expect(text).toContain('Whether there is approved leave on 2026-03-03 could not be read');
+  });
+});
+
+describe('a shift that ends before it starts', () => {
+  const next = 'so this shift ends on the next day, 2026-03-04, and is 20h long';
+
+  it('is said for a new one', async () => {
+    expect(await createShift({ clock_out: '05:00' })).toContain(next);
+    expect(await createShift()).not.toContain('ends on the next day');
+    expect(await createShift({ clock_out: undefined })).not.toContain('ends on the next day');
+  });
+
+  it('is said of times that have their day', async () => {
+    const at = (time: string) => `2026-03-03T${time}:00+01:00`;
+    expect(await createShift({ clock_in: at('22:00'), clock_out: at('06:00') })).toContain(
+      `The end ${at('06:00')} is before the start ${at('22:00')}: check the times.`
+    );
+    // Later on the clock, and earlier in time
+    const elsewhere = '2026-03-03T10:00:00+05:00';
+    expect(await createShift({ clock_in: at('09:00'), clock_out: elsewhere })).toContain(
+      `The end ${elsewhere} is before the start ${at('09:00')}`
+    );
+    expect(await createShift({ clock_in: '22:00', clock_out: at('06:00') })).toContain(
+      `The end ${at('06:00')} is before the start 22:00: check the times.`
+    );
+    for (const times of [
+      { clock_in: at('09:00'), clock_out: at('17:00') },
+      { clock_in: '09:00', clock_out: at('17:00') },
+      { clock_in: '22:00', clock_out: '2026-03-04T06:00:00+01:00' },
+      { clock_in: at('09:00'), clock_out: undefined },
+    ])
+      expect(await createShift(times)).not.toContain('before the start');
+  });
+
+  it('is said when a changed time makes it so, and not when none is changed', async () => {
+    vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '2');
+    savesChanges();
+    records[SHIFTS] = [shift('7', '2026-03-03', '2000-01-01T09:00:00Z', '2000-01-01T17:00:00Z')];
+    const update = (more: object) =>
+      callText(client, 'factorial_attendance', { action: 'update', id: 7, ...more });
+    expect(await update({ clock_out: '05:00' })).toContain(next);
+    expect(await update({ clock_out: '17:00' })).not.toContain('next day');
+    expect(await update({ clock_in: '21:00' })).toContain('2026-03-04, and is 20h long');
+    expect(await update({ clock_in: '17:00' })).not.toContain('next day');
+    expect(await update({ observations: 'New' })).not.toContain('ends on the next day');
+  });
+});
+
+describe('a clock-out at this moment', () => {
+  const NOW = '2026-03-03T12:00:00Z';
+  beforeEach(() => {
+    Object.assign(records['/employees/employees'][1], { location_id: '1' });
+    records['/locations/locations'] = [{ id: '1', name: 'Office', timezone: 'UTC' }];
+  });
+  const clockOut = async (answered: Record<string, unknown>) => {
+    vi.stubEnv('FACTORIAL_EMPLOYEE_ID', '2');
+    vi.stubEnv('TZ', 'UTC');
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date(NOW) });
+    const read = globalThis.fetch;
+    vi.stubGlobal('fetch', (input: string, init?: RequestInit) =>
+      init?.method === 'POST'
+        ? Promise.resolve(
+            Response.json({ ...shift('7', '2026-03-03', '09:00', '12:00'), ...answered })
+          )
+        : read(input, init)
+    );
+    try {
+      return await callText(client, 'factorial_attendance', { action: 'clock_out' });
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+
+  it.each([
+    ['of today', { date: '2026-03-03' }, false],
+    ['of last night', { date: '2026-03-02', clock_in: '22:00' }, false],
+    ['a minute less than a day old', { date: '2026-03-02', clock_in: '12:01' }, false],
+    ['a day old', { date: '2026-03-02', clock_in: '2000-01-01T12:00:00Z' }, true],
+    ['of weeks ago', { date: '2026-02-10', clock_in: '23:00' }, true],
+    ['with a day that does not exist', { date: '2026-02-30' }, false],
+    ['without a start', { date: '2026-02-10', clock_in: null }, false],
+  ])('says when it closed a shift of a day or more ago: %s', async (_, answered, old) => {
+    const text = await clockOut(answered);
+    expect(text).toMatch(/^Clock out recorded/);
+    expect(text.includes('a day or more ago')).toBe(old);
+    if (old) expect(text).toContain(`This closed shift 7, which began on ${answered.date} at `);
+    expect(text).not.toContain('may still be open. Look');
+  });
+
+  it('allows for the zone when that of the person cannot be read', async () => {
+    records['/locations/locations'] = [];
+    expect(await clockOut({ date: '2026-03-01', clock_in: '01:00' })).not.toContain('This closed');
+    expect(await clockOut({ date: '2026-02-28', clock_in: '09:00' })).toContain('This closed');
+  });
+
+  it('says when the answer shows no end', async () => {
+    const text = await clockOut({ clock_out: null, date: '2026-02-10' });
+    expect(text).toContain("Factorial's answer shows no end of the shift, so it may still be open");
+    expect(text).not.toContain('This closed');
+  });
 });
 
 describe('a new employee', () => {
