@@ -58,9 +58,8 @@ const KNOWN: Record<string, string[]> = {
   // The reference has `create_with_contract`
   createEmployee: ['not in the reference'],
   createJobPosting: ['field department', 'field employment_type', 'field remote_status'],
-  createShift: ['field workplace_id'],
   createTeam: ['field lead_ids', 'field employee_ids'],
-  createTimeRecord: ['field minutes', 'field date', 'field description'],
+  createTimeRecord: ['field description'],
   createTraining: ['field category_id', 'field subsidized'],
   createTrainingSession: ['field max_attendees'],
   createWorkArea: ['field description'],
@@ -220,18 +219,15 @@ it('a parameter of a shift that the reference lacks for some writes says so befo
   expect(says('workable')).toContain('An update may not save it');
   expect(says('half_day')).toContain('An update may not save it');
   expect(says('location_type')).toContain('A clock_out now may not save it');
-  expect(says('workplace_id')).toContain(
-    'A create, a declared clock_in and a clock_out now may not save it'
-  );
+  expect(says('workplace_id')).toContain('Location ID. A clock_out now may not save it');
   // When one of these leaves the list, its sentence goes too
   expect(KNOWN.updateShift).toEqual(expect.arrayContaining(['field half_day', 'field workable']));
   expect(KNOWN.clockOut).toEqual(['field location_type', 'field workplace_id']);
-  expect(KNOWN.createShift).toEqual(['field workplace_id']);
+  expect(KNOWN).not.toHaveProperty('createShift');
 });
 
 it('factorial_discover marks every parameter that the reference lacks', () => {
   const ACTIONS: Record<string, string> = {
-    createShift: 'factorial_attendance create',
     updateShift: 'factorial_attendance update',
     clockOut: 'factorial_attendance clock_out',
     updateEmployee: 'factorial_employees update',
@@ -257,8 +253,6 @@ it('factorial_discover marks every parameter that the reference lacks', () => {
   expect(Object.keys(ACTIONS).sort()).toEqual(lacking.map(([name]) => name).sort());
   const marked: Record<string, string[]> = {};
   const pairs = lacking.map(([name, says]) => [ACTIONS[name], says] as const);
-  // A declared clock_in is a create too
-  pairs.push(['factorial_attendance clock_in', KNOWN.createShift]);
   for (const [name, says] of pairs) {
     const [tool, action] = name.split(' ');
     const taken = TAKEN_ARGUMENTS[tool]?.[action];

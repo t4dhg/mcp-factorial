@@ -150,6 +150,7 @@ describe('factorial_contracts by job', () => {
     Object.assign(company['/contracts/contract-versions'][0], {
       ends_on: '2026-12-31',
       salary_amount: 3000000,
+      salary_currency: 'EUR',
       salary_frequency: 'yearly',
       working_hours: 3750,
       working_hours_frequency: 'week',
@@ -181,6 +182,7 @@ describe('factorial_contracts by job', () => {
         ends_on: '2026-12-31',
         job_catalog_level_id: SENIOR_PILOT,
         salary_amount: 3000000,
+        salary_currency: 'EUR',
         salary_frequency: 'yearly',
         working_hours: 3750,
         working_hours_frequency: 'week',

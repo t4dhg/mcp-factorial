@@ -1,5 +1,5 @@
 {
-  "version": "2026-07-01",
+  "version": "2026-10-01",
   "operations": {
     "DELETE /ats/applications/{id}": { "query": {}, "body": {}, "required": [] },
     "DELETE /ats/candidates/{id}": { "query": {}, "body": {}, "required": [] },
@@ -203,7 +203,9 @@
         "approved": "boolean?",
         "attendance_shift_id": "string?",
         "clock_in": "string?",
+        "clock_in_work_area_id": "string?",
         "clock_out": "string?",
+        "clock_out_work_area_id": "string?",
         "date": "string?",
         "employee_id": "string",
         "id": "string",
@@ -213,7 +215,8 @@
         "reference_date": "string?",
         "request_type": "string(create_shift|delete_shift|update_shift)",
         "time_settings_break_configuration_id": "string?",
-        "workable": "boolean?"
+        "workable": "boolean?",
+        "workplace_id": "string?"
       }
     },
     "GET /attendance/edit_timesheet_requests/{id}": { "query": {}, "body": {}, "required": [] },
@@ -222,7 +225,7 @@
       "body": {},
       "required": [],
       "answer": {
-        "breaks": "array<any>",
+        "breaks": "array<object>",
         "company_id": "string",
         "date": "string",
         "employee_id": "string",
@@ -232,7 +235,7 @@
         "minutes": "number",
         "overtime_minutes": "number",
         "regular_minutes": "number",
-        "shifts": "array<any>",
+        "shifts": "array<object>",
         "source": "string(shift_management|work_schedule|contract_hours|none)",
         "time_unit": "string(minute|half_day|none)"
       }
@@ -322,6 +325,7 @@
       "query": {
         "employee_ids[]": "array<string>",
         "end_on": "string",
+        "ids[]": "array<string>",
         "include_non_attendable_employees": "boolean",
         "include_time_range_category": "boolean",
         "start_on": "string"
@@ -339,9 +343,10 @@
         "pending_minutes": "integer",
         "time_unit": "string(minute|half_day|none)",
         "tracked_minutes": "integer",
-        "worked_time_blocks": "array<any>"
+        "worked_time_blocks": "array<object>"
       }
     },
+    "GET /attendance/worked_times/{id}": { "query": {}, "body": {}, "required": [] },
     "GET /contracts/contract_versions": {
       "query": {
         "date": "string",
@@ -357,6 +362,7 @@
         "annual_working_time_distribution": "string(limit_workdays|limit_daily_hours)?",
         "bank_holiday_treatment": "string(workable|non_workable)",
         "company_id": "string",
+        "contracts_contract_id": "string?",
         "contracts_es_tariff_group_id": "string?",
         "country": "string?",
         "created_at": "string",
@@ -397,6 +403,7 @@
         "min_rest_minutes_between_days": "integer?",
         "pt_contract_type_id": "string?",
         "salary_amount": "integer?",
+        "salary_currency": "string?",
         "salary_frequency": "string?",
         "starts_on": "string?",
         "trial_period_ends_on": "string?",
@@ -584,7 +591,7 @@
         "ancestor_uuid": "string?",
         "created_at": "string",
         "description": "string?",
-        "full_path_to_root": "array<any>?",
+        "full_path_to_root": "array<object>?",
         "job_catalog_title": "string?",
         "name": "string?",
         "type": "string(jobcatalog_treeroot|jobcatalog_treefamily|jobcatalog_treefunction|jobcatalog_treerole|jobcatalog_treelevel)",
@@ -788,6 +795,7 @@
         "employee_ids[]": "array<string>",
         "ids[]": "array<string>",
         "month": "integer",
+        "project_task_ids[]": "array<string>",
         "project_worker_ids[]": "array<string>",
         "subproject_ids[]": "array<string>",
         "updated_after": "string",
@@ -800,9 +808,12 @@
         "clock_in": "string?",
         "clock_out": "string?",
         "date": "string?",
+        "employee_id": "string",
         "id": "string",
         "imputed_minutes": "integer?",
         "observations": "string?",
+        "project_id": "string",
+        "project_task_id": "string?",
         "project_worker_id": "string",
         "subproject_id": "string?"
       }
@@ -844,11 +855,13 @@
       "answer": {
         "avatar": "string?",
         "company_id": "string",
+        "depth": "integer?",
         "description": "string?",
         "employee_ids": "array<string>?",
         "id": "string",
         "lead_ids": "array<string>?",
-        "name": "string"
+        "name": "string",
+        "parent_team_id": "string?"
       }
     },
     "GET /teams/teams/{id}": { "query": {}, "body": {}, "required": [] },
@@ -857,7 +870,8 @@
         "allowance_ids[]": "array<string>",
         "employee_ids[]": "array<string>",
         "ids[]": "array<string>",
-        "reference_date": "string"
+        "reference_date": "string",
+        "simulate_policy_change_to_id": "string"
       },
       "body": {},
       "required": [],
@@ -867,8 +881,8 @@
         "allowance_id": "string",
         "available_days": "string",
         "available_incidences": "string",
-        "cycle_carry_overs": "array<any>",
-        "cycles": "array<any>",
+        "cycle_carry_overs": "array<object>",
+        "cycles": "array<object>",
         "employee_id": "string",
         "id": "string",
         "incidences": "string",
@@ -923,7 +937,7 @@
         "send_notification": "boolean?",
         "source_units": "string(base_units|overtime_units|by_worked_time)?",
         "tenure_period_transition": "string(beginning_of_cycle|end_of_cycle|after_milestone)?",
-        "tenure_periods": "array<any>",
+        "tenure_periods": "array<object>",
         "tenure_periods_enabled": "boolean?",
         "timeoff_cycle": "string",
         "timeoff_policy_id": "string",
@@ -979,10 +993,12 @@
       "query": {
         "approved": "boolean",
         "employee_ids[]": "array<string>",
+        "forced_finish_on": "string",
         "from": "string",
         "ids[]": "array<string>",
         "include_deleted_leaves": "boolean",
         "include_duration": "boolean",
+        "include_duration_by_day": "boolean",
         "include_leave_type": "boolean",
         "include_pending": "boolean",
         "leave_type_id[]": "array<string>",
@@ -1001,6 +1017,7 @@
         "deleted_at": "string?",
         "description": "string?",
         "duration_attributes": "string?",
+        "duration_by_day_attributes": "object?",
         "employee_full_name": "string?",
         "employee_id": "string",
         "finish_on": "string?",
@@ -1137,7 +1154,7 @@
     "POST /ats/applications": {
       "query": {},
       "body": {
-        "answers": "array<any>",
+        "answers": "array<object>",
         "ats_application_phase_id": "string",
         "ats_candidate_id": "string",
         "ats_job_posting_id": "string",
@@ -1205,7 +1222,9 @@
       "body": {
         "attendance_shift_id": "string",
         "clock_in": "string",
+        "clock_in_work_area_id": "string",
         "clock_out": "string",
+        "clock_out_work_area_id": "string",
         "date": "string",
         "employee_id": "string",
         "location_type": "string(office|business_trip|work_from_home)",
@@ -1214,7 +1233,8 @@
         "reference_date": "string",
         "request_type": "string(create_shift|delete_shift|update_shift)",
         "time_settings_break_configuration_id": "string",
-        "workable": "boolean"
+        "workable": "boolean",
+        "workplace_id": "string"
       },
       "required": ["employee_id", "request_type"]
     },
@@ -1229,10 +1249,12 @@
         "half_day": "string",
         "location_type": "string(office|business_trip|work_from_home)",
         "observations": "string",
+        "project_worker_id": "string",
         "reference_date": "string",
-        "source": "string(desktop|mobile|face_recognition|qr_code|mobile_geolocation|shared_device|api|system)",
+        "source": "string(desktop|mobile|face_recognition|qr_code|mobile_geolocation|shared_device|api|system|desktop_via_one_assistant|mobile_via_one_assistant|mobile_geolocation_via_one_assistant|whatsapp_via_one_assistant|whatsapp|slack|teams|one_assistant)",
         "time_settings_break_configuration_id": "string",
-        "workable": "boolean"
+        "workable": "boolean",
+        "workplace_id": "string"
       },
       "required": ["date"]
     },
@@ -1271,6 +1293,7 @@
         "annual_working_time_distribution": "string(limit_workdays|limit_daily_hours)",
         "bank_holiday_treatment": "string(workable|non_workable)",
         "copy_current_contract_version": "boolean",
+        "country_data_inputs": "array<object>",
         "de_base_salary_type_id": "string",
         "effective_on": "string",
         "employee_id": "string",
@@ -1466,6 +1489,7 @@
         "name": "string",
         "project_admins": "array<string>",
         "project_managers": "array<string>",
+        "project_viewers": "array<string>",
         "start_date": "string",
         "status": "string"
       },
@@ -1485,6 +1509,9 @@
       "query": {},
       "body": {
         "attendance_shift_id": "string",
+        "date": "string",
+        "imputed_minutes": "integer",
+        "project_task_id": "string",
         "project_worker_id": "string",
         "subproject_id": "string"
       },
@@ -1494,6 +1521,7 @@
       "query": {},
       "body": {
         "assignee_ids": "array<string>",
+        "author_employee_id": "string",
         "content": "string",
         "due_on": "string",
         "name": "string",
@@ -1503,7 +1531,7 @@
     },
     "POST /teams/teams": {
       "query": {},
-      "body": { "description": "string", "name": "string" },
+      "body": { "description": "string", "name": "string", "parent_team_id": "string" },
       "required": ["name"]
     },
     "POST /timeoff/allowances": {
@@ -1533,7 +1561,7 @@
         "rounding": "string(half_day|decimals|quarters|round_up)",
         "source_units": "string(base_units|overtime_units|by_worked_time)",
         "tenure_period_transition": "string(beginning_of_cycle|end_of_cycle|after_milestone)",
-        "tenure_periods": "array<any>",
+        "tenure_periods": "array<object>",
         "tenure_periods_enabled": "boolean",
         "timeoff_policy_id": "string",
         "unlimited_accrued_hours": "boolean",
@@ -1639,7 +1667,7 @@
         "modality": "string(online|inperson|mixed)",
         "name": "string",
         "recurrent": "boolean",
-        "reminders": "array<any>",
+        "reminders": "array<object>",
         "schedule": "string(selfpaced|scheduled)",
         "send_calendar_invites": "boolean",
         "starts_at": "string",
@@ -1657,7 +1685,7 @@
     "POST /trainings/trainings": {
       "query": {},
       "body": {
-        "attachments": "array<any>",
+        "attachments": "array<object>",
         "author_id": "string",
         "category_ids": "array<string>",
         "code": "string",
@@ -1740,7 +1768,9 @@
       "body": {
         "attendance_shift_id": "string",
         "clock_in": "string",
+        "clock_in_work_area_id": "string",
         "clock_out": "string",
+        "clock_out_work_area_id": "string",
         "date": "string",
         "employee_id": "string",
         "id": "string",
@@ -1748,7 +1778,8 @@
         "observations": "string",
         "reason": "string",
         "reference_date": "string",
-        "time_settings_break_configuration_id": "string"
+        "time_settings_break_configuration_id": "string",
+        "workplace_id": "string"
       },
       "required": ["employee_id", "id"]
     },
@@ -1772,6 +1803,7 @@
       "body": {
         "annual_working_time_distribution": "string(limit_workdays|limit_daily_hours)",
         "bank_holiday_treatment": "string(workable|non_workable)",
+        "country_data_inputs": "array<object>",
         "de_base_salary_type_id": "string",
         "effective_on": "string",
         "employee_id": "string",
@@ -1820,6 +1852,7 @@
         "address_line_1": "string",
         "address_line_2": "string",
         "bank_number": "string",
+        "bank_number_format": "string(iban|sort_code_and_account_number|routing_number_and_account_number|clabe|other|bank_name_and_account_number)",
         "birthday_on": "string",
         "city": "string",
         "communications_email": "string",
@@ -1985,7 +2018,7 @@
         "range_type": "string(exact_range|extra_non_working_days_at_end)",
         "rounding": "string(half_day|decimals|quarters|round_up)",
         "tenure_period_transition": "string(beginning_of_cycle|end_of_cycle|after_milestone)",
-        "tenure_periods": "array<any>",
+        "tenure_periods": "array<object>",
         "tenure_periods_enabled": "boolean",
         "unlimited_accrued_hours": "boolean",
         "unlimited_carry_over": "boolean",

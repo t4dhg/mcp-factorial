@@ -31,7 +31,7 @@
           "description": "API version",
           "isRequired": false,
           "isSecret": false,
-          "placeholder": "2026-07-01"
+          "placeholder": "2026-10-01"
         },
         {
           "name": "FACTORIAL_EMPLOYEE_ID",

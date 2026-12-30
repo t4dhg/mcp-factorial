@@ -440,7 +440,7 @@ FACTORIAL_OAUTH_REFRESH_TOKEN=your-refresh-token
 | Environment Variable                    | Description                                                                                                                            | Default                                           |
 | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
 | `FACTORIAL_API_KEY`                     | Your FactorialHR API key. Optional once you have logged in; reads then see only what you may                                           | -                                                 |
-| `FACTORIAL_API_VERSION`                 | API version                                                                                                                            | `2026-07-01`                                      |
+| `FACTORIAL_API_VERSION`                 | API version                                                                                                                            | `2026-10-01`                                      |
 | `FACTORIAL_EMPLOYEE_ID`                 | Your employee id: who you are for leave approvals; default target and ungated identity for attendance. Ignored once you have logged in | -                                                 |
 | `FACTORIAL_AUTH_MODE`                   | `auto`, `oauth` or `api_key`: which credential writes use (see [user login](#acting-as-yourself-user-login))                           | `auto`                                            |
 | `FACTORIAL_ALLOW_COMPANY_KEY_APPROVALS` | `true` lets `approve` and `reject` run under a company API key, recorded under the key's account                                       | `false`                                           |
@@ -739,7 +739,7 @@ A: Yes, for employees, teams, locations, time off, attendance, projects, trainin
 A: Data is cached in-memory with TTLs: employees (5 min), teams (10 min), locations (15 min), contracts (3 min).
 
 **Q: What FactorialHR API version is used?**
-A: Version `2026-07-01` by default. Override with `FACTORIAL_API_VERSION` environment variable. Since that version every Factorial identifier (`id` and `*_id` fields) is a string, not a number; treat them as opaque strings.
+A: Version `2026-10-01` by default. Override with `FACTORIAL_API_VERSION` environment variable. Since `2026-07-01` every Factorial identifier (`id` and `*_id` fields) is a string, not a number; treat them as opaque strings.
 
 **Q: Can Claude fill in my registro horario?**
 A: Yes. Set `FACTORIAL_EMPLOYEE_ID`, run `gaps` to see the missing days, then `log_range` with your daily segments. The first call returns a preview and a token; the second call writes. See [Attendance and Registro Horario](#attendance-and-registro-horario).

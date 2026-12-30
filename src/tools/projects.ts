@@ -8,7 +8,8 @@ import * as z from 'zod';
 import { oneAtATime } from './one-at-a-time.js';
 import { whoIs } from './people-named.js';
 import { ownEmployeeHint } from '../attendance/identity.js';
-import { checkConfirmation } from './shared.js';
+import { getBaseUrl } from '../config.js';
+import { checkConfirmation, refusalOf } from './shared.js';
 import { aboutTarget, whatItWas, whoseTime } from './targets.js';
 import {
   asJson,
@@ -18,7 +19,13 @@ import {
   otherStatusNote,
   type ToolResult,
 } from '../tool-utils.js';
-import { ProjectSchema, UpdateProjectTaskInputSchema, type Employee } from '../schemas.js';
+import {
+  CreateTimeRecordInputSchema,
+  ProjectSchema,
+  UpdateProjectTaskInputSchema,
+  UpdateTimeRecordInputSchema,
+  type Employee,
+} from '../schemas.js';
 import { inTime, isCalendarDate, plainLine, quotedValue, type Id } from '../utils.js';
 import { displayName, loadEmployeeDirectory } from '../time-off/approver.js';
 import {
@@ -64,6 +71,10 @@ import { idParam } from '../schemas/shared.js';
 import { byAccess, withPeople } from './with-people.js';
 
 const taskStatus = UpdateProjectTaskInputSchema.shape.status;
+/** The first version of the API that takes a day and minutes for a time record */
+const TIME_WITHOUT_SHIFT_SINCE = '2026-10-01';
+/** The version that requests go to; an address of one's own can name another, or none */
+const versionInUse = () => /\/(\d{4}-\d{2}-\d{2})(?![^/?])/.exec(getBaseUrl())?.[1];
 const PROJECT_STATUSES = ['active', 'closed', 'draft'];
 const TASK_STATUS_ERROR = 'Error: a task status is one of todo, in_progress, done, discarded';
 
@@ -138,12 +149,13 @@ async function timeInAll(sums: WorkerTime[], workersUnread: boolean): Promise<st
       : `employee ${employee_id}${gone}`;
     const who = employee_id
       ? `${person} on project ${project_id}, ${worker}`
-      : `${worker}${workersUnread ? '' : ', whose project and person could not be found'}`;
+      : `${worker}${workersUnread ? '' : ', whose project or person could not be found'}`;
     return `- ${plainLine(who)}: ${said(one)} (records: ${records})`;
   });
-  const unread = workersUnread
-    ? 'The list of project workers could not be read, so nothing here says which project and person each of them is. They are not known to be missing: list_workers gives the list, or the reason.\n'
-    : '';
+  const unread =
+    workersUnread && !sums.every(({ employee_id }) => employee_id)
+      ? 'The list of project workers could not be read, so nothing here says which project and person each one named only by its project worker is. They are not known to be missing: list_workers gives the list, or the reason.\n'
+      : '';
   const unnamed =
     people?.size || !sums.some(({ employee_id }) => employee_id)
       ? ''
@@ -209,9 +221,9 @@ export function registerProjectsTool(server: McpServer) {
           ),
         attendance_shift_id: idParam
           .optional()
-          .describe('Shift whose time create_time records on the project'),
-        minutes: z.number().optional().describe('create_time does not save it'),
-        date: z.string().optional().describe('YYYY-MM-DD. create_time does not save it'),
+          .describe('create_time: the shift whose time is recorded, or else date and minutes'),
+        minutes: z.number().optional().describe('Minutes'),
+        date: z.string().optional().describe('YYYY-MM-DD'),
         page: z.number().optional().default(1).describe('Page number'),
         limit: z.number().optional().default(100).describe('Items per page'),
         confirm: z.boolean().optional().describe('Confirm delete'),
@@ -535,7 +547,7 @@ export function registerProjectsTool(server: McpServer) {
               result.undated > 0 &&
                 `Left out because Factorial gives them no day: ${result.undated}.`,
               result.unplaced > 0 &&
-                `Left out because Factorial does not list their project worker, so the project and the person are not known: ${result.unplaced}.`,
+                `Left out because Factorial does not list their project worker and does not say whose they are: ${result.unplaced}.`,
             ].filter(line => line !== false);
             const note = leftOut.length > 0 ? `${leftOut.join('\n')}\n\n` : '';
             const time = await timeInAll(result.sums, result.workersUnread);
@@ -551,10 +563,12 @@ export function registerProjectsTool(server: McpServer) {
           }
 
           case 'create_time': {
-            // Without a shift Factorial would keep a record that holds no time
-            if (!args.project_worker_id || !args.attendance_shift_id) {
+            if (!args.project_worker_id) {
+              return textResponse('Error: project_worker_id is required');
+            }
+            if (!args.attendance_shift_id && !(args.date && args.minutes)) {
               return textResponse(
-                'Error: project_worker_id and attendance_shift_id are required. Factorial takes the time of a project from a shift, and has no field for minutes or a date. Nothing was sent.'
+                'Error: give attendance_shift_id, the shift whose time is recorded, or both date and minutes. Nothing was sent.'
               );
             }
             const asked = {
@@ -564,9 +578,23 @@ export function registerProjectsTool(server: McpServer) {
               date: args.date,
               description: args.description,
             };
+            const refused = refusalOf(CreateTimeRecordInputSchema.safeParse(asked));
+            if (refused) return textResponse(`${refused}. Nothing was sent.`);
+            // Factorial would keep a record that holds no time
+            const version = versionInUse();
+            if (!args.attendance_shift_id && version && version < TIME_WITHOUT_SHIFT_SINCE) {
+              return textResponse(
+                `Error: version ${version} of the Factorial API, which FACTORIAL_API_VERSION or FACTORIAL_BASE_URL sets, does not take date and minutes. Give attendance_shift_id, or use version ${TIME_WITHOUT_SHIFT_SINCE} or later. Nothing was sent.`
+              );
+            }
             const notes = await Promise.all([
-              otherPersonNote(args.project_worker_id, args.attendance_shift_id),
-              recordAlreadyThere('time record', asked),
+              args.attendance_shift_id &&
+                otherPersonNote(args.project_worker_id, args.attendance_shift_id),
+              // The shift tells the record apart, whatever day comes with it
+              recordAlreadyThere('time record', {
+                ...asked,
+                date: args.attendance_shift_id ? undefined : args.date,
+              }),
             ]);
             const note = notes.filter(Boolean).join(' ');
             const record = await noted(
@@ -586,6 +614,8 @@ export function registerProjectsTool(server: McpServer) {
             if (!args.id) return textResponse('Error: id is required');
             const asked = { minutes: args.minutes, date: args.date, description: args.description };
             requireChange(asked);
+            const refused = refusalOf(UpdateTimeRecordInputSchema.safeParse(asked));
+            if (refused) return textResponse(`${refused}. Nothing was sent.`);
             const id = args.id;
             const reading = getTimeRecord(id);
             return await updateNoted(

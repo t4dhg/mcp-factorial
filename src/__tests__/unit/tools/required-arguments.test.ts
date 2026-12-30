@@ -87,9 +87,10 @@ it('factorial_discover marks what each action refuses to go without', async () =
     }
   }
   expect(marked).toEqual(asked);
-  // An update takes any one of its fields, and these two something that no single parameter is
+  // An update takes any one of its fields, and these three something that no single parameter is
   expect(refused.filter(one => !/ update\w*: Error: nothing to update\. Give/.test(one))).toEqual([
     expect.stringMatching(/^factorial_attendance list: Error: .*without bounds/),
     expect.stringMatching(/^factorial_documents download_payslips: Error: .*requires OAuth2/),
+    expect.stringMatching(/^factorial_projects create_time: Error: give attendance_shift_id, /),
   ]);
 });

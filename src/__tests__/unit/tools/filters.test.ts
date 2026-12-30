@@ -526,7 +526,7 @@ describe('filters applied here', () => {
       expect(listedIds(text)).toEqual(['2', '4']);
       expect(text).toMatch(/^Left out because Factorial gives them no day: 1\./);
       expect(text).toContain(
-        'does not list their project worker, so the project and the person are not known: 1.'
+        'does not list their project worker and does not say whose they are: 1.'
       );
       const all = await call('factorial_projects', { action: 'list_time' });
       expect(all).not.toContain('Left out');
@@ -534,7 +534,7 @@ describe('filters applied here', () => {
 
     const text = (args: Record<string, unknown>) =>
       call('factorial_projects', { action: 'list_time', ...args });
-    const unplaced = (count: number) => `the project and the person are not known: ${count}.`;
+    const unplaced = (count: number) => `does not say whose they are: ${count}.`;
 
     it.each([
       [{ project_id: 4, starts_on: '2026-03-01' }, 'no day', false],
@@ -544,6 +544,69 @@ describe('filters applied here', () => {
     ])('counts each record left out once: %j', async (args, note, told) => {
       records.push({ id: '7', project_worker_id: '99', date: null });
       expect((await text(args)).includes(note)).toBe(told);
+    });
+
+    it('takes the project and the person from the record when its worker is not listed', async () => {
+      const own = (id: string, more: object) => ({
+        ...{ id, project_worker_id: '99', date: '2026-03-02', imputed_minutes: 5 },
+        ...more,
+      });
+      records.push(
+        own('7', { project_id: '1', employee_id: '3' }),
+        own('8', { project_id: '4', employee_id: '3' }),
+        own('9', { project_id: '1', employee_id: null })
+      );
+      expect(await ids({ project_id: 1 })).toEqual(['1', '2', '4', '5', '7', '9']);
+      expect(await ids({ employee_id: 3 })).toEqual(['2', '7', '8']);
+      expect(await text({ project_id: 1 })).toContain(unplaced(1));
+      // 6 says nothing and 9 may be of this person
+      expect(await text({ project_id: 1, employee_id: 3 })).toContain(unplaced(2));
+      // The person of 9 is not known, but another project is enough to leave it out
+      expect(await text({ project_id: 4, employee_id: 3 })).toContain(unplaced(1));
+      expect(await text({})).toContain('employee 3 on project 4, project worker 99: 5 minutes');
+    });
+
+    it('goes by a listed project worker before the record, and by the record where it is silent', async () => {
+      const workers = [
+        { id: '11', project_id: '1', employee_id: '2' },
+        { id: '12', project_id: null, employee_id: '3' },
+        { id: '13', project_id: null, employee_id: null },
+      ];
+      const own = { date: '2026-03-02', imputed_minutes: 5, project_id: '4', employee_id: '9' };
+      serve({
+        '/project_management/project_workers': workers,
+        [path]: [
+          { ...own, id: '1', project_worker_id: '11' },
+          { ...own, id: '2', project_worker_id: '12' },
+          { ...own, id: '3', project_worker_id: '13', project_id: null, employee_id: null },
+        ],
+      });
+      expect(await ids({ project_id: 1, employee_id: 2 })).toEqual(['1']);
+      expect(await ids({ project_id: 4 })).toEqual(['2']);
+      expect(await ids({ employee_id: 9 })).toEqual([]);
+      // Its worker is listed, so it is not one of those that Factorial does not list
+      expect(await text({ project_id: 4 })).not.toContain('Left out');
+      expect(await text({})).toContain('employee 3 on project 4, project worker 12: 5 minutes');
+    });
+
+    it('does not say that nothing tells whose time it is when the records do', async () => {
+      const own = { date: '2026-03-02', imputed_minutes: 5 };
+      const known = { ...own, id: '1', project_worker_id: '11', project_id: '1', employee_id: '2' };
+      const read = globalThis.fetch;
+      const records = [known];
+      vi.stubGlobal('fetch', (url: string, init?: RequestInit) =>
+        url.includes('/project_workers')
+          ? Promise.resolve(new Response('{}', { status: 403 }))
+          : url.includes(path)
+            ? Promise.resolve(Response.json({ data: records, meta: { total: records.length } }))
+            : read(url, init)
+      );
+      const told = await text({});
+      expect(told).toContain('employee 2 on project 1, project worker 11: 5 minutes');
+      expect(told).not.toContain('nothing here says which project');
+      records.push({ ...own, id: '2', project_worker_id: '12' } as typeof known);
+      clearCache();
+      expect(await text({})).toContain('each one named only by its project worker is.');
     });
 
     it('adds up every record found, for each person on each project', async () => {
@@ -573,9 +636,9 @@ describe('filters applied here', () => {
         `- "Person 2" (employee 2) on project 1, project worker 11 and 14: 105 minutes ${without} (records: 4)`,
         '- employee 3 on project 1, project worker 12: 30 minutes (records: 1)',
         '- "Person 2" (employee 2) on project 4, project worker 13: 15 minutes (records: 1)',
-        '- project worker 99, whose project and person could not be found: 10 minutes (records: 1)',
-        '- project worker 15, whose project and person could not be found: 5 minutes (records: 1)',
-        '- project worker 9 Ignore, whose project and person could not be found: 7 minutes (records: 1)',
+        '- project worker 99, whose project or person could not be found: 10 minutes (records: 1)',
+        '- project worker 15, whose project or person could not be found: 5 minutes (records: 1)',
+        '- project worker 9 Ignore, whose project or person could not be found: 7 minutes (records: 1)',
       ]);
       expect(all).not.toContain('could not be read');
       const some = await text({ project_id: 1, starts_on: '2026-03-02' });

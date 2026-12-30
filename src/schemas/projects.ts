@@ -125,7 +125,7 @@ export type AssignProjectWorkerInput = z.infer<typeof AssignProjectWorkerInputSc
 /**
  * Time Record schema
  *
- * Response field set taken from the 2026-07-01 reference; not checked
+ * Response field set taken from the 2026-10-01 reference; not checked
  * against a live record.
  */
 export const TimeRecordSchema = z.object({
@@ -139,6 +139,10 @@ export const TimeRecordSchema = z.object({
   clock_out: z.string().nullable().optional(),
   // Added in API 2026-07-01: comment for the time record
   observations: z.string().nullable().optional(),
+  // Added in API 2026-10-01
+  project_id: resourceId.nullable().optional(),
+  project_task_id: resourceId.nullable().optional(),
+  employee_id: resourceId.nullable().optional(),
 });
 
 export type TimeRecord = z.infer<typeof TimeRecordSchema>;
@@ -150,7 +154,7 @@ export const CreateTimeRecordInputSchema = z.object({
   project_worker_id: writtenId,
   attendance_shift_id: writtenId.optional(),
   date: dateString.optional(),
-  minutes: z.number().min(1).max(1440).optional(),
+  minutes: z.number().int().min(1).max(1440).optional(),
   description: z.string().max(500).optional(),
 });
 

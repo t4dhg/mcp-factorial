@@ -327,15 +327,24 @@ export interface WorkerTime {
   without: number;
 }
 
+/** Whose time a record is, from its project worker or else, since 2026-10-01, from the record itself */
+function whoseRecord(record: TimeRecord, workers: Map<string, ProjectWorker>) {
+  const worker = workers.get(String(record.project_worker_id));
+  return {
+    employee_id: worker?.employee_id ?? record.employee_id,
+    project_id: worker?.project_id ?? record.project_id,
+  };
+}
+
 /** Add up records for each person on each project */
 function addUp(records: TimeRecord[], workers: Map<string, ProjectWorker>): WorkerTime[] {
   const sums = new Map<string, WorkerTime>();
   for (const record of records) {
     const id = String(record.project_worker_id ?? 'not given');
-    const worker = workers.get(id);
+    const { employee_id, project_id } = whoseRecord(record, workers);
     const whose =
-      worker?.employee_id && worker.project_id
-        ? { employee_id: String(worker.employee_id), project_id: String(worker.project_id) }
+      employee_id && project_id
+        ? { employee_id: String(employee_id), project_id: String(project_id) }
         : undefined;
     const key = JSON.stringify(whose ?? id);
     const sum = sums.get(key) ?? {
@@ -358,11 +367,11 @@ function addUp(records: TimeRecord[], workers: Map<string, ProjectWorker>): Work
 /**
  * List time records
  *
- * A record names a project worker, which is one person on one project, and
- * neither the project nor the person. Two counts say what a filter had to leave
+ * A record names a project worker, which is one person on one project, and only
+ * since version 2026-10-01 also the project and the person. Two counts say what a filter had to leave
  * out: `undated`, records without a day when a range is asked for, and
- * `unplaced`, records of a project worker that Factorial does not list (a person
- * taken off the project, perhaps) when a project or a person is asked for. A
+ * `unplaced`, records that do not say whose they are, of a project worker that
+ * Factorial does not list (a person taken off the project, perhaps), when a project or a person is asked for. A
  * record that is both counts as unplaced. `sums` adds up every record found, not
  * only the page, for each person on each project.
  */
@@ -385,9 +394,6 @@ export async function listTimeRecords(
   let assigned = placed ? await readWorkers() : [];
   if (project_id !== undefined) withField(assigned, 'project_id');
   if (employee_id !== undefined) withField(assigned, 'employee_id');
-  const isAsked = (worker: ProjectWorker): boolean =>
-    (project_id === undefined || String(worker.project_id) === String(project_id)) &&
-    (employee_id === undefined || String(worker.employee_id) === String(employee_id));
   const all = await readFiltered<TimeRecord>(ENDPOINTS.timeRecords, [
     {
       resource: 'project worker',
@@ -411,12 +417,19 @@ export async function listTimeRecords(
     const date = record.date?.slice(0, 10);
     return !ranged || (!!date && (starts_on ?? date) <= date && date <= (ends_on ?? date));
   };
-  const workerOf = (record: TimeRecord) => workers.get(String(record.project_worker_id));
+  /** Whether it is of the project and the person asked for; undefined when nothing says it */
+  const isAsked = (record: TimeRecord): boolean | undefined => {
+    const whose = whoseRecord(record, workers);
+    const pairs = [
+      [project_id, whose.project_id],
+      [employee_id, whose.employee_id],
+    ].filter(([asked]) => asked !== undefined);
+    if (pairs.some(([asked, is]) => is != null && String(is) !== String(asked))) return false;
+    const listed = workers.has(String(record.project_worker_id));
+    return pairs.every(([, is]) => is != null) || (listed ? false : undefined);
+  };
   if (placed) withField(all, 'project_worker_id');
-  const theirs = all.filter(record => {
-    const worker = workerOf(record);
-    return !placed || (worker !== undefined && isAsked(worker));
-  });
+  const theirs = all.filter(record => !placed || isAsked(record));
   const found = theirs.filter(inRange);
   return {
     ...sliceForPagination(found, buildPaginationParams(options)),
@@ -424,7 +437,8 @@ export async function listTimeRecords(
     workersUnread,
     undated: ranged ? theirs.filter(({ date }) => !date).length : 0,
     unplaced: placed
-      ? all.filter(record => !workerOf(record) && (!record.date || inRange(record))).length
+      ? all.filter(record => isAsked(record) === undefined && (!record.date || inRange(record)))
+          .length
       : 0,
   };
 }
@@ -592,12 +606,18 @@ export async function removeProjectWorker(id: Id): Promise<void> {
   });
 }
 
+/** Factorial has the minutes under another name */
+const writtenTime = ({ minutes: imputed_minutes, ...rest }: UpdateTimeRecordInput) => ({
+  ...rest,
+  imputed_minutes,
+});
+
 /**
  * Create a time record
  */
 export async function createTimeRecord(input: CreateTimeRecordInput): Promise<TimeRecord> {
   return auditedOperation(AuditAction.CREATE, 'time_record', undefined, async () => {
-    return postOne<TimeRecord>(ENDPOINTS.timeRecords, input);
+    return postOne<TimeRecord>(ENDPOINTS.timeRecords, writtenTime(input));
   });
 }
 
@@ -608,7 +628,7 @@ export async function updateTimeRecord(id: Id, input: UpdateTimeRecordInput): Pr
   validateId(id, 'time record');
 
   return auditedOperation(AuditAction.UPDATE, 'time_record', id, async () => {
-    return patchOne<TimeRecord>(endpointWithId(ENDPOINTS.timeRecords, id), input);
+    return patchOne<TimeRecord>(endpointWithId(ENDPOINTS.timeRecords, id), writtenTime(input));
   });
 }
 

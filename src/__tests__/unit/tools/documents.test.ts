@@ -1110,7 +1110,7 @@ describe('factorial_documents downloads', () => {
     await call({ action: 'download', id: 201 });
     const carrying = sent.filter(s => JSON.stringify(s.init?.headers ?? {}).includes('env-token'));
     expect(carrying.map(s => s.url)).toEqual([
-      'https://api.factorialhr.com/api/2026-07-01/resources/documents/download_urls/bulk_create',
+      'https://api.factorialhr.com/api/2026-10-01/resources/documents/download_urls/bulk_create',
     ]);
   });
 

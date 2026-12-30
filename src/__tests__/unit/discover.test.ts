@@ -49,7 +49,7 @@ describe('formatCategory', () => {
         .split('\n')
         .find(l => l.startsWith(`- ${action}:`));
     expect(line('create_time')).toMatch(
-      / project_worker_id\* \(Factorial does not save date, description, minutes\)$/
+      / project_worker_id\* \(Factorial does not save description\)$/
     );
     expect(line('create')).not.toContain('does not save');
     const tool = readFileSync('src/tools/projects.ts', 'utf-8');

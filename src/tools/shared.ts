@@ -4,6 +4,7 @@
 
 import { getOperationPolicy, getWarningMessage, type OperationName } from '../write-safety.js';
 import { attributionPreviewNote } from '../auth/attribution.js';
+import type * as z from 'zod';
 import { isRequired, TAKEN_ARGUMENTS } from './taken-arguments.js';
 import { isCalendarDate } from '../utils.js';
 
@@ -192,7 +193,7 @@ export const NOT_DOCUMENTED = new Set([
 
 /** Parameters that an action sends and Factorial does not save, as their descriptions say */
 export const NOT_SAVED: Record<string, readonly string[]> = {
-  'factorial_projects create_time': ['date', 'description', 'minutes'],
+  'factorial_projects create_time': ['description'],
   'factorial_training create_session': ['max_attendees'],
   'factorial_training update_session': ['max_attendees'],
 };
@@ -202,9 +203,6 @@ export const NOT_SAVED: Record<string, readonly string[]> = {
  * for it: it ignores such a field without an error, or saves it all the same
  */
 export const MAY_NOT_BE_SAVED: Record<string, readonly string[]> = {
-  'factorial_attendance create': ['workplace_id'],
-  // With `date` and `time` this is a create
-  'factorial_attendance clock_in': ['workplace_id'],
   'factorial_attendance update': ['half_day', 'workable'],
   'factorial_attendance clock_out': ['location_type', 'workplace_id'],
   'factorial_employees update': ['email'],
@@ -264,6 +262,13 @@ export function formatCategory(asked: string): string {
     `${cat.actions.map(a => `- ${a}${parameters(a)}`).join('\n')}\n\n` +
     `**Usage:** factorial_${category}(action: "${cat.actions[0]}", ...)${guide}${prompts}`
   );
+}
+
+/** Why an input cannot be sent. Asked before a preview, so none is given a token in vain. */
+export function refusalOf({ error }: { error?: z.ZodError }): string | undefined {
+  if (!error) return undefined;
+  const [{ path, message }] = error.issues;
+  return `Error: ${path.join('.')}: ${message}`;
 }
 
 /**

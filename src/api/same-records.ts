@@ -63,6 +63,7 @@ const KINDS = {
       project_worker_id: many('project_worker_ids'),
       attendance_shift_id: many('attendance_shift_ids'),
     },
+    day: 'date',
   },
 } satisfies Record<string, Kind>;
 
@@ -90,9 +91,8 @@ function daysOf(value: unknown): string[] {
   return [written, here.toISOString().slice(0, 10)];
 }
 
-/** Without a day in the new record, any day is one that it may repeat */
 const sameDay = (one: unknown, wanted: unknown): boolean =>
-  !wanted || daysOf(one).some(day => daysOf(wanted).includes(day));
+  daysOf(one).some(day => daysOf(wanted).includes(day));
 
 function stateOf(record: Record<string, unknown>): string {
   if (record.archived_at) return 'archived';
@@ -109,7 +109,12 @@ export async function listSameRecords(
   wanted: Record<string, unknown>,
   options?: RequestOptions
 ): Promise<SameRecord[]> {
-  const { endpoint, text, day, ids = {}, shown = text }: Kind = KINDS[kind];
+  const { endpoint, text, shown = text, ...compared }: Kind = KINDS[kind];
+  // What the new one does not say cannot tell it apart: a time record can have no shift
+  const ids = Object.fromEntries(
+    Object.entries(compared.ids ?? {}).filter(([field]) => wanted[field] != null)
+  );
+  const day = compared.day && wanted[compared.day] ? compared.day : undefined;
   const params: Record<string, QueryParamValue> = {};
   for (const [field, { param, takes }] of Object.entries(ids)) {
     const id = String(wanted[field]);

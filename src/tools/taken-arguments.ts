@@ -361,7 +361,7 @@ const REQUIRED: Record<string, readonly string[]> = {
   'factorial_projects create': ['name'],
   'factorial_projects create_task': ['project_id', 'name'],
   'factorial_projects assign_worker': ['project_id', 'employee_id'],
-  'factorial_projects create_time': ['project_worker_id', 'attendance_shift_id'],
+  'factorial_projects create_time': ['project_worker_id'],
   'factorial_teams create': ['name'],
   'factorial_time_off create': ['employee_id', 'leave_type_id', 'start_on', 'finish_on'],
   'factorial_training create': ['name'],

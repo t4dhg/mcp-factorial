@@ -122,6 +122,31 @@ const CREATIONS: Array<{
     said: 'There was already one of this project worker for this shift: time record 700.',
     sent: { 'project_worker_ids[]': '4', 'attendance_shift_ids[]': '5' },
   },
+  {
+    // The day of the shift can be another one
+    tool: 'factorial_projects',
+    args: {
+      ...{ action: 'create_time', project_worker_id: 4, attendance_shift_id: 5 },
+      ...{ date: '2026-03-02', minutes: 60 },
+    },
+    path: '/project_management/time_records',
+    same: { project_worker_id: '4', attendance_shift_id: '5', date: '2026-03-01' },
+    others: [{ project_worker_id: '4', attendance_shift_id: '6', date: '2026-03-02' }],
+    said: 'There was already one of this project worker for this shift: time record 700.',
+    sent: { 'project_worker_ids[]': '4', 'attendance_shift_ids[]': '5' },
+  },
+  {
+    tool: 'factorial_projects',
+    args: { action: 'create_time', project_worker_id: 4, date: '2026-03-02', minutes: 60 },
+    path: '/project_management/time_records',
+    same: { project_worker_id: '4', date: '2026-03-02', attendance_shift_id: '5' },
+    others: [
+      { project_worker_id: '4', date: '2026-03-03' },
+      { project_worker_id: '6', date: '2026-03-02' },
+    ],
+    said: 'There was already one of this project worker on this day: time record 700.',
+    sent: { 'project_worker_ids[]': '4' },
+  },
 ];
 
 let client: Client;

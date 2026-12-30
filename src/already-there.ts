@@ -439,7 +439,7 @@ const ALIKE: Record<RecordKind | 'task', string> = {
   candidate: 'with this email',
   'project worker': 'for this person on this project',
   application: 'of this candidate for this job posting',
-  'time record': 'of this project worker for this shift',
+  'time record': 'of this project worker',
 };
 
 /**
@@ -453,7 +453,11 @@ export const recordAlreadyThere = (
   alreadyThere(
     kind,
     async () => ({ same: await listSameRecords(kind, wanted, ONCE) }),
-    kind === 'session' && wanted.starts_at ? ' on this day' : ''
+    kind === 'time record' && wanted.attendance_shift_id
+      ? ' for this shift'
+      : wanted[kind === 'session' ? 'starts_at' : 'date']
+        ? ' on this day'
+        : ''
   );
 
 /** The same for a task of a project */

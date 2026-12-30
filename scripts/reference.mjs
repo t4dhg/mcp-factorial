@@ -2,8 +2,8 @@
  * Write down what the published Factorial reference says about each request
  * this server can send, for `src/__tests__/unit/reference.test.ts`.
  *
- *   node scripts/reference.mjs 2026-07-01
- *   node scripts/reference.mjs 2026-10-01 /tmp/next.json
+ *   node scripts/reference.mjs 2026-10-01
+ *   node scripts/reference.mjs 2027-01-01 /tmp/next.json
  *
  * Reads only the public documentation, without a credential. Run it with the
  * next API version and look at the diff of the file to see what a version bump

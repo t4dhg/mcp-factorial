@@ -151,6 +151,8 @@ const ELSEWHERE: Record<string, Record<string, string> | typeof MOVES_NOTHING> =
   'factorial_projects create_task': { description: 'content', ends_on: 'due_on' },
   'factorial_projects update_task': { description: 'content', ends_on: 'due_on' },
   'factorial_projects delete_task': { id: 'ids' },
+  'factorial_projects create_time': { minutes: 'imputed_minutes' },
+  'factorial_projects update_time': { minutes: 'imputed_minutes' },
   'factorial_training unenroll': { id: 'ids' },
   'factorial_training create_session': { starts_on: 'starts_at', ends_on: 'ends_at' },
   'factorial_training update_session': { starts_on: 'starts_at', ends_on: 'ends_at' },

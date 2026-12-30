@@ -107,6 +107,9 @@ export const TeamSchema = z.object({
   company_id: resourceId.nullable(),
   employee_ids: z.array(resourceId).default([]),
   lead_ids: z.array(resourceId).default([]),
+  // Added in API 2026-10-01
+  parent_team_id: resourceId.nullable().optional(),
+  depth: z.number().nullable().optional(),
 });
 
 export type Team = z.infer<typeof TeamSchema>;
@@ -159,6 +162,8 @@ export const ContractSchema = z.object({
 
   // Salary and compensation fields
   salary_amount: z.number().nullable().optional(),
+  // Added in API 2026-10-01
+  salary_currency: z.string().nullable().optional(),
   salary_frequency: z
     .enum(['yearly', 'monthly', 'weekly', 'daily', 'hourly'])
     .nullable()
@@ -185,6 +190,9 @@ export const ContractSchema = z.object({
 
   // Added in API 2026-07-01: country-specific template fragments and fields
   version_data: z.record(z.string(), z.unknown()).nullable().optional(),
+
+  // Added in API 2026-10-01: the contract that this is a version of
+  contracts_contract_id: resourceId.nullable().optional(),
 
   // Working time distribution (added in API 2025-07-01)
   annual_working_time_distribution: z.string().nullable().optional(),

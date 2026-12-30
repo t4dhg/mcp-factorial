@@ -14,7 +14,7 @@
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import * as z from 'zod';
 import { idParam, inputArray } from '../schemas/shared.js';
-import { checkConfirmation, notDays } from './shared.js';
+import { checkConfirmation, notDays, refusalOf } from './shared.js';
 import { noted, nothingNew, notShown, notUpdated, ofRead, readBefore } from './saved.js';
 import {
   asJson,
@@ -280,13 +280,6 @@ function unsaved(answer: unknown, sent: SentValues): string[] {
   return notShown({ record, asked });
 }
 
-/** Why an input cannot be sent. Asked before a preview, so none is given a token in vain. */
-function refusalOf({ error }: { error?: z.ZodError }): string | undefined {
-  if (!error) return undefined;
-  const [{ path, message }] = error.issues;
-  return `Error: ${path.join('.')}: ${message}`;
-}
-
 type OpenShift = Awaited<ReturnType<typeof listOpenShifts>>[number];
 
 /** When an open shift began, as YYYY-MM-DDTHH:MM. Its clock_in is on a placeholder day. */
@@ -432,11 +425,7 @@ export function registerAttendanceTool(server: McpServer) {
           .enum(LOCATION_TYPES)
           .optional()
           .describe('Where the work was done. A clock_out now may not save it'),
-        workplace_id: idParam
-          .optional()
-          .describe(
-            'Location ID. A create, a declared clock_in and a clock_out now may not save it'
-          ),
+        workplace_id: idParam.optional().describe('Location ID. A clock_out now may not save it'),
         segments: inputArray(SegmentInputSchema)
           .optional()
           .describe('Daily pattern (log_range): [{clock_in:"09:00",clock_out:"14:00"}, ...]'),

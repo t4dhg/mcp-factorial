@@ -505,12 +505,63 @@ describe('values Factorial did not take', () => {
     );
   });
 
-  it('are not sent for a time record, which Factorial takes from the shift', async () => {
-    expect(
-      await projects('create_time', { project_worker_id: 4, minutes: 60, date: '2026-03-02' })
-    ).toMatch(/^Error: .*attendance_shift_id are required.*Nothing was sent/);
+  it('are the minutes and the day of a time record, which needs no shift then', async () => {
+    const some = { project_worker_id: 4, minutes: 60 };
+    for (const part of [some, { project_worker_id: 4, date: '2026-03-02' }])
+      expect(await projects('create_time', part)).toMatch(
+        /^Error: give attendance_shift_id, .* or both date and minutes\. Nothing was sent\.$/
+      );
     expect(requests).toEqual([]);
 
+    const saved = { id: '2', project_worker_id: '4', date: '2026-03-02', imputed_minutes: 60 };
+    answers = [saved];
+    const said = await projects('create_time', { ...some, date: '2026-03-02' });
+    expect(said).toMatch(/^Time record created/);
+    expect(said).not.toMatch(/CHECK THIS|does not show|could not be read|same person/);
+    expect(requests.find(({ method }) => method === 'POST')?.body).toEqual({
+      project_worker_id: '4',
+      date: '2026-03-02',
+      imputed_minutes: 60,
+    });
+    answers = [{ ...saved, imputed_minutes: 45 }];
+    expect(await projects('create_time', { ...some, date: '2026-03-02' })).toMatch(/minutes/);
+  });
+
+  it.each([
+    { date: '2026-02-30' },
+    { date: 'yesterday' },
+    { minutes: -5 },
+    { minutes: 1.5 },
+    { minutes: 1441 },
+  ])('are refused for a time record when they cannot be right: %j', async wrong => {
+    const [name] = Object.keys(wrong);
+    const refused = new RegExp(`^Error: ${name}: .*\\. Nothing was sent\\.$`);
+    const given = { project_worker_id: 4, date: '2026-03-02', minutes: 60, ...wrong };
+    expect(await projects('create_time', given)).toMatch(refused);
+    expect(await projects('create_time', { ...given, attendance_shift_id: 5 })).toMatch(refused);
+    expect(await projects('update_time', { id: 1, ...wrong })).toMatch(refused);
+    expect(requests).toEqual([]);
+  });
+
+  it.each([
+    ['FACTORIAL_API_VERSION', '2026-07-01'],
+    ['FACTORIAL_BASE_URL', 'https://factorial.example.com/api/2026-07-01/resources'],
+  ])('need a shift in a version of the API that has no field for them: %s', async (...setting) => {
+    const given = { project_worker_id: 4, date: '2026-03-02', minutes: 60 };
+    vi.stubEnv(...setting);
+    expect(await projects('create_time', given)).toMatch(
+      /^Error: version 2026-07-01 of .* use version 2026-10-01 or later\. Nothing was sent\.$/
+    );
+    expect(requests).toEqual([]);
+    answers = [{ id: '2', project_worker_id: '4', attendance_shift_id: '12' }];
+    const shift = { project_worker_id: 4, attendance_shift_id: 12 };
+    expect(await projects('create_time', shift)).toMatch(/^Time record created/);
+    vi.stubEnv(setting[0], setting[1].replace('2026-07-01', '2027-01-01'));
+    answers = [{ id: '2', project_worker_id: '4', date: '2026-03-02', imputed_minutes: 60 }];
+    expect(await projects('create_time', given)).toMatch(/^Time record created/);
+  });
+
+  it('are not sent for a time record of a shift, which has them already', async () => {
     answers = [{ id: '2', project_worker_id: '4', attendance_shift_id: '12' }];
     expect(
       await projects('create_time', { project_worker_id: 4, attendance_shift_id: 12 })
