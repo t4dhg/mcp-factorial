@@ -49,7 +49,7 @@ import { finishRefreshes } from '../auth/user-token.js';
 import { isCliCommand, runCli } from '../cli.js';
 
 // Keep in step with package.json and server.json; a unit test asserts all three agree.
-export const SERVER_VERSION = '13.0.2';
+export const SERVER_VERSION = '14.0.0';
 
 // Create server instance
 const server = new McpServer({

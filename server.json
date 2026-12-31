@@ -3,7 +3,7 @@
   "name": "io.github.t4dhg/mcp-factorial",
   "title": "MCP FactorialHR",
   "description": "MCP server for FactorialHR: employees, teams, time off, attendance, projects, ATS, payroll.",
-  "version": "13.0.2",
+  "version": "14.0.0",
   "repository": {
     "url": "https://github.com/t4dhg/mcp-factorial",
     "source": "github"
@@ -14,7 +14,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@t4dhg/mcp-factorial",
-      "version": "13.0.2",
+      "version": "14.0.0",
       "runtimeHint": "npx",
       "transport": {
         "type": "stdio"
