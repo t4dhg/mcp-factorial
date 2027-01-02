@@ -90,7 +90,7 @@
   },
   "homepage": "https://github.com/t4dhg/mcp-factorial#readme",
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@modelcontextprotocol/sdk": "^1.32.3",
     "dotenv": "^16.4.0",
     "zod": "^4.6.7"
   },
